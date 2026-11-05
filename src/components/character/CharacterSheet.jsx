@@ -1,0 +1,60 @@
+import { useEffect,useRef,useState } from 'react'
+import { Link } from 'react-router-dom'
+import { adaptSheet,prepareSheetSave } from '../../domain/character-sheet'
+import { createCharacterRepository } from '../../lib/character-repository'
+import { IdentityPanel,AttributePanel } from './IdentityPanel'
+import ResourceTracker from './ResourceTracker'
+import SkillsTable from './SkillsTable'
+import CharacterPortrait from './CharacterPortrait'
+import ContentPanel from './ContentPanel'
+import { CombatPanel,ConditionsPanel,DescriptionPanel,ProgressionPanel } from './DetailPanels'
+import './character-sheet.css'
+const TABS=[['combat','Combate'],['abilities','Habilidades'],['rituals','Rituais'],['inventory','Inventário'],['conditions','Condições'],['description','Descrição'],['progression','Evolução']]
+function makeDraft(row) {const adapted=adaptSheet(row.sheet_data);return {...adapted,draft:adapted.sheet?{name:row.name,concept:row.concept??row.notes??'',sheet_data:adapted.sheet}:null}}
+export default function CharacterSheet({row,table,client,editable,onReload,onDeleted,backTo,campaignId}) {
+ const initial=makeDraft(row),[base,setBase]=useState(row),[draft,setDraft]=useState(initial.draft),[history,setHistory]=useState([]),[dirty,setDirty]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState(''),[tab,setTab]=useState('combat'),[conflict,setConflict]=useState(false)
+ const current=useRef(initial.draft),lock=useRef(false),form=useRef(null)
+ const target=table==='characters'?{character_id:row.id}:{campaign_character_id:row.id}
+ function change(fn) {
+  if(!editable||lock.current)return
+  const previous=structuredClone(current.current),next=structuredClone(previous);fn(next)
+  setHistory(h=>[...h.slice(-19),previous]);current.current=next;setDraft(next);setDirty(true);setMessage('')
+ }
+ useEffect(()=>{
+  const hasChanges=()=>dirty||Boolean(form.current?.querySelector('[data-unsaved-content="true"]'))
+  const before=e=>{if(hasChanges()){e.preventDefault();e.returnValue=''}}
+  const navigate=e=>{const link=e.target.closest?.('a[href]');if(hasChanges()&&link&&!link.target&&!link.download&&new URL(link.href).origin===location.origin&&!window.confirm('Sair sem salvar as alterações da ficha ou dos conteúdos?')){e.preventDefault();e.stopPropagation()}}
+  window.addEventListener('beforeunload',before);document.addEventListener('click',navigate,true)
+  return()=>{window.removeEventListener('beforeunload',before);document.removeEventListener('click',navigate,true)}
+ },[dirty])
+ function exportDraft() {const blob=new Blob([JSON.stringify({saved:base,draft:current.current},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='mesa-rascunho.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+ async function save(e) {
+  e.preventDefault();if(lock.current||!editable)return
+  if(!form.current.reportValidity())return
+  lock.current=true;setBusy(true);setError('');setMessage('')
+  try {
+   if(initial.legacy&&!base.sheet_data.schema_version&&!window.confirm('Salvar no formato v1? Todos os dados legados serão preservados em um backup dentro da ficha.'))return
+   const prepared=prepareSheetSave(current.current,base),payload={name:prepared.name,sheet_data:prepared.sheet_data,[table==='characters'?'concept':'notes']:prepared.concept}
+   const saved=await createCharacterRepository(client).save(table,base,payload)
+   setBase(saved);const next=makeDraft(saved).draft;current.current=next;setDraft(next);setDirty(false);setConflict(false);setMessage('Ficha salva e confirmada pelo banco.')
+  }catch(err){setError(err.message);setConflict(err.name==='RevisionConflict')}finally{lock.current=false;setBusy(false)}
+ }
+ async function remove(){if(lock.current||!editable||!window.confirm('Excluir este personagem pessoal? As cópias de campanha serão preservadas.'))return;lock.current=true;setBusy(true);try{await createCharacterRepository(client).remove(table,base);onDeleted()}catch(e){setError(e.message)}finally{lock.current=false;setBusy(false)}}
+ if(!draft)return <section><Link to={backTo}>Voltar</Link><p role="alert" className="notice notice-error">{initial.error}</p><button className="btn btn-outline" onClick={exportDraft}>Exportar dados preservados</button></section>
+ const s=draft.sheet_data,panels={combat:CombatPanel,conditions:ConditionsPanel,description:DescriptionPanel,progression:ProgressionPanel},Panel=panels[tab]
+ return <div className="full-sheet"><div className="sheet-title"><div><Link className="back-link" to={backTo}>← Voltar</Link><div className="eyebrow">{table==='characters'?'ORIGINAL PESSOAL':'INSTÂNCIA DA CAMPANHA'} · {editable?'EDIÇÃO':'CONSULTA'}</div><h1>{base.name}</h1></div><div className="sheet-status" role="status">{busy?'Salvando…':dirty?'Alterações não salvas':`Revisão ${base.revision}`}</div></div>
+  <div className="sheet-toolbar">{editable&&<><button form="character-sheet-form" type="submit" className="btn btn-accent" disabled={busy||!dirty}>Salvar ficha</button><button type="button" className="btn btn-outline" disabled={busy||!history.length} onClick={()=>{const previous=history.at(-1);setHistory(h=>h.slice(0,-1));current.current=previous;setDraft(previous);setDirty(true);setMessage('')}}>Desfazer edição</button></>}<button type="button" className="btn btn-outline" onClick={exportDraft}>Exportar rascunho</button><button type="button" disabled={busy} className="btn btn-outline" onClick={()=>{if((!dirty&&!form.current?.querySelector('[data-unsaved-content="true"]'))||window.confirm('Recarregar e descartar o rascunho? Exporte-o antes se precisar comparar.'))onReload()}}>Recarregar ficha</button>{editable&&table==='characters'&&<button type="button" className="btn btn-danger-outline" disabled={busy} onClick={remove}>Excluir original</button>}</div>
+  {initial.legacy&&!base.sheet_data.schema_version&&<p className="notice">Ficha legada carregada sem apagar dados. A conversão será confirmada no primeiro salvamento; o conteúdo original permanece em backup.</p>}
+  {!editable&&<p className="hint-box">Consulta da cópia vinculada. Alterações são feitas pelo mestre desta campanha.</p>}
+  {error&&<div className="notice notice-error" role="alert">{error}{conflict&&<p>Exporte o rascunho e recarregue para comparar antes de editar novamente.</p>}</div>}{message&&<div className="notice notice-success" role="status">{message}</div>}
+  <form id="character-sheet-form" ref={form} onSubmit={save}><div className="sheet-regions">
+   <div className="sheet-left"><CharacterPortrait client={client} target={target} editable={editable&&!busy} selectedId={s.modules.mesa_editor_v1?.portrait_asset_id} committedId={base.sheet_data.modules?.mesa_editor_v1?.portrait_asset_id} change={change}/><fieldset disabled={!editable||busy}><IdentityPanel draft={draft} change={change}/><AttributePanel sheet={s} change={change}/><ResourceTracker sheet={s} change={change} report={setError}/></fieldset></div>
+   <div className="sheet-center"><SkillsTable sheet={s} change={change} editable={editable&&!busy}/></div>
+   <div className="sheet-right"><div className="sheet-tabs" role="tablist" aria-label="Conteúdo da ficha">{TABS.map(([key,label],i)=><button type="button" role="tab" id={`tab-${key}`} aria-controls={`panel-${key}`} aria-selected={tab===key} tabIndex={tab===key?0:-1} key={key} onClick={()=>setTab(key)} onKeyDown={e=>{let next;if(e.key==='ArrowRight')next=(i+1)%TABS.length;if(e.key==='ArrowLeft')next=(i+TABS.length-1)%TABS.length;if(e.key==='Home')next=0;if(e.key==='End')next=TABS.length-1;if(next!==undefined){e.preventDefault();setTab(TABS[next][0]);document.getElementById(`tab-${TABS[next][0]}`).focus()}}}>{label}</button>)}</div>
+    {TABS.map(([key])=><div key={key} role="tabpanel" id={`panel-${key}`} aria-labelledby={`tab-${key}`} hidden={tab!==key}>
+     {['inventory','abilities','rituals'].includes(key)?<ContentPanel client={client} target={target} campaignId={campaignId} kind={key} rules={s.rules} editable={editable&&!busy}/>:key===tab&&<fieldset disabled={!editable||busy}><Panel sheet={s} change={change}/></fieldset>}
+    </div>)}
+   </div>
+  </div></form>
+ </div>
+}

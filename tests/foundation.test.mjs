@@ -132,6 +132,14 @@ test('Foundation migration: local PostgreSQL authorization, preservation and Sto
   await assert.rejects(create(null,{...creation(),effects:[{...effect(),operation:'execute'}]}),/check constraint/)
   await assert.rejects(create(null,{...creation(),mechanics:{damage:'arbitrary-code()'}}),/check constraint/)
  })
+ await t.test('Conditional revision prevents stale sheet writes; reopening keeps confirmed data',async()=>{
+  await user(2)
+  const original=await one('select * from public.characters where id=$1',[id(10)])
+  const updated=await one('update public.characters set name=$1 where id=$2 and revision=$3 returning *',['CAS fixture',id(10),original.revision])
+  assert.equal(Number(updated.revision),Number(original.revision)+1)
+  assert.equal((await db.query('update public.characters set name=$1 where id=$2 and revision=$3 returning id',['Stale',id(10),original.revision])).rows.length,0)
+  assert.equal((await one('select name from public.characters where id=$1',[id(10)])).name,'CAS fixture')
+ })
  await t.test('K: item references require correct owner/campaign and snapshots do not follow template edits',async()=>{
   await user(2)
   item=(await one('insert into public.content_instances(character_id,source_creation_id,data) values($1,$2,$3) returning id',[id(10),personal,instance()])).id

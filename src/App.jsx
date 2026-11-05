@@ -31,6 +31,7 @@ function RoutedApp() {
     <Route path="/app" element={<RequireAuth><Dashboard/></RequireAuth>} />
     <Route path="/personagens/:id" element={<RequireAuth><CharacterPage/></RequireAuth>} />
     <Route path="/campanhas/:id" element={<RequireAuth><CampaignPage/></RequireAuth>} />
+    <Route path="/campanhas/:campaignId/fichas/:id" element={<RequireAuth><CharacterPage/></RequireAuth>} />
     <Route path="/convite/:code" element={<RequireAuth><InvitePage/></RequireAuth>}/>
     <Route path="*" element={<Navigate to="/" replace/>}/>
   </Routes>
