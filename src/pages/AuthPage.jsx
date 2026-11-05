@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
-import { ArrowRight, Dices, Eye, EyeOff, ShieldCheck } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, ShieldCheck } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { Brand } from '../components/UI'
 import { supabase } from '../lib/supabase'
@@ -27,8 +27,8 @@ export default function AuthPage() {
     } catch (err) { setError(err.message) } finally { setBusy(false) }
   }
   return <div className="auth-page">
-    <div className="auth-left"><Brand/><div className="auth-left-content"><div className="auth-dice"><Dices size={85} strokeWidth={1.2}/></div><div className="eyebrow">SUA MESA, SEU GRUPO</div><h2>Toda história<br/>começa com uma <em>mesa.</em></h2></div><div className="auth-left-bottom">MESA · ACESSO PRIVADO</div></div>
-    <main className="auth-right"><div className="auth-form-wrap"><div className="eyebrow">BEM-VINDO DE VOLTA</div><h1>Vamos continuar?</h1><p className="muted">Entre com a conta fornecida pelo administrador.</p>
+    <header className="auth-left"><Brand/><span className="auth-left-bottom">PLATAFORMA PRIVADA DE RPG</span></header>
+    <main className="auth-right"><div className="auth-form-wrap"><div className="eyebrow">ACESSO À MESA</div><h1>Entrar</h1><p className="muted">Use o nome de usuário e a senha da sua conta.</p>
     {user ? <><div role="alert" className="notice notice-error">{accountError || 'Acesso indisponível. Consulte o administrador.'}</div><div className="btn-row"><button className="btn btn-outline" onClick={() => reloadAccount()}>Verificar novamente</button><button className="btn btn-outline" onClick={async () => { const {error} = await supabase.auth.signOut(); if(error) setError('Não foi possível sair. Tente novamente.') }}>Sair</button></div></> : <form onSubmit={submit} className="auth-form">
       <label>Nome de usuário<input className="form-control" required maxLength={70} autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} onChange={e=>setUsername(e.target.value)} placeholder="Seu nome de usuário"/></label>
       <label>Senha<div className="password-field"><input className="form-control" required maxLength={256} type={visible ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/><button className="icon-button" type="button" onClick={()=>setVisible(v=>!v)} aria-label={visible ? 'Ocultar senha' : 'Mostrar senha'} aria-pressed={visible}>{visible ? <EyeOff size={18}/> : <Eye size={18}/>}</button></div></label>

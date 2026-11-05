@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react'
 import { ChevronRight, Dices, LoaderCircle, ShieldCheck } from 'lucide-react'
 
 export function Brand({ to = '/' }) {
-  return <Link to={to} className="brand" aria-label="MESA, início"><span className="brand-mark"><Dices size={19}/></span><span>MESA<span className="brand-period">.</span></span></Link>
+  return <Link to={to} className="brand" aria-label="MESA, início"><img src="/assets/branding/mesa-logo.png" alt="MESA" decoding="async" /></Link>
 }
 export function Spinner({ text = 'Carregando...' }) {
   return <div className="waiting" role="status"><LoaderCircle className="spinner-icon" size={22}/><span>{text}</span></div>
@@ -35,3 +35,10 @@ export function SectionHeading({ eyebrow, title, description, action }) {
 }
 export function SecureNote() { return <p className="secure-note"><ShieldCheck size={15}/> Sessão protegida pelas permissões do banco de dados.</p> }
 export function InlineAction({ to, children }) {return <Link className="inline-link" to={to}>{children}<ChevronRight size={15}/></Link>}
+
+// Paleta própria do MESA; só aplicar quando o conteúdo possuir contexto elemental.
+export function ElementTag({ element }) {
+  const names = {morte:'Morte',sangue:'Sangue',conhecimento:'Conhecimento',energia:'Energia',medo:'Medo'}
+  if (!names[element]) return null
+  return <span className={`element-tag element-${element}`}><span aria-hidden="true">{element === 'morte' ? '◈' : '◇'}</span>{names[element]}</span>
+}
