@@ -8,3 +8,7 @@ A implementação inicial entrega a base de autenticação, perfis, biblioteca p
 
 ## Questões pendentes
 Revisão do catálogo autorizado de Ordem Paranormal RPG e Sobrevivendo ao Horror; logs de auditoria; escolhas detalhadas de permissões; política de upload de imagens; fluxos de exclusão e recuperação; limites de Storage/Realtime e otimização de custos.
+
+## 05/11/2026 — CHG-001 — autenticação privada (implementada localmente, aceite remoto pendente)
+
+Por solicitação do proprietário, substituído o cadastro público e a conta com alternância livre de papéis por sete contas independentes provisionadas administrativamente, login por username e permissões admin/master/player. Mestre Marcris é admin; Mestre Carlos é master; cinco contas são player. Troca de senha inicial é obrigatória. Impacta R-01, R-02 e autorização dos demais requisitos; o Documento Mestre permanece preservado. Migração 001 já aplicada e imutável nesta entrega; alterações em 002. Backend em Edge Function e controle de acesso live no PostgreSQL. Procedimentos e limites de validação em AUTH_PRIVADA.md. Nenhuma migração, publicação ou criação de conta remota executada.

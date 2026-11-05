@@ -1,107 +1,35 @@
-# MESA 🎲 — Fundação 0.1
+# MESA 🎲 — base privada
 
-Primeira entrega do projeto MESA: plataforma de RPG online independente, com foco inicial em campanhas de **Ordem Paranormal RPG** e **Sobrevivendo ao Horror**.
+Plataforma de RPG online para um grupo fechado, com React, Vite, JavaScript, Bootstrap e Supabase Auth/PostgreSQL. Personagens pessoais, campanhas, convites e instâncias de fichas; tabletop, Storage, Realtime e tokens inteligentes continuam futuros.
 
-> **Este repositório NÃO contém ainda o catálogo validado dos livros, automações oficiais, tabletop, imagens de tokens ou conteúdos protegidos.** Não use os campos de PV manuais como cálculos oficiais. O documento mestre (baseline 1.0) continua sendo a referência do produto completo.
+## Configuração da autenticação
 
-## Stack
+Siga **[AUTH_PRIVADA.md](docs/AUTH_PRIVADA.md)**: arquitetura, sete contas oficiais, variáveis, migração incremental, publicação da Edge Function, provisionamento interativo e testes pendentes.
 
-- React 19 + Vite + JavaScript
-- React Router (rotas)
-- Bootstrap e CSS (componentes visuais)
-- Supabase Auth + PostgreSQL + RLS
-- Deploy futuro: Vercel
-- Futuro: Supabase Storage, Realtime Broadcast e React Konva
+**As migrações 001 e 002 já foram aplicadas pelo proprietário. Não as reexecute nem altere retroativamente.** A identificação interna agora usa aliases + de um Gmail pessoal configurado apenas no ambiente administrativo, sem domínio próprio. A Edge Function e as sete contas ainda precisam de publicação/provisionamento autorizados e validação real. Veja AUTH_PRIVADA.md; não é necessário repetir login/link da CLI.
 
-## Funcionalidades nesta versão
+A tela inicial oferece username/senha. Cadastro público e alternância livre de papéis foram substituídos por contas administradas pelo proprietário e roles admin/master/player. Cada conta tem biblioteca própria. O mestre edita a cópia de campanha, preservando o original do jogador. A senha temporária precisa ser trocada antes de acessar dados de jogo.
 
-- Uma conta que pode operar nos modos **Jogador** e **Mestre**.
-- Login/cadastro por e-mail e senha.
-- Personagens pessoais ilimitados com identidade, conceito e opção de pacote de regras (sem validação de regras ainda).
-- Mestre cria campanhas e gera convites revogáveis com 7 dias de validade e até 20 usos.
-- Jogador entra pelo convite e vincula **uma cópia independente** de um personagem pessoal.
-- Mestre vê/edita instâncias vinculadas, incluindo campos manuais de PV, e cria NPCs/criaturas em rascunho.
-- RLS: jogadores não podem consultar fichas vinculadas de outras pessoas nem alterar os dados do mestre.
-- Rotas preparadas para convites externos e deploy SPA.
+## Desenvolvimento local
 
-## 1. Preparar o ambiente
-
-Instale Node.js LTS (recomendado Node 22 ou superior), VS Code e Git.
-
-Na pasta do projeto:
-
-```bash
-npm install
-```
-
-## 2. Criar projeto no Supabase
-
-1. Acesse https://supabase.com/dashboard e crie um projeto chamado `mesa-rpg`.
-2. Escolha região próxima dos jogadores e defina uma senha forte de banco (guarde-a; não é a senha dos usuários).
-3. Vá em **SQL Editor** > **New query**.
-4. Abra `supabase/migrations/001_initial.sql`, copie TODO o conteúdo, cole no SQL Editor e execute **Run** **uma única vez**.
-5. Em **Authentication** > **Providers** > **Email**, mantenha Email habilitado. Para teste, recomenda-se manter **Confirm email** ligado: depois do cadastro, confirme pelo link do e-mail.
-6. Em **Authentication** > **URL Configuration**, defina `http://localhost:5173` como **Site URL** para desenvolvimento local. Adicione `http://localhost:5173/**` em **Redirect URLs**, se necessário.
-7. Clique em **Connect** no projeto Supabase (ou acesse **Project Settings** > **API Keys**). Pegue **Project URL** e **Publishable key**.
-8. Copie `.env.example` para `.env.local` e substitua os valores:
-
-```dotenv
-VITE_SUPABASE_URL=https://SEU-PROJETO.supabase.co
-VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_SUA_CHAVE
-```
-
-**Jamais** coloque `service_role`, `sb_secret_...` ou senha do banco em arquivos do front-end, no Git ou em variáveis `VITE_`.
-
-## 3. Rodar
+Node 22 ou superior. Instale as dependências com `npm ci`. Configure apenas URL e chave publicável/anon do Supabase em `.env.local`, seguindo `.env.example`. Sem configuração, a aplicação mostra instruções de preparo. A Edge Function e a migração 002 precisam estar configuradas para autenticar.
 
 ```bash
 npm run dev
+npm run build
+npm test
 ```
 
-Acesse `http://localhost:5173`. Sem `.env.local`, o site exibe uma tela de configuração (não tenta se conectar a um banco inexistente).
+Os testes usam fixtures locais e não comprovam login real no Supabase. Para revisar o plano das sete contas sem chamadas de rede:
 
-## 4. Testar o fluxo completo
+```bash
+npm run accounts:plan
+```
 
-Ideal: use **dois e-mails diferentes** e dois navegadores (ou navegador normal + anônimo).
+O provisionamento real exige credenciais administrativas locais, terminal interativo e autorização do proprietário. Veja o procedimento completo em AUTH_PRIVADA.md. Nunca colocar service_role, secret key ou senhas em variáveis VITE_, no frontend, Git ou logs.
 
-**Mestre**
-1. Cadastre a conta e confirme o e-mail, se solicitado.
-2. Entre como Mestre, crie uma campanha.
-3. Abra a campanha > **Gerar convite** > **Copiar**.
+## Escopo e documentação
 
-**Jogador**
-4. Abra o link no outro navegador, crie outra conta e confirme o e-mail.
-5. Crie um personagem pessoal, selecionando um conjunto de regras compatível.
-6. Aceite o convite: será criada uma cópia em `campaign_characters`.
+A ficha atual é parcial: identidade/conceito no original, nome/notas/PV manuais na instância. Campanhas têm criação/consulta e convites; NPCs/criaturas são rascunhos. Não há catálogo validado dos livros, automações oficiais, tabletop ou tokens. PV manual não é cálculo oficial.
 
-**Mestre**
-7. Atualize a campanha e abra a ficha vinculada; altere nome ou PV manualmente.
-
-**Jogador**
-8. Volte à campanha para ver sua cópia; abra sua ficha pessoal e confirme que o original **não mudou**.
-
-## Próximas etapas
-
-- 0.2: construtor de ficha e catálogo autorizado, separado por livro/versão.
-- 0.3: permissões detalhadas, auditoria e revisões de ficha.
-- 0.4: biblioteca de mapas/tokens no Supabase Storage.
-- 0.5: editor 2D com React Konva, cenas publicadas/ocultas.
-- 0.6: Realtime seguro, sincronização e reconexão.
-- 0.7: tokens inteligentes, estados, variações de imagem e overrides do mestre.
-- 0.8: motor de dados, iniciativa, combate e testes de regras.
-
-A ordem acima é técnica, **não substitui** os requisitos do PDF. Qualquer mudança será registrada antes de ser incorporada.
-
-## Segurança e notas
-
-- O cliente publica apenas a URL e a chave publicável do Supabase, que deve ser protegida por RLS.
-- As tabelas têm políticas específicas; ingresso em campanha só acontece pela função RPC transacional.
-- Convites são UUIDs aleatórios, expiram e podem ser revogados.
-- A função de preview de convite mostra apenas o nome, descrição e pacote de regras: use descrições não secretas.
-- Um personagem só pode estar vinculado uma vez por jogador e campanha nesta etapa.
-- Autorização não depende dos botões da interface; ocorre no banco.
-- Antes de abrir a plataforma ao público, revisar políticas, registrar alterações de fichas, validar fluxos de confirmação e atualizar termos/privacidade.
-
-## Auditoria da base 0.1
-
-Consulte [o relatório de auditoria](docs/AUDITORIA_0.1.md) para correções, limitações e verificações pendentes. Antes da primeira configuração, use a migração 001 corrigida. Se a versão anterior já tiver sido aplicada, não a execute novamente: será necessária uma migração incremental compatível com o banco existente.
+O Documento Mestre em docs continua sendo a referência do produto completo, preservada. Mudanças de escopo ficam em [DECISOES.md](docs/DECISOES.md). [AUDITORIA_0.1.md](docs/AUDITORIA_0.1.md) registra a auditoria anterior à autenticação privada; suas instruções antigas de cadastro/instalação são substituídas por AUTH_PRIVADA.md. Consultar também [LICENCIAMENTO.md](LICENCIAMENTO.md) antes de incorporar conteúdo dos livros.

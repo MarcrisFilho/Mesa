@@ -5,3 +5,12 @@ dist/
 !.env.example
 .DS_Store
 *.log
+
+!.env.admin.example
+
+.env.local
+.env.admin.local
+.env.functions.local
+
+# Estado local gerado pelo Supabase CLI
+supabase/.temp/

@@ -5,12 +5,13 @@ import { useAuth } from '../context/AuthContext'
 import { Empty, SectionHeading, Spinner, Tag } from '../components/UI'
 import Shell from '../components/Shell'
 import { supabase } from '../lib/supabase'
+import { accountMode } from '../../supabase/functions/_shared/account'
 import { errorMessage, shortDate } from '../lib/utils'
 
 export default function Dashboard() {
   const [params] = useSearchParams()
-  const mode = params.get('modo') === 'mestre' ? 'mestre' : 'jogador'
-  const { user } = useAuth()
+  const { user, account } = useAuth()
+  const mode = accountMode(account) === 'mestre' && params.get('modo') !== 'jogador' ? 'mestre' : 'jogador'
   const [characters, setCharacters] = useState([])
   const [campaigns, setCampaigns] = useState([])
   const [joined, setJoined] = useState([])
