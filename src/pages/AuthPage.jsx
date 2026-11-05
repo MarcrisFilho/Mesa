@@ -10,7 +10,13 @@ export default function AuthPage() {
   const [params] = useSearchParams()
   const mode = params.get('modo') === 'mestre' ? 'mestre' : 'jogador'
   const next = params.get('next')
-  const destination = next?.startsWith('/') && !next.startsWith('//') ? next : `/app?modo=${mode}`
+  let destination = `/app?modo=${mode}`
+  try {
+    const candidate = new URL(next, window.location.origin)
+    if (next?.startsWith('/') && candidate.origin === window.location.origin && candidate.pathname !== '/auth') {
+      destination = candidate.pathname + candidate.search + candidate.hash
+    }
+  } catch { /* Usar o painel se o destino for inválido. */ }
   const { user } = useAuth()
   const navigate = useNavigate()
   const [register, setRegister] = useState(false)
@@ -27,7 +33,8 @@ export default function AuthPage() {
     e.preventDefault(); setError(''); setMessage(''); setBusy(true)
     try {
       if (register) {
-        const { data, error } = await supabase.auth.signUp({ email, password, options: { data: { display_name: name.trim() }, emailRedirectTo: window.location.origin } })
+        const emailRedirectTo = `${window.location.origin}/auth?modo=${mode}&next=${encodeURIComponent(destination)}`
+        const { data, error } = await supabase.auth.signUp({ email, password, options: { data: { display_name: name.trim() }, emailRedirectTo } })
         if (error) throw error
         if (data.session) navigate(destination, { replace: true })
         else setMessage('Conta solicitada! Confira seu e-mail para confirmar o cadastro. Depois, volte e faça login.')

@@ -95,7 +95,8 @@ create table public.campaign_characters (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint campaign_character_owner_kind check (
-    (kind = 'player_character' and owner_id is not null)
+    -- Após excluir a conta, preservar a instância sob controle do mestre.
+    (kind = 'player_character')
     or (kind <> 'player_character' and owner_id is null)
   )
 );
@@ -175,7 +176,8 @@ create policy invites_delete_master on public.campaign_invites for delete to aut
   using (private.is_campaign_master(campaign_id));
 
 create policy campaign_characters_select_allowed on public.campaign_characters for select to authenticated
-  using (owner_id = (select auth.uid()) or private.is_campaign_master(campaign_id));
+  using ((owner_id = (select auth.uid()) and private.is_campaign_member(campaign_id))
+    or private.is_campaign_master(campaign_id));
 create policy campaign_characters_insert_master on public.campaign_characters for insert to authenticated
   with check (private.is_campaign_master(campaign_id)
     and kind in ('npc','creature','other') and owner_id is null and source_character_id is null);
@@ -196,7 +198,7 @@ language sql stable security definer set search_path = '' as $$
   where i.invite_code = p_code and i.is_active = true
     and i.expires_at > now() and i.uses < i.max_uses;
 $$;
-revoke all on function public.preview_campaign_invite(uuid) from public;
+revoke all on function public.preview_campaign_invite(uuid) from public, anon, authenticated;
 grant execute on function public.preview_campaign_invite(uuid) to anon, authenticated;
 
 -- Join é transacional e serializado por bloqueio do convite.
@@ -244,15 +246,32 @@ begin
   return v_campaign.id;
 end;
 $$;
-revoke all on function public.join_campaign_by_code(uuid, uuid) from public;
+revoke all on function public.join_campaign_by_code(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.join_campaign_by_code(uuid, uuid) to authenticated;
 
--- Tornar as grants explícitas (RLS continua sendo a barreira por registro).
-grant select, update on public.profiles to authenticated;
-grant select, insert, update, delete on public.characters to authenticated;
-grant select, insert, update, delete on public.campaigns to authenticated;
+-- Remover grants herdadas do projeto, inclusive TRUNCATE (não protegido por RLS).
+revoke all on public.profiles, public.characters, public.campaigns,
+  public.campaign_members, public.campaign_invites, public.campaign_characters
+  from public, anon, authenticated;
+-- RLS escolhe as linhas; grants por coluna impedem reatribuir vínculos/IDs.
+grant select on public.profiles to authenticated;
+grant update (display_name) on public.profiles to authenticated;
+grant select, delete on public.characters to authenticated;
+grant insert (owner_id, name, concept, ruleset, sheet_data) on public.characters to authenticated;
+grant update (name, concept, ruleset, sheet_data) on public.characters to authenticated;
+grant select, delete on public.campaigns to authenticated;
+grant insert (owner_id, name, description, rule_pack) on public.campaigns to authenticated;
+grant update (name, description, rule_pack) on public.campaigns to authenticated;
 grant select on public.campaign_members to authenticated;
-grant select, insert, update, delete on public.campaign_invites to authenticated;
-grant select, insert, update, delete on public.campaign_characters to authenticated;
+grant select, delete on public.campaign_invites to authenticated;
+grant insert (campaign_id, created_by) on public.campaign_invites to authenticated;
+grant update (is_active) on public.campaign_invites to authenticated;
+grant select, delete on public.campaign_characters to authenticated;
+grant insert (campaign_id, kind, name, notes, sheet_data) on public.campaign_characters to authenticated;
+grant update (name, notes, sheet_data) on public.campaign_characters to authenticated;
+
+revoke all on function private.touch_updated_at(), private.on_auth_user_created(),
+  private.is_campaign_master(uuid), private.is_campaign_member(uuid) from public, anon, authenticated;
+grant execute on function private.is_campaign_master(uuid), private.is_campaign_member(uuid) to authenticated;
 
 commit;

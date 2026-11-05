@@ -18,9 +18,11 @@ function RequireAuth({ children }) {
   return children
 }
 function RoutedApp() {
-  const { loading } = useAuth()
+  const { loading, user } = useAuth()
+  const location = useLocation()
   if (loading) return <Spinner text="Iniciando o MESA..." />
-  return <Routes>
+  // Descartar rascunhos e respostas da tela anterior ao mudar conta/objeto/modo.
+  return <Routes key={`${user?.id ?? 'anon'}:${location.pathname}:${location.search}`}>
     <Route path="/" element={<Home/>} />
     <Route path="/auth" element={<AuthPage/>} />
     <Route path="/app" element={<RequireAuth><Dashboard/></RequireAuth>} />

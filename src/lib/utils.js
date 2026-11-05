@@ -10,3 +10,7 @@ export function errorMessage(error) {
   return message
 }
 export function inviteUrl(code) { return `${window.location.origin}/convite/${code}` }
+// JSON de fichas pode vir de clientes externos; nunca renderizar objetos como PV.
+export function manualResource(value) {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
+}

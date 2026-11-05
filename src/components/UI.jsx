@@ -1,11 +1,30 @@
 import { Link } from 'react-router-dom'
+import { useEffect, useRef } from 'react'
 import { ChevronRight, Dices, LoaderCircle, ShieldCheck } from 'lucide-react'
 
 export function Brand({ to = '/' }) {
   return <Link to={to} className="brand" aria-label="MESA, início"><span className="brand-mark"><Dices size={19}/></span><span>MESA<span className="brand-period">.</span></span></Link>
 }
 export function Spinner({ text = 'Carregando...' }) {
-  return <div className="waiting"><LoaderCircle className="spinner-icon" size={22}/><span>{text}</span></div>
+  return <div className="waiting" role="status"><LoaderCircle className="spinner-icon" size={22}/><span>{text}</span></div>
+}
+export function Modal({ children, onClose }) {
+  const ref = useRef(null)
+  useEffect(() => {
+    const dialog = ref.current
+    const previous = document.activeElement
+    dialog.showModal()
+    const overflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      dialog.close()
+      document.body.style.overflow = overflow
+      previous?.focus()
+    }
+  }, [])
+  return <dialog ref={ref} className="modal-overlay" aria-label="Editar ficha de campanha"
+    onCancel={e => { e.preventDefault(); onClose() }}
+    onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>{children}</dialog>
 }
 export function Empty({ icon: Icon = Dices, title, description, action }) {
   return <div className="empty"><Icon size={35} strokeWidth={1.5}/><h3>{title}</h3><p>{description}</p>{action}</div>
