@@ -1,5 +1,7 @@
 # Autenticação privada — implantação e validação
 
+> Atualização da Etapa 02 (05/11/2026): o proprietário informou publicação e sete contas funcionando, com 001/002/003 aplicadas manualmente. A 003 removeu o trigger mesa_managed_creation e sua função require_managed_creation; as descrições abaixo desse trigger e do provisionamento pendente são históricas. Não reexecutar migrations nem provisionar novamente. Hook, signup desativado no serviço e managed_accounts continuam essenciais. A inspeção de catálogo/histórico e o próximo procedimento seguro estão em [FUNDACAO_ETAPA_02.md](FUNDACAO_ETAPA_02.md). Nenhum fluxo de Auth foi alterado nesta etapa.
+
 Data: 05/11/2026. Estado remoto informado pelo proprietário: 001 e 002 aplicadas, Custom Access Token Hook ativado, cadastro público desabilitado, CLI autenticada e projeto vinculado. Não é necessário repetir login/link nem executar migrations novamente. Edge Function ainda não publicada e sete contas ainda não provisionadas, segundo esse estado informado.
 
 Esta adaptação usa aliases + de um Gmail pessoal. Não executou operações remotas nem verificou credenciais reais. Migrations 001/002 e permissões permanecem inalteradas; não foi necessária uma 003. As demais alterações locais preexistentes do projeto foram preservadas.

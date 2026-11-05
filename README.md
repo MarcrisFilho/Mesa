@@ -6,7 +6,9 @@ Plataforma de RPG online para um grupo fechado, com React, Vite, JavaScript, Boo
 
 Siga **[AUTH_PRIVADA.md](docs/AUTH_PRIVADA.md)**: arquitetura, sete contas oficiais, variáveis, migração incremental, publicação da Edge Function, provisionamento interativo e testes pendentes.
 
-**As migrações 001 e 002 já foram aplicadas pelo proprietário. Não as reexecute nem altere retroativamente.** A identificação interna agora usa aliases + de um Gmail pessoal configurado apenas no ambiente administrativo, sem domínio próprio. A Edge Function e as sete contas ainda precisam de publicação/provisionamento autorizados e validação real. Veja AUTH_PRIVADA.md; não é necessário repetir login/link da CLI.
+**As migrações 001, 002 e 003 já foram aplicadas manualmente pelo proprietário. Não as reexecute nem altere retroativamente.** O proprietário informou que a publicação e as sete contas estão funcionando. A identificação interna usa aliases + de um Gmail pessoal configurado apenas no ambiente administrativo. Não repetir provisionamento/login/link da CLI.
+
+A [fundação da Etapa 02](docs/FUNDACAO_ETAPA_02.md) está preparada localmente, sem implantação: contratos versionados, Criações, instâncias e imagens privadas. O histórico remoto da CLI ainda não registra 001–003; seguir o procedimento de reconciliação documentado antes de qualquer migração nova. A UI existente permanece inalterada.
 
 A tela inicial oferece username/senha. Cadastro público e alternância livre de papéis foram substituídos por contas administradas pelo proprietário e roles admin/master/player. Cada conta tem biblioteca própria. O mestre edita a cópia de campanha, preservando o original do jogador. A senha temporária precisa ser trocada antes de acessar dados de jogo.
 

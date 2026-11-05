@@ -1,0 +1,67 @@
+[
+  {
+    "kind": "sheet",
+    "valid": true,
+    "note": "Ficha manual fictícia; nome/conceito/retrato ficam fora deste JSON.",
+    "data": {
+      "schema_version": 1,
+      "rules": { "system": "mesa-manual", "version": "rascunho-1", "modules": [], "options": {} },
+      "identity": { "history": "Exemplo original, sem regras oficiais.", "affinity": "realidade" },
+      "attributes": { "agility": { "base": null, "modifiers": [] } },
+      "skills": [],
+      "resources": { "pv": { "current": null, "max": null }, "foco_customizado": { "current": 2, "max": 4, "enabled": true } },
+      "combat": {}, "progression": [], "effects": [], "conditions": [], "annotations": [], "modules": {}, "extensions": {}
+    }
+  },
+  {
+    "kind": "creation", "valid": true,
+    "note": "Conteúdo personalizado sem elemento paranormal obrigatório.",
+    "data": {
+      "schema_version": 1, "name": "Lanterna de exemplo", "type": "custom:tool", "description": "Objeto fictício cadastrado manualmente.",
+      "secondary_elements": [],
+      "rules": { "system": "mesa-manual", "version": "rascunho-1", "modules": [], "options": {} },
+      "mechanics": { "fields": { "cor": "cinza", "cargas": 3 } }, "effects": []
+    }
+  },
+  {
+    "kind": "effect", "valid": true,
+    "note": "Ajuste manual fictício, não uma fórmula oficial nem uma operação já executada.",
+    "data": {
+      "schema_version": 1, "id": "ajuste_manual", "source": { "id": "exemplo", "version": "1" },
+      "target": { "kind": "defense", "key": "base" }, "operation": "add", "value": 2,
+      "bonus_type": "manual", "trigger": "always", "duration": { "unit": "until_removed" }, "conditions": [],
+      "priority": 0, "stacking": "stack", "active": true
+    }
+  },
+  {
+    "kind": "effect", "valid": false,
+    "note": "Operação desconhecida e valor string: recusados por JS e PostgreSQL.",
+    "data": {
+      "schema_version": 1, "id": "invalido", "source": { "id": "exemplo", "version": "1" },
+      "target": { "kind": "defense", "key": "base" }, "operation": "run_script", "value": "2",
+      "bonus_type": "manual", "trigger": "always", "duration": { "unit": "until_removed" }, "conditions": [],
+      "priority": 0, "stacking": "stack", "active": true
+    }
+  },
+  {
+    "kind": "creation", "valid": false,
+    "note": "Dados de dano devem ser estruturados; propriedades arbitrárias não são executadas.",
+    "data": {
+      "schema_version": 1, "name": "Exemplo inválido", "type": "weapon", "description": "",
+      "secondary_elements": [], "rules": { "system": "mesa-manual", "version": "1", "modules": [], "options": {} },
+      "mechanics": { "damage": "qualquer expressão de código" }, "effects": []
+    }
+  },
+  {
+    "kind": "roll", "valid": true,
+    "note": "Registro hipotético serializável. Validade estrutural não prova resultado; ainda não há endpoint de gravação.",
+    "data": {
+      "schema_version": 1, "id": "00000000-0000-4000-8000-000000000001",
+      "character_id": "00000000-0000-4000-8000-000000000002", "actor_id": "00000000-0000-4000-8000-000000000003",
+      "command_id": "00000000-0000-4000-8000-000000000004", "at": "2026-11-05T12:00:00Z", "type": "manual",
+      "rules": { "system": "mesa-manual", "version": "1", "modules": [], "options": {} },
+      "expression": [{ "count": 1, "sides": 6, "modifier": 0 }], "dice": [{ "sides": 6, "result": 4, "selected": true }],
+      "modifiers": [], "result": 4, "character_revision": 1, "engine_version": "exemplo-nao-implementado", "visibility": "owner"
+    }
+  }
+]
