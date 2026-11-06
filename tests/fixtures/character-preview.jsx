@@ -2,6 +2,7 @@
 import React,{useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {BrowserRouter} from 'react-router-dom'
+import CharacterCreator from '../../src/components/character/CharacterCreator'
 import CharacterSheet from '../../src/components/character/CharacterSheet'
 import {emptySheet,basicSkills} from '../../src/domain/character-sheet'
 import '../../src/styles.css'
@@ -44,7 +45,7 @@ const client={
  }}},
 }
 function Preview(){
- const [generation,setGeneration]=useState(0)
- return <BrowserRouter><div style={{padding:8,background:'#30353e',textAlign:'center',fontSize:12}}>PRÉVIA LOCAL · DADOS FICTÍCIOS · SEM SUPABASE OU GRAVAÇÕES REMOTAS</div><div className="shell"><aside className="sidebar"><strong>MESA</strong><p className="hint">Prévia da ficha</p></aside><div className="workspace"><main className="workspace-main"><CharacterSheet key={generation} row={structuredClone(row)} table="characters" client={client} editable={!new URLSearchParams(location.search).has('readonly')} backTo="/" onReload={()=>setGeneration(x=>x+1)} onDeleted={()=>{}}/></main></div></div></BrowserRouter>
+ const [generation,setGeneration]=useState(0),[creating,setCreating]=useState(new URLSearchParams(location.search).has('create'))
+ return <BrowserRouter><div style={{padding:8,background:'#30353e',textAlign:'center',fontSize:12}}>PRÉVIA LOCAL · DADOS FICTÍCIOS · SEM SUPABASE OU GRAVAÇÕES REMOTAS</div><div className="shell"><aside className="sidebar"><strong>MESA</strong><p className="hint">Prévia da ficha</p></aside><div className="workspace"><main className="workspace-main">{creating?<CharacterCreator player="Jogador de teste local" onCancel={()=>setCreating(false)} onCreate={async draft=>{row={...row,...draft,revision:1};setCreating(false)}}/>:<CharacterSheet key={generation} row={structuredClone(row)} table="characters" client={client} editable={!new URLSearchParams(location.search).has('readonly')} backTo="/" onReload={()=>setGeneration(x=>x+1)} onDeleted={()=>{}}/>}</main></div></div></BrowserRouter>
 }
 createRoot(document.getElementById('root')).render(<Preview/> )

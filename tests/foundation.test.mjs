@@ -1,3 +1,4 @@
+import { creationDraft,finishCreation } from '../src/domain/character-creation.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -131,6 +132,18 @@ test('Foundation migration: local PostgreSQL authorization, preservation and Sto
   for(const example of documentedExamples) assert.equal((await one('select private.valid_document($1,$2) ok',[example.kind,example.data])).ok,example.valid,example.note)
   await assert.rejects(create(null,{...creation(),effects:[{...effect(),operation:'execute'}]}),/check constraint/)
   await assert.rejects(create(null,{...creation(),mechanics:{damage:'arbitrary-code()'}}),/check constraint/)
+ })
+ await t.test('Connected creator payload persists and reloads through deployed v1 SQL contract',async()=>{
+  await user(2)
+  const draft=creationDraft('Local fixture'),s=draft.sheet_data
+  draft.name='Connected fixture';s.attributes.agility.base=3;s.attributes.vigor.base=3
+  s.identity.class={id:'combatente',label:'Combatente',version:'manual-1'}
+  s.identity.origin={id:'custom-origin',label:'Fixture',version:'mesa-origin-v1'}
+  Object.assign(s.modules.origin_v1,{description:'Fixture',ability:'Fixture',skill_1:'acrobacia',skill_2:'investigacao',effects:JSON.stringify([{id:'fixture',kind:'skill',target:'acrobacia',value:2,context:''}])})
+  const prepared=finishCreation(draft)
+  const created=await one('insert into public.characters(owner_id,name,concept,ruleset,sheet_data) values($1,$2,$3,$4,$5) returning id',[id(2),prepared.name,prepared.concept,prepared.ruleset,prepared.sheet_data])
+  assert.deepEqual((await one('select sheet_data from public.characters where id=$1',[created.id])).sheet_data,prepared.sheet_data)
+  await user(3);assert.equal((await db.query('select id from public.characters where id=$1',[created.id])).rows.length,0)
  })
  await t.test('Conditional revision prevents stale sheet writes; reopening keeps confirmed data',async()=>{
   await user(2)

@@ -10,4 +10,4 @@ await writeFile(join(dir,'index.html'),'<html lang="pt-BR"><meta charset="utf-8"
 createServer(async(req,res)=>{
  const name=req.url.split('?')[0],file=['/preview.js','/preview.css'].includes(name)?name.slice(1):'index.html'
  try{res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':'text/html');res.end(await readFile(join(dir,file)))}catch{res.statusCode=404;res.end()}
-}).listen(5177,'127.0.0.1',()=>console.log('Prévia fictícia local: http://127.0.0.1:5177 · ?readonly / ?conflict / ?fail'))
+}).listen(5177,'127.0.0.1',()=>console.log('Prévia fictícia local: http://127.0.0.1:5177 · ?create / ?readonly / ?conflict / ?fail'))

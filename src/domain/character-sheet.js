@@ -1,3 +1,4 @@
+import { originEffects } from './rules/origin.js'
 import { contracts, matchesSchema, validateDocument } from './contracts.js'
 import { BASIC_SKILLS } from './rules/registry.js'
 import { materializeResources } from './rules/character-calculations.js'
@@ -13,6 +14,7 @@ export function basicSkills(existing=[]) {
 export function adaptSheet(raw) {
  if(raw?.schema_version!==undefined) {
   if(!validateDocument('sheet',raw)) return {sheet:null,legacy:false,error:'Versão ou estrutura de ficha não suportada. Os dados não foram alterados.'}
+  try {originEffects(raw)} catch(e) {return {sheet:null,legacy:false,error:e.message+' Exporte os dados para revisão; nada foi alterado.'}}
   return {sheet:structuredClone(raw),legacy:false}
  }
  const sheet=emptySheet(), original=raw ?? {}
@@ -48,6 +50,7 @@ export function prepareSheetSave(draft, previous) {
  const result=structuredClone(draft)
  result.name=result.name.trim()
  if(!result.name || result.name.length>90 || result.concept.length>1000) throw new Error('Revise nome (até 90) e conceito (até 1.000 caracteres).')
+ originEffects(result.sheet_data)
  result.sheet_data=materializeResources(result.sheet_data)
  if(!validateDocument('sheet',result.sheet_data)) throw new Error('A ficha contém campos inválidos ou excede os limites do contrato. O rascunho foi preservado.')
  const before=previous.sheet_data?.identity ?? {}, after=result.sheet_data.identity

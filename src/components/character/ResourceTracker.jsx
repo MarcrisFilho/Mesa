@@ -16,13 +16,14 @@ export default function ResourceTracker({sheet,change,report}) {
  }
  return <section className="sheet-section"><h2>Recursos</h2>{keys.map(key=>{
   const r=sheet.resources[key]??{},c=sheet.modules[`resource_${key}`]??{},calc=calculateResource(sheet,key)
-  return <div className="resource-tracker" key={key}>
+  return <div className={`resource-tracker resource-${key}`} key={key}>
    <div className="resource-title"><strong>{r.label||({pv:'PV',pe:'PE',sanidade:'Sanidade'}[key]??key)}</strong><span>{r.current??'—'} / {calc.effective??'—'}</span></div>
-   <div className="sheet-pair"><NumberField label={`${key} atual`} value={r.current} onChange={v=>v===null?update(key,{current:null}):apply(key,v,true)}/><NumberField label={`${key} temporário`} value={r.temporary} min={0} onChange={v=>update(key,{temporary:v})}/></div>
+
    <div className="resource-actions"><NumberField label={`Quantidade ${key}`} value={amounts[key]??1} min={0} onChange={v=>setAmounts(a=>({...a,[key]:v}))}/><button type="button" className="btn btn-outline" onClick={()=>apply(key,-(amounts[key]??1))}>{key==='pv'?'Dano':key==='pe'?'Gastar':'Perder'}</button><button type="button" className="btn btn-outline" onClick={()=>apply(key,amounts[key]??1)}>Recuperar</button></div>
-   <details><summary>Máximo {calc.effective??'—'} · cálculo e ajustes</summary>
+   <details><summary>Ajustar valores e cálculo</summary>
+   <div className="sheet-pair"><NumberField label={`${key} atual`} value={r.current} onChange={v=>v===null?update(key,{current:null}):apply(key,v,true)}/><NumberField label={`${key} temporário`} value={r.temporary} min={0} onChange={v=>update(key,{temporary:v})}/></div>
     <SelectField label="Modo do máximo" value={c.mode??'manual'} onChange={v=>configure(key,{mode:v})}><option value="manual">Manual</option><option value="automatic">Classe · referência comunitária</option><option value="custom">Fórmula personalizada</option></SelectField>
-    {(c.mode??'manual')==='manual'&&<NumberField label="Máximo-base manual" value={c.manual_base??r.max} min={0} onChange={v=>configure(key,{manual_base:v})}/>}
+    {(c.mode??'manual')==='manual'&&<NumberField label="Máximo-base manual" value={Object.hasOwn(c,'manual_base')?c.manual_base:r.max} min={0} onChange={v=>configure(key,{manual_base:v})}/>}
     {c.mode==='custom'&&<><div className="sheet-pair"><NumberField label="Inicial" value={c.initial} onChange={v=>configure(key,{initial:v})}/><NumberField label="Ganho por avanço" value={c.gain} onChange={v=>configure(key,{gain:v})}/></div><SelectField label="Atributo adicional" value={c.attribute??''} onChange={v=>configure(key,{attribute:v})}><option value="">Nenhum</option>{ATTRIBUTES.map(([k,,n])=><option key={k} value={k}>{n}</option>)}</SelectField><CheckField label="Somar atributo em cada etapa (retroativo)" value={c.attribute_per_step} onChange={v=>configure(key,{attribute_per_step:v})}/></>}
     <NumberField label="Ajuste manual no máximo" value={c.adjustment??0} onChange={v=>configure(key,{adjustment:v??0})}/>
     <dl className="calculation"><dt>Inicial</dt><dd>{calc.initial??'—'}</dd><dt>Ganhos</dt><dd>{calc.growth}</dd><dt>Atributos</dt><dd>{calc.attribute}</dd><dt>Base calculada</dt><dd>{calc.calculated??'—'}</dd><dt>Ajuste</dt><dd>{calc.adjustment}</dd><dt>Efetivo</dt><dd>{calc.effective??'—'}</dd></dl>

@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams, useNavigate } from 'react-router-dom'
 import { BookOpen, Plus, ScrollText, Shield, Swords } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { Empty, SectionHeading, Spinner, Tag } from '../components/UI'
 import Shell from '../components/Shell'
+import CharacterCreator from '../components/character/CharacterCreator'
 import { supabase } from '../lib/supabase'
 import { accountMode } from '../../supabase/functions/_shared/account'
 import { errorMessage, shortDate } from '../lib/utils'
 
 export default function Dashboard() {
   const [params] = useSearchParams()
+  const navigate = useNavigate()
   const { user, account } = useAuth()
   const mode = accountMode(account) === 'mestre' && params.get('modo') !== 'jogador' ? 'mestre' : 'jogador'
   const [characters, setCharacters] = useState([])
@@ -21,7 +23,6 @@ export default function Dashboard() {
   const [search, setSearch] = useState('')
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
-  const [concept, setConcept] = useState('')
   const [description, setDescription] = useState('')
   const [rules, setRules] = useState('base')
 
@@ -48,21 +49,30 @@ export default function Dashboard() {
   async function create(e) {
     e.preventDefault(); setBusy(true); setError('')
     try {
-      const { error } = mode === 'jogador'
-        ? await supabase.from('characters').insert({ owner_id: user.id, name: name.trim(), concept: concept.trim(), ruleset: rules })
-        : await supabase.from('campaigns').insert({ owner_id: user.id, name: name.trim(), description: description.trim(), rule_pack: rules })
+      const { error } = await supabase.from('campaigns').insert({ owner_id: user.id, name: name.trim(), description: description.trim(), rule_pack: rules })
       if (error) throw error
-      setCreating(false); setName(''); setDescription(''); setConcept(''); setRules('base'); await load()
+      setCreating(false); setName(''); setDescription(''); setRules('base'); await load()
     } catch (err) { setError(errorMessage(err)) } finally { setBusy(false) }
+  }
+  async function createCharacter(draft,{verifyOnly=false}={}) {
+    // The database owns UUID generation. A lost response is checked, never blindly retried.
+    const query=verifyOnly
+      ? supabase.from('characters').select('id').eq('owner_id',user.id).contains('sheet_data',{modules:{creation_v1:{request_id:draft.sheet_data.modules.creation_v1.request_id}}}).maybeSingle()
+      : supabase.from('characters').insert({owner_id:user.id,name:draft.name,concept:draft.concept,ruleset:draft.ruleset,sheet_data:draft.sheet_data}).select('id').single()
+    const {data,error}=await query
+    if(error)throw error
+    if(!data)throw new Error('Criação ainda não localizada. Nenhuma nova inserção foi feita. Confira a biblioteca antes de iniciar outra tentativa.')
+    navigate(`/personagens/${data.id}`)
   }
   const isMaster = mode === 'mestre'
   const matching = value => value.toLocaleLowerCase('pt-BR').includes(search.trim().toLocaleLowerCase('pt-BR'))
   const visibleCampaigns = campaigns.filter(c => matching(c.name))
   const visibleCharacters = characters.filter(c => matching(c.name))
   return <Shell mode={mode}>
-    <SectionHeading eyebrow="BIBLIOTECA" title={isMaster ? 'Campanhas' : 'Personagens'} description={isMaster ? 'Campanhas que você administra.' : 'Seu acervo pessoal. As campanhas utilizam cópias independentes.'} action={<button className="btn btn-accent" onClick={() => setCreating(!creating)}><Plus size={17}/> {isMaster ? 'Nova campanha' : 'Novo personagem'}</button>} />
+    <SectionHeading eyebrow="BIBLIOTECA" title={isMaster ? 'Campanhas' : 'Personagens'} description={isMaster ? 'Campanhas que você administra.' : 'Seu acervo pessoal. As campanhas utilizam cópias independentes.'} action={<button className="btn btn-accent" disabled={creating} onClick={() => setCreating(true)}><Plus size={17}/> {isMaster ? 'Nova campanha' : 'Novo personagem'}</button>} />
     {error && <div className="notice notice-error" role="alert">{error}</div>}
-    {creating && <form onSubmit={create} className="creation-card"><div className="creation-head"><div><div className="eyebrow">NOVO REGISTRO</div><h2>{isMaster ? 'Criar campanha' : 'Criar personagem'}</h2></div><button type="button" className="btn btn-outline" onClick={() => setCreating(false)}>Cancelar</button></div><div className="form-grid"><label>{isMaster ? 'Nome da campanha' : 'Nome do personagem'}<input className="form-control" required maxLength={90} value={name} onChange={e => setName(e.target.value)} placeholder={isMaster ? 'O segredo de...' : 'Como seu personagem se chama?'} /></label><label>Conjunto de regras<select className="form-select" value={rules} onChange={e => setRules(e.target.value)}><option value="base">Ordem Paranormal (base)</option><option value="base_survival">Base + Sobrevivendo ao Horror</option></select></label></div><label>{isMaster ? 'Sinopse (opcional)' : 'Conceito (opcional)'}<textarea className="form-control" rows={3} maxLength={1000} value={isMaster ? description : concept} onChange={e => isMaster ? setDescription(e.target.value) : setConcept(e.target.value)} placeholder={isMaster ? 'O que aguarda os jogadores?' : 'Quem é essa pessoa?'} /></label><p className="hint">As opções dos livros ainda não estão cadastradas nesta versão. Este é um registro inicial, não uma ficha validada.</p><button type="submit" disabled={busy} className="btn btn-accent">{busy ? 'Salvando...' : isMaster ? 'Criar campanha' : 'Salvar personagem'}</button></form>}
+    {creating && !isMaster && <CharacterCreator player={account.display_name} onCreate={createCharacter} onCancel={()=>setCreating(false)}/>}
+    {creating && isMaster && <form onSubmit={create} className="creation-card"><div className="creation-head"><div><div className="eyebrow">NOVA CAMPANHA</div><h2>Criar campanha</h2></div><button type="button" className="btn btn-outline" onClick={() => setCreating(false)}>Cancelar</button></div><div className="form-grid"><label>Nome da campanha<input className="form-control" required maxLength={90} value={name} onChange={e => setName(e.target.value)} placeholder="O segredo de..." /></label><label>Conjunto de regras<select className="form-select" value={rules} onChange={e => setRules(e.target.value)}><option value="base">Ordem Paranormal (base)</option><option value="base_survival">Base + Sobrevivendo ao Horror</option></select></label></div><label>Sinopse (opcional)<textarea className="form-control" rows={3} maxLength={1000} value={description} onChange={e => setDescription(e.target.value)} placeholder="O que aguarda os jogadores?" /></label><p className="hint">As opções dos livros ainda não estão cadastradas nesta versão.</p><button type="submit" disabled={busy} className="btn btn-accent">{busy ? 'Salvando...' : 'Criar campanha'}</button></form>}
     {loading ? <Spinner /> : <>
       <div className="library-toolbar"><label className="search-label">Buscar por nome<input type="search" className="form-control" value={search} onChange={e=>setSearch(e.target.value)} placeholder={isMaster ? 'Buscar campanha' : 'Buscar personagem'}/></label><span className="result-count">{isMaster ? visibleCampaigns.length : visibleCharacters.length} {isMaster ? (visibleCampaigns.length === 1 ? 'campanha' : 'campanhas') : (visibleCharacters.length === 1 ? 'personagem' : 'personagens')}</span></div>
       {search && !(isMaster ? visibleCampaigns.length : visibleCharacters.length) && <p className="panel-placeholder" role="status">Nenhum resultado para esta busca.</p>}

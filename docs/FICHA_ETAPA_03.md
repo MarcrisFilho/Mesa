@@ -1,5 +1,7 @@
 # Etapa 03 — ficha interativa (validação local em 05/11/2026)
 
+> Atualização: o [complemento da Etapa 03](REFINAMENTO_ETAPA_03.md) substitui as descrições abaixo sobre a interface de perícias e ausência de rolagens. Consulte-o para criação conectada, motor de origem e validações mais recentes.
+
 ## Entrega e arquitetura
 
 Editor compartilhado entre personagem pessoal e instância de campanha, com três regiões responsivas: identidade/retrato/atributos/recursos, perícias e painéis por abas. React/Vite, Bootstrap e Supabase foram preservados. O Documento Mestre não foi alterado. Não houve commit, push, deploy ou migração remota.

@@ -1,4 +1,5 @@
 import { CLASS_RESOURCES, RESOURCE_RULE, TRAINING } from './registry.js'
+import { originTraining,originBonuses } from './origin.js'
 export const LIMIT = 1000000000
 export function finite(value) { return typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= LIMIT }
 export function parseNumber(text, { nullable=true, min=-LIMIT, max=LIMIT }={}) {
@@ -74,10 +75,12 @@ export function materializeResources(sheet) {
  }
  return result
 }
-export function skillTotal(sheet,skill) {
- const training=editorOptions(sheet).skill_rules==='community-training-2026-11' ? TRAINING[skill.training]?.[1] ?? 0 : 0
+export function skillTotal(sheet,skill,contexts=[]) {
+ const configured=editorOptions(sheet).skill_rules==='community-training-2026-11' ? TRAINING[skill.training]?.[1] ?? 0 : 0
+ const training=originTraining(sheet,skill)?Math.max(5,configured):configured
  const manual=sheet.modules?.skill_adjustments?.[skill.id] ?? 0
- return {training,manual,total:training+skill.bonus+manual-skill.penalty}
+ const sources=originBonuses(sheet,skill,contexts),origin=sources.reduce((sum,e)=>sum+e.value,0)
+ return {training,manual,origin,sources,total:training+skill.bonus+manual+origin-skill.penalty}
 }
 export function defense(sheet) {
  const config=sheet.modules?.combat_config ?? {}, base=config.automatic_defense ? 10 : sheet.combat.defense
