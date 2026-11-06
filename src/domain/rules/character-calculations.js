@@ -1,5 +1,7 @@
 import { CLASS_RESOURCES, RESOURCE_RULE, TRAINING } from './registry.js'
-import { originTraining,originBonuses } from './origin.js'
+import { originTraining } from './origin.js'
+import { collectEffectSources,effectContext } from '../effects/sources.js'
+import { resolveEffects } from '../effects/engine.js'
 export const LIMIT = 1000000000
 export function finite(value) { return typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= LIMIT }
 export function parseNumber(text, { nullable=true, min=-LIMIT, max=LIMIT }={}) {
@@ -10,11 +12,12 @@ export function parseNumber(text, { nullable=true, min=-LIMIT, max=LIMIT }={}) {
  return value
 }
 export const editorOptions = sheet => sheet.modules?.mesa_editor_v1 ?? {}
-export function effectiveAttribute(sheet,key) {
+export function effectiveAttribute(sheet,key,instances=[],includeEffects=true) {
  const base=sheet.attributes?.[key]?.base
  if (!finite(base)) return null
  const adjustment=sheet.modules?.attribute_adjustments?.[key] ?? 0
- return finite(adjustment) && finite(base+adjustment) ? base+adjustment : null
+ if(!finite(adjustment) || !finite(base+adjustment))return null
+ return includeEffects ? resolveEffects({base:base+adjustment,target:{kind:'attribute',key},rules:sheet.rules,sources:collectEffectSources(sheet,instances),context:effectContext(sheet)}).value : base+adjustment
 }
 export function progressionSteps(sheet) {
  const options=editorOptions(sheet)
@@ -24,7 +27,7 @@ export function progressionSteps(sheet) {
  // Public sources do not certify NEX 0/99 or supplementary exceptions: no extrapolation.
  return finite(nex) && nex>=5 && nex<=95 && nex%5===0 ? nex/5 : null
 }
-export function calculateResource(sheet,key) {
+export function calculateResource(sheet,key,instances=[],includeEffects=true) {
  const resource=sheet.resources?.[key] ?? {current:null,max:null}
  const options=editorOptions(sheet), config=sheet.modules?.[`resource_${key}`] ?? {}
  const adjustment=config.adjustment ?? 0
@@ -35,19 +38,22 @@ export function calculateResource(sheet,key) {
   if (options.resource_rules!==RESOURCE_RULE.id || !['nex',undefined].includes(options.progression_mode) || !rule || steps===null) {
    reason='Sem fórmula verificada para esta classe, progressão ou versão. Selecione o modo manual.'; initial=null
   } else {
-   const value=rule[2] ? effectiveAttribute(sheet,rule[2]) : 0
+   const value=rule[2] ? effectiveAttribute(sheet,rule[2],instances,includeEffects) : 0
    if (value===null) { initial=null; reason='Preencha o atributo utilizado no cálculo.' }
    else { initial=rule[0]; growth=(steps-1)*rule[1]; attribute=steps*value }
   }
  } else if (mode==='custom') {
-  const value=config.attribute ? effectiveAttribute(sheet,config.attribute) : 0
+  const value=config.attribute ? effectiveAttribute(sheet,config.attribute,instances,includeEffects) : 0
   if (steps===null || !finite(config.initial) || !finite(config.gain) || value===null) { initial=null; reason='Configure início, ganho, progressão e atributo da fórmula personalizada.' }
   else { initial=config.initial; growth=(steps-1)*config.gain; attribute=value*(config.attribute_per_step ? steps : 1) }
  }
  const calculated=finite(initial) && finite(growth) && finite(attribute) ? initial+growth+attribute : null
- const effective=calculated!==null && finite(adjustment) && finite(calculated+adjustment) && calculated+adjustment>=0 ? calculated+adjustment : null
+ const preliminary=calculated!==null && finite(adjustment) && finite(calculated+adjustment) && calculated+adjustment>=0 ? calculated+adjustment : null
+ const resolution=preliminary===null||!includeEffects?null:resolveEffects({base:preliminary,target:{kind:'resource_max',key},rules:sheet.rules,sources:collectEffectSources(sheet,instances),context:effectContext(sheet)})
+ const effective=resolution?.value??preliminary
+ if(effective!==null && effective<0)reason='Máximo efetivo negativo; revise os efeitos.'
  if(effective===null && !reason) reason='Máximo não configurado ou inválido.'
- return { mode,initial,growth,attribute,adjustment,calculated,effective,steps,reason,current:resource.current,temporary:resource.temporary ?? null }
+ return { mode,initial,growth,attribute,adjustment,calculated,effective:reason&&effective<0?null:effective,resolution,steps,reason,current:resource.current,temporary:resource.temporary ?? null }
 }
 export function changeCurrent(sheet,key,amount,{absolute=false}={}) {
  if(!finite(amount)) throw new Error('Quantidade inválida.')
@@ -66,7 +72,7 @@ export function materializeResources(sheet) {
   if((result.modules?.[`resource_${key}`]?.mode??'manual')==='manual' && result.modules?.[`resource_${key}`]?.manual_base===undefined) {
    result.modules[`resource_${key}`]={...result.modules[`resource_${key}`],manual_base:resource.max}
   }
-  const calc=calculateResource(result,key), config=result.modules?.[`resource_${key}`] ?? {}
+  const calc=calculateResource(result,key,[],false), config=result.modules?.[`resource_${key}`] ?? {}
   if(calc.reason && (config.mode==='automatic' || config.mode==='custom')) throw new Error(`${resource.label || key}: ${calc.reason}`)
   if(calc.effective===null && config.manual_base!=null) throw new Error(`${key}: máximo inválido.`)
   resource.max=calc.effective
@@ -75,16 +81,22 @@ export function materializeResources(sheet) {
  }
  return result
 }
-export function skillTotal(sheet,skill,contexts=[]) {
+export function skillTotal(sheet,skill,contexts=[],instances=[]) {
  const configured=editorOptions(sheet).skill_rules==='community-training-2026-11' ? TRAINING[skill.training]?.[1] ?? 0 : 0
  const training=originTraining(sheet,skill)?Math.max(5,configured):configured
  const manual=sheet.modules?.skill_adjustments?.[skill.id] ?? 0
- const sources=originBonuses(sheet,skill,contexts),origin=sources.reduce((sum,e)=>sum+e.value,0)
- return {training,manual,origin,sources,total:training+skill.bonus+manual+origin-skill.penalty}
+ const base=training+skill.bonus+manual-skill.penalty
+ const all=collectEffectSources(sheet,instances),context=effectContext(sheet,{tags:contexts})
+ const direct=resolveEffects({base,target:{kind:'skill',key:skill.id},rules:sheet.rules,sources:all,context})
+ const tests=resolveEffects({base:direct.value,target:{kind:'skill',key:`test:${skill.attribute}`},rules:sheet.rules,sources:all,context})
+ const origin=[...direct.applied,...tests.applied].filter(e=>e.sourceType==='origin').reduce((sum,e)=>sum+(e.operation==='subtract'?-e.value:e.value),0)
+ return {training,manual,origin,sources:[...direct.applied,...tests.applied].filter(e=>e.sourceType==='origin').map(e=>({id:e.effectId,value:e.operation==='subtract'?-e.value:e.value,context:e.reason})),total:tests.value,resolution:{base,applied:[...direct.applied,...tests.applied],ignored:[...direct.ignored,...tests.ignored],value:tests.value}}
 }
-export function defense(sheet) {
+export function defense(sheet,instances=[]) {
  const config=sheet.modules?.combat_config ?? {}, base=config.automatic_defense ? 10 : sheet.combat.defense
- const attribute=config.automatic_defense ? effectiveAttribute(sheet,'agility') : 0
+ const attribute=config.automatic_defense ? effectiveAttribute(sheet,'agility',instances) : 0
  const adjustment=config.defense_adjustment ?? 0
- return {base,attribute,adjustment,total:finite(base)&&finite(attribute)&&finite(adjustment)?base+attribute+adjustment:null}
+ const preliminary=finite(base)&&finite(attribute)&&finite(adjustment)?base+attribute+adjustment:null
+ const resolution=preliminary===null?null:resolveEffects({base:preliminary,target:{kind:'defense',key:'base'},rules:sheet.rules,sources:collectEffectSources(sheet,instances),context:effectContext(sheet)})
+ return {base,attribute,adjustment,total:resolution?.value??null,resolution}
 }

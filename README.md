@@ -39,3 +39,6 @@ O Documento Mestre em docs continua sendo a referência do produto completo, pre
 ## Criações personalizadas
 
 A biblioteca de [Criações](docs/CRIACOES_ETAPA_04.md) possui editores por categoria, imagens privadas e pedidos de compartilhamento. O relatório registra os limites e a homologação real pendente.
+## Etapa 05 — efeitos
+
+O motor local de efeitos, sua precedência, integrações e limites estão documentados em [docs/EFEITOS_ETAPA_05.md](docs/EFEITOS_ETAPA_05.md). Os resultados derivados não substituem valores-base; a homologação com Supabase real permanece pendente.

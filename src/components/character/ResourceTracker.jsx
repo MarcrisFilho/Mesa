@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { calculateResource,changeCurrent } from '../../domain/rules/character-calculations'
 import { ATTRIBUTES } from '../../domain/rules/registry'
 import { CheckField,NumberField,SelectField,TextField,moduleValue } from './Fields'
-export default function ResourceTracker({sheet,change,report}) {
+export default function ResourceTracker({sheet,change,report,instances=[]}) {
  const [amounts,setAmounts]=useState({}),[newKey,setNewKey]=useState('')
  const keys=[...new Set(['pv','pe','sanidade',...Object.keys(sheet.resources)])]
  const configure=(key,patch)=>change(d=>{
@@ -15,7 +15,7 @@ export default function ResourceTracker({sheet,change,report}) {
   try {change(d=>{d.sheet_data.resources[key]??={current:null,max:null};d.sheet_data=changeCurrent(d.sheet_data,key,delta,{absolute})})}catch(e){report(e.message)}
  }
  return <section className="sheet-section"><h2>Recursos</h2>{keys.map(key=>{
-  const r=sheet.resources[key]??{},c=sheet.modules[`resource_${key}`]??{},calc=calculateResource(sheet,key)
+  const r=sheet.resources[key]??{},c=sheet.modules[`resource_${key}`]??{},calc=calculateResource(sheet,key,instances)
   return <div className={`resource-tracker resource-${key}`} key={key}>
    <div className="resource-title"><strong>{r.label||({pv:'PV',pe:'PE',sanidade:'Sanidade'}[key]??key)}</strong><span>{r.current??'—'} / {calc.effective??'—'}</span></div>
 
@@ -26,7 +26,7 @@ export default function ResourceTracker({sheet,change,report}) {
     {(c.mode??'manual')==='manual'&&<NumberField label="Máximo-base manual" value={Object.hasOwn(c,'manual_base')?c.manual_base:r.max} min={0} onChange={v=>configure(key,{manual_base:v})}/>}
     {c.mode==='custom'&&<><div className="sheet-pair"><NumberField label="Inicial" value={c.initial} onChange={v=>configure(key,{initial:v})}/><NumberField label="Ganho por avanço" value={c.gain} onChange={v=>configure(key,{gain:v})}/></div><SelectField label="Atributo adicional" value={c.attribute??''} onChange={v=>configure(key,{attribute:v})}><option value="">Nenhum</option>{ATTRIBUTES.map(([k,,n])=><option key={k} value={k}>{n}</option>)}</SelectField><CheckField label="Somar atributo em cada etapa (retroativo)" value={c.attribute_per_step} onChange={v=>configure(key,{attribute_per_step:v})}/></>}
     <NumberField label="Ajuste manual no máximo" value={c.adjustment??0} onChange={v=>configure(key,{adjustment:v??0})}/>
-    <dl className="calculation"><dt>Inicial</dt><dd>{calc.initial??'—'}</dd><dt>Ganhos</dt><dd>{calc.growth}</dd><dt>Atributos</dt><dd>{calc.attribute}</dd><dt>Base calculada</dt><dd>{calc.calculated??'—'}</dd><dt>Ajuste</dt><dd>{calc.adjustment}</dd><dt>Efetivo</dt><dd>{calc.effective??'—'}</dd></dl>
+    <dl className="calculation"><dt>Inicial</dt><dd>{calc.initial??'—'}</dd><dt>Ganhos</dt><dd>{calc.growth}</dd><dt>Atributos</dt><dd>{calc.attribute}</dd><dt>Base calculada</dt><dd>{calc.calculated??'—'}</dd><dt>Ajuste</dt><dd>{calc.adjustment}</dd><dt>Efetivo</dt><dd>{calc.effective??'—'}</dd></dl>{calc.resolution?.applied.map((e,i)=><p className="hint" key={i}>{e.sourceName}: {e.operation} {e.value}</p>)}
     {calc.reason&&<p className="hint">{calc.reason}</p>}
     <CheckField label="Permitir atual negativo (exceção)" value={c.allow_negative} onChange={v=>configure(key,{allow_negative:v})}/><CheckField label="Limitar atual ao máximo ao salvar" value={c.limit_current} onChange={v=>configure(key,{limit_current:v})}/>
     {r.current>calc.effective&&calc.effective!==null&&<p className="hint">Atual acima do máximo. {c.limit_current?'Será reduzido ao salvar.':'Preservado até ajuste explícito.'}</p>}

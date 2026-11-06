@@ -4,15 +4,23 @@ import { createCharacterRepository } from '../../lib/character-repository'
 import { CheckField,NumberField,SelectField,TextField } from './Fields'
 import { ElementTag } from '../UI'
 import ContentImage from './ContentImage'
+import { collectEffectSources } from '../../domain/effects/sources.js'
+import { transitionEffectState } from '../../domain/effects/engine.js'
 const TYPES={inventory:['weapon','equipment','item'],abilities:['ability','power'],rituals:['ritual']}
 const LABELS={weapon:'Arma',equipment:'Equipamento',item:'Item',ability:'Habilidade',power:'Poder',ritual:'Ritual'}
 function newInstance(snapshot) {return {schema_version:1,snapshot,quantity:1,equipped:false,state:{},modifications:[],curses:[],adjustments:[],notes:''}}
-function InstanceEditor({row,client,editable,onSave,onRemove,busy}) {
+function InstanceEditor({row,client,editable,onSave,onRemove,busy,models}) {
  const [data,setData]=useState(row.data),[dirty,setDirty]=useState(false)
+ const [addition,setAddition]=useState('')
  useEffect(()=>{setData(row.data);setDirty(false)},[row])
  useEffect(()=>{if(!dirty)return;const warn=e=>{e.preventDefault();e.returnValue=''};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn)},[dirty])
  const update=patch=>{setData(d=>({...d,...patch}));setDirty(true)}
  const content=data.snapshot
+ const effects=collectEffectSources({rules:content.rules,identity:{},attributes:{},skills:[],effects:[],modules:{}},[{...row,data}]).filter(source=>source.type!=='adjustment'||source.effect)
+ const control=(source,kind)=>{
+  const type=kind==='remaining'?'advance':kind==='ended'?'end':source.active?'deactivate':'activate'
+  update({state:transitionEffectState(data.state,{id:source.stateId,type,amount:1,initialAmount:source.effect.duration.amount},'effect_')})
+ }
  return <article className="sheet-entry" data-unsaved-content={dirty?'true':undefined}><h3>{content.name} <small>{LABELS[content.type]??content.type}</small></h3><ContentImage client={client} creationId={row.source_creation_id}/>{content.element&&<ElementTag element={content.element}/>}<p className="content-description">{content.description||'Sem descrição.'}</p>
   {content.origin&&<p className="hint">Origem: {content.origin.label??content.origin.id} · {content.origin.version}</p>}
   {Object.keys(content.mechanics.costs??{}).length>0&&<p>Custo: {Object.entries(content.mechanics.costs).map(([k,v])=>`${v} ${k}`).join(', ')}</p>}
@@ -23,10 +31,12 @@ function InstanceEditor({row,client,editable,onSave,onRemove,busy}) {
   </fieldset>
   {dirty&&<p className="hint" role="status">Item com alterações não salvas.</p>}
   {[['modifications','Modificações'],['curses','Maldições']].map(([k,label])=><p className="hint" key={k}>{label}: {data[k].map(c=>c.name).join(', ')||'nenhuma'}</p>)}
+  {editable&&['weapon','equipment','item'].includes(content.type)&&<details><summary>Modificações e maldições da instância</summary><select aria-label="Criação a incorporar ao item" value={addition} onChange={e=>setAddition(e.target.value)}><option value="">Selecione uma Criação autorizada</option>{models.filter(m=>['modification','curse'].includes(m.document.type)&&(m.document.type!=='modification'||!m.document.mechanics.compatible_equipment?.length||m.document.mechanics.compatible_equipment.includes(content.type))).map(m=><option key={m.id} value={m.id}>{m.document.name} · {m.document.type}</option>)}</select><button type="button" className="btn btn-outline" disabled={!addition} onClick={()=>{const model=models.find(m=>m.id===addition);if(!model)return;const field=model.document.type==='curse'?'curses':'modifications';update({[field]:[...data[field],structuredClone(model.document)]});setAddition('')}}>Incorporar cópia</button>{['modifications','curses'].map(field=>data[field].map((model,i)=><div className="sheet-entry" key={`${field}-${i}`}>{model.name}<button type="button" className="btn btn-outline" onClick={()=>update({[field]:data[field].filter((_,j)=>i!==j)})}>Remover</button></div>))}</details>}
+  {effects.length>0&&<details><summary>Efeitos ({effects.length})</summary>{effects.map((source,i)=><div className="sheet-entry" key={`${source.instanceId}:${source.effect.id}:${i}`}><p className="hint">{source.name} · {source.effect.target.kind}:{source.effect.target.key} · {source.effect.operation} {source.effect.value??'dados'} · {source.active?'ativo':'inativo'}{source.remaining!=null?` · ${source.remaining} restantes`:''}</p>{editable&&<div className="btn-row"><button type="button" className="btn btn-outline" disabled={busy||source.ended||source.remaining===0} onClick={()=>control(source,'active')}>{source.active?'Desativar':'Ativar'}</button>{['round','turn'].includes(source.effect.duration.unit)&&<button type="button" className="btn btn-outline" disabled={busy||source.ended||source.remaining===0||!Number.isInteger(source.remaining??source.effect.duration.amount)} onClick={()=>control(source,'remaining')}>Avançar duração</button>}<button type="button" className="btn btn-outline" disabled={busy||source.ended} onClick={()=>control(source,'ended')}>Encerrar</button></div>}</div>)}</details>}
   <details><summary>Origem e mecânica preservadas</summary><p className="hint">Snapshot independente · {row.source_creation_id?'modelo vinculado':'cadastro manual ou cópia'} · revisão {row.revision}</p><pre>{JSON.stringify(content.mechanics,null,2)}</pre></details>
  </article>
 }
-export default function ContentPanel({client,target,campaignId,kind,rules,editable}) {
+export default function ContentPanel({client,target,campaignId,kind,rules,editable,onChanged}) {
  const [rows,setRows]=useState([]),[models,setModels]=useState([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState(''),[modelId,setModelId]=useState(''),[uncertain,setUncertain]=useState(false),[loading,setLoading]=useState(true)
  const [draft,setDraft]=useState({name:'',type:TYPES[kind][0],description:'',element:'',cost:null,prerequisites:''})
  const lock=useRef(false),[column,id]=Object.entries(target)[0]
@@ -40,7 +50,7 @@ export default function ContentPanel({client,target,campaignId,kind,rules,editab
  useEffect(()=>{setLoading(true);load().catch(e=>setError(e.message)).finally(()=>setLoading(false))},[load])
  async function run(action,{insert=false,reload=false}={}) {
   if(lock.current)return;lock.current=true;setBusy(true);setError('');setMessage('')
-  try {await action();if(reload)await load();setMessage('Operação confirmada pelo banco.')}catch(e){setError(e.message);if(insert)setUncertain(true)}finally{setBusy(false);lock.current=false}
+  try {await action();if(reload)await load();await onChanged?.();setMessage('Operação confirmada pelo banco.')}catch(e){setError(e.message);if(insert)setUncertain(true)}finally{setBusy(false);lock.current=false}
  }
  async function add(model) {
   let snapshot=model?.document
@@ -54,12 +64,12 @@ export default function ContentPanel({client,target,campaignId,kind,rules,editab
   await run(async()=>{const added=await createCharacterRepository(client).insert('content_instances',{...target,source_creation_id:model?.id??null,data});setRows(r=>[...r,added])},{insert:true})
  }
  const visible=rows.filter(r=>TYPES[kind].includes(r.data.snapshot.type)||kind==='inventory'&&!['ability','power','ritual'].includes(r.data.snapshot.type))
- return <section className="sheet-section"><h2>{kind==='inventory'?'Inventário':kind==='rituals'?'Rituais':'Habilidades e poderes'}</h2><p className="hint">Itens são salvos individualmente. Snapshots e efeitos existentes são preservados; equipar não aplica bônus.</p>
+ return <section className="sheet-section"><h2>{kind==='inventory'?'Inventário':kind==='rituals'?'Rituais':'Habilidades e poderes'}</h2><p className="hint">Itens são salvos individualmente. Efeitos usam o snapshot e o estado salvo da instância.</p>
   {error&&<div role="alert" className="notice notice-error">{error}</div>}{message&&<p role="status">{message}</p>}
   {loading?<p role="status">Carregando conteúdos…</p>:!visible.length&&<p className="hint">Nenhum conteúdo associado.</p>}
   {uncertain&&<p className="notice">Resultado da inclusão não confirmado. Recarregue e confira a lista antes de repetir.</p>}
   <button type="button" className="btn btn-outline" disabled={busy} onClick={()=>{if(window.confirm('Recarregar itens? Alterações locais de itens serão descartadas.'))run(async()=>{},{reload:true})}}>Recarregar itens</button>
-  {visible.map(row=><InstanceEditor key={row.id} row={row} client={client} editable={editable} busy={busy} onSave={(r,data)=>{
+  {visible.map(row=><InstanceEditor key={row.id} row={row} client={client} editable={editable} busy={busy} models={models} onSave={(r,data)=>{
    if(!validateDocument('instance',data))return setError('Dados inválidos. Rascunho do item preservado.')
    run(async()=>{const saved=await createCharacterRepository(client).save('content_instances',r,{data});setRows(rows=>rows.map(row=>row.id===saved.id?saved:row))})
   }} onRemove={r=>{if(window.confirm('Remover esta instância? O modelo original será preservado.'))run(async()=>{await createCharacterRepository(client).remove('content_instances',r);setRows(rows=>rows.filter(row=>row.id!==r.id))})}}/>)}

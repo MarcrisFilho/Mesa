@@ -15,9 +15,9 @@ export function IdentityPanel({draft,change}) {
   <div className="sheet-pair"><TextField label="Patente" value={s.identity.rank} onChange={v=>identity('rank',v)}/><SelectField label="Afinidade" value={s.identity.affinity??''} onChange={v=>change(d=>{if(v)d.sheet_data.identity.affinity=v;else delete d.sheet_data.identity.affinity})}><option value="">Não definida</option>{['realidade','morte','sangue','conhecimento','energia','medo'].map(e=><option key={e} value={e}>{e}</option>)}</SelectField></div>
  </details></section>
 }
-export function AttributePanel({sheet,change}) {
+export function AttributePanel({sheet,change,instances=[]}) {
  return <section className="sheet-section"><h2>Atributos</h2><div className="attribute-grid">{ATTRIBUTES.map(([key,abbr,name])=><div key={key} title={name}>
   <NumberField label={abbr} value={sheet.attributes[key]?.base} step={1} onChange={v=>change(d=>{d.sheet_data.attributes[key]={...d.sheet_data.attributes[key],base:v,modifiers:d.sheet_data.attributes[key]?.modifiers??[]}})}/>
-  <span className="effective-value" aria-label={`${name} efetivo`}>{effectiveAttribute(sheet,key)??'—'}</span>
- </div>)}</div><details><summary>Ajustes manuais de atributos</summary>{ATTRIBUTES.map(([key,,name])=><NumberField key={key} label={name} value={sheet.modules.attribute_adjustments?.[key]??0} onChange={v=>change(d=>moduleValue(d.sheet_data,'attribute_adjustments',{[key]:v??0}))}/>)}<p className="hint">Base + ajuste explícito. Efeitos estruturados preservados, ainda não aplicados.</p></details></section>
+  <span className="effective-value" aria-label={`${name} efetivo`}>{effectiveAttribute(sheet,key,instances)??'—'}</span>
+ </div>)}</div><details><summary>Ajustes manuais de atributos</summary>{ATTRIBUTES.map(([key,,name])=><NumberField key={key} label={name} value={sheet.modules.attribute_adjustments?.[key]??0} onChange={v=>change(d=>moduleValue(d.sheet_data,'attribute_adjustments',{[key]:v??0}))}/>)}<p className="hint">Base, ajuste e efeitos aplicáveis são calculados sem alterar o valor-base.</p></details></section>
 }
