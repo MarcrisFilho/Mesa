@@ -1,3 +1,12 @@
 [functions.private-auth]
 # Login é pré-sessão; troca de senha valida o JWT com Auth.getUser no handler.
 verify_jwt = false
+
+[functions.dice-roll]
+verify_jwt = true
+
+[functions.game-action]
+verify_jwt = true
+
+[functions.character-progression]
+verify_jwt = true

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { adaptSheet,restoreLegacy,emptySheet,prepareSheetSave,basicSkills } from '../src/domain/character-sheet.js'
-import { calculateResource,materializeResources,changeCurrent,effectiveAttribute,parseNumber,progressionSteps,skillTotal,defense } from '../src/domain/rules/character-calculations.js'
+import { calculateResource,materializeResources,changeCurrent,effectiveAttribute,attributeBreakdown,parseNumber,progressionSteps,skillTotal,defense } from '../src/domain/rules/character-calculations.js'
 import { validateDocument } from '../src/domain/contracts.js'
 import { createCharacterRepository,RevisionConflict } from '../src/lib/character-repository.js'
 import { validateImageFile,uploadPortrait,removePortrait,MAX_IMAGE_BYTES } from '../src/lib/portrait-storage.js'
@@ -61,13 +61,13 @@ test('Legacy conversion preserves unknown fields and recognized resources includ
  assert.equal(validateDocument('sheet',adapted.sheet),true)
  assert.equal(adaptSheet({schema_version:900}).sheet,null)
 })
-test('Save preserves structured effects and choices without applying an unimplemented engine',()=>{
+test('Save preserves structured effects and requires the progression command for NEX',()=>{
  const s=sheetFor();s.extensions.custom='original';s.annotations=['keep'];s.modules.custom={note:'keep'}
  const row={name:'Antes',concept:'Conceito',sheet_data:s},draft=structuredClone(row);draft.name='Depois'
  const saved=prepareSheetSave(draft,row)
  assert.deepEqual(saved.sheet_data.extensions,s.extensions);assert.deepEqual(saved.sheet_data.modules.custom,s.modules.custom)
  assert.equal(saved.sheet_data.progression.length,0)
- draft.sheet_data.identity.nex=10;assert.equal(prepareSheetSave(draft,row).sheet_data.progression.length,1)
+ draft.sheet_data.identity.nex=10;assert.throws(()=>prepareSheetSave(draft,row),/Evoluir personagem/)
  draft.sheet_data.modules.mesa_editor_v1.portrait_asset_id='asset';draft.sheet_data.identity.nex=5;assert.equal(prepareSheetSave(draft,row).sheet_data.progression.length,0)
 })
 test('Official skill labels can be added without overwriting training or duplicating entries',()=>{
@@ -77,6 +77,15 @@ test('Official skill labels can be added without overwriting training or duplica
  assert.equal(skillTotal(s,{...skills[0],penalty:2}).total,21)
  s.attributes.agility={base:2,modifiers:[]};s.modules.attribute_adjustments={agility:1};s.modules.combat_config={automatic_defense:true,defense_adjustment:4}
  assert.equal(effectiveAttribute(s,'agility'),3);assert.equal(defense(s).total,17)
+})
+test('Roda usa valor efetivo e conserva base, ajuste e fonte do efeito separados',()=>{
+ const s=emptySheet();s.attributes.agility={base:2,modifiers:[]};s.modules.attribute_adjustments={agility:1}
+ s.effects=[{schema_version:1,id:'agility_bonus',source:{id:'manual',version:'1',label:'Efeito de teste'},target:{kind:'attribute',key:'agility'},operation:'add',value:2,bonus_type:'manual',trigger:'always',duration:{unit:'until_removed'},conditions:[],priority:0,stacking:'stack',active:true}]
+ const details=attributeBreakdown(s,'agility')
+ assert.equal(details.base,2);assert.equal(details.adjustment,1);assert.equal(details.effective,5)
+ assert.equal(details.applied[0].sourceName,'Efeito de teste')
+ assert.equal(effectiveAttribute(s,'agility'),5);assert.equal(effectiveAttribute(s,'agility',[],false),3)
+ assert.equal(s.attributes.agility.base,2)
 })
 
 function fakeClient(){

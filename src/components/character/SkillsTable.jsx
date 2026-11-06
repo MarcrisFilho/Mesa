@@ -1,25 +1,22 @@
-import { useEffect,useRef,useState } from 'react'
+import { useRef,useState } from 'react'
 import { ChevronDown,Dices,Settings2,Plus } from 'lucide-react'
 import { basicSkills } from '../../domain/character-sheet'
 import { ATTRIBUTES,TRAINING,RULE_SOURCES } from '../../domain/rules/registry'
 import { skillTotal } from '../../domain/rules/character-calculations'
 import { applicableOriginEffects,originTraining } from '../../domain/rules/origin'
-import { rollSkill } from '../../domain/rules/skill-roll'
 import { NumberField,SelectField,TextField,moduleValue } from './Fields'
 export function RollDetail({roll}) {
- return <div className="roll-detail"><p className="roll-total" role="status" aria-live="polite"><strong>{roll.total}</strong><span>{roll.name}<small>{new Date(roll.at).toLocaleTimeString('pt-BR')} · resultado local</small></span></p>
-  <div className="dice-results" aria-label="Dados rolados">{roll.dice.map((value,i)=><span className={value===roll.selected?'selected-die':''} key={i}>{value}</span>)}</div>
-  <dl className="calculation"><dt>Dado escolhido ({roll.selection})</dt><dd>{roll.selected}</dd><dt>Atributo {roll.attribute} → {roll.dice.length}d20</dt><dd>+0</dd><dt>Treinamento</dt><dd>{roll.training}</dd><dt>Bônus-base</dt><dd>{roll.base}</dd><dt>Ajuste manual</dt><dd>{roll.manual}</dd><dt>Origem</dt><dd>{roll.origin}</dd><dt>Penalidades</dt><dd>−{roll.penalty}</dd><dt>Total</dt><dd>{roll.total}</dd></dl>
-  {roll.resolution?.applied.map((e,i)=><p className="hint" key={i}>{e.sourceName} ({e.sourceType}): {e.operation} {e.value}</p>)}{roll.resolution?.ignored.filter(e=>e.reason!=='Alvo diferente.').map((e,i)=><p className="hint" key={i}>Ignorado: {e.sourceName} · {e.reason}</p>)}
-  <p className="hint">O atributo define a quantidade de dados, sem bônus somado. Atributo 0: menor de 2d20. Resultado preservado com os valores do momento da rolagem; não é enviado ao servidor.</p>
+ const result=roll.result,applied=result.details?.resolution?.applied??[],ignored=result.details?.resolution?.ignored??[]
+ return <div className="roll-detail"><p className="roll-total" role="status" aria-live="polite"><strong>{result.total}</strong><span>{result.name}<small>{new Date(roll.created_at).toLocaleTimeString('pt-BR')} · registrada</small></span></p>
+  <div className="dice-results" aria-label="Dados rolados">{result.dice.map((die,i)=><span className={die.selected?'selected-die':''} key={i}>{die.value}</span>)}</div>
+  <details><summary>Ver cálculo</summary><p>Seleção: {result.selection} · bônus: {result.bonus} · total: {result.total}</p>{applied.map((e,i)=><p className="hint" key={i}>{e.sourceName}: {e.operation} {e.value}</p>)}{ignored.filter(e=>e.reason!=='Alvo diferente.').map((e,i)=><p className="hint" key={i}>Ignorado: {e.sourceName} · {e.reason}</p>)}</details>
  </div>
 }
-export default function SkillsTable({sheet,change,editable,instances=[]}) {
+export default function SkillsTable({sheet,change,editable,instances=[],client,target,campaignId}) {
  const [search,setSearch]=useState(''),[expanded,setExpanded]=useState({}),[rolls,setRolls]=useState({}),[rolling,setRolling]=useState(''),[shown,setShown]=useState(''),[contexts,setContexts]=useState({}),[error,setError]=useState('')
- const timer=useRef(),lock=useRef(false)
- useEffect(()=>()=>clearTimeout(timer.current),[])
+ const lock=useRef(false)
  const update=(id,patch)=>change(d=>{Object.assign(d.sheet_data.skills.find(s=>s.id===id),patch)})
- function roll(skill){if(lock.current)return;try{const result=rollSkill(sheet,skill,{contexts:contexts[skill.id]??[],instances});lock.current=true;setRolling(skill.id);setError('');timer.current=setTimeout(()=>{setRolls(r=>({...r,[skill.id]:result}));setShown(skill.id);setRolling('');lock.current=false},380)}catch(e){setError(e.message)}}
+ async function roll(skill){if(lock.current)return;lock.current=true;setRolling(skill.id);setError('');try{const {data,error}=await client.functions.invoke('dice-roll',{body:{command_id:crypto.randomUUID(),type:'skill',...target,campaign_id:campaignId??undefined,visibility:campaignId?'campaign':'personal',skill_id:skill.id,contexts:contexts[skill.id]??[]}});if(error)throw error;if(!data?.result)throw Error('Resultado não confirmado.');setRolls(r=>({...r,[skill.id]:data}));setShown(skill.id)}catch(e){setError(e.message||'Rolagem indisponível. Consulte o histórico antes de repetir.')}finally{setRolling('');lock.current=false}}
  const visible=sheet.skills.filter(s=>s.name.toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR')))
  return <section className="sheet-section skills-panel"><div className="section-heading-inline"><h2>Perícias <small>{sheet.skills.length}</small></h2><details className="skill-settings"><summary aria-label="Configurar lista de perícias"><Settings2 size={16}/></summary><fieldset disabled={!editable}><SelectField label="Bônus de treinamento" value={sheet.modules.mesa_editor_v1?.skill_rules??'manual'} onChange={v=>change(d=>moduleValue(d.sheet_data,'mesa_editor_v1',{skill_rules:v}))}><option value="manual">Manual · usar bônus-base</option><option value="community-training-2026-11">0 / 5 / 10 / 15 · referência comunitária</option></SelectField>
   <div className="btn-row"><button type="button" className="btn btn-outline" onClick={()=>change(d=>{d.sheet_data.skills=basicSkills(d.sheet_data.skills)})}>Adicionar lista básica</button><button type="button" className="btn btn-outline" onClick={()=>change(d=>{d.sheet_data.skills.push({id:`skill_${crypto.randomUUID().replaceAll('-','')}`,name:'Nova perícia',attribute:'intellect',training:'untrained',bonus:0,penalty:0,modifiers:[]})})}><Plus size={13}/> Personalizada</button></div></fieldset>
@@ -42,7 +39,7 @@ export default function SkillsTable({sheet,change,editable,instances=[]}) {
      {skill.modifiers.length>0&&<details><summary>Modificadores registrados ({skill.modifiers.length})</summary>{skill.modifiers.map((m,i)=><p className="hint" key={i}>{m.source?.label??m.source?.id}: {m.operation} {m.value??''}</p>)}</details>}
     </div>
     {rolling===skill.id&&<p className="roll-feedback" role="status">Rolando {skill.name}…</p>}
-    {last&&<div className="last-roll"><button type="button" aria-expanded={shown===skill.id} aria-controls={`roll-${skill.id}`} onClick={()=>setShown(shown===skill.id?'':skill.id)}>Última rolagem <strong>{last.total}</strong><ChevronDown size={13}/></button><div id={`roll-${skill.id}`} hidden={shown!==skill.id}><RollDetail roll={last}/></div></div>}
+    {last&&<div className="last-roll"><button type="button" aria-expanded={shown===skill.id} aria-controls={`roll-${skill.id}`} onClick={()=>setShown(shown===skill.id?'':skill.id)}>Última rolagem <strong>{last.result.total}</strong><ChevronDown size={13}/></button><div id={`roll-${skill.id}`} hidden={shown!==skill.id}><RollDetail roll={last}/></div></div>}
    </div>
   })}
   {!visible.length&&<p className="hint">{sheet.skills.length?'Nenhuma perícia encontrada.':'Adicione perícias nas configurações da lista.'}</p>}

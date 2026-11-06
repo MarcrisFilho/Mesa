@@ -25,5 +25,5 @@ export default function CharacterPage() {
   }catch(e){setError(e.message);setRow(null)}finally{setLoading(false)}
  },[table,id,campaignId,user.id,account?.role])
  useEffect(()=>{load()},[load])
- return <Shell mode={master?'mestre':'jogador'}>{loading?<Spinner/>:row?<CharacterSheet key={`${row.id}:${generation}`} row={row} table={table} client={supabase} editable={campaignId?master:row.owner_id===user.id} campaignId={campaignId} backTo={campaignId?`/campanhas/${campaignId}`:'/app?modo=jogador'} onReload={load} onDeleted={()=>navigate('/app?modo=jogador')}/>:<div className="notice notice-error" role="alert">{error||'Ficha indisponível.'}<button className="btn btn-outline" onClick={load}>Tentar novamente</button></div>}</Shell>
+ return <Shell mode={master?'mestre':'jogador'}>{loading?<Spinner/>:row?<CharacterSheet key={`${row.id}:${generation}`} row={row} table={table} client={supabase} editable={campaignId?master:row.owner_id===user.id} canAct={master||row.owner_id===user.id} campaignId={campaignId} backTo={campaignId?`/campanhas/${campaignId}`:'/app?modo=jogador'} onReload={load} onDeleted={()=>navigate('/app?modo=jogador')}/>:<div className="notice notice-error" role="alert">{error||'Ficha indisponível.'}<button className="btn btn-outline" onClick={load}>Tentar novamente</button></div>}</Shell>
 }

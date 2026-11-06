@@ -1,6 +1,8 @@
+import { useEffect,useRef } from 'react'
+import { Settings2 } from 'lucide-react'
 import OriginEditor from './OriginEditor'
 import { ATTRIBUTES, CLASSES } from '../../domain/rules/registry'
-import { effectiveAttribute } from '../../domain/rules/character-calculations'
+import { attributeBreakdown } from '../../domain/rules/character-calculations'
 import { TextField,NumberField,SelectField,moduleValue } from './Fields'
 export function IdentityPanel({draft,change}) {
  const s=draft.sheet_data
@@ -9,15 +11,32 @@ export function IdentityPanel({draft,change}) {
  return <section className="sheet-section"><h2>Identidade</h2>
   <TextField label="Nome" value={draft.name} maxLength={90} required onChange={v=>change(d=>{d.name=v})}/>
   <TextField label="Conceito" value={draft.concept} maxLength={1000} onChange={v=>change(d=>{d.concept=v})}/>
-  <div className="sheet-pair"><SelectField label="Classe" value={s.identity.class?.id??''} onChange={v=>identity('class',{id:v||'manual',label:CLASSES[v]??v,version:'manual-1'})}><option value="">Não definida</option>{Object.entries(CLASSES).map(([id,name])=><option key={id} value={id}>{name}</option>)}{s.identity.class&&!CLASSES[s.identity.class.id]&&<option value={s.identity.class.id}>{s.identity.class.label||s.identity.class.id}</option>}</SelectField><NumberField label="NEX (%)" value={s.identity.nex} min={0} max={100} onChange={v=>identity('nex',v)}/></div>
+  <div className="sheet-pair"><SelectField label="Classe" value={s.identity.class?.id??''} onChange={v=>identity('class',{id:v||'manual',label:CLASSES[v]??v,version:'manual-1'})}><option value="">Não definida</option>{Object.entries(CLASSES).map(([id,name])=><option key={id} value={id}>{name}</option>)}{s.identity.class&&!CLASSES[s.identity.class.id]&&<option value={s.identity.class.id}>{s.identity.class.label||s.identity.class.id}</option>}</SelectField><p>NEX: <strong>{s.identity.nex??'—'}%</strong> · evoluir na aba Evolução</p></div>
   <details><summary>Identidade e origem</summary><TextField label="Classe personalizada / nome" value={s.identity.class?.label} maxLength={120} onChange={v=>identity('class',{id:s.identity.class?.id||'manual',label:v,version:s.identity.class?.version||'manual-1'})}/>
   <OriginEditor sheet={s} change={change}/><div className="sheet-pair"><TextField label="Trilha" value={s.identity.path?.label??s.identity.path?.id} maxLength={120} onChange={v=>reference('path',v)}/></div>
   <div className="sheet-pair"><TextField label="Patente" value={s.identity.rank} onChange={v=>identity('rank',v)}/><SelectField label="Afinidade" value={s.identity.affinity??''} onChange={v=>change(d=>{if(v)d.sheet_data.identity.affinity=v;else delete d.sheet_data.identity.affinity})}><option value="">Não definida</option>{['realidade','morte','sangue','conhecimento','energia','medo'].map(e=><option key={e} value={e}>{e}</option>)}</SelectField></div>
  </details></section>
 }
-export function AttributePanel({sheet,change,instances=[]}) {
- return <section className="sheet-section"><h2>Atributos</h2><div className="attribute-grid">{ATTRIBUTES.map(([key,abbr,name])=><div key={key} title={name}>
-  <NumberField label={abbr} value={sheet.attributes[key]?.base} step={1} onChange={v=>change(d=>{d.sheet_data.attributes[key]={...d.sheet_data.attributes[key],base:v,modifiers:d.sheet_data.attributes[key]?.modifiers??[]}})}/>
-  <span className="effective-value" aria-label={`${name} efetivo`}>{effectiveAttribute(sheet,key,instances)??'—'}</span>
- </div>)}</div><details><summary>Ajustes manuais de atributos</summary>{ATTRIBUTES.map(([key,,name])=><NumberField key={key} label={name} value={sheet.modules.attribute_adjustments?.[key]??0} onChange={v=>change(d=>moduleValue(d.sheet_data,'attribute_adjustments',{[key]:v??0}))}/>)}<p className="hint">Base, ajuste e efeitos aplicáveis são calculados sem alterar o valor-base.</p></details></section>
+export function AttributePanel({sheet,change,instances=[],editable=true}) {
+ const settings=useRef(null)
+ useEffect(()=>{
+  const outside=e=>{if(settings.current?.open&&!settings.current.contains(e.target))settings.current.open=false}
+  document.addEventListener('pointerdown',outside)
+  return()=>document.removeEventListener('pointerdown',outside)
+ },[])
+ const attributes=ATTRIBUTES.map(([key,,name])=>({key,name,...attributeBreakdown(sheet,key,instances)}))
+ const setBase=(key,value)=>change(d=>{d.sheet_data.attributes[key]={...d.sheet_data.attributes[key],base:value,modifiers:d.sheet_data.attributes[key]?.modifiers??[]}})
+ const setAdjustment=(key,value)=>change(d=>moduleValue(d.sheet_data,'attribute_adjustments',{[key]:value??0}))
+ return <section className="sheet-section attributes-panel"><h2>Atributos</h2><div className="attribute-wheel-shell">
+  <div className="attribute-wheel" role="img" aria-label={attributes.map(({name,effective})=>`${name}: ${effective??'não definido'}`).join('; ')}>
+   <img src="/assets/sheet/attributes-wheel.png" alt="" draggable="false"/>
+   {attributes.map(({key,effective})=><span key={key} className={`attribute-wheel-value attribute-wheel-${key}`} aria-hidden="true">{effective??'—'}</span>)}
+  </div>
+  <details className="attribute-wheel-settings" ref={settings} onKeyDown={e=>{if(e.key==='Escape'){settings.current.open=false;settings.current.querySelector('summary')?.focus();e.stopPropagation()}}}>
+   <summary aria-label={editable?'Editar atributos':'Ver detalhes dos atributos'} title={editable?'Editar atributos':'Ver detalhes dos atributos'}><Settings2 size={16} aria-hidden="true"/></summary>
+   <div className="attribute-wheel-editor"><strong>{editable?'Editar atributos':'Detalhes dos atributos'}</strong><p className="hint">A base armazenada pode incluir ganhos permanentes anteriores. A ficha não separa esses ganhos da base. Ajustes manuais e efeitos aplicados permanecem distintos.</p>
+    {attributes.map(({key,name,base,adjustment,effective,applied})=><div className="attribute-wheel-row" key={key}><strong>{name}</strong>{editable?<div className="sheet-pair"><NumberField label={`Base de ${name}`} value={base} step={1} onChange={v=>setBase(key,v)}/><NumberField label={`Ajuste manual de ${name}`} value={adjustment} onChange={v=>setAdjustment(key,v)}/></div>:<p>Base: {base??'—'} · ajuste manual: {adjustment}</p>}<p>Valor efetivo: <strong>{effective??'—'}</strong></p>{applied.map((effect,i)=><p className="hint" key={`${effect.sourceId}:${effect.effectId}:${i}`}>{effect.sourceName}: {effect.operation} {effect.value}</p>)}</div>)}
+   </div>
+  </details>
+ </div></section>
 }

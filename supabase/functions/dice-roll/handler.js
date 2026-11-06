@@ -1,0 +1,66 @@
+import { parseDiceExpression,evaluateDice } from '../../../src/domain/dice/engine.js'
+import { effectiveAttribute,skillTotal } from '../../../src/domain/rules/character-calculations.js'
+import { resolveEffects,resolveDiceEffects } from '../../../src/domain/effects/engine.js'
+import { collectEffectSources,effectContext } from '../../../src/domain/effects/sources.js'
+import { validateDocument } from '../../../src/domain/contracts.js'
+
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const fail=(status,error,headers)=>new Response(JSON.stringify({error}),{status,headers})
+const digest=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value)))),x=>x.toString(16).padStart(2,'0')).join('')
+export function createDiceHandler({admin,allowedOrigins=[]}){
+ return async function handle(req){
+  const origin=req.headers.get('origin'),headers={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin'}
+  if(origin&&allowedOrigins.includes(origin))headers['Access-Control-Allow-Origin']=origin
+  headers['Access-Control-Allow-Headers']='authorization, apikey, content-type, x-client-info';headers['Access-Control-Allow-Methods']='POST, OPTIONS'
+  if(origin&&!allowedOrigins.includes(origin))return fail(403,'Origem não autorizada.',headers)
+  if(req.method==='OPTIONS')return new Response(null,{status:204,headers})
+  if(req.method!=='POST')return fail(405,'Método não permitido.',headers)
+  try{
+   const token=req.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1]
+   if(!token)return fail(401,'Autenticação necessária.',headers)
+   const {data:auth,error:authError}=await admin.auth.getUser(token)
+   if(authError||!auth?.user)return fail(401,'Sessão inválida.',headers)
+   const actor=auth.user.id,{data:account,error:accountError}=await admin.from('managed_accounts').select('active,must_change_password,role').eq('user_id',actor).single()
+   if(accountError||!account?.active||account.must_change_password)return fail(403,'Conta indisponível.',headers)
+   const raw=await req.text();if(raw.length>8192)return fail(400,'Pedido muito grande.',headers)
+   const body=JSON.parse(raw),keys=Object.keys(body).sort()
+   if(keys.some(k=>!['command_id','type','character_id','campaign_character_id','campaign_id','visibility','skill_id','attack_id','expression','contexts'].includes(k))||!uuid.test(body.command_id)||!['manual','skill','attack','damage'].includes(body.type)||body.contexts!==undefined&&(!Array.isArray(body.contexts)||body.contexts.length>10||body.contexts.some(x=>typeof x!=='string'||x.length>100)))return fail(400,'Pedido inválido.',headers)
+   const personal=body.character_id??null,campaignCharacter=body.campaign_character_id??null,campaign=body.campaign_id??null
+   if(personal&&campaignCharacter||personal&&!uuid.test(personal)||campaignCharacter&&!uuid.test(campaignCharacter)||campaign&&!uuid.test(campaign))return fail(400,'Identificador inválido.',headers)
+   if(body.type!=='manual'&&!personal&&!campaignCharacter)return fail(400,'Selecione uma ficha.',headers)
+   let sheet=null,row=null,instances=[],master=false
+   if(campaign){const {data:c,error}=await admin.from('campaigns').select('owner_id').eq('id',campaign).single();if(error||!c)return fail(404,'Campanha indisponível.',headers);master=c.owner_id===actor&&['admin','master'].includes(account.role)
+    if(!master){const {data:member}=await admin.from('campaign_members').select('user_id').eq('campaign_id',campaign).eq('user_id',actor).maybeSingle();if(!member)return fail(403,'Sem acesso à campanha.',headers)}
+   }
+   if(personal){if(campaign)return fail(400,'Escopos incompatíveis.',headers);const {data,error}=await admin.from('characters').select('id,owner_id,name,revision,sheet_data').eq('id',personal).single();if(error||data?.owner_id!==actor)return fail(403,'Ficha indisponível.',headers);row=data}
+   if(campaignCharacter){if(!campaign)return fail(400,'Informe a campanha.',headers);const {data,error}=await admin.from('campaign_characters').select('id,campaign_id,owner_id,name,revision,sheet_data').eq('id',campaignCharacter).single();if(error||data?.campaign_id!==campaign||(!master&&data.owner_id!==actor))return fail(403,'Ficha indisponível.',headers);row=data}
+   if(body.visibility==='master'&&!master||body.visibility==='campaign'&&!campaign||body.visibility==='personal'&&campaign||!['master','campaign','personal'].includes(body.visibility))return fail(403,'Visibilidade inválida.',headers)
+   if(row){sheet=row.sheet_data;if(!validateDocument('sheet',sheet))return fail(422,'Ficha incompatível.',headers);const column=personal?'character_id':'campaign_character_id';const {data,error}=await admin.from('content_instances').select('id,data').eq(column,row.id).limit(500);if(error)return fail(503,'Conteúdo indisponível.',headers);instances=data??[]}
+   let expression,selection='all',bonus=0,name=body.type==='manual'?'Rolagem manual':row.name,details={},sources=sheet?collectEffectSources(sheet,instances):[]
+   if(body.type==='manual'){if(typeof body.expression!=='string'||body.skill_id||body.attack_id||personal||campaignCharacter)return fail(400,'Rolagem manual inválida.',headers);expression=parseDiceExpression(body.expression)}
+   if(body.type==='skill'||body.type==='attack'){
+    const skill=sheet.skills.find(x=>x.id===body.skill_id);if(!skill)return fail(422,'Perícia indisponível.',headers)
+    const attribute=effectiveAttribute(sheet,skill.attribute,instances),calc=skillTotal(sheet,skill,body.contexts??[],instances)
+    if(!Number.isInteger(attribute)||attribute<0||attribute>20)return fail(422,'Atributo inválido para a rolagem.',headers)
+    expression=[{kind:'dice',sign:1,count:attribute||2,sides:20}];selection=attribute===0?'lowest':'highest';bonus=calc.total;name=skill.name;details={attribute,skill:skill.id,training:calc.training,resolution:calc.resolution,revision:row.revision}
+    if(body.type==='attack'){const attack=sheet.combat.attacks?.find(x=>x.id===body.attack_id),kind=sheet.modules.attack_context_v1?.[attack?.id];if(!attack||!['melee','ranged'].includes(kind))return fail(422,'Ataque sem contexto configurado.',headers);const attackCalc=resolveEffects({base:bonus,target:{kind:'attack',key:kind},rules:sheet.rules,sources,context:effectContext(sheet,{tags:[kind],triggers:[kind]})});bonus=attackCalc.value;name=attack.name;details.attack=attack.id;details.attackResolution=attackCalc}
+   }
+   if(body.type==='damage'){
+    const attack=sheet.combat.attacks?.find(x=>x.id===body.attack_id),kind=sheet.modules.attack_context_v1?.[attack?.id]
+    if(!attack||!['melee','ranged'].includes(kind)||!attack.damage?.length)return fail(422,'Dano ou contexto não configurado.',headers)
+    const dice=resolveDiceEffects({expression:attack.damage,target:{kind:'damage',key:kind},rules:sheet.rules,sources,context:effectContext(sheet,{tags:[kind],triggers:[kind]}),policy:'append'})
+    expression=dice.expression.flatMap(d=>[{kind:'dice',sign:1,count:d.count,sides:d.sides},{kind:'number',value:d.modifier??0}]);const calc=resolveEffects({base:0,target:{kind:'damage',key:kind},rules:sheet.rules,sources,context:effectContext(sheet,{tags:[kind],triggers:[kind]})});bonus=calc.value;name=`Dano: ${attack.name}`;details={attack:attack.id,damageType:attack.damage_type??null,resolution:calc,diceEffects:dice,revision:row.revision}
+   }
+   const hash=await digest(body)
+   const rolled=evaluateDice(expression,{selection,bonus})
+   if(body.visibility==='campaign'){
+    for(const resolution of [details.resolution,details.attackResolution])if(resolution){resolution.applied=resolution.applied.map(e=>({...e,sourceName:'Efeito',sourceId:null,effectId:null}));resolution.ignored=[];if(resolution.explanation?.steps)resolution.explanation.steps=resolution.explanation.steps.map(e=>({...e,source:'Efeito'}))}
+    if(details.diceEffects){details.diceEffects.applied=details.diceEffects.applied.map(e=>({dice:e.dice,sourceName:'Efeito'}));details.diceEffects.ignored=[]}
+   }
+   const snapshot={engine:'mesa-dice-v1',type:body.type,name,expression:body.type==='manual'?body.expression:expression,selection,...rolled,details,rules:sheet?.rules??{system:'mesa-manual',version:'1'}}
+   const {data:saved,error:saveError}=await admin.rpc('record_dice_roll',{p_actor:actor,p_command:body.command_id,p_hash:hash,p_personal:personal,p_campaign_character:campaignCharacter,p_campaign:campaign,p_visibility:body.visibility,p_type:body.type,p_name:name,p_result:snapshot,p_revision:row?.revision??null})
+   if(saveError||!saved)return fail(503,'Rolagem não confirmada. Consulte o histórico antes de repetir.',headers)
+   return new Response(JSON.stringify(saved),{status:200,headers})
+  }catch{return fail(400,'Não foi possível executar a rolagem.',headers)}
+ }
+}

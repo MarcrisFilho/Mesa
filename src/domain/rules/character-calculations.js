@@ -2,6 +2,7 @@ import { CLASS_RESOURCES, RESOURCE_RULE, TRAINING } from './registry.js'
 import { originTraining } from './origin.js'
 import { collectEffectSources,effectContext } from '../effects/sources.js'
 import { resolveEffects } from '../effects/engine.js'
+import { isValidNex,getNexIndex } from './progression.js'
 export const LIMIT = 1000000000
 export function finite(value) { return typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= LIMIT }
 export function parseNumber(text, { nullable=true, min=-LIMIT, max=LIMIT }={}) {
@@ -12,20 +13,22 @@ export function parseNumber(text, { nullable=true, min=-LIMIT, max=LIMIT }={}) {
  return value
 }
 export const editorOptions = sheet => sheet.modules?.mesa_editor_v1 ?? {}
-export function effectiveAttribute(sheet,key,instances=[],includeEffects=true) {
+export function attributeBreakdown(sheet,key,instances=[],includeEffects=true) {
  const base=sheet.attributes?.[key]?.base
- if (!finite(base)) return null
  const adjustment=sheet.modules?.attribute_adjustments?.[key] ?? 0
- if(!finite(adjustment) || !finite(base+adjustment))return null
- return includeEffects ? resolveEffects({base:base+adjustment,target:{kind:'attribute',key},rules:sheet.rules,sources:collectEffectSources(sheet,instances),context:effectContext(sheet)}).value : base+adjustment
+ if(!finite(base)||!finite(adjustment)||!finite(base+adjustment))return {base,adjustment,effective:null,applied:[]}
+ if(!includeEffects)return {base,adjustment,effective:base+adjustment,applied:[]}
+ const resolved=resolveEffects({base:base+adjustment,target:{kind:'attribute',key},rules:sheet.rules,sources:collectEffectSources(sheet,instances),context:effectContext(sheet)})
+ return {base,adjustment,effective:resolved.value,applied:resolved.applied}
 }
+export function effectiveAttribute(sheet,key,instances=[],includeEffects=true) {return attributeBreakdown(sheet,key,instances,includeEffects).effective}
 export function progressionSteps(sheet) {
  const options=editorOptions(sheet)
  if (options.progression_mode === 'level') return Number.isInteger(options.level) && options.level>=1 ? options.level : null
  if (options.progression_mode === 'manual') return Number.isInteger(options.steps) && options.steps>=1 ? options.steps : null
  const nex=sheet.identity?.nex
  // Public sources do not certify NEX 0/99 or supplementary exceptions: no extrapolation.
- return finite(nex) && nex>=5 && nex<=95 && nex%5===0 ? nex/5 : null
+ return isValidNex(nex) ? getNexIndex(nex)+1 : null
 }
 export function calculateResource(sheet,key,instances=[],includeEffects=true) {
  const resource=sheet.resources?.[key] ?? {current:null,max:null}
@@ -35,7 +38,7 @@ export function calculateResource(sheet,key,instances=[],includeEffects=true) {
  let initial=Object.hasOwn(config,'manual_base') ? config.manual_base : resource.max, growth=0, attribute=0, reason='', mode=config.mode ?? 'manual'
  if (mode==='automatic') {
   const rule=CLASS_RESOURCES[sheet.identity?.class?.id]?.[key]
-  if (options.resource_rules!==RESOURCE_RULE.id || !['nex',undefined].includes(options.progression_mode) || !rule || steps===null) {
+  if (options.resource_rules!==RESOURCE_RULE.id || !['nex',undefined].includes(options.progression_mode) || sheet.identity?.nex===99 || !rule || steps===null) {
    reason='Sem fórmula verificada para esta classe, progressão ou versão. Selecione o modo manual.'; initial=null
   } else {
    const value=rule[2] ? effectiveAttribute(sheet,rule[2],instances,includeEffects) : 0

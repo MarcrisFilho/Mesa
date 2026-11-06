@@ -2,6 +2,7 @@ import { originEffects } from './rules/origin.js'
 import { contracts, matchesSchema, validateDocument } from './contracts.js'
 import { BASIC_SKILLS } from './rules/registry.js'
 import { materializeResources } from './rules/character-calculations.js'
+import { isValidNex } from './rules/progression.js'
 export function emptySheet() {
  return {schema_version:1,rules:{system:'mesa-manual',version:'1',modules:[],options:{}},identity:{},attributes:{},skills:[],resources:{},combat:{},progression:[],effects:[],conditions:[],annotations:[],modules:{},extensions:{}}
 }
@@ -48,6 +49,11 @@ export function restoreLegacy(sheet) {
 }
 export function prepareSheetSave(draft, previous) {
  const result=structuredClone(draft)
+ if(previous.sheet_data?.identity?.nex!==undefined&&result.sheet_data.identity?.nex!==previous.sheet_data.identity.nex)throw new Error('Use Evoluir personagem para alterar o NEX.')
+ if((result.sheet_data.modules?.mesa_editor_v1?.progression_mode??'nex')==='nex'){
+  const nex=result.sheet_data.identity?.nex
+  if(nex!==null&&nex!==undefined&&!isValidNex(nex))throw new Error('NEX inválido no perfil padrão. Use a sequência de 5% a 99%.')
+ }
  result.name=result.name.trim()
  if(!result.name || result.name.length>90 || result.concept.length>1000) throw new Error('Revise nome (até 90) e conceito (até 1.000 caracteres).')
  originEffects(result.sheet_data)

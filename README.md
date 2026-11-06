@@ -42,3 +42,19 @@ A biblioteca de [Criações](docs/CRIACOES_ETAPA_04.md) possui editores por cate
 ## Etapa 05 — efeitos
 
 O motor local de efeitos, sua precedência, integrações e limites estão documentados em [docs/EFEITOS_ETAPA_05.md](docs/EFEITOS_ETAPA_05.md). Os resultados derivados não substituem valores-base; a homologação com Supabase real permanece pendente.
+
+## Etapa 06 — rolagens
+
+O motor de dados, a Edge Function e a migration de histórico estão preparados localmente. Consulte [docs/DADOS_ETAPA_06.md](docs/DADOS_ETAPA_06.md) antes de implantar: as rolagens registradas dependem da nova migration e do deploy da função.
+
+## Etapa 07 — ações e recursos
+
+As barras de PV, PE e SAN e a operação atômica de delta foram preparadas localmente. [docs/ACOES_ETAPA_07.md](docs/ACOES_ETAPA_07.md) registra a migration e a Edge Function pendentes, os limites e as ações de jogo ainda não concluídas.
+
+## Etapa 08 — progressão
+
+A sequência padrão de NEX (5% a 95%, depois 99%) e o fluxo de prévia/confirmação estão preparados localmente. Veja [docs/PROGRESSAO_ETAPA_08.md](docs/PROGRESSAO_ETAPA_08.md) para limites das regras verificadas e dependências de implantação.
+
+## Etapa 09 — Central do Mestre
+
+A Central reúne participantes, fichas vinculadas, NPCs, criaturas, sessões, pistas, encontros e histórico autorizado. A migração, as permissões, os testes locais e as dependências de implantação estão em [docs/CENTRAL_DO_MESTRE_ETAPA_09.md](docs/CENTRAL_DO_MESTRE_ETAPA_09.md). Nenhuma migração foi aplicada ao Supabase remoto.
