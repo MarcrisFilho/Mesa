@@ -1,0 +1,13 @@
+import {useEffect,useState} from 'react'
+import {preparePortrait,MAX_IMAGE_BYTES} from '../../lib/portrait-storage'
+import {loadCreationImages,signedCreationImage,uploadCreationImage,removeCreationImage} from '../../lib/creation-images'
+export default function CreationImage({client,row,editable}){const [assets,setAssets]=useState([]),[url,setUrl]=useState(''),[preview,setPreview]=useState(''),[file,setFile]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false)
+ async function load(){try{setAssets(await loadCreationImages(client,row.id))}catch(e){setError(e.message)}}
+ useEffect(()=>{load()},[row.id])
+ useEffect(()=>{let active=true,timer;async function refresh(){const asset=assets[0];if(!asset){setUrl('');return}try{const next=await signedCreationImage(client,asset);if(active)setUrl(next)}catch(e){if(active)setError(e.message)}}refresh();timer=setInterval(refresh,45000);return()=>{active=false;clearInterval(timer)}},[assets,client])
+ useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview)},[preview])
+ async function choose(f){if(!f)return;setError('');try{await preparePortrait(f);setFile(f);setPreview(URL.createObjectURL(f))}catch(e){setError(e.message)}}
+ async function upload(){setBusy(true);setError('');try{await uploadCreationImage(client,row.id,file);setFile(null);setPreview('');await load()}catch(e){setError(e.message)}finally{setBusy(false)}}
+ async function remove(asset){if(!window.confirm('Remover esta imagem? A Criação continuará salva.'))return;setBusy(true);setError('');try{await removeCreationImage(client,asset);await load()}catch(e){setError(e.message)}finally{setBusy(false)}}
+ return <section className="creation-image"><div className="creation-image-frame">{preview||url?<img src={preview||url} alt={`Imagem de ${row.document.name}`}/>:<span>Sem imagem</span>}</div>{error&&<p role="alert" className="notice notice-error">{error}</p>}{editable&&<><label>Imagem PNG, JPEG ou WebP · até {MAX_IMAGE_BYTES/1048576} MiB<input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={e=>{choose(e.target.files?.[0]);e.target.value=''}}/></label>{file&&<button type="button" className="btn btn-accent" disabled={busy} onClick={upload}>Enviar imagem</button>}<details><summary>Imagens anteriores ({assets.length})</summary><button type="button" className="btn btn-outline" disabled={busy} onClick={load}>Recarregar imagens</button>{assets.map(asset=><div className="creation-image-entry" key={asset.id}><span>{asset.id===assets[0]?.id?'Imagem atual':'Imagem anterior'} · {Math.ceil(asset.byte_size/1024)} KiB</span><button type="button" className="btn btn-outline" disabled={busy} onClick={()=>remove(asset)}>Remover arquivo</button></div>)}</details></>}</section>
+}

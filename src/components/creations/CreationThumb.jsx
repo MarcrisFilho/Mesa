@@ -1,0 +1,3 @@
+import {useEffect,useState} from 'react'
+import {loadCreationImages,signedCreationImage} from '../../lib/creation-images'
+export default function CreationThumb({client,id,name}){const [url,setUrl]=useState('');useEffect(()=>{let active=true,timer;async function refresh(){try{const assets=await loadCreationImages(client,id);if(!assets[0])return;const next=await signedCreationImage(client,assets[0]);if(active)setUrl(next)}catch{if(active)setUrl('')}}refresh();timer=setInterval(refresh,45000);return()=>{active=false;clearInterval(timer)}},[client,id]);return <span className="creation-thumb">{url?<img src={url} alt=""/>:<span aria-hidden="true">{name?.slice(0,1)?.toLocaleUpperCase()||'◇'}</span>}</span>}

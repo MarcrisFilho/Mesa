@@ -9,6 +9,7 @@ import Dashboard from './pages/Dashboard'
 import CharacterPage from './pages/CharacterPage'
 import CampaignPage from './pages/CampaignPage'
 import InvitePage from './pages/InvitePage'
+import CreationsPage from './pages/CreationsPage'
 
 function RequireAuth({ children }) {
   const { user, loading, account } = useAuth()
@@ -32,6 +33,8 @@ function RoutedApp() {
     <Route path="/personagens/:id" element={<RequireAuth><CharacterPage/></RequireAuth>} />
     <Route path="/campanhas/:id" element={<RequireAuth><CampaignPage/></RequireAuth>} />
     <Route path="/campanhas/:campaignId/fichas/:id" element={<RequireAuth><CharacterPage/></RequireAuth>} />
+    <Route path="/criacoes" element={<RequireAuth><CreationsPage/></RequireAuth>} />
+    <Route path="/criacoes/:id" element={<RequireAuth><CreationsPage/></RequireAuth>} />
     <Route path="/convite/:code" element={<RequireAuth><InvitePage/></RequireAuth>}/>
     <Route path="*" element={<Navigate to="/" replace/>}/>
   </Routes>

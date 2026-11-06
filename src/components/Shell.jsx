@@ -1,6 +1,6 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useState } from 'react'
-import { BookUser, LogOut, Shield, Swords } from 'lucide-react'
+import { BookUser, LogOut, Shield, Swords, Library } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { Brand } from './UI'
@@ -31,6 +31,7 @@ export default function Shell({ children, mode = 'jogador' }) {
         <Link to="/app?modo=jogador" className={`side-link ${charactersActive ? 'active' : ''}`} aria-current={charactersActive ? 'page' : undefined}><BookUser size={18}/> Personagens</Link>
         {canMaster && <Link to="/app?modo=mestre" className={`side-link ${campaignsActive ? 'active' : ''}`} aria-current={campaignsActive ? 'page' : undefined}><Swords size={18}/> Campanhas</Link>}
 
+        <Link to="/criacoes" className={`side-link ${pathname.startsWith('/criacoes') ? 'active' : ''}`} aria-current={pathname.startsWith('/criacoes') ? 'page' : undefined}><Library size={18}/> Criações</Link>
       </nav>
       <div className="sidebar-foot"><span className="side-tip"><Shield size={16}/> Acesso privado</span><button className="side-link signout" aria-label="Sair da conta" disabled={busy} onClick={signOut}><LogOut size={18}/> Sair da conta</button></div>
     </aside>

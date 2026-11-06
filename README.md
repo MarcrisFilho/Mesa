@@ -35,3 +35,7 @@ O provisionamento real exige credenciais administrativas locais, terminal intera
 A ficha oferece identidade, atributos, perícias, recursos, combate, inventário, habilidades, rituais, condições e evolução. Cálculos comunitários são opcionais e identificados; regras oficiais completas ainda não foram verificadas. Campanhas e convites permanecem disponíveis. Veja [entrega, limitações e roteiro de teste](docs/FICHA_ETAPA_03.md). O [complemento da Etapa 03](docs/REFINAMENTO_ETAPA_03.md) acrescenta perícias compactas, rolagens locais reais e criação guiada com origem conectada.
 
 O Documento Mestre em docs continua sendo a referência do produto completo, preservada. Mudanças de escopo ficam em [DECISOES.md](docs/DECISOES.md). [AUDITORIA_0.1.md](docs/AUDITORIA_0.1.md) registra a auditoria anterior à autenticação privada; suas instruções antigas de cadastro/instalação são substituídas por AUTH_PRIVADA.md. Consultar também [LICENCIAMENTO.md](LICENCIAMENTO.md) antes de incorporar conteúdo dos livros.
+
+## Criações personalizadas
+
+A biblioteca de [Criações](docs/CRIACOES_ETAPA_04.md) possui editores por categoria, imagens privadas e pedidos de compartilhamento. O relatório registra os limites e a homologação real pendente.
