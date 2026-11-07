@@ -58,14 +58,23 @@ export function calculateResource(sheet,key,instances=[],includeEffects=true) {
  if(effective===null && !reason) reason='Máximo não configurado ou inválido.'
  return { mode,initial,growth,attribute,adjustment,calculated,effective:reason&&effective<0?null:effective,resolution,steps,reason,current:resource.current,temporary:resource.temporary ?? null }
 }
-export function changeCurrent(sheet,key,amount,{absolute=false}={}) {
+export function changeCurrent(sheet,key,amount,{absolute=false,instances=[]}={}) {
  if(!finite(amount)) throw new Error('Quantidade inválida.')
- const resource=sheet.resources[key], config=sheet.modules?.[`resource_${key}`] ?? {}
+ const resource=sheet.resources?.[key], config=sheet.modules?.[`resource_${key}`] ?? {}
+ if(!resource) throw new Error('Recurso inexistente.')
  if(!absolute && !finite(resource.current)) throw new Error('Defina o valor atual antes de aplicar uma alteração.')
  let current=absolute ? amount : resource.current+amount
+ if(!finite(current)) throw new Error('Resultado inválido.')
  if(!config.allow_negative) current=Math.max(0,current)
- const max=calculateResource(sheet,key).effective
- if(config.limit_current && max!==null) current=Math.min(max,current)
+ if(config.limit_current) {
+  const max=calculateResource(sheet,key,instances).effective
+  if(max!==null) {
+   if(!finite(max)) throw new Error('Máximo inválido.')
+   if(absolute) current=Math.min(max,current)
+   // Não descartar excedentes no dano. Recuperação acima do máximo não aumenta nem reduz o atual.
+   else if(amount>0) current=Math.min(current,Math.max(resource.current,max))
+  }
+ }
  if(!finite(current)) throw new Error('Resultado inválido.')
  return {...sheet,resources:{...sheet.resources,[key]:{...resource,current}}}
 }

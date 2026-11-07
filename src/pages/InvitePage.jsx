@@ -5,10 +5,12 @@ import { useAuth } from '../context/AuthContext'
 import { Brand, Spinner, Tag } from '../components/UI'
 import { supabase } from '../lib/supabase'
 import { errorMessage } from '../lib/utils'
+import CharacterCreator from '../components/character/CharacterCreator'
+import { persistCharacterCreation } from '../lib/character-repository'
 
 export default function InvitePage() {
   const { code } = useParams()
-  const { user } = useAuth()
+  const { user, account } = useAuth()
   const navigate = useNavigate()
   const [preview, setPreview] = useState(null)
   const [characters, setCharacters] = useState([])
@@ -16,8 +18,7 @@ export default function InvitePage() {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [name, setName] = useState('')
-  const [concept, setConcept] = useState('')
+  const [creating, setCreating] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true); setError(''); setPreview(null); setCharacters([])
@@ -36,13 +37,9 @@ export default function InvitePage() {
     } catch (e) { setPreview(null); setError(errorMessage(e)) } finally { setLoading(false) }
   }, [code, user])
   useEffect(() => { load() }, [load])
-  async function quickCreate(e) {
-    e.preventDefault(); setBusy(true); setError('')
-    try {
-      const { error } = await supabase.from('characters').insert({ owner_id: user.id, name: name.trim(), concept: concept.trim(), ruleset: preview.rule_pack })
-      if (error) setError(errorMessage(error))
-      else { setName(''); setConcept(''); await load() }
-    } catch (err) { setError(errorMessage(err)) } finally { setBusy(false) }
+  async function createCharacter(draft,{verifyOnly=false}={}) {
+    const id=await persistCharacterCreation(supabase,user.id,draft,{verifyOnly})
+    await load();setCharacterId(id);setCreating(false)
   }
   async function join() {
     if (!characterId || busy) return
@@ -52,5 +49,5 @@ export default function InvitePage() {
       if (error) setError(errorMessage(error)); else navigate(`/campanhas/${data}`, { replace: true })
     } catch (err) { setError(errorMessage(err)) } finally { setBusy(false) }
   }
-  return <div className="invite-screen"><header className="invite-header"><Brand/><Link to="/app?modo=jogador" className="inline-link">Meu painel →</Link></header><div className="invite-wrap"><div className="invite-seal"><ScrollText size={37}/></div><div className="eyebrow">CONVITE DE CAMPANHA</div><h1>Convite de campanha</h1>{loading ? <Spinner/> : error && !preview ? <div className="notice notice-error" role="alert">{error}</div> : <div className="invite-card"><div className="eyebrow">VOCÊ FOI CONVIDADO PARA</div><h2>{preview?.name}</h2><p>{preview?.description || 'O mestre ainda não divulgou a sinopse.'}</p><Tag accent>{preview?.rule_pack === 'base_survival' ? 'BASE + SOBREVIVENDO AO HORROR' : 'ORDEM PARANORMAL — BÁSICO'}</Tag><div className="invite-divider"/>{!user ? <><p><LockKeyhole size={16}/> Faça login para escolher o personagem que entrará na campanha.</p><Link className="btn btn-accent btn-lg w-100" to={`/auth?modo=jogador&next=${encodeURIComponent(`/convite/${code}`)}`}><UserRound size={17}/> Entrar ou criar conta <ArrowRight size={16}/></Link></> : characters.length ? <><label>Escolha seu personagem<select className="form-select" value={characterId} onChange={e => setCharacterId(e.target.value)}>{characters.map(c => <option key={c.id} value={c.id}>{c.name} · {c.ruleset === 'base_survival' ? 'Base + suplemento' : 'Base'}</option>)}</select></label><p className="hint"><Shield size={16}/> Uma cópia ficará sob o controle do mestre. Seu personagem original permanece intacto.</p>{error && <div className="notice notice-error" role="alert">{error}</div>}<button className="btn btn-accent btn-lg w-100" onClick={join} disabled={busy || !characterId}>{busy ? 'Entrando...' : 'Vincular e entrar na campanha'} <ArrowRight size={17}/></button></> : <><p>Nenhum personagem compatível disponível. Crie um para aceitar este convite.</p><form className="quick-create" onSubmit={quickCreate}><label>Nome do personagem<input className="form-control" required maxLength={90} value={name} onChange={e => setName(e.target.value)}/></label><label>Conceito<textarea className="form-control" maxLength={1000} rows={2} value={concept} onChange={e => setConcept(e.target.value)}/></label>{error && <div className="notice notice-error" role="alert">{error}</div>}<button type="submit" disabled={busy} className="btn btn-accent w-100">Criar personagem</button></form></>}</div>}<div className="hero-note">MESA · acesso privado</div></div></div>
+  return <div className="invite-screen"><header className="invite-header"><Brand/><Link to="/app?modo=jogador" className="inline-link">Meu painel →</Link></header><div className="invite-wrap"><div className="invite-seal"><ScrollText size={37}/></div><div className="eyebrow">CONVITE DE CAMPANHA</div><h1>Convite de campanha</h1>{loading ? <Spinner/> : error && !preview ? <div className="notice notice-error" role="alert">{error}</div> : <div className="invite-card"><div className="eyebrow">VOCÊ FOI CONVIDADO PARA</div><h2>{preview?.name}</h2><p>{preview?.description || 'O mestre ainda não divulgou a sinopse.'}</p><Tag accent>{preview?.rule_pack === 'base_survival' ? 'BASE + SOBREVIVENDO AO HORROR' : 'ORDEM PARANORMAL — BÁSICO'}</Tag><div className="invite-divider"/>{!user ? <><p><LockKeyhole size={16}/> Faça login para escolher o personagem que entrará na campanha.</p><Link className="btn btn-accent btn-lg w-100" to={`/auth?modo=jogador&next=${encodeURIComponent(`/convite/${code}`)}`}><UserRound size={17}/> Entrar <ArrowRight size={16}/></Link></> : characters.length ? <><label>Escolha seu personagem<select className="form-select" value={characterId} onChange={e => setCharacterId(e.target.value)}>{characters.map(c => <option key={c.id} value={c.id}>{c.name} · {c.ruleset === 'base_survival' ? 'Base + suplemento' : 'Base'}</option>)}</select></label><p className="hint"><Shield size={16}/> Uma cópia ficará sob o controle do mestre. Seu personagem original permanece intacto.</p>{error && <div className="notice notice-error" role="alert">{error}</div>}<button className="btn btn-accent btn-lg w-100" onClick={join} disabled={busy || !characterId}>{busy ? 'Entrando...' : 'Vincular e entrar na campanha'} <ArrowRight size={17}/></button></> : <><p>Nenhum personagem compatível disponível. Crie uma ficha completa para aceitar o convite.</p>{creating?<CharacterCreator player={account?.display_name??''} onCreate={createCharacter} onCancel={()=>setCreating(false)}/>:<button type="button" className="btn btn-accent w-100" onClick={()=>setCreating(true)}>Criar personagem</button>}</>}</div>}<div className="hero-note">MESA · acesso privado</div></div></div>
 }

@@ -6,6 +6,7 @@ import {skillTotal,calculateResource,effectiveAttribute} from '../src/domain/rul
 import {rollSkill,randomD20} from '../src/domain/rules/skill-roll.js'
 import {originEffects} from '../src/domain/rules/origin.js'
 import {validateDocument} from '../src/domain/contracts.js'
+import {persistCharacterCreation} from '../src/lib/character-repository.js'
 function ready(){
  const d=creationDraft('Jogador de teste'),s=d.sheet_data
  d.name='Fixture conectada';s.attributes.agility.base=3;s.attributes.vigor.base=3
@@ -32,6 +33,18 @@ test('Connected creation produces a valid v1 document, full initial resources an
  assert.equal(skillTotal(s,s.skills.find(x=>x.id==='acrobacia')).total,5)
  assert.deepEqual(adaptSheet(JSON.parse(JSON.stringify(s))).sheet,s)
  assert.equal(d.sheet_data.resources.pv.current,null)
+})
+test('Convite e biblioteca persistem a mesma ficha completa e conferem tentativas sem reinserir',async()=>{
+ const draft=finishCreation(ready());draft.sheet_data.modules.creation_v1.request_id='pedido-1'
+ const inserted=[],lookups=[]
+ const client={from:table=>{assert.equal(table,'characters');return {
+  insert:payload=>{inserted.push(payload);return {select:()=>({single:async()=>({data:{id:'ficha-1'}})})}},
+  select:()=>({eq:(column,value)=>{assert.equal(column,'owner_id');assert.equal(value,'jogador-1');return {contains:(field,query)=>{lookups.push({field,query});return {maybeSingle:async()=>({data:{id:'ficha-1'}})}}}}})
+ }}}
+ assert.equal(await persistCharacterCreation(client,'jogador-1',draft),'ficha-1')
+ assert.equal(inserted.length,1);assert.ok(validateDocument('sheet',inserted[0].sheet_data));assert.equal(inserted[0].sheet_data.resources.pv.current,23)
+ assert.equal(await persistCharacterCreation(client,'jogador-1',draft,{verifyOnly:true}),'ficha-1')
+ assert.equal(inserted.length,1);assert.deepEqual(lookups,[{field:'sheet_data',query:{modules:{creation_v1:{request_id:'pedido-1'}}}}])
 })
 test('Creation refuses incomplete allocations, duplicate origin skills and missing class/name',()=>{
  assert.ok(creationErrors(creationDraft()).length>=3)

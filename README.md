@@ -1,6 +1,6 @@
 # MESA 🎲 — base privada
 
-Plataforma de RPG online para um grupo fechado, com React, Vite, JavaScript, Bootstrap e Supabase Auth/PostgreSQL. Personagens pessoais, campanhas, convites e instâncias de fichas; ficha interativa e integração de retratos privados. Tabletop, Realtime e tokens inteligentes continuam futuros.
+Plataforma de RPG online para um grupo fechado, com React, Vite, JavaScript, Bootstrap e Supabase Auth/PostgreSQL. Personagens pessoais, campanhas, convites e instâncias de fichas; ficha interativa e integração de retratos privados. A Central do Mestre já prepara assinaturas Realtime para algumas tabelas. Tabletop e tokens inteligentes continuam futuros.
 
 ## Configuração da autenticação
 
@@ -58,3 +58,7 @@ A sequência padrão de NEX (5% a 95%, depois 99%) e o fluxo de prévia/confirma
 ## Etapa 09 — Central do Mestre
 
 A Central reúne participantes, fichas vinculadas, NPCs, criaturas, sessões, pistas, encontros e histórico autorizado. A migração, as permissões, os testes locais e as dependências de implantação estão em [docs/CENTRAL_DO_MESTRE_ETAPA_09.md](docs/CENTRAL_DO_MESTRE_ETAPA_09.md). Nenhuma migração foi aplicada ao Supabase remoto.
+
+## Etapa 10 — auditoria e estabilização
+
+[docs/AUDITORIA_ETAPA_10.md](docs/AUDITORIA_ETAPA_10.md) registra o inventário, as correções, a migração incremental de recursos e as pendências antes do tabletop. As verificações desta etapa são locais; o histórico remoto posterior à fundação, as Edge Functions e o Storage precisam de conferência no projeto Supabase pelo proprietário antes do aceite de produção. Não aplicar migrações ou publicar funções automaticamente.

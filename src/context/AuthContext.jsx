@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 const AuthContext = createContext(null)
 export const useAuth = () => useContext(AuthContext)
@@ -8,6 +8,7 @@ export function AuthProvider({ children }) {
   const [account, setAccount] = useState(null)
   const [resolvedUser, setResolvedUser] = useState(null)
   const [accountError, setAccountError] = useState('')
+  const accountRequest = useRef(0)
   const userId = session?.user?.id
   useEffect(() => {
     let active = true, changed = false
@@ -22,15 +23,16 @@ export function AuthProvider({ children }) {
   }, [])
   const reloadAccount = useCallback(async (signal) => {
     if (!userId) return
+    const request = ++accountRequest.current
     try {
       const {data,error} = await supabase.from('managed_accounts').select('*').eq('user_id',userId).abortSignal(signal).single()
-      if (signal?.aborted) return
+      if (signal?.aborted || request !== accountRequest.current) return
       setAccount(error ? null : data)
       setAccountError(error ? 'Conta indisponível. Consulte o administrador ou tente novamente.' : '')
     } catch {
-      if (signal?.aborted) return
+      if (signal?.aborted || request !== accountRequest.current) return
       setAccount(null); setAccountError('Não foi possível verificar sua autorização.')
-    } finally { if (!signal?.aborted) setResolvedUser(userId) }
+    } finally { if (!signal?.aborted && request === accountRequest.current) setResolvedUser(userId) }
   }, [userId])
   useEffect(() => {
     setAccount(null); setAccountError(''); setResolvedUser(null)
@@ -40,7 +42,7 @@ export function AuthProvider({ children }) {
     refresh()
     window.addEventListener('focus',refresh)
     const interval = window.setInterval(refresh,60000)
-    return () => { controller.abort(); clearInterval(interval); window.removeEventListener('focus',refresh) }
+    return () => { accountRequest.current++; controller.abort(); clearInterval(interval); window.removeEventListener('focus',refresh) }
   }, [userId,reloadAccount])
   const loading = sessionLoading || Boolean(userId && resolvedUser !== userId)
   return <AuthContext.Provider value={{session,user:session?.user ?? null,account:account?.user_id === userId ? account : null,accountError,loading,reloadAccount}}>{children}</AuthContext.Provider>

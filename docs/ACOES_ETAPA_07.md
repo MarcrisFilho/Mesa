@@ -1,5 +1,7 @@
 # Etapa 07 — ações de jogo e barras de recursos
 
+> Etapa 10: a migração incremental `20261110120000_resource_integrity.sql` preserva reduções graduais quando o atual está acima do máximo efetivo. A interface agora confirma o valor exato antes de enviar uma ação e bloqueia novos cliques enquanto a anterior está pendente. A descrição histórica abaixo corresponde à entrega original da Etapa 07. A exceção de valor negativo continua fora da RPC, mesmo quando a ficha permite valor negativo em edições manuais.
+
 Estado em 06/11/2026: implementação local **parcial**, sem migração remota ou deploy. A Etapa 06 também continua pendente de implantação: `20261106120000_dice_roll_history.sql` e `dice-roll`. A nova dependência desta etapa é `20261107120000_game_resource_actions.sql` e `game-action`. Não reaplicar 001–004 nem alterar a migration 06 já preparada.
 
 ## Entregue localmente

@@ -8,6 +8,7 @@ import CharacterCreator from '../components/character/CharacterCreator'
 import { supabase } from '../lib/supabase'
 import { accountMode } from '../../supabase/functions/_shared/account'
 import { errorMessage, shortDate } from '../lib/utils'
+import { persistCharacterCreation } from '../lib/character-repository'
 
 export default function Dashboard() {
   const [params] = useSearchParams()
@@ -56,13 +57,8 @@ export default function Dashboard() {
   }
   async function createCharacter(draft,{verifyOnly=false}={}) {
     // The database owns UUID generation. A lost response is checked, never blindly retried.
-    const query=verifyOnly
-      ? supabase.from('characters').select('id').eq('owner_id',user.id).contains('sheet_data',{modules:{creation_v1:{request_id:draft.sheet_data.modules.creation_v1.request_id}}}).maybeSingle()
-      : supabase.from('characters').insert({owner_id:user.id,name:draft.name,concept:draft.concept,ruleset:draft.ruleset,sheet_data:draft.sheet_data}).select('id').single()
-    const {data,error}=await query
-    if(error)throw error
-    if(!data)throw new Error('Criação ainda não localizada. Nenhuma nova inserção foi feita. Confira a biblioteca antes de iniciar outra tentativa.')
-    navigate(`/personagens/${data.id}`)
+    const id=await persistCharacterCreation(supabase,user.id,draft,{verifyOnly})
+    navigate(`/personagens/${id}`)
   }
   const isMaster = mode === 'mestre'
   const matching = value => value.toLocaleLowerCase('pt-BR').includes(search.trim().toLocaleLowerCase('pt-BR'))

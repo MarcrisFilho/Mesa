@@ -6,7 +6,7 @@ import {emptySheet} from '../src/domain/character-sheet.js'
 import {blankCreation} from '../src/domain/creations.js'
 
 const id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`
-const migrations=['001_initial.sql','002_private_auth.sql','003_fix_admin_creation.sql','20261105120000_character_creation_foundation.sql','20261106120000_dice_roll_history.sql','20261107120000_game_resource_actions.sql','20261108120000_character_progression.sql','20261109120000_master_center.sql']
+const migrations=['001_initial.sql','002_private_auth.sql','003_fix_admin_creation.sql','20261105120000_character_creation_foundation.sql','20261106120000_dice_roll_history.sql','20261107120000_game_resource_actions.sql','20261108120000_character_progression.sql','20261109120000_master_center.sql','20261110120000_resource_integrity.sql']
 
 test('Central do Mestre: migração local, isolamento, sessões e revelação direcionada',async()=>{
  const db=new PGlite()
@@ -28,9 +28,34 @@ test('Central do Mestre: migração local, isolamento, sessões e revelação di
   }
   await db.query('insert into public.campaigns(id,owner_id,name) values($1,$2,$3),($4,$5,$6)',[id(20),id(1),'Mesa A',id(21),id(3),'Mesa B'])
   await db.query('insert into public.campaign_members(campaign_id,user_id) values($1,$2),($3,$4),($5,$6)',[id(20),id(2),id(20),id(4),id(21),id(5)])
-  const sheet=emptySheet();sheet.identity.nex=5
+  const sheet=emptySheet();sheet.identity.nex=5;sheet.resources.pv={current:40,max:30};sheet.modules.resource_pv={mode:'manual',manual_base:30}
   await db.query('insert into public.characters(id,owner_id,name,sheet_data) values($1,$2,$3,$4)',[id(10),id(2),'Original',sheet])
   await db.query("insert into public.campaign_characters(id,campaign_id,owner_id,source_character_id,kind,name,sheet_data) values($1,$2,$3,$4,'player_character',$5,$6)",[id(30),id(20),id(2),id(10),'Cópia',sheet])
+  await db.exec('set role service_role')
+  const actionArgs=(command,delta,revision)=>[id(1),id(command),'a'.repeat(64),null,id(30),'pv',delta,30,'Auditoria',revision]
+  assert.equal((await one('select (public.record_resource_action($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)).after_value as value',actionArgs(101,-5,1))).value,'35')
+  assert.equal((await one('select (public.record_resource_action($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)).after_value as value',actionArgs(102,-5,2))).value,'30')
+  assert.equal((await one('select (public.record_resource_action($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)).after_value as value',actionArgs(103,5,3))).value,'30')
+  assert.equal((await one('select (public.record_resource_action($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)).after_value as value',actionArgs(101,-5,1))).value,'35')
+  const history=await one('select before_value,delta,after_value,resulting_revision from public.game_actions where actor_id=$1 and command_id=$2',[id(1),id(101)])
+  assert.deepEqual([Number(history.before_value),Number(history.delta),Number(history.after_value),Number(history.resulting_revision)],[40,-5,35,2])
+  assert.equal((await one('select count(*)::int n from public.game_actions where actor_id=$1 and command_id=$2',[id(1),id(101)])).n,1)
+  await assert.rejects(db.query('select public.record_resource_action($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',[...actionArgs(101,-5,1).slice(0,2),'b'.repeat(64),...actionArgs(101,-5,1).slice(3)]),/Command reused/)
+  await assert.rejects(db.query('select public.record_resource_action($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',[id(5),...actionArgs(104,-5,4).slice(1)]),/Unauthorized resource target/)
+  assert.equal((await one("select sheet_data #>> '{resources,pv,current}' value from public.characters where id=$1",[id(10)])).value,'40')
+  const item=blankCreation('item');item.name='Inventário de teste'
+  await user(1)
+  await db.query('insert into public.content_instances(campaign_character_id,data) values($1,$2)',[id(30),{schema_version:1,snapshot:item,quantity:1,equipped:false,state:{},modifications:[],curses:[],adjustments:[],notes:''}])
+  assert.equal(Number((await one('select revision from public.campaign_characters where id=$1',[id(30)])).revision),5)
+  await db.exec('reset role; set role service_role')
+  await assert.rejects(db.query('select public.record_resource_action($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',actionArgs(105,-5,4)),/Sheet revision changed/)
+  assert.equal((await one('select (public.record_resource_action($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)).after_value as value',actionArgs(105,-5,5))).value,'25')
+  assert.equal((await one('select (public.record_resource_action($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)).after_value as value',[id(2),id(106),'c'.repeat(64),id(10),null,'pv',-5,30,'Pessoal',1])).value,'35')
+  assert.equal((await one("select sheet_data #>> '{resources,pv,current}' value from public.campaign_characters where id=$1",[id(30)])).value,'25')
+  assert.equal((await one('select (public.record_resource_action($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)).after_value as value',[id(2),id(107),'d'.repeat(64),null,id(30),'pv',-5,30,'Campanha',6])).value,'20')
+  assert.equal((await one("select sheet_data #>> '{resources,pv,current}' value from public.characters where id=$1",[id(10)])).value,'35')
+  await user(2)
+  await assert.rejects(db.query('select public.record_resource_action($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',actionArgs(104,-5,4)),/permission denied/)
   await user(1)
   const session=await one('select (public.create_campaign_session($1,$2,$3,$4,$5,$6,$7)).*',[id(20),'Primeira sessão',null,'Resumo compartilhável',false,'Plano oculto',id(69)])
   assert.equal((await one('select (public.create_campaign_session($1,$2,$3,$4,$5,$6,$7)).id as id',[id(20),'Primeira sessão',null,'Resumo compartilhável',false,'Plano oculto',id(69)])).id,session.id)
