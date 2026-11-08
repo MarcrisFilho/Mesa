@@ -2,9 +2,16 @@ import { useState } from 'react'
 import { Plus,Trash2 } from 'lucide-react'
 import { ATTRIBUTES } from '../../domain/rules/registry'
 import { originData,originEffects } from '../../domain/rules/origin'
+import { officialOriginId } from '../../domain/rules/official-origin.js'
 import { TextField,SelectField,NumberField,moduleValue } from './Fields'
 export default function OriginEditor({sheet,change}) {
  const o=originData(sheet),[error,setError]=useState('')
+ if(officialOriginId(sheet)) return <div className="origin-editor">
+  <p><strong>{sheet.identity.origin.label}</strong></p><p>{o.description}</p><p>{o.ability}</p>
+  {o.paranormal_power_choice && <p><strong>Poder paranormal escolhido:</strong> {o.paranormal_power_choice}</p>}
+  <p className="hint">Perícias: {[o.skill_1,o.skill_2].map(id=>sheet.skills.find(skill=>skill.id===id)?.name).filter(Boolean).join(' e ')}. Os bônus oficiais acompanham esta origem.</p>
+  <button type="button" className="btn btn-outline" onClick={()=>change(d=>{d.sheet_data.identity.origin={id:'custom-origin',version:'mesa-origin-v1',label:d.sheet_data.identity.origin.label}})}>Criar origem personalizada a partir desta</button>
+ </div>
  const set=patch=>change(d=>moduleValue(d.sheet_data,'origin_v1',patch))
  let effects=[]
  try{effects=originEffects(sheet)}catch{}

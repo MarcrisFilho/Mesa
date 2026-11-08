@@ -2,6 +2,7 @@ import { emptySheet,basicSkills,prepareSheetSave } from './character-sheet.js'
 import { ATTRIBUTES,CLASSES,RESOURCE_RULE } from './rules/registry.js'
 import { materializeResources } from './rules/character-calculations.js'
 import { originEffects } from './rules/origin.js'
+import { officialOriginId } from './rules/official-origin.js'
 export function creationDraft(player='') {
  const sheet=emptySheet()
  sheet.attributes=Object.fromEntries(ATTRIBUTES.map(([key])=>[key,{base:1,modifiers:[]}]))
@@ -27,6 +28,7 @@ export function creationErrors(draft,step=4) {
  if(step>=1){
   if(!s.identity.origin?.label?.trim()||!o.description?.trim()||!o.ability?.trim())errors.push('Preencha nome, descrição e habilidade da origem.')
   if(!o.skill_1||!o.skill_2||o.skill_1===o.skill_2||![o.skill_1,o.skill_2].every(id=>s.skills.some(skill=>skill.id===id)))errors.push('Escolha duas perícias diferentes para a origem.')
+  if(officialOriginId(s)==='cultista_arrependido'&&!o.paranormal_power_choice?.trim())errors.push('Escolha e registre o poder paranormal de Cultista Arrependido.')
   try{originEffects(s)}catch(e){errors.push(e.message)}
  }
  if(step>=2&&!CLASSES[s.identity.class?.id])errors.push('Escolha uma classe.')

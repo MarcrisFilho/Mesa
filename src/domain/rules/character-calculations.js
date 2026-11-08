@@ -1,5 +1,6 @@
 import { CLASS_RESOURCES, RESOURCE_RULE, TRAINING } from './registry.js'
 import { originTraining } from './origin.js'
+import { officialInitialResource, officialResourceBonus } from './official-origin.js'
 import { collectEffectSources,effectContext } from '../effects/sources.js'
 import { resolveEffects } from '../effects/engine.js'
 import { isValidNex,getNexIndex } from './progression.js'
@@ -43,20 +44,21 @@ export function calculateResource(sheet,key,instances=[],includeEffects=true) {
   } else {
    const value=rule[2] ? effectiveAttribute(sheet,rule[2],instances,includeEffects) : 0
    if (value===null) { initial=null; reason='Preencha o atributo utilizado no cálculo.' }
-   else { initial=rule[0]; growth=(steps-1)*rule[1]; attribute=steps*value }
+   else { initial=officialInitialResource(sheet,key,mode,rule[0]); growth=(steps-1)*rule[1]; attribute=steps*value }
   }
  } else if (mode==='custom') {
   const value=config.attribute ? effectiveAttribute(sheet,config.attribute,instances,includeEffects) : 0
   if (steps===null || !finite(config.initial) || !finite(config.gain) || value===null) { initial=null; reason='Configure início, ganho, progressão e atributo da fórmula personalizada.' }
   else { initial=config.initial; growth=(steps-1)*config.gain; attribute=value*(config.attribute_per_step ? steps : 1) }
  }
- const calculated=finite(initial) && finite(growth) && finite(attribute) ? initial+growth+attribute : null
+ const originBonus=officialResourceBonus(sheet,key,mode)
+ const calculated=finite(initial) && finite(growth) && finite(attribute) ? initial+growth+attribute+originBonus : null
  const preliminary=calculated!==null && finite(adjustment) && finite(calculated+adjustment) && calculated+adjustment>=0 ? calculated+adjustment : null
  const resolution=preliminary===null||!includeEffects?null:resolveEffects({base:preliminary,target:{kind:'resource_max',key},rules:sheet.rules,sources:collectEffectSources(sheet,instances),context:effectContext(sheet)})
  const effective=resolution?.value??preliminary
  if(effective!==null && effective<0)reason='Máximo efetivo negativo; revise os efeitos.'
  if(effective===null && !reason) reason='Máximo não configurado ou inválido.'
- return { mode,initial,growth,attribute,adjustment,calculated,effective:reason&&effective<0?null:effective,resolution,steps,reason,current:resource.current,temporary:resource.temporary ?? null }
+ return { mode,initial,growth,attribute,originBonus,adjustment,calculated,effective:reason&&effective<0?null:effective,resolution,steps,reason,current:resource.current,temporary:resource.temporary ?? null }
 }
 export function changeCurrent(sheet,key,amount,{absolute=false,instances=[]}={}) {
  if(!finite(amount)) throw new Error('Quantidade inválida.')

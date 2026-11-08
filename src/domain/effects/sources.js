@@ -1,4 +1,5 @@
 import { originEffects } from '../rules/origin.js'
+import { officialFlatEffects } from '../rules/official-origin.js'
 
 const permanent = { unit: 'until_removed' }
 function fromOrigin(sheet) {
@@ -30,7 +31,7 @@ function fromInstance(row) {
 export function collectEffectSources(sheet, instances = []) {
   const states = sheet.modules?.effect_state_v1 ?? {}
   const direct = [...sheet.effects, ...Object.values(sheet.attributes ?? {}).flatMap(a => a?.modifiers ?? []), ...sheet.skills.flatMap(s => s.modifiers ?? [])].map(effect => ({ instanceId: 'sheet', type: 'sheet', name: effect.source?.label ?? 'Ficha', rules: sheet.rules, active: states[`active_${effect.id}`] === undefined ? effect.active : states[`active_${effect.id}`] === true, ended: states[`ended_${effect.id}`] === true, remaining: states[`remaining_${effect.id}`], effect }))
-  return [...direct, ...fromOrigin(sheet), ...instances.flatMap(fromInstance)]
+  return [...direct, ...fromOrigin(sheet), ...officialFlatEffects(sheet), ...instances.flatMap(fromInstance)]
 }
 export function effectContext(sheet, extra = {}) {
   const triggers = (sheet.conditions ?? []).filter((_,i) => sheet.modules?.[`condition_${i}`]?.active !== false).map(c => `condition:${c.id}`)
