@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Trash2,Upload } from 'lucide-react'
 import ImageUploadEditor from '../ImageUploadEditor.jsx'
 import PrivateImage from '../PrivateImage.jsx'
 import { uploadCharacterToken } from '../../lib/portrait-storage.js'
@@ -43,12 +44,12 @@ export default function TokenPanel({client,target,sheet,canEdit,onSetting}) {
  const activeId=tokenImageId(previewSheet)
  const activeAsset=assets.find(asset=>asset.id===activeId)
  return <section className="sheet-section token-panel"><h2>Tokens</h2>
-  <div className="token-active"><div className="token-active-image"><PrivateImage asset={activeAsset} variant="token" alt="Token ativo" fallback={<span>Sem imagem</span>}/></div><div><strong>Imagem ativa</strong><p>{variants.find(([key])=>key===tokenVariant(previewSheet))?.[1]}</p><small>Caído / Morrendo tem prioridade sobre Em combate.</small></div></div>
+  <div className="token-active"><div className="token-active-image"><PrivateImage asset={activeAsset} variant="token" alt="Token ativo" fallback={<span>Sem imagem</span>}/></div><div><strong>Imagem ativa</strong><p>{variants.find(([key])=>key===tokenVariant(previewSheet))?.[1]}</p></div></div>
   <label className="sheet-check"><input type="checkbox" checked={combat} disabled={!canEdit||busy} onChange={e=>void toggle(e.target.checked)}/>Em combate</label>
   {error&&<p className="notice notice-error" role="alert">{error}</p>}
   <div className="token-variants">{variants.map(([key,label])=>{
    const assetId=selected[`${key}_asset_id`],asset=assets.find(row=>row.id===assetId)
-   return <div className="token-variant" key={key}><div className="token-variant-image"><PrivateImage asset={asset} variant="token" alt={`Token ${label}`} fallback={<span>{key==='normal'?'Sem imagem':'Usa Normal'}</span>}/></div><div><strong>{label}</strong><p>{asset?'Imagem selecionada':key==='normal'?'Nenhuma imagem selecionada':'Sem imagem própria; usa Normal'}</p>{canEdit&&<div className="btn-row"><ImageUploadEditor profile="token" label={`Enviar ${label}`} disabled={busy} onConfirm={({blob})=>upload(key,blob)}/>{assetId&&<button type="button" className="btn btn-outline" disabled={busy} onClick={()=>void choose(key,null)}>Desvincular</button>}</div>}</div></div>
+   return <div className="token-variant" key={key}><div className="token-variant-image"><PrivateImage asset={asset} variant="token" alt={`Token ${label}`} fallback={<span>{key==='normal'?'Sem imagem':'Usa Normal'}</span>}/></div><div><strong>{label}</strong>{!asset&&<p>{key==='normal'?'Sem imagem':'Usa Normal'}</p>}{canEdit&&<div className="btn-row"><ImageUploadEditor profile="token" label={<><Upload size={15} aria-hidden="true"/><span className="visually-hidden">Enviar {label}</span></>} disabled={busy} onConfirm={({blob})=>upload(key,blob)}/>{assetId&&<button type="button" className="icon-action" title={`Desvincular ${label}`} aria-label={`Desvincular ${label}`} disabled={busy} onClick={()=>void choose(key,null)}><Trash2 size={15}/></button>}</div>}</div></div>
   })}</div>
  </section>
 }

@@ -8,14 +8,12 @@ export function IdentityPanel({draft,change}) {
  const s=draft.sheet_data
  const identity=(key,value)=>change(d=>{d.sheet_data.identity[key]=value})
  const reference=(key,value)=>identity(key,{id:value||'manual',label:value,version:'manual-1'})
- return <section className="sheet-section"><h2>Identidade</h2>
-  <TextField label="Nome" value={draft.name} maxLength={90} required onChange={v=>change(d=>{d.name=v})}/>
-  <TextField label="Conceito" value={draft.concept} maxLength={1000} onChange={v=>change(d=>{d.concept=v})}/>
-  <div className="sheet-pair"><SelectField label="Classe" value={s.identity.class?.id??''} onChange={v=>identity('class',{id:v||'manual',label:CLASSES[v]??v,version:'manual-1'})}><option value="">Não definida</option>{Object.entries(CLASSES).map(([id,name])=><option key={id} value={id}>{name}</option>)}{s.identity.class&&!CLASSES[s.identity.class.id]&&<option value={s.identity.class.id}>{s.identity.class.label||s.identity.class.id}</option>}</SelectField><p>NEX: <strong>{s.identity.nex??'—'}%</strong> · evoluir na aba Evolução</p></div>
-  <details><summary>Identidade e origem</summary><TextField label="Classe personalizada / nome" value={s.identity.class?.label} maxLength={120} onChange={v=>identity('class',{id:s.identity.class?.id||'manual',label:v,version:s.identity.class?.version||'manual-1'})}/>
+ return <section className="sheet-section identity-panel"><div className="section-heading-inline"><h2>Identidade</h2><details className="section-settings"><summary aria-label="Configurar identidade e origem" title="Configurar identidade e origem"><Settings2 size={16} aria-hidden="true"/></summary><div className="section-settings-content"><TextField label="Conceito" value={draft.concept} maxLength={1000} onChange={v=>change(d=>{d.concept=v})}/><TextField label="Classe personalizada / nome" value={s.identity.class?.label} maxLength={120} onChange={v=>identity('class',{id:s.identity.class?.id||'manual',label:v,version:s.identity.class?.version||'manual-1'})}/>
   <OriginEditor sheet={s} change={change}/><div className="sheet-pair"><TextField label="Trilha" value={s.identity.path?.label??s.identity.path?.id} maxLength={120} onChange={v=>reference('path',v)}/></div>
   <div className="sheet-pair"><TextField label="Patente" value={s.identity.rank} onChange={v=>identity('rank',v)}/><SelectField label="Afinidade" value={s.identity.affinity??''} onChange={v=>change(d=>{if(v)d.sheet_data.identity.affinity=v;else delete d.sheet_data.identity.affinity})}><option value="">Não definida</option>{['realidade','morte','sangue','conhecimento','energia','medo'].map(e=><option key={e} value={e}>{e}</option>)}</SelectField></div>
- </details></section>
+ </div></details></div><TextField label="Nome" value={draft.name} maxLength={90} required onChange={v=>change(d=>{d.name=v})}/>
+  <SelectField label="Classe" value={s.identity.class?.id??''} onChange={v=>identity('class',{id:v||'manual',label:CLASSES[v]??v,version:'manual-1'})}><option value="">Não definida</option>{Object.entries(CLASSES).map(([id,name])=><option key={id} value={id}>{name}</option>)}{s.identity.class&&!CLASSES[s.identity.class.id]&&<option value={s.identity.class.id}>{s.identity.class.label||s.identity.class.id}</option>}</SelectField>
+  <div className="identity-nex">NEX <strong>{s.identity.nex??'—'}%</strong></div></section>
 }
 export function AttributePanel({sheet,change,instances=[],editable=true}) {
  const settings=useRef(null)

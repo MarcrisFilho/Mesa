@@ -1,5 +1,5 @@
 import { useCallback,useEffect,useRef,useState } from 'react'
-import { UserRound } from 'lucide-react'
+import { Settings2,UserRound } from 'lucide-react'
 import { uploadPortrait,removePortrait } from '../../lib/portrait-storage'
 import ImageUploadEditor from '../ImageUploadEditor'
 import PrivateImage from '../PrivateImage'
@@ -20,11 +20,9 @@ export default function CharacterPortrait({client,target,selectedId,committedId,
  const selected=assets.find(a=>a.id===selectedId)??(uploadedAsset?.id===selectedId?uploadedAsset:null)
  return <section className="character-portrait"><div className="portrait-frame"><PrivateImage asset={selected} pendingBlob={uploadedAsset?.id===selectedId?previewBlob:null} onPreviewLoaded={()=>setPreviewBlob(null)} alt="Retrato do personagem" fallback={<><UserRound size={54} strokeWidth={1}/><span>Sem retrato</span></>}/></div>
   {error&&<p className="notice notice-error" role="alert">{error}</p>}
-  {editable&&<><ImageUploadEditor profile="portrait" label="Selecionar retrato" disabled={busy} onConfirm={uploadPrepared}/>
-   <details><summary>Retratos e substituição ({assets.length})</summary><p className="hint">A seleção é salva automaticamente. Retratos anteriores permanecem até remoção explícita.</p><button type="button" className="btn btn-outline" onClick={()=>select('')}>Desvincular retrato</button>{assets.map(a=><div className="portrait-entry" key={a.id}><small>{new Date(a.created_at).toLocaleDateString()} · {Math.ceil(a.byte_size/1024)} KiB{selectedId===a.id?' · selecionado':''}</small><div className="btn-row"><button type="button" className="btn btn-outline" disabled={busy} onClick={()=>select(a.id)}>Selecionar</button><button type="button" className="btn btn-outline" disabled={busy} onClick={()=>{
+  {editable&&<details className="portrait-settings section-settings"><summary aria-label="Configurar retrato" title="Configurar retrato"><Settings2 size={16} aria-hidden="true"/></summary><div className="section-settings-content"><ImageUploadEditor profile="portrait" label="Enviar retrato" disabled={busy} onConfirm={uploadPrepared}/><div className="portrait-library"><button type="button" className="btn btn-outline" onClick={()=>select('')}>Desvincular retrato</button>{assets.map(a=><div className="portrait-entry" key={a.id}><small>{new Date(a.created_at).toLocaleDateString()} · {Math.ceil(a.byte_size/1024)} KiB{selectedId===a.id?' · selecionado':''}</small><div className="btn-row"><button type="button" className="btn btn-outline" disabled={busy} onClick={()=>select(a.id)}>Selecionar</button><button type="button" className="btn btn-outline" disabled={busy} onClick={()=>{
     if(a.id===committedId||a.id===selectedId)return setError('Desvincule o retrato e salve a ficha antes de remover o arquivo.')
     if(window.confirm('Remover permanentemente este arquivo de retrato?'))run(async()=>{await removePortrait(client,a);invalidatePrivateAsset(a)})
-   }}>Remover arquivo</button></div></div>)}<button type="button" className="btn btn-outline" disabled={busy} onClick={()=>run(async()=>{})}>Recarregar retratos</button></details>
-  </>}
+   }}>Remover arquivo</button></div></div>)}<button type="button" className="btn btn-outline" disabled={busy} onClick={()=>run(async()=>{})}>Recarregar retratos</button></div></div></details>}
  </section>
 }
