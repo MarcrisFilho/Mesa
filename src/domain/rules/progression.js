@@ -1,4 +1,4 @@
-import { calculateResource,materializeResources } from './character-calculations.js'
+import { calculateResource,changeCurrent,materializeResources } from './character-calculations.js'
 import { validateDocument } from '../contracts.js'
 
 export const VALID_NEX=Object.freeze([...Array.from({length:19},(_,i)=>(i+1)*5),99])
@@ -28,8 +28,15 @@ export function previewNexProgression(sheet,target){
   }
  }
  next.identity.nex=target
- const prepared=materializeResources(next)
- for(const key of Object.keys(prepared.resources))resources[key].after=calculateResource(prepared,key).effective
+ let prepared=materializeResources(next)
+ for(const key of Object.keys(prepared.resources)){
+  const entry=resources[key]
+  entry.after=calculateResource(prepared,key).effective
+  entry.gain=entry.before===null||entry.after===null?0:entry.after-entry.before
+ }
+ for(const [key,entry] of Object.entries(resources)){
+  if(entry.current!==null&&entry.gain!==0)prepared=changeCurrent(prepared,key,entry.current+entry.gain,{absolute:true})
+ }
  if(!validateDocument('sheet',prepared))throw Error('Prévia incompatível com o contrato da ficha.')
  return {before,target,path,resources,sheet:prepared,requiresManualAt99:target===99}
 }

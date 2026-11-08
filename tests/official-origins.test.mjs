@@ -119,11 +119,12 @@ test('Cultista Arrependido reduz só a Sanidade inicial, preserva crescimento e 
   assert.equal(materializeResources(created).resources.sanidade.max,initial/2)
   const at10 = previewNexProgression(created,10).sheet
   assert.equal(at10.resources.sanidade.max,initial/2+gain)
-  assert.equal(at10.resources.sanidade.current,initial/2)
+  assert.equal(at10.resources.sanidade.current,initial/2+gain)
   assert.equal(calculateResource(at10,'sanidade').initial,initial/2)
   assert.equal(materializeResources(at10).resources.sanidade.max,initial/2+gain)
   const at95 = previewNexProgression(at10,95).sheet
   assert.equal(at95.resources.sanidade.max,initial/2+18*gain)
+  assert.equal(at95.resources.sanidade.current,initial/2+18*gain)
   const at99 = previewNexProgression(at95,99).sheet
   assert.equal(at99.resources.sanidade.max,at95.resources.sanidade.max)
   assert.equal(at99.modules.origin_v1.paranormal_power_choice,'Poder escolhido pelo mestre')

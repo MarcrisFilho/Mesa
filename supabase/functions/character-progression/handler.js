@@ -22,8 +22,13 @@ export function createProgressionHandler({admin,allowedOrigins=[]}){
    const personal=body.character_id??null,campaignCharacter=body.campaign_character_id??null
    if(Boolean(personal)===Boolean(campaignCharacter)||personal&&!uuid.test(personal)||campaignCharacter&&!uuid.test(campaignCharacter))return reply(400,'Ficha inválida.')
    const table=personal?'characters':'campaign_characters',id=personal??campaignCharacter
-   const {data:row,error}=await admin.from(table).select('id,owner_id,campaign_id,revision,sheet_data,name').eq('id',id).single()
-   if(error||!row)return reply(404,'Ficha indisponível.')
+   const columns=personal?'id,owner_id,revision,sheet_data,name':'id,owner_id,campaign_id,revision,sheet_data,name'
+   const {data:row,error}=await admin.from(table).select(columns).eq('id',id).single()
+   if(error){
+    console.error('character-progression: erro ao consultar ficha',error)
+    return reply(error.code==='PGRST116'?404:500,error.code==='PGRST116'?'Ficha indisponível.':'Falha ao consultar ficha.')
+   }
+   if(!row)return reply(404,'Ficha indisponível.')
    if(personal&&row.owner_id!==actor)return reply(403,'Sem permissão.')
    if(campaignCharacter){const {data:campaign}=await admin.from('campaigns').select('owner_id').eq('id',row.campaign_id).single();if(campaign?.owner_id!==actor||!['admin','master'].includes(account.role))return reply(403,'Apenas o mestre pode evoluir a ficha da campanha.')}
    const {data:prior}=await admin.from('progression_events').select('*').eq('actor_id',actor).eq('command_id',body.command_id).maybeSingle()
@@ -31,7 +36,7 @@ export function createProgressionHandler({admin,allowedOrigins=[]}){
    if(!validateDocument('sheet',row.sheet_data))return reply(422,'Ficha incompatível.')
    let preview;try{preview=previewNexProgression(row.sheet_data,body.target_nex)}catch(e){return reply(422,e.message)}
    if(preview.requiresManualAt99&&!body.confirm_manual_99)return reply(422,'Confirme que o máximo automático será preservado em modo manual no NEX 99%.')
-   const at=new Date().toISOString(),event={id:`progression_${body.command_id.replaceAll('-','')}`,at,kind:'nex_progression',choices:[],resource_changes:Object.fromEntries(Object.entries(preview.resources).map(([k,v])=>[k,(v.after??0)-(v.before??0)])),notes:`NEX ${preview.before}% → ${preview.target}% · ${preview.path.join(' → ')}. Benefícios não verificados permanecem manuais.`}
+   const at=new Date().toISOString(),event={id:`progression_${body.command_id.replaceAll('-','')}`,at,kind:'nex_progression',choices:[],resource_changes:Object.fromEntries(Object.entries(preview.resources).map(([k,v])=>[k,v.gain])),notes:`NEX ${preview.before}% → ${preview.target}% · ${preview.path.join(' → ')}. Benefícios não verificados permanecem manuais.`}
    preview.sheet.progression.push(event)
    if(!validateDocument('sheet',preview.sheet))return reply(422,'Histórico da ficha excedeu o contrato.')
    const snapshot={schema_version:1,rule:'mesa-nex-sequence-2026-11',before:preview.before,after:preview.target,path:preview.path,resources:preview.resources,class:row.sheet_data.identity.class??null,choices:[],benefits:[],at}
