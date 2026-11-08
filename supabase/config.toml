@@ -8,5 +8,8 @@ verify_jwt = true
 [functions.game-action]
 verify_jwt = true
 
+[functions.tabletop-combat]
+verify_jwt = true
+
 [functions.character-progression]
 verify_jwt = true

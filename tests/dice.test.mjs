@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {parseDiceExpression,evaluateDice,secureDie} from '../src/domain/dice/engine.js'
 import {createDiceHandler} from '../supabase/functions/dice-roll/handler.js'
+import {emptySheet} from '../src/domain/character-sheet.js'
 
 test('dados comuns, personalizados e expressão composta',()=>{
  for(const sides of [4,6,8,10,12,20,100,37]){const terms=parseDiceExpression(`1d${sides}`);assert.equal(evaluateDice(terms,{die:()=>sides}).total,sides)}
@@ -36,4 +37,13 @@ test('servidor registra resultado e devolve apenas confirmação persistida',asy
  const request=()=>new Request('https://mesa.test',{method:'POST',headers:{authorization:'Bearer token',origin:'https://mesa.test'},body:JSON.stringify(payload)})
  const first=await handle(request()),second=await handle(request())
  assert.equal(first.status,200);assert.deepEqual(await first.json(),await second.json());assert.equal(saved.size,1)
+})
+test('endpoint de dados recusa inventário truncado antes de rolar',async()=>{
+ const actor='00000000-0000-4000-8000-000000000001',sheet=emptySheet()
+ const admin={auth:{getUser:async()=>({data:{user:{id:actor}}})},from:table=>{const query={select(){return query},eq(){return query},single:async()=>({data:table==='managed_accounts'?{active:true,must_change_password:false,role:'player'}:{id:actor,owner_id:actor,revision:1,sheet_data:sheet}}),limit:async n=>{assert.equal(n,501);return {data:Array.from({length:501},(_,i)=>({id:i}))}}};return query}}
+ const handle=createDiceHandler({admin,allowedOrigins:['https://mesa.test']})
+ const req=new Request('https://mesa.test',{method:'POST',headers:{authorization:'Bearer token',origin:'https://mesa.test'},body:JSON.stringify({command_id:crypto.randomUUID(),type:'skill',character_id:actor,visibility:'personal',skill_id:'fight'})})
+ const response=await handle(req)
+ assert.equal(response.status,422)
+ assert.match((await response.json()).error,/Inventário grande demais/)
 })

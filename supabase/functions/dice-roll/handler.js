@@ -1,5 +1,6 @@
 import { parseDiceExpression,evaluateDice } from '../../../src/domain/dice/engine.js'
 import { effectiveAttribute,skillTotal } from '../../../src/domain/rules/character-calculations.js'
+import { resolveAttackSkill } from '../../../src/domain/rules/attack-skills.js'
 import { resolveEffects,resolveDiceEffects } from '../../../src/domain/effects/engine.js'
 import { collectEffectSources,effectContext } from '../../../src/domain/effects/sources.js'
 import { validateDocument } from '../../../src/domain/contracts.js'
@@ -35,15 +36,29 @@ export function createDiceHandler({admin,allowedOrigins=[]}){
    if(personal){if(campaign)return fail(400,'Escopos incompatíveis.',headers);const {data,error}=await admin.from('characters').select('id,owner_id,name,revision,sheet_data').eq('id',personal).single();if(error||data?.owner_id!==actor)return fail(403,'Ficha indisponível.',headers);row=data}
    if(campaignCharacter){if(!campaign)return fail(400,'Informe a campanha.',headers);const {data,error}=await admin.from('campaign_characters').select('id,campaign_id,owner_id,name,revision,sheet_data').eq('id',campaignCharacter).single();if(error||data?.campaign_id!==campaign||(!master&&data.owner_id!==actor))return fail(403,'Ficha indisponível.',headers);row=data}
    if(body.visibility==='master'&&!master||body.visibility==='campaign'&&!campaign||body.visibility==='personal'&&campaign||!['master','campaign','personal'].includes(body.visibility))return fail(403,'Visibilidade inválida.',headers)
-   if(row){sheet=row.sheet_data;if(!validateDocument('sheet',sheet))return fail(422,'Ficha incompatível.',headers);const column=personal?'character_id':'campaign_character_id';const {data,error}=await admin.from('content_instances').select('id,data').eq(column,row.id).limit(500);if(error)return fail(503,'Conteúdo indisponível.',headers);instances=data??[]}
+   if(row){sheet=row.sheet_data;if(!validateDocument('sheet',sheet))return fail(422,'Ficha incompatível.',headers);const column=personal?'character_id':'campaign_character_id';const {data,error}=await admin.from('content_instances').select('id,data').eq(column,row.id).limit(501);if(error)return fail(503,'Conteúdo indisponível.',headers);if((data?.length??0)>500)return fail(422,'Inventário grande demais para cálculo seguro.',headers);instances=data??[]}
    let expression,selection='all',bonus=0,name=body.type==='manual'?'Rolagem manual':row.name,details={},sources=sheet?collectEffectSources(sheet,instances):[]
    if(body.type==='manual'){if(typeof body.expression!=='string'||body.skill_id||body.attack_id||personal||campaignCharacter)return fail(400,'Rolagem manual inválida.',headers);expression=parseDiceExpression(body.expression)}
    if(body.type==='skill'||body.type==='attack'){
-    const skill=sheet.skills.find(x=>x.id===body.skill_id);if(!skill)return fail(422,'Perícia indisponível.',headers)
-    const attribute=effectiveAttribute(sheet,skill.attribute,instances),calc=skillTotal(sheet,skill,body.contexts??[],instances)
+    const skill=sheet.skills.find(x=>x.id===body.skill_id)
+    if(!skill)return fail(422,'Perícia indisponível.',headers)
+    let attack=null,attackSkill=null
+    if(body.type==='attack'){
+     // Tags livres do cliente não podem ativar bônus condicionais em um ataque.
+     if(body.contexts!==undefined)return fail(400,'Contexto de ataque não pode ser informado manualmente.',headers)
+     attack=sheet.combat.attacks?.find(x=>x.id===body.attack_id)
+     attackSkill=resolveAttackSkill(sheet,attack,body.skill_id)
+     if(!attackSkill.ok)return fail(422,attackSkill.reason,headers)
+    }
+    const contexts=attackSkill?[attackSkill.kind]:(body.contexts??[])
+    const attribute=effectiveAttribute(sheet,skill.attribute,instances),calc=skillTotal(sheet,skill,contexts,instances)
     if(!Number.isInteger(attribute)||attribute<0||attribute>20)return fail(422,'Atributo inválido para a rolagem.',headers)
     expression=[{kind:'dice',sign:1,count:attribute||2,sides:20}];selection=attribute===0?'lowest':'highest';bonus=calc.total;name=skill.name;details={attribute,skill:skill.id,training:calc.training,resolution:calc.resolution,revision:row.revision}
-    if(body.type==='attack'){const attack=sheet.combat.attacks?.find(x=>x.id===body.attack_id),kind=sheet.modules.attack_context_v1?.[attack?.id];if(!attack||!['melee','ranged'].includes(kind))return fail(422,'Ataque sem contexto configurado.',headers);const attackCalc=resolveEffects({base:bonus,target:{kind:'attack',key:kind},rules:sheet.rules,sources,context:effectContext(sheet,{tags:[kind],triggers:[kind]})});bonus=attackCalc.value;name=attack.name;details.attack=attack.id;details.attackResolution=attackCalc}
+    if(attackSkill){
+     const kind=attackSkill.kind
+     const attackCalc=resolveEffects({base:bonus,target:{kind:'attack',key:kind},rules:sheet.rules,sources,context:effectContext(sheet,{tags:[kind],triggers:[kind]})})
+     bonus=attackCalc.value;name=attack.name;details.attack=attack.id;details.attackResolution=attackCalc
+    }
    }
    if(body.type==='damage'){
     const attack=sheet.combat.attacks?.find(x=>x.id===body.attack_id),kind=sheet.modules.attack_context_v1?.[attack?.id]

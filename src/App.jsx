@@ -10,6 +10,8 @@ import CharacterPage from './pages/CharacterPage'
 import CampaignPage from './pages/CampaignPage'
 import InvitePage from './pages/InvitePage'
 import CreationsPage from './pages/CreationsPage'
+import TabletopPage from './pages/TabletopPage'
+import ResourceNotifications from './components/ResourceNotifications'
 
 function RequireAuth({ children }) {
   const { user, loading, account } = useAuth()
@@ -32,6 +34,7 @@ function RoutedApp() {
     <Route path="/app" element={<RequireAuth><Dashboard/></RequireAuth>} />
     <Route path="/personagens/:id" element={<RequireAuth><CharacterPage/></RequireAuth>} />
     <Route path="/campanhas/:id" element={<RequireAuth><CampaignPage/></RequireAuth>} />
+    <Route path="/campanhas/:id/tabletop" element={<RequireAuth><TabletopPage/></RequireAuth>} />
     <Route path="/campanhas/:campaignId/fichas/:id" element={<RequireAuth><CharacterPage/></RequireAuth>} />
     <Route path="/criacoes" element={<RequireAuth><CreationsPage/></RequireAuth>} />
     <Route path="/criacoes/:id" element={<RequireAuth><CreationsPage/></RequireAuth>} />
@@ -44,5 +47,5 @@ function SetupScreen() {
 }
 export default function App() {
   if (!isConfigured) return <BrowserRouter><SetupScreen/></BrowserRouter>
-  return <AuthProvider><BrowserRouter><RoutedApp/></BrowserRouter></AuthProvider>
+  return <AuthProvider><BrowserRouter><RoutedApp/><ResourceNotifications/></BrowserRouter></AuthProvider>
 }
