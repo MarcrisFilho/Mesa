@@ -254,3 +254,20 @@
  .character-sheet-view .resource-tracker{padding:3px 0}
  .character-sheet-view .resource-quick button{height:20px}
 }
+.character-sheet-view .progression-overview{display:grid;grid-template-columns:1fr 1fr;gap:10px;border-bottom:1px solid var(--sheet-line);padding:6px 0 12px}
+.character-sheet-view .progression-overview>div{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0}
+.character-sheet-view .progression-overview>div+div{border-left:1px solid var(--sheet-line);padding-left:12px}
+.character-sheet-view .progression-overview span{font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:var(--mesa-text-secondary)}
+.character-sheet-view .progression-overview strong{font-size:27px;line-height:1.1;font-variant-numeric:tabular-nums;color:#eee0ca}
+.character-sheet-view .progression-overview small{font-size:11px;color:var(--sheet-amber);overflow-wrap:anywhere}
+.character-sheet-view .progression-overview .btn{margin-top:4px;min-height:29px}
+.character-sheet-view .progression-trail{list-style:none;margin:10px 0 0;padding:0;max-height:min(57dvh,620px);overflow-y:auto;scrollbar-width:thin;border-left:1px solid #665c54}
+.character-sheet-view .progression-trail li{display:grid;grid-template-columns:45px minmax(0,1fr);gap:8px;align-items:start;position:relative;padding:6px 8px 6px 12px;border-bottom:1px solid #ffffff12;font-size:11px;line-height:1.35}
+.character-sheet-view .progression-trail li::before{content:'';position:absolute;left:-4px;top:12px;width:7px;height:7px;border-radius:50%;background:#5e5760}
+.character-sheet-view .progression-trail li span{font-variant-numeric:tabular-nums;color:var(--mesa-text-secondary)}
+.character-sheet-view .progression-trail li strong{font-weight:500;color:#aaabb1}
+.character-sheet-view .progression-trail li.completed::before{background:var(--sheet-green)}
+.character-sheet-view .progression-trail li.completed span,.character-sheet-view .progression-trail li.completed strong{color:#b7d9bf}
+.character-sheet-view .progression-trail li.next{background:#c5903e18}
+.character-sheet-view .progression-trail li.next::before{background:var(--sheet-amber);box-shadow:0 0 0 3px #e5ae5833}
+.character-sheet-view .progression-trail li.next span,.character-sheet-view .progression-trail li.next strong{color:#f0d4a7}

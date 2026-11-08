@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect,useRef,useState } from 'react'
 import { Dices,Plus,Settings2,Swords,Trash2 } from 'lucide-react'
 import { RollDetail } from './SkillsTable.jsx'
-import { getNextNex,getPreviousNex,getNexProgression,isValidNex,previewNexProgression } from '../../domain/rules/progression.js'
+import { getNextNex,isValidNex } from '../../domain/rules/progression.js'
+import { progressionMilestones } from '../../domain/rules/progression-milestones.js'
 import { editorOptions } from '../../domain/rules/character-calculations'
 import { combatIndicators } from './combat-indicators.js'
 import { RESOURCE_RULE } from '../../domain/rules/registry'
@@ -40,17 +41,41 @@ export function ConditionsPanel({sheet,change}) {
  })}{!sheet.conditions.length&&<p className="hint">Nenhuma condição registrada.</p>}</section>
 }
 export function ProgressionPanel({sheet,change,client,target,onProgressed,canProgress=true}) {
- const [chosen,setChosen]=useState(''),[preview,setPreview]=useState(null),[confirm99,setConfirm99]=useState(false),[pending,setPending]=useState(false),[progressError,setProgressError]=useState('')
+ const [pending,setPending]=useState(false),[progressError,setProgressError]=useState('')
+ const lock=useRef(false),command=useRef(null),confirmedAt=useRef(null)
  const options=editorOptions(sheet),set=patch=>change(d=>moduleValue(d.sheet_data,'mesa_editor_v1',patch))
- const standard=(options.progression_mode??'nex')==='nex',current=sheet.identity.nex,next=getNextNex(current),previous=getPreviousNex(current)
- function inspect(){try{setPreview(previewNexProgression(sheet,Number(chosen)));setProgressError('')}catch(e){setProgressError(e.message)}}
- async function confirm(){if(!preview||pending||!canProgress)return;setPending(true);setProgressError('');try{const {data,error}=await client.functions.invoke('character-progression',{body:{command_id:crypto.randomUUID(),...target,target_nex:preview.target,confirm_manual_99:confirm99}});if(error)throw error;if(!data?.id)throw Error('Evolução não confirmada.');await onProgressed?.()}catch(e){setProgressError(e.message||'Evolução não confirmada.')}finally{setPending(false)}}
- return <section className="sheet-section progression-panel"><div className="section-heading-inline"><h2>Evolução</h2><details className="progression-settings section-settings"><summary aria-label="Configurar progressão e regras" title="Configurar progressão e regras"><Settings2 size={16} aria-hidden="true"/></summary><div className="section-settings-content"><SelectField label="Progressão" value={options.progression_mode??'nex'} onChange={v=>set({progression_mode:v})}><option value="nex">NEX · básico</option><option value="level">Nível separado · suplemento (manual)</option><option value="manual">Etapas personalizadas</option></SelectField><NumberField label="Nível de experiência" min={1} step={1} value={options.level} onChange={v=>set({level:v})}/>
+ const standard=(options.progression_mode??'nex')==='nex',current=sheet.identity.nex,next=getNextNex(current)
+ const classId=sheet.identity.class?.id,className=sheet.identity.class?.label??classId??'Classe não definida'
+ const milestones=progressionMilestones(classId)
+ useEffect(()=>{command.current=null;confirmedAt.current=null},[current])
+ async function evolve(){
+  if(lock.current||!standard||!isValidNex(current)||next===null||!canProgress||confirmedAt.current===current)return
+  lock.current=true;setPending(true);setProgressError('')
+  const commandId=command.current??crypto.randomUUID();command.current=commandId
+  try{
+   const {data,error}=await client.functions.invoke('character-progression',{body:{command_id:commandId,...target,target_nex:next,confirm_manual_99:next===99}})
+   if(error)throw error
+   if(!data?.id)throw Error('Evolução não confirmada. Consulte o histórico antes de repetir.')
+   confirmedAt.current=current;command.current=null
+   await onProgressed?.()
+  }catch(cause){
+   let detail=cause.message||'Evolução não confirmada.'
+   try{const response=await cause.context?.json?.();if(typeof response?.error==='string')detail=response.error}catch{}
+   setProgressError(detail)
+  }finally{lock.current=false;setPending(false)}
+ }
+ return <section className="sheet-section progression-panel"><div className="section-heading-inline"><h2>Evolução</h2><details className="progression-settings section-settings"><summary aria-label="Configurar progressão e consultar histórico" title="Configurar progressão e consultar histórico"><Settings2 size={16} aria-hidden="true"/></summary><div className="section-settings-content"><SelectField label="Progressão" value={options.progression_mode??'nex'} onChange={v=>set({progression_mode:v})}><option value="nex">NEX · básico</option><option value="level">Nível separado · suplemento (manual)</option><option value="manual">Etapas personalizadas</option></SelectField><NumberField label="Nível de experiência" min={1} step={1} value={options.level} onChange={v=>set({level:v})}/>
   {options.progression_mode==='manual'&&<NumberField label="Etapas (inclui a inicial)" min={1} step={1} value={options.steps} onChange={v=>set({steps:v})}/>}
   <SelectField label="Referência para recursos automáticos" value={options.resource_rules??'manual'} onChange={v=>set({resource_rules:v})}><option value="manual">Manual / fórmulas personalizadas</option><option value={RESOURCE_RULE.id}>Básico · fonte comunitária (1ª edição)</option></SelectField>
-  <p className="hint">{RESOURCE_RULE.status}. Revisão/errata não confirmada. Cálculo básico limitado a NEX 5–95, em passos de 5. NEX 0/99, benefícios de classe, Transcender e regras opcionais exigem ajustes manuais.</p><a href={RESOURCE_RULE.source} target="_blank" rel="noreferrer" className="hint">Consultar fonte dos coeficientes</a></div></details></div><div className="progression-current">NEX <strong>{sheet.identity.nex??'—'}%</strong></div>
-  {standard&&<details><summary>Evoluir personagem</summary>{!isValidNex(current)?<p role="alert">NEX legado fora da sequência. Exporte e revise antes de evoluir; nenhum valor foi convertido.</p>:<><p>{next===null?'NEX máximo atingido':`Próximo NEX: ${next}%`}{previous!==null?` · anterior: ${previous}%`:''}</p><SelectField label="Estágio de destino" value={chosen} onChange={v=>{setChosen(v);setPreview(null)}}><option value="">Selecione</option>{getNexProgression().filter(v=>v!==current).map(v=><option value={v} key={v}>{v}%</option>)}</SelectField><button type="button" className="btn btn-outline" disabled={!chosen||!canProgress} onClick={inspect}>Ver prévia</button>{preview&&<div className="sheet-entry"><p>Caminho: {current}% → {preview.path.join('% → ')}%</p><p>Benefícios automáticos: somente máximos configurados; escolhas oficiais pendentes de verificação.</p>{Object.entries(preview.resources).map(([key,r])=><p key={key}>{key.toUpperCase()}: máximo {r.before??'—'} → {r.after??'—'}; atual {r.current??'—'} preservado.</p>)}{preview.requiresManualAt99&&<label><input type="checkbox" checked={confirm99} onChange={e=>setConfirm99(e.target.checked)}/> Confirmo preservar máximos existentes em modo manual no NEX 99%, sem fórmula oficial verificada.</label>}<button type="button" className="btn btn-accent" disabled={pending||!canProgress||preview.requiresManualAt99&&!confirm99} onClick={confirm}>{pending?'Confirmando…':'Confirmar evolução'}</button></div>}{!canProgress&&<p className="hint">Salve a ficha antes de evoluir.</p>}{progressError&&<p role="alert">{progressError}</p>}</>}</details>}
+  <p className="hint">{RESOURCE_RULE.status}. Cálculo básico limitado a NEX 5–95; em 99%, os máximos automáticos de 95% são preservados em modo manual.</p><a href={RESOURCE_RULE.source} target="_blank" rel="noreferrer" className="hint">Fonte dos coeficientes</a>
   <h3>Histórico</h3>{sheet.progression.map(e=><details key={e.id}><summary>{e.at} · {e.kind}</summary><p>{e.notes}</p>{e.choices.map((c,i)=><p key={i}>{c.label??c.id} · {c.version}</p>)}</details>)}
   <button type="button" className="icon-action" title="Registrar escolha ou benefício" aria-label="Registrar escolha ou benefício" onClick={()=>{const note=window.prompt('Escolha, benefício ou evolução registrada manualmente');if(note?.trim())change(d=>{d.sheet_data.progression.push({id:`evolution_${crypto.randomUUID().replaceAll('-','')}`,at:new Date().toISOString(),kind:'manual_choice',choices:[],resource_changes:{},notes:note})})}}><Plus size={17}/></button>
+ </div></details></div>
+ <div className="progression-overview"><div><span>NEX atual</span><strong>{current??'—'}%</strong><small>{className}</small></div><div><span>Próximo NEX</span><strong>{next===null?'—':`${next}%`}</strong><button type="button" className="btn btn-accent" disabled={!standard||!isValidNex(current)||next===null||!canProgress||pending||confirmedAt.current===current} onClick={()=>void evolve()}>{pending?'Evoluindo…':'Evoluir'}</button></div></div>
+ {!standard&&<p role="status" className="hint">Esta ficha usa outro modo de progressão.</p>}
+ {standard&&!isValidNex(current)&&<p role="alert">NEX legado fora da sequência padrão. Revise a ficha antes de evoluir.</p>}
+ {progressError&&<p role="alert" className="notice notice-error">{progressError}</p>}
+ {milestones.length>0&&<ol className="progression-trail" aria-label={`Marcos de ${className}`}>{milestones.map(stage=><li key={stage.nex} className={stage.nex===next?'next':isValidNex(current)&&stage.nex<=current?'completed':'future'} aria-current={stage.nex===next?'step':undefined}><span>{stage.nex}%</span><strong>{stage.label}</strong></li>)}</ol>}
+ {milestones.length>0&&<p className="hint progression-manual">A trilha mostra os marcos. Escolhas e efeitos sem regra cadastrada continuam manuais.</p>}
  </section>
 }

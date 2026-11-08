@@ -1,6 +1,6 @@
 import { validateDocument } from '../../../src/domain/contracts.js'
 import { previewNexProgression,isValidNex } from '../../../src/domain/rules/progression.js'
-const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export function createProgressionHandler({admin,allowedOrigins=[]}){
  return async function handle(req){
   const origin=req.headers.get('origin'),headers={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin','Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info','Access-Control-Allow-Methods':'POST, OPTIONS'}

@@ -4,6 +4,7 @@ import { VALID_NEX,isValidNex,getNextNex,getPreviousNex,getNexIndex,getNexProgre
 import { emptySheet,prepareSheetSave } from '../src/domain/character-sheet.js'
 import { calculateResource } from '../src/domain/rules/character-calculations.js'
 import {createProgressionHandler} from '../supabase/functions/character-progression/handler.js'
+import {progressionMilestones} from '../src/domain/rules/progression-milestones.js'
 
 function sheet(){const s=emptySheet();s.identity.nex=5;s.resources={pv:{current:18,max:30},pe:{current:4,max:10},sanidade:{current:9,max:20}};s.modules={mesa_editor_v1:{progression_mode:'nex'},resource_pv:{mode:'manual',manual_base:30},resource_pe:{mode:'manual',manual_base:10},resource_sanidade:{mode:'manual',manual_base:20}};return s}
 test('NEX padrão tem exatamente vinte marcos e 95 → 99 → limite',()=>{
@@ -40,4 +41,43 @@ test('endpoint recusa NEX 100 e pedido com benefícios forjados',async()=>{
  const call=body=>handle(new Request('https://mesa.test',{method:'POST',headers:{authorization:'Bearer token',origin:'https://mesa.test'},body:JSON.stringify({command_id:crypto.randomUUID(),character_id:crypto.randomUUID(),target_nex:body.target_nex,...body})}))
  assert.equal((await call({target_nex:100})).status,400)
  assert.equal((await call({target_nex:10,benefits:['forged']})).status,400)
+})
+test('payload de um clique em 5 → 10 passa no contrato local da Edge Function',async()=>{
+ const actor=crypto.randomUUID(),character=crypto.randomUUID(),command=crypto.randomUUID()
+ const row={id:character,owner_id:actor,campaign_id:null,revision:1,name:'Agente',sheet_data:sheet()}
+ let rpcArgs
+ const query=table=>({select(){return this},eq(){return this},single:async()=>({data:table==='managed_accounts'?{active:true,must_change_password:false,role:'player'}:row}),maybeSingle:async()=>({data:null})})
+ const admin={auth:{getUser:async()=>({data:{user:{id:actor}}})},from:query,rpc:async(name,args)=>{assert.equal(name,'confirm_nex_progression');rpcArgs=args;return {data:{id:crypto.randomUUID()}}}}
+ const handle=createProgressionHandler({admin,allowedOrigins:['https://mesa.test']})
+ const body={command_id:command,character_id:character,target_nex:getNextNex(5),confirm_manual_99:false}
+ const response=await handle(new Request('https://mesa.test',{method:'POST',headers:{authorization:'Bearer token',origin:'https://mesa.test'},body:JSON.stringify(body)}))
+ assert.equal(response.status,200,await response.text())
+ assert.equal(rpcArgs.p_before,5);assert.equal(rpcArgs.p_after,10)
+ assert.deepEqual(rpcArgs.p_path,[10])
+ assert.equal(rpcArgs.p_sheet.resources.pv.current,18)
+ assert.equal(rpcArgs.p_sheet.resources.pe.current,4)
+ assert.equal(rpcArgs.p_sheet.resources.sanidade.current,9)
+ const malformed=await handle(new Request('https://mesa.test',{method:'POST',headers:{authorization:'Bearer token',origin:'https://mesa.test'},body:JSON.stringify({...body,command_id:'not-a-uuid'})}))
+ assert.equal(malformed.status,400)
+ row.sheet_data=sheet();row.sheet_data.identity.nex=95
+ const final=await handle(new Request('https://mesa.test',{method:'POST',headers:{authorization:'Bearer token',origin:'https://mesa.test'},body:JSON.stringify({...body,command_id:crypto.randomUUID(),target_nex:99,confirm_manual_99:true})}))
+ assert.equal(final.status,200)
+ assert.equal(rpcArgs.p_after,99)
+ assert.deepEqual(rpcArgs.p_path,[99])
+})
+test('avanços unitários alcançam 99% sem chegar a 100% e tabelas têm vinte marcos',()=>{
+ let current=sheet()
+ for(let index=1;index<VALID_NEX.length;index++){
+  const next=getNextNex(current.identity.nex)
+  const advanced=previewNexProgression(current,next)
+  assert.deepEqual(advanced.path,[next])
+  for(const key of ['pv','pe','sanidade'])assert.equal(advanced.sheet.resources[key].current,current.resources[key].current)
+  current=advanced.sheet
+ }
+ assert.equal(current.identity.nex,99);assert.equal(getNextNex(99),null)
+ for(const classId of ['combatente','especialista','ocultista']){
+  const stages=progressionMilestones(classId)
+  assert.deepEqual(stages.map(stage=>stage.nex),VALID_NEX)
+  assert.ok(stages.every(stage=>stage.label.length>0))
+ }
 })
