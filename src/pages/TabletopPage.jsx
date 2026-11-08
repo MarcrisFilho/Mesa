@@ -7,6 +7,9 @@ import {useAuth} from '../context/AuthContext'
 import {supabase} from '../lib/supabase'
 import {prepareTabletopMap} from '../lib/tabletop-map'
 import ImageUploadEditor from '../components/ImageUploadEditor'
+import PrivateImage from '../components/PrivateImage'
+import {assetsById,invalidatePrivateAsset,peekAssetById} from '../lib/private-image-cache'
+import {createSceneRequestGate,readActiveSceneId,subscribeSceneChanges} from '../lib/tabletop-scene-sync'
 import {errorMessage} from '../lib/utils'
 import {calculateResource} from '../domain/rules/character-calculations'
 import DicePanel from '../components/character/DicePanel'
@@ -27,10 +30,13 @@ export default function TabletopPage(){
  const [encounters,setEncounters]=useState([]),[participants,setParticipants]=useState([]),[attacks,setAttacks]=useState([]),[attackRolls,setAttackRolls]=useState({}),[tabletopEvents,setTabletopEvents]=useState([])
  const [selected,setSelected]=useState(''),[targetId,setTargetId]=useState(''),[attackId,setAttackId]=useState(''),[skillId,setSkillId]=useState('')
  const [draft,setDraft]=useState({name:'',description:'',initial_zoom:1}),[newName,setNewName]=useState(''),[newMap,setNewMap]=useState(null),[newToken,setNewToken]=useState('')
- const [mapUrl,setMapUrl]=useState(''),[tokenImages,setTokenImages]=useState({}),[preview,setPreview]=useState(null),[camera,setCamera]=useState({zoom:1,x:0,y:0}),[viewportSize,setViewportSize]=useState({width:0,height:0})
+ const [mapAsset,setMapAsset]=useState(null),[mapPreview,setMapPreview]=useState(null),[tokenImages,setTokenImages]=useState({}),[tokenPreview,setTokenPreview]=useState(null),[preview,setPreview]=useState(null),[camera,setCamera]=useState({zoom:1,x:0,y:0}),[viewportSize,setViewportSize]=useState({width:0,height:0})
  const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState(''),[panel,setPanel]=useState(''),[modal,setModal]=useState('')
- const world=useRef(null),viewport=useRef(null),drag=useRef(null),pan=useRef(null),lock=useRef(false),generation=useRef(0),activeSceneRef=useRef(''),currentSceneRef=useRef(sceneId)
+ const [syncPending,setSyncPending]=useState(false)
+ const world=useRef(null),viewport=useRef(null),drag=useRef(null),pan=useRef(null),lock=useRef(false),generation=useRef(0),sceneGeneration=useRef(createSceneRequestGate()),activeCheck=useRef(createSceneRequestGate()),activeSceneRef=useRef(''),currentSceneRef=useRef(sceneId)
+ const sceneAssetsRef=useRef([])
  currentSceneRef.current=sceneId
+ sceneAssetsRef.current=[mapAsset,...Object.values(tokenImages)].filter(Boolean)
  const attackCommand=useRef(null),resolutionCommands=useRef(new Map())
  const master=campaign?.owner_id===user.id&&['admin','master'].includes(account?.role)
  const activeScene=scenes.find(item=>item.status==='active')
@@ -61,24 +67,30 @@ export default function TabletopPage(){
  },[id,user.id,account?.role])
  useEffect(()=>{void load();return()=>{generation.current++}},[load])
 
+ const checkActive=useCallback(async()=>{
+  const serial=activeCheck.current.next(),request=generation.current
+  try{
+   const next=await readActiveSceneId(supabase,id)
+   if(!activeCheck.current.isCurrent(serial)||request!==generation.current)return
+   if(next!==currentSceneRef.current){generation.current++;for(const asset of sceneAssetsRef.current)invalidatePrivateAsset(asset);setScene(null);setTokens([]);setSceneId(next);void load()}
+  }catch(cause){if(activeCheck.current.isCurrent(serial)){setSyncPending(true);setError(errorMessage(cause))}}
+ },[id,load])
+
  // Eventos são somente avisos; cada cliente consulta novamente as linhas autorizadas.
  useEffect(()=>{
-  let timer
-  const changed=()=>{clearTimeout(timer);timer=setTimeout(()=>void load(),150)}
-  const channel=supabase.channel('mesa-scenes-'+id+'-'+user.id)
-  channel.on('postgres_changes',{event:'UPDATE',schema:'public',table:'campaigns',filter:'id=eq.'+id},changed)
-  if(master){
-   channel.on('postgres_changes',{event:'INSERT',schema:'public',table:'tabletop_scenes',filter:'campaign_id=eq.'+id},changed)
-   channel.on('postgres_changes',{event:'UPDATE',schema:'public',table:'tabletop_scenes',filter:'campaign_id=eq.'+id},changed)
-  }
-  channel.subscribe(status=>{if(status==='SUBSCRIBED')changed()})
+  if(loading)return
+  let timer,alive=true
+  const changed=()=>{if(!alive)return;clearTimeout(timer);timer=setTimeout(()=>{if(master)void load();else void checkActive()},100)}
+  const unsubscribe=subscribeSceneChanges(supabase,{campaignId:id,userId:user.id,master,onChange:changed,onStatus:status=>{if(!alive)return;if(status==='SUBSCRIBED'){setSyncPending(false);changed()}else if(['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status))setSyncPending(true)}})
   window.addEventListener('focus',changed);window.addEventListener('online',changed)
-  const fallback=setInterval(changed,15000)
-  return()=>{clearTimeout(timer);clearInterval(fallback);window.removeEventListener('focus',changed);window.removeEventListener('online',changed);void supabase.removeChannel(channel)}
- },[id,user.id,load,master])
+  const fallback=setInterval(changed,master?15000:10000)
+  return()=>{alive=false;activeCheck.current.invalidate();clearTimeout(timer);clearInterval(fallback);window.removeEventListener('focus',changed);window.removeEventListener('online',changed);void unsubscribe()}
+ },[id,user.id,load,checkActive,master,loading])
 
  const refreshScene=useCallback(async()=>{
   if(!sceneId)return
+  const request=sceneGeneration.current.next()
+  try{
   const [current,sceneTokens,characters,activeEncounters,turns,requests,events]=await Promise.all([
    result(supabase.from('tabletop_scenes').select('*').eq('id',sceneId).maybeSingle()),
    result(supabase.from('tabletop_tokens').select('*').eq('scene_id',sceneId)),
@@ -89,29 +101,31 @@ export default function TabletopPage(){
    result(supabase.from('tabletop_events').select('id,event_type,created_at').eq('scene_id',sceneId).eq('event_type','token_moved').order('created_at',{ascending:false}).limit(30))
   ])
   if(!current)throw new Error('Cena indisponível.')
-  if(drag.current||currentSceneRef.current!==sceneId)return
+  if(!sceneGeneration.current.isCurrent(request)||drag.current||currentSceneRef.current!==sceneId)return
   setScene(current);setTokens(sceneTokens??[]);setEntities(characters??[]);setEncounters(activeEncounters??[]);setParticipants(turns??[]);setAttacks(requests??[]);setTabletopEvents(events??[])
   setSelected(old=>sceneTokens?.some(item=>item.id===old)?old:'')
   if(requests?.length){
    const rolls=await result(supabase.from('dice_rolls').select('id,result').in('id',requests.map(item=>item.attack_roll_id)))
-   if(currentSceneRef.current===sceneId)setAttackRolls(Object.fromEntries(rolls.map(item=>[item.id,item.result])))
+   if(sceneGeneration.current.isCurrent(request)&&currentSceneRef.current===sceneId)setAttackRolls(Object.fromEntries(rolls.map(item=>[item.id,item.result])))
   }else setAttackRolls({})
+  }catch(cause){if(sceneGeneration.current.isCurrent(request))throw cause}
  },[sceneId,id])
  useEffect(()=>{
-  setScene(null);setTokens([]);setMapUrl('');setSelected('');setPanel('')
+  sceneGeneration.current.invalidate();setScene(null);setTokens([]);setMapAsset(null);setMapPreview(null);setTokenPreview(null);setSelected('');setPanel('')
   if(!sceneId)return
   let alive=true,timer
   const changed=()=>{clearTimeout(timer);timer=setTimeout(()=>{void refreshScene().catch(cause=>{if(alive){setError(errorMessage(cause));setScene(null);setTokens([]);void load()}})},150)}
   changed()
-  const channel=supabase.channel('mesa-tabletop-'+sceneId+'-'+user.id)
+  const channel=supabase.channel('mesa-tabletop-'+sceneId+'-'+user.id,{config:{postgres_changes_options:{wait:true}}})
   for(const table of ['tabletop_tokens','tabletop_events','tabletop_attack_requests'])
    channel.on('postgres_changes',{event:'*',schema:'public',table,filter:'scene_id=eq.'+sceneId},changed)
+  channel.on('postgres_changes',{event:'UPDATE',schema:'public',table:'tabletop_scenes',filter:'id=eq.'+sceneId},changed)
   for(const table of ['campaign_characters','campaign_encounters'])
    channel.on('postgres_changes',{event:'*',schema:'public',table,filter:'campaign_id=eq.'+id},changed)
-  channel.subscribe(status=>{if(status==='SUBSCRIBED')changed()})
+  channel.subscribe(status=>{if(!alive)return;if(status==='SUBSCRIBED')changed();else if(['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status))setSyncPending(true)})
   window.addEventListener('focus',changed);window.addEventListener('online',changed)
   const fallback=setInterval(changed,15000)
-  return()=>{alive=false;clearTimeout(timer);clearInterval(fallback);window.removeEventListener('focus',changed);window.removeEventListener('online',changed);void supabase.removeChannel(channel)}
+  return()=>{alive=false;sceneGeneration.current.invalidate();clearTimeout(timer);clearInterval(fallback);window.removeEventListener('focus',changed);window.removeEventListener('online',changed);void supabase.removeChannel(channel)}
  },[sceneId,id,user.id,refreshScene,load])
  useEffect(()=>{setDraft({name:scene?.name??'',description:scene?.description??'',initial_zoom:scene?.initial_zoom??1})},[scene?.id,scene?.revision])
  useEffect(()=>{setCamera({zoom:Number(scene?.initial_zoom??1),x:0,y:0})},[scene?.id])
@@ -123,15 +137,18 @@ export default function TabletopPage(){
    .catch(cause=>{if(alive)setError(errorMessage(cause))})
   return()=>{alive=false}
  },[entity?.id,entity?.revision])
- useEffect(()=>{if(!scene?.map_asset_id){setMapUrl('');return}let alive=true
-  const refresh=async()=>{try{const asset=await result(supabase.from('media_assets').select('object_path').eq('id',scene.map_asset_id).single());const signed=await result(supabase.storage.from('mesa-images').createSignedUrl(asset.object_path,90));if(alive)setMapUrl(signed.signedUrl)}catch(cause){if(alive){setMapUrl('');setError(errorMessage(cause))}}}
-  void refresh();const timer=setInterval(refresh,65000);return()=>{alive=false;clearInterval(timer)}
- },[scene?.map_asset_id])
+ useEffect(()=>{if(!scene?.map_asset_id){setMapAsset(null);return}let alive=true
+  setMapAsset(peekAssetById(user.id,scene.map_asset_id)??null)
+  void assetsById(supabase,user.id,[scene.map_asset_id]).then(rows=>{if(alive)setMapAsset(rows[scene.map_asset_id])}).catch(cause=>{if(alive){setMapAsset(null);setError(errorMessage(cause))}})
+  return()=>{alive=false}
+ },[scene?.map_asset_id,user.id])
  const imageIds=tokens.map(item=>item.image_asset_id).filter(Boolean).sort().join(',')
  useEffect(()=>{if(!imageIds){setTokenImages({});return}let alive=true
-  const refresh=async()=>{try{const assets=await result(supabase.from('media_assets').select('id,object_path').in('id',imageIds.split(',')));const pairs=await Promise.all((assets??[]).map(async asset=>{const signed=await result(supabase.storage.from('mesa-images').createSignedUrl(asset.object_path,90));return [asset.id,signed.signedUrl]}));if(alive)setTokenImages(Object.fromEntries(pairs))}catch{if(alive)setTokenImages({})}}
-  void refresh();const timer=setInterval(refresh,60000);return()=>{alive=false;clearInterval(timer)}
- },[imageIds])
+  const ids=imageIds.split(',')
+  setTokenImages(Object.fromEntries(ids.map(assetId=>[assetId,peekAssetById(user.id,assetId)??null])))
+  void assetsById(supabase,user.id,ids).then(rows=>{if(alive)setTokenImages(rows)}).catch(()=>{if(alive)setTokenImages({})})
+  return()=>{alive=false}
+ },[imageIds,user.id])
  useEffect(()=>{if(!viewport.current)return;const observer=new ResizeObserver(entries=>{const box=entries[0]?.contentRect;if(box)setViewportSize({width:box.width,height:box.height})});observer.observe(viewport.current);return()=>observer.disconnect()},[loading])
  const fit=scene&&viewportSize.width&&viewportSize.height?Math.min((viewportSize.width-24)/scene.width,(viewportSize.height-24)/scene.height):0
 
@@ -146,7 +163,10 @@ export default function TabletopPage(){
   const asset=await result(supabase.from('media_assets').insert({campaign_id:id,slot:'image',visibility:'private',mime_type:blob.type,byte_size:blob.size}).select('*').single())
   const uploaded=await supabase.storage.from('mesa-images').upload(asset.object_path,blob,{contentType:blob.type,upsert:false})
   if(uploaded.error)throw new Error('Envio não confirmado; a reserva da imagem foi preservada para conferência.')
-  return save('tabletop_scenes',target,{map_asset_id:asset.id,width,height})
+  const updated=await save('tabletop_scenes',target,{map_asset_id:asset.id,width,height})
+  invalidatePrivateAsset(mapAsset)
+  setMapAsset(asset);setMapPreview({assetId:asset.id,blob})
+  return updated
  }
  async function createScene(event){event.preventDefault();let created
   const ok=await run(async()=>{created=await result(supabase.from('tabletop_scenes').insert({campaign_id:id,name:newName.trim()}).select('*').single());setSceneId(created.id);if(newMap)await storeMap(newMap,created)},'Cena preparada.')
@@ -164,7 +184,7 @@ export default function TabletopPage(){
   if(ok)setModal('');else throw new Error('O mapa não foi atualizado. Confira o erro na página.')
  }
  async function uploadTokenImage({blob}){const token=currentToken;if(!token)return
-  const ok=await run(async()=>{const asset=await result(supabase.from('media_assets').insert({campaign_id:id,slot:'token',visibility:'private',mime_type:blob.type,byte_size:blob.size}).select('*').single());const uploaded=await supabase.storage.from('mesa-images').upload(asset.object_path,blob,{contentType:blob.type,upsert:false});if(uploaded.error)throw new Error('Envio não confirmado; a reserva da imagem foi preservada para conferência.');await save('tabletop_tokens',token,{image_asset_id:asset.id});await refreshScene()},'Imagem privada do token enviada.')
+  const ok=await run(async()=>{const asset=await result(supabase.from('media_assets').insert({campaign_id:id,slot:'token',visibility:'private',mime_type:blob.type,byte_size:blob.size}).select('*').single());const uploaded=await supabase.storage.from('mesa-images').upload(asset.object_path,blob,{contentType:blob.type,upsert:false});if(uploaded.error)throw new Error('Envio não confirmado; a reserva da imagem foi preservada para conferência.');await save('tabletop_tokens',token,{image_asset_id:asset.id});invalidatePrivateAsset(tokenImages[token.image_asset_id]);setTokenImages(previous=>({...previous,[asset.id]:asset}));setTokenPreview({assetId:asset.id,blob});await refreshScene()},'Imagem privada do token enviada.')
   if(!ok)throw new Error('A imagem do token não foi atualizada. Confira o erro na página.')
  }
  async function removeScene(){if(!scene||scene.status==='active')return
@@ -201,7 +221,7 @@ export default function TabletopPage(){
  </section>
  return <Shell mode={master?'mestre':'jogador'} sceneSidebar={sidebar} tabletop><div className="tt-page">
   <header className="tt-header"><Link to={'/campanhas/'+id} className="back-link"><ArrowLeft size={16}/> Campanha</Link><span className="eyebrow">{campaign?.name??'TABLETOP'}</span></header>
-  {loading?<Spinner/>:<>{error&&<p role="alert" className="notice notice-error">{error}</p>}{busy&&<p role="status" className="notice">Aguardando confirmação do servidor…</p>}{notice&&<p role="status" className="notice notice-success">{notice}</p>}
+  {loading?<Spinner/>:<>{error&&<p role="alert" className="notice notice-error">{error}</p>}{syncPending&&<p role="status" className="notice">Conexão em recuperação; a cena será conferida periodicamente.</p>}{busy&&<p role="status" className="notice">Aguardando confirmação do servidor…</p>}{notice&&<p role="status" className="notice notice-success">{notice}</p>}
    <main className="tt-main"><div className="tt-toolbar"><strong>{scene?.name??'Mesa virtual'}</strong>{scene&&scene.status!=='active'&&<span className="tt-prepared">Em preparação</span>}
     {scene&&<div className="tt-tools"><button type="button" onClick={()=>setCamera(value=>({...value,zoom:Math.max(.3,value.zoom-.2)}))} aria-label="Reduzir zoom"><Minus size={17}/></button><span>{Math.round(camera.zoom*100)}%</span><button type="button" onClick={()=>setCamera(value=>({...value,zoom:Math.min(4,value.zoom+.2)}))} aria-label="Aumentar zoom"><Plus size={17}/></button><button type="button" onClick={()=>setCamera({zoom:1,x:0,y:0})} aria-label="Ajustar mapa à tela"><Focus size={17}/></button><button type="button" onClick={()=>{void load();void refreshScene().catch(cause=>setError(errorMessage(cause)))}} aria-label="Atualizar cena"><RotateCcw size={17}/></button>
     <button type="button" className={panel==='dice'?'pressed':''} onClick={()=>setPanel(panel==='dice'?'':'dice')} aria-label="Dados"><Dices size={17}/></button>
@@ -210,8 +230,8 @@ export default function TabletopPage(){
     {master&&<button type="button" onClick={()=>setModal('edit')} aria-label="Configurar cena"><Settings2 size={17}/></button>}</div>}</div>
     <div className="tt-stage"><div className="tt-viewport" ref={viewport} onPointerDown={startPan} onPointerMove={movePan} onPointerUp={endPan} onPointerCancel={endPan}>
      {scene?<div className="tt-world" ref={world} style={{width:fit?scene.width*fit:0,height:fit?scene.height*fit:0,transform:'translate('+camera.x+'px,'+camera.y+'px) scale('+camera.zoom+')'}} onClick={event=>{if(event.target===event.currentTarget)setSelected('')}}>
-      {mapUrl?<img className="tt-map" src={mapUrl} alt={'Mapa da cena '+scene.name} draggable="false"/>:<div className="tt-fallback">{scene.name}<small>Mapa ainda não definido</small></div>}
-      {tokens.map(token=>{const p=position(token);return <button type="button" key={token.id} className={'tt-token tt-'+token.visual_state+' '+(selected===token.id?'selected ':'')+(canMove(token)?'movable':'')} style={{left:percent(p.x),top:percent(p.y),width:Math.round(52*Number(token.size)),height:Math.round(52*Number(token.size))}} onPointerDown={event=>startToken(event,token)} onPointerMove={tokenMove} onPointerUp={endToken} onPointerCancel={endToken} aria-label={token.name_visible?token.display_name:'Token desconhecido'} title={token.name_visible?token.display_name:'Desconhecido'}>{tokenImages[token.image_asset_id]?<img src={tokenImages[token.image_asset_id]} alt="" draggable="false"/>:<span>{(token.name_visible?token.display_name:'?').slice(0,1).toUpperCase()}</span>}</button>})}
+      {scene.map_asset_id?<PrivateImage asset={mapAsset?.id===scene.map_asset_id?mapAsset:null} pendingBlob={mapPreview?.assetId===scene.map_asset_id?mapPreview.blob:null} onPreviewLoaded={()=>setMapPreview(null)} className="tt-map" alt={'Mapa da cena '+scene.name} draggable="false" fallback={<div className="tt-fallback">{scene.name}<small>Carregando mapa…</small></div>}/>:<div className="tt-fallback">{scene.name}<small>Mapa ainda não definido</small></div>}
+      {tokens.map(token=>{const p=position(token);return <button type="button" key={token.id} className={'tt-token tt-'+token.visual_state+' '+(selected===token.id?'selected ':'')+(canMove(token)?'movable':'')} style={{left:percent(p.x),top:percent(p.y),width:Math.round(52*Number(token.size)),height:Math.round(52*Number(token.size))}} onPointerDown={event=>startToken(event,token)} onPointerMove={tokenMove} onPointerUp={endToken} onPointerCancel={endToken} aria-label={token.name_visible?token.display_name:'Token desconhecido'} title={token.name_visible?token.display_name:'Desconhecido'}>{tokenImages[token.image_asset_id]?<PrivateImage asset={tokenImages[token.image_asset_id]} variant="token" pendingBlob={tokenPreview?.assetId===token.image_asset_id?tokenPreview.blob:null} onPreviewLoaded={()=>setTokenPreview(null)} alt="" draggable="false" fallback={<span>{(token.name_visible?token.display_name:'?').slice(0,1).toUpperCase()}</span>}/>:<span>{(token.name_visible?token.display_name:'?').slice(0,1).toUpperCase()}</span>}</button>})}
      </div>:<div className="tt-empty">{master?'Crie uma cena na barra lateral para começar.':'O mestre ainda não iniciou uma cena.'}</div>}
     </div>
     {currentToken&&!panel&&<aside className="tt-context" aria-label="Ações do token"><button className="tt-close" type="button" onClick={()=>setSelected('')} aria-label="Fechar ações do token">×</button><h2>{master&&entity?.name?entity.name:currentToken.name_visible?currentToken.display_name:'Token desconhecido'}</h2>

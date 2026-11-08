@@ -1,23 +1,21 @@
 import {useEffect,useState} from 'react'
 import ImageUploadEditor from '../ImageUploadEditor'
-import {loadCreationImages,signedCreationImage,uploadCreationImage,removeCreationImage} from '../../lib/creation-images'
+import PrivateImage from '../PrivateImage'
+import {loadCreationImages,uploadCreationImage,removeCreationImage} from '../../lib/creation-images'
+import {invalidatePrivateAsset} from '../../lib/private-image-cache'
 
 export default function CreationImage({client,row,editable}){
- const [assets,setAssets]=useState([]),[url,setUrl]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false)
+ const [assets,setAssets]=useState([]),[uploadedAsset,setUploadedAsset]=useState(null),[previewBlob,setPreviewBlob]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false)
  async function load(){try{setAssets(await loadCreationImages(client,row.id))}catch(cause){setError(cause.message)}}
  useEffect(()=>{void load()},[row.id])
- useEffect(()=>{let active=true,timer;async function refresh(){const asset=assets[0];if(!asset){setUrl('');return}
-  try{const next=await signedCreationImage(client,asset);if(active)setUrl(next)}catch(cause){if(active)setError(cause.message)}}
-  void refresh();timer=setInterval(refresh,45000);return()=>{active=false;clearInterval(timer)}
- },[assets,client])
  async function upload({blob}){setBusy(true);setError('')
-  try{await uploadCreationImage(client,row.id,blob,{prepared:true});await load()}
+  try{const uploaded=await uploadCreationImage(client,row.id,blob,{prepared:true});invalidatePrivateAsset(assets[0],{column:'creation_id',id:row.id,slot:'image'});setUploadedAsset(uploaded);setPreviewBlob(blob);setAssets(previous=>[uploaded,...previous.filter(item=>item.id!==uploaded.id)]);await load()}
   catch(cause){setError(cause.message);throw cause}finally{setBusy(false)}
  }
  async function remove(asset){if(!window.confirm('Remover esta imagem? A Criação continuará salva.'))return;setBusy(true);setError('')
-  try{await removeCreationImage(client,asset);await load()}catch(cause){setError(cause.message)}finally{setBusy(false)}
+  try{await removeCreationImage(client,asset);invalidatePrivateAsset(asset,{column:'creation_id',id:row.id,slot:'image'});await load()}catch(cause){setError(cause.message)}finally{setBusy(false)}
  }
- return <section className="creation-image"><div className="creation-image-frame">{url?<img src={url} alt={'Imagem de '+row.document.name}/>:<span>Sem imagem</span>}</div>
+ return <section className="creation-image"><div className="creation-image-frame"><PrivateImage asset={assets[0]} pendingBlob={uploadedAsset?.id===assets[0]?.id?previewBlob:null} onPreviewLoaded={()=>setPreviewBlob(null)} alt={'Imagem de '+row.document.name} fallback={<span>Sem imagem</span>}/></div>
   {error&&<p role="alert" className="notice notice-error">{error}</p>}
   {editable&&<><ImageUploadEditor profile="creation" label="Selecionar imagem" disabled={busy} onConfirm={upload}/>
    <details><summary>Imagens anteriores ({assets.length})</summary><button type="button" className="btn btn-outline" disabled={busy} onClick={load}>Recarregar imagens</button>

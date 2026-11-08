@@ -1,19 +1,16 @@
-import { useEffect,useState } from 'react'
-export default function ContentImage({client,creationId}) {
- const [url,setUrl]=useState('')
- useEffect(()=>{
-  let active=true;setUrl('')
-  if(!creationId)return
-  async function refresh(){
-   try{
-    const {data,error}=await client.from('media_assets').select('*').eq('creation_id',creationId).order('created_at',{ascending:false})
-    if(error||!data?.length){if(active)setUrl('');return}
-    const signed=await client.storage.from('mesa-images').createSignedUrl(data[0].object_path,60)
-    if(active)setUrl(signed.error?'':signed.data.signedUrl)
-   }catch{if(active)setUrl('')}
-  }
-  refresh();const interval=setInterval(refresh,45000)
-  return()=>{active=false;clearInterval(interval)}
- },[client,creationId])
- return url?<figure className="content-image"><img src={url} alt="Imagem do modelo associado" loading="lazy"/><figcaption>Imagem atual do modelo; mecânica congelada na instância.</figcaption></figure>:null
+import {useEffect,useState} from 'react'
+import PrivateImage from '../PrivateImage'
+import {useAuth} from '../../context/AuthContext'
+import {latestAsset,peekLatestAsset} from '../../lib/private-image-cache'
+
+export default function ContentImage({client,creationId}){
+ const {user}=useAuth(),[asset,setAsset]=useState(()=>peekLatestAsset(user?.id,'creation_id',creationId,'image'))
+ useEffect(()=>{let active=true
+  if(!creationId){setAsset(null);return()=>{active=false}}
+  setAsset(peekLatestAsset(user?.id,'creation_id',creationId,'image')??null)
+  void latestAsset(client,user?.id,'creation_id',creationId,'image').then(next=>{if(active)setAsset(next)}).catch(()=>{if(active)setAsset(null)})
+  return()=>{active=false}
+ },[client,creationId,user?.id])
+ if(!asset)return null
+ return <figure className="content-image"><PrivateImage asset={asset} variant="creation" alt="Imagem do modelo associado" loading="lazy"/><figcaption>Imagem atual do modelo; mecânica congelada na instância.</figcaption></figure>
 }

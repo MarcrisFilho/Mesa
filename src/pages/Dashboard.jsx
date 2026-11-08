@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams, useNavigate } from 'react-router-dom'
 import { BookOpen, Plus, ScrollText, Shield, Swords } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
@@ -10,17 +10,21 @@ import { accountMode } from '../../supabase/functions/_shared/account'
 import { errorMessage, shortDate } from '../lib/utils'
 import { persistCharacterCreation } from '../lib/character-repository'
 import ImageUploadEditor from '../components/ImageUploadEditor'
+import PrivateImage from '../components/PrivateImage'
+import {assetsById,latestAssets,librarySnapshot,saveLibrarySnapshot,invalidateLibrarySnapshot,invalidatePrivateAsset,peekAssetById,peekLatestAsset,preloadPrivateImage,signedImage} from '../lib/private-image-cache'
 
 export default function Dashboard() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const { user, account } = useAuth()
   const mode = accountMode(account) === 'mestre' && params.get('modo') !== 'jogador' ? 'mestre' : 'jogador'
-  const [characters, setCharacters] = useState([])
-  const [campaigns, setCampaigns] = useState([])
+  const [characters, setCharacters] = useState(() => librarySnapshot(user.id,mode)?.characters??[])
+  const [campaigns, setCampaigns] = useState(() => librarySnapshot(user.id,mode)?.campaigns??[])
   const [pendingDeletions,setPendingDeletions]=useState([])
   const [joined, setJoined] = useState([])
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(() => !librarySnapshot(user.id,mode))
+  const loadedModes=useRef(new Set(librarySnapshot(user.id,mode)?[mode]:[]))
+  const [coverAssets,setCoverAssets]=useState({}),[portraitAssets,setPortraitAssets]=useState({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
@@ -31,7 +35,9 @@ export default function Dashboard() {
   const [newCover,setNewCover]=useState(null)
 
   const load = useCallback(async () => {
-    setLoading(true); setError('')
+    const cached=librarySnapshot(user.id,mode)
+    setLoading(!cached&&!loadedModes.current.has(mode)); setError('')
+    if(cached){setCharacters(cached.characters??[]);setCampaigns(cached.campaigns??[]);setJoined(cached.joined??[])}
     try {
       if (mode === 'jogador') {
         const [c, j] = await Promise.all([
@@ -41,16 +47,54 @@ export default function Dashboard() {
         if (c.error) throw c.error
         if (j.error) throw j.error
         setCharacters(c.data ?? []); setJoined(j.data ?? [])
+        saveLibrarySnapshot(user.id,mode,{characters:c.data??[],joined:j.data??[]})
       } else {
         const c = await supabase.from('campaigns').select('*').eq('owner_id', user.id).order('created_at', { ascending: false })
         if (c.error) throw c.error
         setCampaigns(c.data ?? [])
+        saveLibrarySnapshot(user.id,mode,{campaigns:c.data??[]})
         const pending=await supabase.functions.invoke('campaign-deletion',{body:{mode:'pending'}})
         setPendingDeletions(pending.error?[]:pending.data?.pending??[])
       }
-    } catch (e) { setError(errorMessage(e)) } finally { setLoading(false) }
+    } catch (e) { setError(errorMessage(e)) } finally { loadedModes.current.add(mode);setLoading(false) }
   }, [mode, user.id])
   useEffect(() => { load() }, [load])
+  useEffect(()=>{const refresh=()=>{if(!document.hidden)void load()};window.addEventListener('focus',refresh);const timer=setInterval(refresh,60000);return()=>{window.removeEventListener('focus',refresh);clearInterval(timer)}},[load])
+  useEffect(()=>{
+    let active=true
+    const ids=campaigns.map(row=>row.id)
+    setCoverAssets(Object.fromEntries(ids.map(id=>[id,peekLatestAsset(user.id,'campaign_id',id,'cover')??null])))
+    if(mode==='mestre'&&ids.length)void latestAssets(supabase,user.id,'campaign_id',ids,'cover').then(rows=>{if(active)setCoverAssets(rows)}).catch(()=>{})
+    return()=>{active=false}
+  },[campaigns,mode,user.id])
+  useEffect(()=>{
+    let active=true
+    const ids=characters.map(row=>row.sheet_data?.modules?.mesa_editor_v1?.portrait_asset_id).filter(Boolean)
+    setPortraitAssets(Object.fromEntries(ids.map(id=>[id,peekAssetById(user.id,id)??null])))
+    if(mode==='jogador'&&ids.length)void assetsById(supabase,user.id,ids).then(rows=>{if(active)setPortraitAssets(rows)}).catch(()=>{})
+    return()=>{active=false}
+  },[characters,mode,user.id])
+  useEffect(()=>{
+    if(loading||navigator.connection?.saveData||/2g/.test(navigator.connection?.effectiveType??''))return
+    let active=true
+    const timer=setTimeout(async()=>{
+      try{
+        if(mode==='mestre'){
+          const {data,error}=await supabase.from('characters').select('id,sheet_data').eq('owner_id',user.id).limit(3)
+          if(error||!active)return
+          const ids=(data??[]).map(row=>row.sheet_data?.modules?.mesa_editor_v1?.portrait_asset_id).filter(Boolean)
+          const assets=await assetsById(supabase,user.id,ids)
+          for(const asset of Object.values(assets))if(active&&asset)preloadPrivateImage(await signedImage(supabase,user.id,asset,'portrait'))
+        }else if(['master','admin'].includes(account?.role)){
+          const {data,error}=await supabase.from('campaigns').select('id').eq('owner_id',user.id).limit(3)
+          if(error||!active)return
+          const assets=await latestAssets(supabase,user.id,'campaign_id',(data??[]).map(row=>row.id),'cover')
+          for(const asset of Object.values(assets))if(active&&asset)preloadPrivateImage(await signedImage(supabase,user.id,asset,'cover'))
+        }
+      }catch{/* antecipação é opcional */}
+    },1200)
+    return()=>{active=false;clearTimeout(timer)}
+  },[loading,mode,user.id,account?.role])
 
   async function create(e) {
     e.preventDefault(); setBusy(true); setError('')
@@ -59,12 +103,14 @@ export default function Dashboard() {
       const {data,error} = await supabase.from('campaigns').insert({ owner_id: user.id, name: name.trim(), description: description.trim(), rule_pack: rules }).select('id').single()
       if (error) throw error
       created=data
+      invalidateLibrarySnapshot(user.id,'mestre')
       if(newCover){
         const blob=newCover.blob
         const reservation=await supabase.from('media_assets').insert({campaign_id:created.id,slot:'cover',mime_type:blob.type,byte_size:blob.size,visibility:'target'}).select('object_path').single()
         if(reservation.error)throw reservation.error
         const sent=await supabase.storage.from('mesa-images').upload(reservation.data.object_path,blob,{contentType:blob.type,upsert:false})
         if(sent.error)throw new Error('O envio da capa não foi confirmado. A reserva foi mantida para conferência.')
+        invalidatePrivateAsset(null,{column:'campaign_id',id:created.id,slot:'cover'})
       }
       setCreating(false);setName('');setDescription('');setRules('base');setNewCover(null);await load()
     } catch (err) {
@@ -75,6 +121,7 @@ export default function Dashboard() {
   async function createCharacter(draft,{verifyOnly=false}={}) {
     // The database owns UUID generation. A lost response is checked, never blindly retried.
     const id=await persistCharacterCreation(supabase,user.id,draft,{verifyOnly})
+    invalidateLibrarySnapshot(user.id,'jogador')
     navigate(`/personagens/${id}`)
   }
   const isMaster = mode === 'mestre'
@@ -90,15 +137,13 @@ export default function Dashboard() {
     {loading ? <Spinner /> : <>
       <div className="library-toolbar"><label className="search-label">Buscar por nome<input type="search" className="form-control" value={search} onChange={e=>setSearch(e.target.value)} placeholder={isMaster ? 'Buscar campanha' : 'Buscar personagem'}/></label><span className="result-count">{isMaster ? visibleCampaigns.length : visibleCharacters.length} {isMaster ? (visibleCampaigns.length === 1 ? 'campanha' : 'campanhas') : (visibleCharacters.length === 1 ? 'personagem' : 'personagens')}</span></div>
       {search && !(isMaster ? visibleCampaigns.length : visibleCharacters.length) && <p className="panel-placeholder" role="status">Nenhum resultado para esta busca.</p>}
-      {isMaster ? (campaigns.length ? <div className="card-grid">{visibleCampaigns.map(c => <Link to={`/campanhas/${c.id}`} key={c.id} className="item-card"><CampaignThumb campaignId={c.id}/><div className="item-body"><Tag>{c.status==='archived'?'ARQUIVADA':c.status==='active'?'EM ANDAMENTO':'EM PREPARAÇÃO'}</Tag><h2>{c.name}</h2><p>{c.description || 'Sem sinopse.'}</p><span className="item-meta">{c.rule_pack === 'base_survival' ? 'Base + Sobrevivendo ao Horror' : 'Livro básico'} · {shortDate(c.created_at)}</span><span className="item-cta">Abrir Central do Mestre →</span></div></Link>)}</div> : <Empty icon={Swords} title="Nenhuma campanha" description="Crie uma campanha para convidar jogadores e começar a organizar sua história." action={<button className="btn btn-accent" onClick={() => setCreating(true)}><Plus size={17}/> Criar campanha</button>}/>)
-      : (characters.length ? <div className="card-grid">{visibleCharacters.map(c => <article key={c.id} className="item-card"><div className="item-art portrait-placeholder" aria-label="Sem retrato"><span>{c.name.slice(0,1).toLocaleUpperCase("pt-BR")}</span></div><div className="item-body"><Tag>{c.ruleset === 'base_survival' ? 'BASE + SUPLEMENTO' : 'LIVRO BÁSICO'}</Tag><h2>{c.name}</h2><p>{c.concept || 'Sem conceito informado.'}</p><span className="item-meta">Criado em {shortDate(c.created_at)}</span><Link to={`/personagens/${c.id}`} className="item-cta">Abrir personagem →</Link></div></article>)}</div> : <Empty icon={BookOpen} title="Nenhum personagem" description="Crie quantos personagens quiser. Os originais ficam sempre na sua biblioteca." action={<button className="btn btn-accent" onClick={() => setCreating(true)}><Plus size={17}/> Criar personagem</button>}/>) }
+      {isMaster ? (campaigns.length ? <div className="card-grid">{visibleCampaigns.map(c => <Link to={`/campanhas/${c.id}`} key={c.id} className="item-card"><CampaignThumb asset={coverAssets[c.id]}/><div className="item-body"><Tag>{c.status==='archived'?'ARQUIVADA':c.status==='active'?'EM ANDAMENTO':'EM PREPARAÇÃO'}</Tag><h2>{c.name}</h2><p>{c.description || 'Sem sinopse.'}</p><span className="item-meta">{c.rule_pack === 'base_survival' ? 'Base + Sobrevivendo ao Horror' : 'Livro básico'} · {shortDate(c.created_at)}</span><span className="item-cta">Abrir Central do Mestre →</span></div></Link>)}</div> : <Empty icon={Swords} title="Nenhuma campanha" description="Crie uma campanha para convidar jogadores e começar a organizar sua história." action={<button className="btn btn-accent" onClick={() => setCreating(true)}><Plus size={17}/> Criar campanha</button>}/>)
+      : (characters.length ? <div className="card-grid">{visibleCharacters.map(c => <article key={c.id} className="item-card"><div className="item-art portrait-placeholder">{portraitAssets[c.sheet_data?.modules?.mesa_editor_v1?.portrait_asset_id]?<PrivateImage asset={portraitAssets[c.sheet_data.modules.mesa_editor_v1.portrait_asset_id]} variant="portrait" alt={'Retrato de '+c.name} loading="lazy" fallback={<span aria-label="Carregando retrato">{c.name.slice(0,1).toLocaleUpperCase("pt-BR")}</span>}/>:<span aria-label="Sem retrato">{c.name.slice(0,1).toLocaleUpperCase("pt-BR")}</span>}</div><div className="item-body"><Tag>{c.ruleset === 'base_survival' ? 'BASE + SUPLEMENTO' : 'LIVRO BÁSICO'}</Tag><h2>{c.name}</h2><p>{c.concept || 'Sem conceito informado.'}</p><span className="item-meta">Criado em {shortDate(c.created_at)}</span><Link to={`/personagens/${c.id}`} className="item-cta">Abrir personagem →</Link></div></article>)}</div> : <Empty icon={BookOpen} title="Nenhum personagem" description="Crie quantos personagens quiser. Os originais ficam sempre na sua biblioteca." action={<button className="btn btn-accent" onClick={() => setCreating(true)}><Plus size={17}/> Criar personagem</button>}/>) }
       {!isMaster && <><div className="subsection-title margin-top"><div><span className="eyebrow">MESAS ATIVAS</span><h2>Campanhas em que você joga</h2></div></div>{joined.length ? <div className="joined-list">{joined.map(j => j.campaigns && <Link className="joined-item" to={`/campanhas/${j.campaign_id}`} key={j.campaign_id}><span className="joined-icon"><ScrollText size={19}/></span><span><strong>{j.campaigns.name}</strong><small>{j.campaigns.rule_pack === 'base_survival' ? 'Base + Sobrevivendo ao Horror' : 'Livro básico'}</small></span><span className="joined-arrow">Abrir →</span></Link>)}</div> : <div className="hint-box"><Shield size={19}/> Ainda não participa de campanhas. O mestre poderá te enviar um link de convite.</div>}</>}
     </>}
   </Shell>
 }
 
-function CampaignThumb({campaignId}) {
-  const [url,setUrl]=useState('')
-  useEffect(()=>{let alive=true;async function load(){const {data,error}=await supabase.from('media_assets').select('object_path').eq('campaign_id',campaignId).eq('slot','cover').order('created_at',{ascending:false}).limit(1);if(error||!data?.length)return;const signed=await supabase.storage.from('mesa-images').createSignedUrl(data[0].object_path,60);if(alive&&signed.data)setUrl(signed.data.signedUrl)}load();const timer=setInterval(load,45000);return()=>{alive=false;clearInterval(timer)}},[campaignId])
-  return <div className="item-art campaign-cover" aria-hidden="true">{url?<img className="campaign-thumb-image" src={url} alt=""/>:<span>SEM CAPA</span>}</div>
+function CampaignThumb({asset}) {
+  return <div className="item-art campaign-cover" aria-hidden="true"><PrivateImage asset={asset} variant="cover" className="campaign-thumb-image" alt="" loading="lazy" fallback={<span>SEM CAPA</span>}/></div>
 }

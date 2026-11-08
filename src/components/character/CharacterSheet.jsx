@@ -10,6 +10,7 @@ import ContentPanel from './ContentPanel'
 import { CombatPanel,ConditionsPanel,DescriptionPanel,ProgressionPanel } from './DetailPanels'
 import { transitionEffectState } from '../../domain/effects/engine.js'
 import DicePanel from './DicePanel.jsx'
+import {invalidateLibrarySnapshot} from '../../lib/private-image-cache'
 import './character-sheet.css'
 const TABS=[['combat','Combate'],['abilities','Habilidades'],['rituals','Rituais'],['inventory','Inventário'],['conditions','Condições'],['description','Descrição'],['progression','Evolução']]
 function makeDraft(row) {const adapted=adaptSheet(row.sheet_data);return {...adapted,draft:adapted.sheet?{name:row.name,concept:row.concept??row.notes??'',sheet_data:adapted.sheet}:null}}
@@ -68,10 +69,11 @@ export default function CharacterSheet({row,table,client,editable,canAct=editabl
    if(initial.legacy&&!base.sheet_data.schema_version&&!window.confirm('Salvar no formato v1? Todos os dados legados serão preservados em um backup dentro da ficha.'))return
    const prepared=prepareSheetSave(current.current,base),payload={name:prepared.name,sheet_data:prepared.sheet_data,[table==='characters'?'concept':'notes']:prepared.concept}
    const saved=await createCharacterRepository(client).save(table,base,payload)
+   if(table==='characters')invalidateLibrarySnapshot(row.owner_id,'jogador')
    setBase(saved);const next=makeDraft(saved).draft;current.current=next;setDraft(next);setDirty(false);setConflict(false);setMessage('Ficha salva e confirmada pelo banco.')
   }catch(err){setError(err.message);setConflict(err.name==='RevisionConflict')}finally{lock.current=false;setBusy(false)}
  }
- async function remove(){if(lock.current||resourceLock.current||!editable||!window.confirm('Excluir este personagem pessoal? As cópias de campanha serão preservadas.'))return;lock.current=true;setBusy(true);try{await createCharacterRepository(client).remove(table,base);onDeleted()}catch(e){setError(e.message)}finally{lock.current=false;setBusy(false)}}
+ async function remove(){if(lock.current||resourceLock.current||!editable||!window.confirm('Excluir este personagem pessoal? As cópias de campanha serão preservadas.'))return;lock.current=true;setBusy(true);try{await createCharacterRepository(client).remove(table,base);if(table==='characters')invalidateLibrarySnapshot(row.owner_id,'jogador');onDeleted()}catch(e){setError(e.message)}finally{lock.current=false;setBusy(false)}}
  const occupied=busy||resourceBusy
  if(!draft)return <section><Link to={backTo}>Voltar</Link><p role="alert" className="notice notice-error">{initial.error}</p><button className="btn btn-outline" onClick={exportDraft}>Exportar dados preservados</button></section>
  const s=draft.sheet_data,panels={combat:CombatPanel,conditions:ConditionsPanel,description:DescriptionPanel,progression:ProgressionPanel},Panel=panels[tab]

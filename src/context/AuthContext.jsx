@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import {setPrivateImageScope,clearPrivateImageCache} from '../lib/private-image-cache'
 const AuthContext = createContext(null)
 export const useAuth = () => useContext(AuthContext)
 export function AuthProvider({ children }) {
@@ -9,15 +10,16 @@ export function AuthProvider({ children }) {
   const [resolvedUser, setResolvedUser] = useState(null)
   const [accountError, setAccountError] = useState('')
   const accountRequest = useRef(0)
+  const accountScope = useRef('')
   const userId = session?.user?.id
   useEffect(() => {
     let active = true, changed = false
     supabase.auth.getSession().then(({data}) => {
-      if (active && !changed) { setSession(data?.session ?? null); setSessionLoading(false) }
+      if (active && !changed) { setPrivateImageScope(data?.session?.user?.id??'');setSession(data?.session ?? null); setSessionLoading(false) }
     }).catch(() => { if (active && !changed) setSessionLoading(false) })
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, next) => {
       changed = true
-      if (active) { setSession(next); setSessionLoading(false) }
+      if (active) { setPrivateImageScope(next?.user?.id??'');setSession(next); setSessionLoading(false) }
     })
     return () => { active = false; subscription.unsubscribe() }
   }, [])
@@ -27,6 +29,9 @@ export function AuthProvider({ children }) {
     try {
       const {data,error} = await supabase.from('managed_accounts').select('*').eq('user_id',userId).abortSignal(signal).single()
       if (signal?.aborted || request !== accountRequest.current) return
+      const nextScope=error?'':JSON.stringify([data?.user_id,data?.role,data?.active,data?.must_change_password])
+      if(accountScope.current&&accountScope.current!==nextScope)clearPrivateImageCache()
+      accountScope.current=nextScope
       setAccount(error ? null : data)
       setAccountError(error ? 'Conta indisponível. Consulte o administrador ou tente novamente.' : '')
     } catch {

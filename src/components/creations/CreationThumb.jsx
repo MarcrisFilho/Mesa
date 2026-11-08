@@ -1,3 +1,10 @@
 import {useEffect,useState} from 'react'
-import {loadCreationImages,signedCreationImage} from '../../lib/creation-images'
-export default function CreationThumb({client,id,name}){const [url,setUrl]=useState('');useEffect(()=>{let active=true,timer;async function refresh(){try{const assets=await loadCreationImages(client,id);if(!assets[0])return;const next=await signedCreationImage(client,assets[0]);if(active)setUrl(next)}catch{if(active)setUrl('')}}refresh();timer=setInterval(refresh,45000);return()=>{active=false;clearInterval(timer)}},[client,id]);return <span className="creation-thumb">{url?<img src={url} alt=""/>:<span aria-hidden="true">{name?.slice(0,1)?.toLocaleUpperCase()||'◇'}</span>}</span>}
+import PrivateImage from '../PrivateImage'
+import {useAuth} from '../../context/AuthContext'
+import {latestAsset,peekLatestAsset} from '../../lib/private-image-cache'
+
+export default function CreationThumb({client,id,name}){
+ const {user}=useAuth(),[asset,setAsset]=useState(()=>peekLatestAsset(user?.id,'creation_id',id,'image'))
+ useEffect(()=>{let active=true;void latestAsset(client,user?.id,'creation_id',id,'image').then(next=>{if(active)setAsset(next)}).catch(()=>{if(active)setAsset(null)});return()=>{active=false}},[client,id,user?.id])
+ return <span className="creation-thumb"><PrivateImage asset={asset} variant="creation" alt="" loading="lazy" fallback={<span aria-hidden="true">{name?.slice(0,1)?.toLocaleUpperCase()||'◇'}</span>}/></span>
+}
