@@ -31,3 +31,9 @@ Se a conta do mestre for desativada durante uma operação, as RPCs interrompem 
 ## Limites da validação local
 
 Os testes de banco usam PGlite e mock local de `auth`/`storage`; os testes da Edge Function usam objetos simulados. Isso verifica sintaxe e lógica executadas localmente, **não** comprova políticas, API, Storage ou concorrência no Supabase hospedado. A migração e a função não foram executadas nem publicadas remotamente por esta tarefa.
+
+## Correção da retomada sem imagens
+
+Na homologação posterior, um job em `copying` com zero imagens pendentes apresentou `Cannot read properties of null (reading 'replace')`. O teste SQL local confirmou que `claim_campaign_file_copy` retorna um composto nulo nesse caso, e o SDK de Storage reproduziu a mensagem exata ao receber `download(null)`. A Edge Function agora reconhece somente `null` ou um registro composto com campos essenciais presentes e todos os campos nulos como ausência de arquivo e chama `finalize_campaign_deletion`; registros incompletos causam erro seguro antes de acessar Storage. Falhas informam fase e RPC nos logs sem tokens ou caminhos privados. A forma exata da resposta do PostgREST hospedado ainda depende de nova homologação.
+
+Esta correção altera apenas a Edge Function. Com a migração já aplicada, publicar a versão corrigida da função e, usando a conta do mestre proprietário, escolher **Retomar operação** na página da campanha. Se a ficha ou a campanha tiver mudado depois do início do job, a verificação de integridade impedirá a finalização; não force a exclusão por SQL. O frontend e o esquema do banco não precisam ser reaplicados para esta correção.

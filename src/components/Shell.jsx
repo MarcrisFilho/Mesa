@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext'
 import { Brand } from './UI'
 import { errorMessage } from '../lib/utils'
 
-export default function Shell({ children, mode = 'jogador' }) {
+export default function Shell({ children, mode = 'jogador', sceneSidebar = null, tabletop = false }) {
   const { account } = useAuth()
   const canMaster = ['admin','master'].includes(account?.role)
   const navigate = useNavigate()
@@ -23,7 +23,7 @@ export default function Shell({ children, mode = 'jogador' }) {
       navigate('/')
     } catch (err) { setError(errorMessage(err)) } finally { setBusy(false) }
   }
-  return <div className="shell"><a className="skip-link" href="#conteudo">Pular para o conteúdo</a>
+  return <div className={`shell ${tabletop ? 'shell-tabletop' : ''}`}><a className="skip-link" href="#conteudo">Pular para o conteúdo</a>
     <aside className="sidebar">
       <Brand />
       <div className="sidebar-kicker">BIBLIOTECA</div>
@@ -33,6 +33,7 @@ export default function Shell({ children, mode = 'jogador' }) {
 
         <Link to="/criacoes" className={`side-link ${pathname.startsWith('/criacoes') ? 'active' : ''}`} aria-current={pathname.startsWith('/criacoes') ? 'page' : undefined}><Library size={18}/> Criações</Link>
       </nav>
+      {sceneSidebar}
       <div className="sidebar-foot"><span className="side-tip"><Shield size={16}/> Acesso privado</span><button className="side-link signout" aria-label="Sair da conta" disabled={busy} onClick={signOut}><LogOut size={18}/> Sair da conta</button></div>
     </aside>
     <div className="workspace">
