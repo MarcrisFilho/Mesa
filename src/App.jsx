@@ -8,6 +8,7 @@ import AuthPage from './pages/AuthPage'
 import Dashboard from './pages/Dashboard'
 import CharacterPage from './pages/CharacterPage'
 import CampaignPage from './pages/CampaignPage'
+import CampaignDeletionPage from './pages/CampaignDeletionPage'
 import InvitePage from './pages/InvitePage'
 import CreationsPage from './pages/CreationsPage'
 import TabletopPage from './pages/TabletopPage'
@@ -34,6 +35,7 @@ function RoutedApp() {
     <Route path="/app" element={<RequireAuth><Dashboard/></RequireAuth>} />
     <Route path="/personagens/:id" element={<RequireAuth><CharacterPage/></RequireAuth>} />
     <Route path="/campanhas/:id" element={<RequireAuth><CampaignPage/></RequireAuth>} />
+    <Route path="/campanhas/:id/excluir" element={<RequireAuth><CampaignDeletionPage/></RequireAuth>} />
     <Route path="/campanhas/:id/tabletop" element={<RequireAuth><TabletopPage/></RequireAuth>} />
     <Route path="/campanhas/:campaignId/fichas/:id" element={<RequireAuth><CharacterPage/></RequireAuth>} />
     <Route path="/criacoes" element={<RequireAuth><CreationsPage/></RequireAuth>} />

@@ -17,6 +17,7 @@ export default function Dashboard() {
   const mode = accountMode(account) === 'mestre' && params.get('modo') !== 'jogador' ? 'mestre' : 'jogador'
   const [characters, setCharacters] = useState([])
   const [campaigns, setCampaigns] = useState([])
+  const [pendingDeletions,setPendingDeletions]=useState([])
   const [joined, setJoined] = useState([])
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -42,6 +43,8 @@ export default function Dashboard() {
         const c = await supabase.from('campaigns').select('*').eq('owner_id', user.id).order('created_at', { ascending: false })
         if (c.error) throw c.error
         setCampaigns(c.data ?? [])
+        const pending=await supabase.functions.invoke('campaign-deletion',{body:{mode:'pending'}})
+        setPendingDeletions(pending.error?[]:pending.data?.pending??[])
       }
     } catch (e) { setError(errorMessage(e)) } finally { setLoading(false) }
   }, [mode, user.id])
@@ -67,6 +70,7 @@ export default function Dashboard() {
   return <Shell mode={mode}>
     <SectionHeading eyebrow="BIBLIOTECA" title={isMaster ? 'Campanhas' : 'Personagens'} description={isMaster ? 'Campanhas que você administra.' : 'Seu acervo pessoal. As campanhas utilizam cópias independentes.'} action={<button className="btn btn-accent" disabled={creating} onClick={() => setCreating(true)}><Plus size={17}/> {isMaster ? 'Nova campanha' : 'Novo personagem'}</button>} />
     {error && <div className="notice notice-error" role="alert">{error}</div>}
+    {isMaster&&pendingDeletions.map(job=><div className="notice" role="status" key={job.campaign_id}>Exclusão de “{job.campaign_name}” ainda em andamento ({job.status}). <Link to={`/campanhas/${job.campaign_id}/excluir`}>Retomar e concluir</Link></div>)}
     {creating && !isMaster && <CharacterCreator player={account.display_name} onCreate={createCharacter} onCancel={()=>setCreating(false)}/>}
     {creating && isMaster && <form onSubmit={create} className="creation-card"><div className="creation-head"><div><div className="eyebrow">NOVA CAMPANHA</div><h2>Criar campanha</h2></div><button type="button" className="btn btn-outline" onClick={() => setCreating(false)}>Cancelar</button></div><div className="form-grid"><label>Nome da campanha<input className="form-control" required maxLength={90} value={name} onChange={e => setName(e.target.value)} placeholder="O segredo de..." /></label><label>Conjunto de regras<select className="form-select" value={rules} onChange={e => setRules(e.target.value)}><option value="base">Ordem Paranormal (base)</option><option value="base_survival">Base + Sobrevivendo ao Horror</option></select></label></div><label>Sinopse (opcional)<textarea className="form-control" rows={3} maxLength={1000} value={description} onChange={e => setDescription(e.target.value)} placeholder="O que aguarda os jogadores?" /></label><p className="hint">As opções dos livros ainda não estão cadastradas nesta versão.</p><button type="submit" disabled={busy} className="btn btn-accent">{busy ? 'Salvando...' : 'Criar campanha'}</button></form>}
     {loading ? <Spinner /> : <>

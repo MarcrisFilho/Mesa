@@ -13,3 +13,6 @@ verify_jwt = true
 
 [functions.character-progression]
 verify_jwt = true
+
+[functions.campaign-deletion]
+verify_jwt = true

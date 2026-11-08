@@ -7,6 +7,7 @@ const id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`
 const attackerSheet=emptySheet()
 attackerSheet.skills=[{id:'fight',name:'Luta',attribute:'strength',training:'untrained',bonus:0,penalty:0,modifiers:[]}]
 attackerSheet.combat.attacks=[{id:'strike',name:'Golpe',damage:[{count:1,sides:6,modifier:0}],damage_type:'sangue'}]
+attackerSheet.modules.attack_context_v1={strike:'melee'}
 const defenderSheet=emptySheet()
 defenderSheet.resources.pv={current:27,max:40}
 defenderSheet.combat.resistances={sangue:5}

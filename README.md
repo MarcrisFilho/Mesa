@@ -66,3 +66,7 @@ A Central reúne participantes, fichas vinculadas, NPCs, criaturas, sessões, pi
 ## Etapa 11 — tabletop
 
 [docs/TABLETOP_ETAPA_11.md](docs/TABLETOP_ETAPA_11.md) descreve a implementação local, o fluxo de combate confirmado pelo mestre, as limitações e a ordem de ativação. Segundo o proprietário, a migração 10 foi aplicada manualmente; isso não foi verificado nesta etapa. A migração 11 e as funções desta etapa não foram aplicadas ou publicadas remotamente.
+
+## Exclusão definitiva de campanhas
+
+Após a Etapa 11, a exclusão de campanhas com dados preserva cada ficha de jogador como nova ficha pessoal e remove os registros e arquivos exclusivos em fases retomáveis. Veja [EXCLUSAO_CAMPANHAS.md](docs/EXCLUSAO_CAMPANHAS.md) para o plano, limites e implantação manual. O proprietário informou posteriormente que as migrações 1–11 e as Edge Functions anteriores já foram aplicadas; esta correção incremental permanece apenas local até implantação e homologação próprias.

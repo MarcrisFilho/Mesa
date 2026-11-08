@@ -1,5 +1,7 @@
 # Central do Mestre — Etapa 09
 
+**Atualização posterior:** a interface de exclusão descrita abaixo foi substituída pelo fluxo de [exclusão definitiva de campanhas](EXCLUSAO_CAMPANHAS.md). A RPC `delete_empty_campaign` permanece apenas para compatibilidade.
+
 ## Arquitetura e implantação
 
 A página `/campanhas/:id` usa as tabelas existentes de campanhas, membros, convites, fichas vinculadas, Criações, segredos e arquivos. A migração incremental `20261109120000_master_center.sql` acrescenta estado e revisão da campanha, origem de instâncias de NPC/criatura, sessões, pistas, revelações, encontros, combatentes e eventos. A ficha pessoal continua independente da cópia da campanha. O mestre edita a mesma ficha usada no restante do aplicativo; mudanças de recursos seguem a Edge Function `game-action`.
