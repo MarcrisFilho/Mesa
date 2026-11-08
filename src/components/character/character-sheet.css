@@ -39,3 +39,24 @@
 .attribute-wheel-editor>strong{font-size:13px}.attribute-wheel-editor>.hint{font-size:10px;line-height:1.5;margin:8px 0 12px}.attribute-wheel-row{border-top:1px solid var(--mesa-border);padding:8px 0}.attribute-wheel-row>strong{font-size:12px}.attribute-wheel-row p{font-size:11px;margin:5px 0}.attribute-wheel-row .hint{color:var(--mesa-text-secondary)}.attribute-wheel-row .sheet-pair{gap:6px}.attribute-wheel-row label{font-size:10px;margin:6px 0}
 @media(hover:none){.attribute-wheel-settings>summary{color:#d2d6dcb8}}
 .portrait-frame{aspect-ratio:3/4}
+.full-sheet .sheet-toolbar{gap:8px;margin-bottom:16px;padding:7px 0}
+.sheet-toolbar>.sheet-tools{margin-left:0!important}
+.sheet-toolbar>.sheet-tools:first-of-type{margin-left:auto!important}
+.sheet-toolbar>.sheet-tools[open]{flex-basis:100%;align-items:center}
+.sheet-utilities{display:flex;flex-wrap:wrap;gap:6px;margin:-7px 0 16px}
+.full-sheet .sheet-utilities>.sheet-tools{margin:0;padding:0;border:0;position:relative}
+.sheet-utilities>.sheet-tools>summary{padding:6px 8px;border:1px solid var(--mesa-border);border-radius:5px}
+.full-sheet .sheet-utilities>.sheet-tools[open]{flex-basis:100%;padding:10px;border:1px solid var(--mesa-border);border-radius:6px;background:var(--mesa-surface)}
+.sheet-regions{gap:18px}
+.sheet-section{padding-bottom:18px}
+.sheet-section h2{margin:4px 0 10px;padding-bottom:7px}
+.resource-tracker{border:0;border-bottom:1px solid var(--mesa-border);border-radius:0;background:transparent;padding:10px 0;margin:0}
+.resource-title span{font-size:21px}
+.resource-bar{height:9px;margin:7px 0}
+.resource-quick{margin-bottom:4px}
+.skill-search{margin-bottom:8px}
+.skill-compact{min-height:40px}
+.skill-advanced{margin-bottom:6px}
+.sheet-tabs{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:thin;padding-bottom:6px;gap:1px}
+.sheet-tabs button{flex:none;white-space:nowrap}
+@media(max-width:850px){.sheet-regions{gap:12px}.sheet-center,.sheet-right{border-top:1px solid var(--mesa-border);padding-top:10px}.sheet-toolbar>.sheet-tools:first-of-type{margin-left:0!important}}

@@ -18,7 +18,8 @@ test('tabletop: SQL local, cenas privadas, tokens vinculados e movimento autoriz
    create schema storage;create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
    create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text references storage.buckets(id),name text,unique(bucket_id,name));
    alter table storage.objects enable row level security;grant usage on schema storage to authenticated,anon;
-   grant select,insert,update,delete on storage.objects to authenticated,anon;`)
+   grant select,insert,update,delete on storage.objects to authenticated,anon;
+   create publication supabase_realtime;`)
   for(const name of migrations)await db.exec(await readFile(new URL(`../supabase/migrations/${name}`,import.meta.url),'utf8'))
   for(const [n,role] of [[1,'master'],[2,'player'],[3,'player'],[4,'master']]){
    await db.query('insert into auth.users(id,email,raw_app_meta_data) values($1,$2,$3)',[id(n),`fixture${n}@example.test`,{mesa_username:`fixture.${n}`}])
@@ -39,6 +40,13 @@ test('tabletop: SQL local, cenas privadas, tokens vinculados e movimento autoriz
   await db.query('update public.tabletop_scenes set map_asset_id=$1 where id=$2',[asset.id,scene.id])
   const token=await one('insert into public.tabletop_tokens(scene_id,campaign_character_id,display_name) values($1,$2,$3) returning *',[scene.id,id(20),'Kairos'])
   const creature=await one('insert into public.tabletop_tokens(scene_id,campaign_character_id,display_name,visibility) values($1,$2,$3,$4) returning *',[scene.id,id(21),'Sombra','master'])
+  assert.equal(Number(creature.size),1)
+  const enlarged=await one('update public.tabletop_tokens set size=$1 where id=$2 returning size,revision',[2.75,creature.id])
+  assert.equal(Number(enlarged.size),2.75)
+  assert.equal(Number(enlarged.revision),2)
+  assert.equal(Number((await one('update public.tabletop_tokens set size=$1 where id=$2 returning size',[.4,creature.id])).size),.4)
+  await assert.rejects(db.query('update public.tabletop_tokens set size=$1 where id=$2',[3.1,creature.id]),/check constraint/i)
+  assert.equal((await one("select count(*)::int n from pg_publication_tables where pubname='supabase_realtime' and tablename='tabletop_tokens'")).n,1)
   const link=await one("insert into public.tabletop_links(source_scene_id,destination_scene_id,name,kind,x,y) values($1,$2,'Porta','door',.2,.3) returning *",[scene.id,other.id])
   await assert.rejects(db.query('insert into public.tabletop_tokens(scene_id,campaign_character_id,display_name) values($1,$2,$3)',[scene.id,id(20),'Outro']),/duplicate key/)
   await assert.rejects(db.query('insert into public.tabletop_tokens(scene_id,campaign_character_id,display_name) values($1,$2,$3)',[scene.id,id(30),'Inexistente']),/Token and entity/)
@@ -46,6 +54,8 @@ test('tabletop: SQL local, cenas privadas, tokens vinculados e movimento autoriz
   assert.equal((await one('select count(*)::int n from public.tabletop_scenes')).n,1)
   assert.equal((await one('select count(*)::int n from public.media_assets where id=$1',[asset.id])).n,1)
   assert.equal((await one('select count(*)::int n from public.tabletop_tokens')).n,1)
+  assert.equal((await db.query('update public.tabletop_tokens set size=$1 where id=$2',[2,token.id])).affectedRows,0)
+  assert.equal(Number((await one('select size from public.tabletop_tokens where id=$1',[token.id])).size),1)
   assert.equal((await one('select count(*)::int n from public.tabletop_links')).n,0)
   await assert.rejects(db.query('select public.traverse_tabletop_link($1,$2,$3)',[link.id,[token.id],id(62)]),/Passage unavailable/)
   await assert.rejects(db.query('update public.tabletop_tokens set x=.8 where id=$1',[token.id]),/permission denied/)
@@ -116,6 +126,7 @@ test('tabletop: SQL local, cenas privadas, tokens vinculados e movimento autoriz
   await user(1)
   await db.query('delete from public.tabletop_tokens where id=$1',[creature.id])
   assert.equal((await one('select status from public.tabletop_attack_requests where id=$1',[pending.id])).status,'cancelled')
+  assert.equal((await one('select count(*)::int n from public.campaign_characters where id=$1',[id(21)])).n,1)
   assert.equal((await one('select count(*)::int n from public.game_actions')).n,1)
   assert.equal(other.status,'prepared')
  }finally{await db.close()}
