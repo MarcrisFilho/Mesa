@@ -68,3 +68,18 @@ test('tabletop combat: resistência ambígua bloqueia dano automático',async()=
  assert.equal(response.status,422)
  assert.equal(calls.length,0)
 })
+
+test('tabletop combat: NPC narrativo não ataca nem recebe dano automático',async()=>{
+ const {handler,calls,rows}=mockBackend()
+ const requestBody={mode:'request',command_id:id(73),attacker_token_id:id(20),target_token_id:id(21),attack_id:'strike',skill_id:'fight'}
+ rows.tabletop_tokens[1].campaign_character_id=null
+ rows.tabletop_tokens[1].narrative_npc_id=id(80)
+ assert.equal((await handler(request('player',requestBody))).status,422)
+ assert.equal((await handler(request('master',{mode:'resolve',command_id:id(74),request_id:id(50),hit:true}))).status,422)
+ rows.tabletop_tokens[1].campaign_character_id=id(31)
+ rows.tabletop_tokens[1].narrative_npc_id=null
+ rows.tabletop_tokens[0].campaign_character_id=null
+ rows.tabletop_tokens[0].narrative_npc_id=id(81)
+ assert.equal((await handler(request('master',requestBody))).status,422)
+ assert.equal(calls.length,0)
+})

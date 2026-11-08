@@ -44,7 +44,7 @@ export function createTabletopCombatHandler({admin,allowedOrigins=[],diceHandler
      || !uuid.test(body.attacker_token_id)||!uuid.test(body.target_token_id)||body.attacker_token_id===body.target_token_id
      || !key.test(body.attack_id)||!key.test(body.skill_id))return reply(400,{error:'Ataque inválido.'})
     const attacker=await read(admin.from('tabletop_tokens').select('*').eq('id',body.attacker_token_id).single())
-    const target=await read(admin.from('tabletop_tokens').select('id,scene_id,visibility').eq('id',body.target_token_id).single())
+    const target=await read(admin.from('tabletop_tokens').select('id,scene_id,visibility,narrative_npc_id').eq('id',body.target_token_id).single())
     if(attacker.scene_id!==target.scene_id)return reply(422,{error:'Os tokens devem estar na mesma cena.'})
     const scene=await read(admin.from('tabletop_scenes').select('id,campaign_id,status,visibility').eq('id',attacker.scene_id).single())
     const campaign=await read(admin.from('campaigns').select('owner_id').eq('id',scene.campaign_id).single())
@@ -58,6 +58,7 @@ export function createTabletopCombatHandler({admin,allowedOrigins=[],diceHandler
       if(!access)return reply(403,{error:'Cena indisponível.'})
      }
     }
+    if(attacker.narrative_npc_id||target.narrative_npc_id)return reply(422,{error:'NPC narrativo não participa de combate automático.'})
     const attackerSheet=await read(admin.from('campaign_characters').select('id,owner_id,sheet_data').eq('id',attacker.campaign_character_id).single())
     if(!master&&attackerSheet.owner_id!==actor)return reply(403,{error:'Atacante indisponível.'})
     if(!validateDocument('sheet',attackerSheet.sheet_data))return reply(422,{error:'Ficha do atacante incompatível.'})
@@ -96,7 +97,9 @@ export function createTabletopCombatHandler({admin,allowedOrigins=[],diceHandler
      return reply(200,{request:saved})
     }
     const attacker=await read(admin.from('tabletop_tokens').select('id,scene_id,campaign_character_id,visibility').eq('id',intent.attacker_token_id).single())
-    const target=await read(admin.from('tabletop_tokens').select('id,scene_id,campaign_character_id').eq('id',intent.target_token_id).single())
+    const target=await read(admin.from('tabletop_tokens').select('id,scene_id,campaign_character_id,narrative_npc_id').eq('id',intent.target_token_id).single())
+    if(attacker.campaign_character_id===null||target.narrative_npc_id||target.campaign_character_id===null)
+     return reply(422,{error:'NPC narrativo não participa de combate automático.'})
     if(attacker.scene_id!==scene.id||target.scene_id!==scene.id)return reply(409,{error:'Combatentes mudaram de cena.'})
     const defender=await read(admin.from('campaign_characters').select('id,revision,sheet_data').eq('id',target.campaign_character_id).single())
     if(!validateDocument('sheet',defender.sheet_data))return reply(422,{error:'Ficha do defensor incompatível.'})
