@@ -1,0 +1,18 @@
+.image-editor-trigger{position:relative;cursor:pointer}
+.image-editor-error{display:block;color:#f0b9bd;margin:6px 0}
+.image-editor-dialog{width:min(960px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:0;border:1px solid var(--mesa-border);border-radius:8px;background:#171a20;color:var(--mesa-text);overflow:auto}
+.image-editor-dialog::backdrop{background:#000c}
+.image-editor-content{display:grid;gap:14px;padding:18px}
+.image-editor-content header{display:flex;align-items:start;justify-content:space-between;gap:12px}
+.image-editor-content h2{font-size:18px;margin-top:3px}
+.image-editor-close{border:0;background:none;color:var(--mesa-text);font-size:25px;min-width:44px;min-height:44px}
+.image-editor-preview{min-height:180px;max-height:58dvh;display:grid;place-items:center;overflow:hidden;background-color:#111419;background-image:linear-gradient(45deg,#22262d 25%,transparent 25%),linear-gradient(-45deg,#22262d 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#22262d 75%),linear-gradient(-45deg,transparent 75%,#22262d 75%);background-size:24px 24px;background-position:0 0,0 12px,12px -12px,-12px 0}
+.image-editor-preview canvas{display:block;max-width:100%;max-height:58dvh;object-fit:contain}
+.image-editor-controls{display:flex;align-items:end;flex-wrap:wrap;gap:12px}
+.image-editor-controls label{flex:1;min-width:min(180px,100%)}
+.image-editor-controls select{background:#1d222a;color:var(--mesa-text);border:1px solid var(--mesa-border);border-radius:4px;min-height:42px;padding:7px}
+.image-editor-controls input[type=range]{width:100%;min-height:42px}
+.image-editor-controls p,.image-editor-note{color:var(--mesa-text-secondary);font-size:12px}
+.image-editor-content footer{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px}
+.image-editor-content footer .btn{min-height:44px}
+@media(max-width:600px){.image-editor-content{padding:12px}.image-editor-preview{max-height:45dvh}.image-editor-preview canvas{max-height:45dvh}.image-editor-content footer{display:grid;grid-template-columns:1fr 1fr}.image-editor-content footer .btn{white-space:normal}}

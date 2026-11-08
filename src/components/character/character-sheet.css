@@ -38,3 +38,4 @@
 .attribute-wheel-editor{position:absolute;top:42px;right:0;width:min(320px,calc(100cqw - 8px));max-height:min(70dvh,560px);overflow:auto;background:var(--mesa-sidebar);border:1px solid var(--mesa-border);border-radius:7px;padding:14px;box-shadow:0 12px 28px #0009;color:var(--mesa-text)}
 .attribute-wheel-editor>strong{font-size:13px}.attribute-wheel-editor>.hint{font-size:10px;line-height:1.5;margin:8px 0 12px}.attribute-wheel-row{border-top:1px solid var(--mesa-border);padding:8px 0}.attribute-wheel-row>strong{font-size:12px}.attribute-wheel-row p{font-size:11px;margin:5px 0}.attribute-wheel-row .hint{color:var(--mesa-text-secondary)}.attribute-wheel-row .sheet-pair{gap:6px}.attribute-wheel-row label{font-size:10px;margin:6px 0}
 @media(hover:none){.attribute-wheel-settings>summary{color:#d2d6dcb8}}
+.portrait-frame{aspect-ratio:3/4}

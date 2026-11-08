@@ -9,6 +9,7 @@ import { supabase } from '../lib/supabase'
 import { accountMode } from '../../supabase/functions/_shared/account'
 import { errorMessage, shortDate } from '../lib/utils'
 import { persistCharacterCreation } from '../lib/character-repository'
+import ImageUploadEditor from '../components/ImageUploadEditor'
 
 export default function Dashboard() {
   const [params] = useSearchParams()
@@ -27,6 +28,7 @@ export default function Dashboard() {
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [rules, setRules] = useState('base')
+  const [newCover,setNewCover]=useState(null)
 
   const load = useCallback(async () => {
     setLoading(true); setError('')
@@ -52,11 +54,23 @@ export default function Dashboard() {
 
   async function create(e) {
     e.preventDefault(); setBusy(true); setError('')
+    let created
     try {
-      const { error } = await supabase.from('campaigns').insert({ owner_id: user.id, name: name.trim(), description: description.trim(), rule_pack: rules })
+      const {data,error} = await supabase.from('campaigns').insert({ owner_id: user.id, name: name.trim(), description: description.trim(), rule_pack: rules }).select('id').single()
       if (error) throw error
-      setCreating(false); setName(''); setDescription(''); setRules('base'); await load()
-    } catch (err) { setError(errorMessage(err)) } finally { setBusy(false) }
+      created=data
+      if(newCover){
+        const blob=newCover.blob
+        const reservation=await supabase.from('media_assets').insert({campaign_id:created.id,slot:'cover',mime_type:blob.type,byte_size:blob.size,visibility:'target'}).select('object_path').single()
+        if(reservation.error)throw reservation.error
+        const sent=await supabase.storage.from('mesa-images').upload(reservation.data.object_path,blob,{contentType:blob.type,upsert:false})
+        if(sent.error)throw new Error('O envio da capa não foi confirmado. A reserva foi mantida para conferência.')
+      }
+      setCreating(false);setName('');setDescription('');setRules('base');setNewCover(null);await load()
+    } catch (err) {
+      if(created){setCreating(false);setNewCover(null);await load();setError('Campanha criada, mas a capa não foi concluída: '+errorMessage(err)+' Abra a campanha para conferir antes de tentar novamente.')}
+      else setError(errorMessage(err))
+    } finally { setBusy(false) }
   }
   async function createCharacter(draft,{verifyOnly=false}={}) {
     // The database owns UUID generation. A lost response is checked, never blindly retried.
@@ -72,7 +86,7 @@ export default function Dashboard() {
     {error && <div className="notice notice-error" role="alert">{error}</div>}
     {isMaster&&pendingDeletions.map(job=><div className="notice" role="status" key={job.campaign_id}>Exclusão de “{job.campaign_name}” ainda em andamento ({job.status}). <Link to={`/campanhas/${job.campaign_id}/excluir`}>Retomar e concluir</Link></div>)}
     {creating && !isMaster && <CharacterCreator player={account.display_name} onCreate={createCharacter} onCancel={()=>setCreating(false)}/>}
-    {creating && isMaster && <form onSubmit={create} className="creation-card"><div className="creation-head"><div><div className="eyebrow">NOVA CAMPANHA</div><h2>Criar campanha</h2></div><button type="button" className="btn btn-outline" onClick={() => setCreating(false)}>Cancelar</button></div><div className="form-grid"><label>Nome da campanha<input className="form-control" required maxLength={90} value={name} onChange={e => setName(e.target.value)} placeholder="O segredo de..." /></label><label>Conjunto de regras<select className="form-select" value={rules} onChange={e => setRules(e.target.value)}><option value="base">Ordem Paranormal (base)</option><option value="base_survival">Base + Sobrevivendo ao Horror</option></select></label></div><label>Sinopse (opcional)<textarea className="form-control" rows={3} maxLength={1000} value={description} onChange={e => setDescription(e.target.value)} placeholder="O que aguarda os jogadores?" /></label><p className="hint">As opções dos livros ainda não estão cadastradas nesta versão.</p><button type="submit" disabled={busy} className="btn btn-accent">{busy ? 'Salvando...' : 'Criar campanha'}</button></form>}
+    {creating && isMaster && <form onSubmit={create} className="creation-card"><div className="creation-head"><div><div className="eyebrow">NOVA CAMPANHA</div><h2>Criar campanha</h2></div><button type="button" className="btn btn-outline" onClick={() => {setCreating(false);setNewCover(null)}}>Cancelar</button></div><div className="form-grid"><label>Nome da campanha<input className="form-control" required maxLength={90} value={name} onChange={e => setName(e.target.value)} placeholder="O segredo de..." /></label><label>Conjunto de regras<select className="form-select" value={rules} onChange={e => setRules(e.target.value)}><option value="base">Ordem Paranormal (base)</option><option value="base_survival">Base + Sobrevivendo ao Horror</option></select></label></div><label>Sinopse (opcional)<textarea className="form-control" rows={3} maxLength={1000} value={description} onChange={e => setDescription(e.target.value)} placeholder="O que aguarda os jogadores?" /></label><ImageUploadEditor profile="cover" label={newCover?'Trocar capa selecionada':'Selecionar capa (opcional)'} disabled={busy} onConfirm={setNewCover}/>{newCover&&<button type="button" className="btn btn-outline" onClick={()=>setNewCover(null)}>Remover capa selecionada</button>}<p className="hint">As opções dos livros ainda não estão cadastradas nesta versão.</p><button type="submit" disabled={busy} className="btn btn-accent">{busy ? 'Salvando...' : 'Criar campanha'}</button></form>}
     {loading ? <Spinner /> : <>
       <div className="library-toolbar"><label className="search-label">Buscar por nome<input type="search" className="form-control" value={search} onChange={e=>setSearch(e.target.value)} placeholder={isMaster ? 'Buscar campanha' : 'Buscar personagem'}/></label><span className="result-count">{isMaster ? visibleCampaigns.length : visibleCharacters.length} {isMaster ? (visibleCampaigns.length === 1 ? 'campanha' : 'campanhas') : (visibleCharacters.length === 1 ? 'personagem' : 'personagens')}</span></div>
       {search && !(isMaster ? visibleCampaigns.length : visibleCharacters.length) && <p className="panel-placeholder" role="status">Nenhum resultado para esta busca.</p>}

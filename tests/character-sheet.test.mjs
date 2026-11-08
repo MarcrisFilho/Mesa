@@ -117,7 +117,7 @@ test('Portrait input validates signature, MIME and conservative size limit',()=>
 test('Upload respects authorization errors and never uploads before an authorized reservation',async()=>{
  let uploaded=false
  const client={from:()=>({insert:()=>({select:()=>({single:async()=>({error:new Error('RLS denied')})})})}),storage:{from:()=>({upload:async()=>{uploaded=true}})}}
- await assert.rejects(uploadPortrait(client,{character_id:'fixture'},new Blob(['fixture'],{type:'image/png'})),/RLS denied/)
+ await assert.rejects(uploadPortrait(client,{character_id:'fixture'},new Blob([new Uint8Array([137,80,78,71,13,10,26,10,0,0,0,0])],{type:'image/png'})),/RLS denied/)
  assert.equal(uploaded,false)
 })
 test('Portrait deletion never removes metadata if Storage removal fails',async()=>{

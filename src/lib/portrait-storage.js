@@ -1,6 +1,6 @@
 export const MAX_IMAGE_BYTES=5*1024*1024
-export function validateImageFile(file,bytes) {
- if(!file.size||file.size>MAX_IMAGE_BYTES) throw new Error('A imagem deve ter até 5 MiB.')
+export function validateImageFile(file,bytes,maxBytes=MAX_IMAGE_BYTES) {
+ if(!file.size||file.size>maxBytes) throw new Error('A imagem excede o limite de tamanho permitido.')
  const png=bytes[0]===137&&bytes[1]===80&&bytes[2]===78&&bytes[3]===71&&bytes[4]===13&&bytes[5]===10&&bytes[6]===26&&bytes[7]===10
  const jpeg=bytes[0]===255&&bytes[1]===216&&bytes[2]===255
  const webp=String.fromCharCode(...bytes.slice(0,4))==='RIFF'&&String.fromCharCode(...bytes.slice(8,12))==='WEBP'
@@ -20,6 +20,7 @@ export async function preparePortrait(file) {
  } finally {bitmap.close()}
 }
 export async function uploadPortrait(client,target,blob) {
+ validateImageFile(blob,new Uint8Array(await blob.slice(0,12).arrayBuffer()))
  const {data:asset,error}=await client.from('media_assets').insert({...target,slot:'portrait',mime_type:blob.type,byte_size:blob.size,visibility:'target'}).select('*').single()
  if(error) throw error
  const result=await client.storage.from('mesa-images').upload(asset.object_path,blob,{contentType:blob.type,upsert:false})
