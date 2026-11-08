@@ -6,10 +6,10 @@ import { RESOURCE_RULE } from '../../domain/rules/registry'
 import { collectEffectSources,effectContext } from '../../domain/effects/sources.js'
 import { resolveEffects } from '../../domain/effects/engine.js'
 import { CheckField,NumberField,SelectField,TextField,moduleValue } from './Fields'
-export function CombatPanel({sheet,change,instances=[],client,target,campaignId}) {
+export function CombatPanel({sheet,change,instances=[],client,target,campaignId,beforeRoll}) {
  const calc=defense(sheet,instances), set=(key,value)=>change(d=>{d.sheet_data.combat[key]=value})
  const [rolled,setRolled]=useState(null),[rollError,setRollError]=useState(''),[rolling,setRolling]=useState(false)
- async function rollAttack(type,attackId){if(rolling)return;setRolling(true);setRollError('');try{const body={command_id:crypto.randomUUID(),type,...target,campaign_id:campaignId??undefined,visibility:campaignId?'campaign':'personal',attack_id:attackId};if(type==='attack')body.skill_id=sheet.modules.attack_skill_v1?.[attackId];const {data,error}=await client.functions.invoke('dice-roll',{body});if(error)throw error;if(!data?.result)throw Error('Resultado não confirmado.');setRolled(data)}catch(e){setRollError(e.message)}finally{setRolling(false)}}
+ async function rollAttack(type,attackId){if(rolling)return;setRolling(true);setRollError('');try{await beforeRoll?.();const body={command_id:crypto.randomUUID(),type,...target,campaign_id:campaignId??undefined,visibility:campaignId?'campaign':'personal',attack_id:attackId};if(type==='attack')body.skill_id=sheet.modules.attack_skill_v1?.[attackId];const {data,error}=await client.functions.invoke('dice-roll',{body});if(error)throw error;if(!data?.result)throw Error('Resultado não confirmado.');setRolled(data)}catch(e){setRollError(e.message)}finally{setRolling(false)}}
  const sources=collectEffectSources(sheet,instances),context=effectContext(sheet)
  const derived=(kind,key,base)=>typeof base==='number'?resolveEffects({base,target:{kind,key},rules:sheet.rules,sources,context}):null
  return <section className="sheet-section"><h2>Combate</h2>

@@ -1,0 +1,104 @@
+import { changeCurrent } from '../domain/rules/character-calculations.js'
+const sameSheetContent=(a,b)=>a.name===b.name&&a.concept===b.concept&&a.notes===b.notes&&JSON.stringify(a.sheet_data)===JSON.stringify(b.sheet_data)
+
+// One writer per open sheet. Field snapshots and resource commands share a queue;
+// each resource retry keeps its command ID so an uncertain response stays idempotent.
+export class SheetWriteCoordinator {
+ constructor({row,draft,prepare,save,load,act,adapt,onChange,onSaved,delay=450}) {
+  Object.assign(this,{base:row,draft,prepare,save,load,act,adapt,onChange,onSaved,delay})
+  this.dirty=false;this.queue=[];this.busy=false;this.blocked=false;this.conflict=false
+  this.error='';this.sequence=0;this.timer=null;this.closed=false;this.pauseCount=0;this.waiters=[]
+ }
+ snapshot() { return {base:this.base,draft:this.draft,dirty:this.dirty,queue:[...this.queue],busy:this.busy,error:this.error,conflict:this.conflict,status:this.error?'error':this.dirty||this.queue.length||this.busy?'saving':'saved'} }
+ emit() {
+  if(this.closed)return
+  this.onChange(this.snapshot())
+  if(this.blocked||this.conflict){for(const waiter of this.waiters.splice(0))waiter.reject(new Error(this.error))}
+  else if(!this.dirty&&!this.queue.length&&!this.busy){for(const waiter of this.waiters.splice(0))waiter.resolve()}
+ }
+ edit(fn,{immediate=false}={}) {
+  if(this.closed)return
+  const next=structuredClone(this.draft);fn(next)
+  this.draft=next;this.dirty=true;this.sequence++
+  if(!this.conflict){this.error='';this.blocked=false;this.schedule(immediate?0:this.delay)}
+  this.emit()
+ }
+ projectResources(instances=[]) {
+  let sheet=this.draft.sheet_data
+  for(const op of this.queue)sheet=changeCurrent(sheet,op.key,op.delta,{instances})
+  return Object.fromEntries(Object.entries(sheet.resources).map(([key,value])=>[key,value.current]))
+ }
+ enqueueResource(key,delta,reason,instances=[]) {
+  if(this.closed||this.conflict||this.blocked)throw new Error('Resolva o erro de salvamento antes de alterar recursos.')
+  if(!Number.isInteger(delta)||delta===0||Math.abs(delta)>1000000)throw new Error('Ajuste de recurso inválido.')
+  const op={command_id:crypto.randomUUID(),key,delta,reason}
+  this.queue.push(op)
+  try { this.projectResources(instances) } catch(cause) { this.queue.pop();throw cause }
+  this.emit();this.schedule(0)
+  return op
+ }
+ schedule(delay=0) {
+  clearTimeout(this.timer)
+  if(!this.closed&&!this.blocked&&!this.conflict)this.timer=setTimeout(()=>{void this.pump()},delay)
+ }
+ async pump() {
+  if(this.closed||this.busy||this.blocked||this.conflict||this.pauseCount)return
+  if(!this.dirty&&!this.queue.length)return
+  this.busy=true;this.emit()
+  try {
+   if(this.dirty) {
+    const snapshot=structuredClone(this.draft),sequence=this.sequence,prior=this.base
+    const payload=this.prepare(snapshot,prior)
+    const saved=await this.save(prior,payload)
+    this.base=saved;this.onSaved?.(saved)
+    if(sequence===this.sequence){this.draft=this.adapt(saved);this.dirty=false}
+    else {
+     // Keep edits made while the request was in flight; the next pass saves them.
+     for(const [key,resource] of Object.entries(saved.sheet_data.resources??{}))
+      if(JSON.stringify(snapshot.sheet_data.resources?.[key])===JSON.stringify(this.draft.sheet_data.resources?.[key]))
+       this.draft.sheet_data.resources[key]=structuredClone(resource)
+    }
+   } else {
+    const op=this.queue[0]
+    const result=await this.act(op)
+    if(!result?.id)throw new Error('Ação não confirmada. Tente novamente com o mesmo comando.')
+    const saved=await this.load()
+    if(!saved)throw new Error('Ação confirmada, mas a ficha não pôde ser recarregada.')
+    const prior=this.base
+    this.base=saved
+    if(!this.dirty)this.draft=this.adapt(saved)
+    else {
+     if(saved.revision>prior.revision+1 && JSON.stringify(saved.sheet_data)!==JSON.stringify(prior.sheet_data))
+      this.fail('A ficha também mudou em outra sessão. Exporte o rascunho e recarregue antes de salvar.',true)
+     for(const [key,resource] of Object.entries(saved.sheet_data.resources??{}))
+      if(this.draft.sheet_data.resources?.[key])this.draft.sheet_data.resources[key].current=resource.current
+    }
+    this.queue.shift()
+   }
+   if(!this.conflict)this.error=''
+  } catch(cause) { this.fail(cause.message??'Não foi possível salvar.',cause.name==='RevisionConflict') }
+  finally {
+   this.busy=false;this.emit()
+   if(!this.blocked&&!this.conflict&&(this.dirty||this.queue.length))this.schedule(0)
+  }
+ }
+ fail(message,conflict=false) { this.error=message;this.blocked=true;this.conflict=conflict;this.emit() }
+ retry() { if(this.conflict)return;this.blocked=false;this.error='';this.emit();this.schedule(0) }
+ flush() {
+  if(this.blocked||this.conflict)return Promise.reject(new Error(this.error))
+  if(!this.dirty&&!this.queue.length&&!this.busy)return Promise.resolve()
+  return new Promise((resolve,reject)=>{this.waiters.push({resolve,reject});this.schedule(0)})
+ }
+ pause() {this.pauseCount++;return()=>{this.pauseCount=Math.max(0,this.pauseCount-1);if(this.dirty||this.queue.length)this.schedule(0)}}
+ rebase(saved) {
+  if(saved.revision<=this.base.revision)return true
+  if(!sameSheetContent(saved,this.base)) {
+   if(this.dirty||this.queue.length||this.busy){this.fail('A ficha mudou em outra sessão. Exporte o rascunho e recarregue para comparar.',true);return false}
+   this.base=saved;this.draft=this.adapt(saved);this.emit();return true
+  }
+  this.base=saved
+  if(!this.dirty&&!this.queue.length)this.draft=this.adapt(saved)
+  this.emit();return true
+ }
+ dispose() { this.closed=true;clearTimeout(this.timer);for(const waiter of this.waiters.splice(0))waiter.reject(new Error('Ficha fechada.')) }
+}

@@ -1,0 +1,77 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {SheetWriteCoordinator} from '../src/lib/sheet-write-coordinator.js'
+import {emptySheet} from '../src/domain/character-sheet.js'
+
+const waitFor=async predicate=>{for(let i=0;i<100;i++){if(predicate())return;await new Promise(resolve=>setTimeout(resolve,5))}throw new Error('Fila não terminou')}
+const fixture=()=>{const sheet=emptySheet();sheet.resources={pv:{current:20,max:30},pe:{current:10,max:12},sanidade:{current:15,max:20}};return {id:'character',revision:1,name:'Agente',concept:'',sheet_data:sheet}}
+const make=(row,overrides={})=>{
+ let server=structuredClone(row)
+ const calls=[]
+ const writer=new SheetWriteCoordinator({row,draft:{name:row.name,concept:row.concept,sheet_data:structuredClone(row.sheet_data)},
+  prepare:draft=>({name:draft.name,concept:draft.concept,sheet_data:draft.sheet_data}),
+  save:async(prior,payload)=>{calls.push(['save',prior.revision,payload.name]);server={...server,...structuredClone(payload),revision:server.revision+1};return structuredClone(server)},
+  load:async()=>structuredClone(server),
+  act:async op=>{calls.push(['action',op.command_id,op.key,op.delta]);server.sheet_data.resources[op.key].current+=op.delta;server.revision++;return {id:op.command_id}},
+  adapt:saved=>({name:saved.name,concept:saved.concept,sheet_data:structuredClone(saved.sheet_data)}),
+  onChange:()=>{},delay:100000,...overrides})
+ return {writer,calls,getServer:()=>server}
+}
+
+test('cliques rápidos em PV/PE/SAN aparecem imediatamente e são serializados com IDs distintos',async()=>{
+ const {writer,calls,getServer}=make(fixture())
+ try{
+  writer.enqueueResource('pv',-1,'Dano')
+  writer.enqueueResource('pv',-1,'Dano')
+  writer.enqueueResource('pe',-2,'Gasto')
+  writer.enqueueResource('sanidade',-3,'Perda')
+  assert.deepEqual(writer.projectResources(),{pv:18,pe:8,sanidade:12})
+  await waitFor(()=>writer.snapshot().status==='saved')
+  assert.deepEqual(getServer().sheet_data.resources,{pv:{current:18,max:30},pe:{current:8,max:12},sanidade:{current:12,max:20}})
+  assert.equal(new Set(calls.map(call=>call[1])).size,4)
+ }finally{writer.dispose()}
+})
+
+test('edições durante gravação geram nova versão sem resposta antiga sobrescrever o campo',async()=>{
+ let release
+ const gate=new Promise(resolve=>{release=resolve})
+ let saved=fixture(),count=0
+ const {writer}=make(saved,{save:async(prior,payload)=>{count++;if(count===1)await gate;saved={...saved,...structuredClone(payload),revision:saved.revision+1};return structuredClone(saved)}})
+ try{
+  writer.edit(d=>{d.name='Primeiro'})
+  const first=writer.pump()
+  writer.edit(d=>{d.name='Segundo'})
+  assert.equal(writer.snapshot().draft.name,'Segundo')
+  release();await first
+  await waitFor(()=>writer.snapshot().status==='saved')
+  assert.equal(writer.snapshot().draft.name,'Segundo')
+  assert.equal(saved.name,'Segundo')
+  assert.equal(count,2)
+ }finally{writer.dispose()}
+})
+
+test('falha de rede mantém o comando otimista e tenta novamente com o mesmo ID',async()=>{
+ let attempts=0,server=fixture(),firstId
+ const {writer}=make(server,{act:async op=>{attempts++;firstId??=op.command_id;assert.equal(op.command_id,firstId);if(attempts===1)throw new Error('Rede indisponível');server.sheet_data.resources[op.key].current+=op.delta;server.revision++;return {id:op.command_id}},load:async()=>structuredClone(server)})
+ try{
+  writer.enqueueResource('pv',-5,'Dano')
+  await waitFor(()=>writer.snapshot().status==='error')
+  assert.equal(writer.projectResources().pv,15)
+  assert.equal(writer.snapshot().queue.length,1)
+  writer.retry()
+  await waitFor(()=>writer.snapshot().status==='saved')
+  assert.equal(attempts,2)
+  assert.equal(server.sheet_data.resources.pv.current,15)
+ }finally{writer.dispose()}
+})
+
+test('conflito externo preserva rascunho e bloqueia sobrescrita',()=>{
+ const {writer}=make(fixture())
+ try{
+  writer.edit(d=>{d.name='Meu rascunho'})
+  const external=fixture();external.revision=2;external.name='Outra sessão';external.sheet_data.resources.pv.current=10
+  assert.equal(writer.rebase(external),false)
+  assert.equal(writer.snapshot().draft.name,'Meu rascunho')
+  assert.equal(writer.snapshot().conflict,true)
+ }finally{writer.dispose()}
+})

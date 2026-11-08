@@ -30,6 +30,14 @@ export async function uploadPortrait(client,target,blob) {
  }
  return asset
 }
+export async function uploadCharacterToken(client,target,blob) {
+ validateImageFile(blob,new Uint8Array(await blob.slice(0,12).arrayBuffer()))
+ const {data:asset,error}=await client.from('media_assets').insert({...target,slot:'token',mime_type:blob.type,byte_size:blob.size,visibility:'private'}).select('*').single()
+ if(error)throw error
+ const result=await client.storage.from('mesa-images').upload(asset.object_path,blob,{contentType:blob.type,upsert:false})
+ if(result.error)throw new Error('Upload não confirmado. A reserva foi mantida para conferência; recarregue as imagens antes de tentar novamente.')
+ return asset
+}
 export async function removePortrait(client,asset) {
  const result=await client.storage.from('mesa-images').remove([asset.object_path])
  if(result.error) throw result.error
