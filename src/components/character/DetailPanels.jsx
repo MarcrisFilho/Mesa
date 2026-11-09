@@ -3,7 +3,7 @@ import { Dices,Plus,Settings2,Swords,Trash2 } from 'lucide-react'
 import { RollDetail } from './SkillsTable.jsx'
 import { getNextNex,isValidNex } from '../../domain/rules/progression.js'
 import { progressionMilestones } from '../../domain/rules/progression-milestones.js'
-import { abilitySelectionStage, PARANORMAL_ELEMENTS } from '../../domain/rules/official-ability.js'
+import NexEvolutionModal from './NexEvolutionModal.jsx'
 import { editorOptions } from '../../domain/rules/character-calculations'
 import { combatIndicators } from './combat-indicators.js'
 import { RESOURCE_RULE } from '../../domain/rules/registry'
@@ -42,63 +42,25 @@ export function ConditionsPanel({sheet,change}) {
  })}{!sheet.conditions.length&&<p className="hint">Nenhuma condição registrada.</p>}</section>
 }
 export function ProgressionPanel({sheet,change,client,target,onProgressed,canProgress=true}) {
- const [pending,setPending]=useState(false),[progressError,setProgressError]=useState('')
- const [abilityRows,setAbilityRows]=useState([]),[knownRituals,setKnownRituals]=useState([]),[catalogError,setCatalogError]=useState(''),[catalogLoading,setCatalogLoading]=useState(false),[selection,setSelection]=useState(null)
- const lock=useRef(false),command=useRef(null),confirmedAt=useRef(null)
+ const [open,setOpen]=useState(false),[progressError,setProgressError]=useState('')
+ const command=useRef(null),confirmedAt=useRef(null)
  const options=editorOptions(sheet),set=patch=>change(d=>moduleValue(d.sheet_data,'mesa_editor_v1',patch))
  const standard=(options.progression_mode??'nex')==='nex',current=sheet.identity.nex,next=getNextNex(current)
  const classId=sheet.identity.class?.id,className=sheet.identity.class?.label??classId??'Classe não definida'
  const milestones=progressionMilestones(classId)
- const stage=abilitySelectionStage(classId,next)
- const choose=value=>{setSelection(value);command.current=null;setProgressError('')}
- useEffect(()=>{choose(null);setAbilityRows([]);setKnownRituals([]);if(!stage)return;let live=true;setCatalogLoading(true)
-  const [targetColumn,targetId]=Object.entries(target)[0]
-  Promise.all([client.from('official_abilities').select('id,family,group_name,track,element,nex,name,data'),stage==='power'?client.from('content_instances').select('id,data').eq(targetColumn,targetId):Promise.resolve({data:[],error:null})]).then(([catalog,contents])=>{if(!live)return;if(catalog.error){setAbilityRows([]);setCatalogError('Catálogo indisponível; o avanço pode ser registrado sem escolha oficial.')}else{setAbilityRows(catalog.data??[]);setCatalogError(contents.error?'Rituais conhecidos indisponíveis; Ritual Predileto exige nova consulta.':'')}setKnownRituals(contents.error?[]:(contents.data??[]).filter(row=>row.data?.snapshot?.type==='ritual'&&row.data.quantity>0));setCatalogLoading(false)}).catch(()=>{if(live){setAbilityRows([]);setKnownRituals([]);setCatalogError('Catálogo indisponível; o avanço pode ser registrado sem escolha oficial.');setCatalogLoading(false)}})
-  return()=>{live=false}
- },[client,classId,next,stage,target.character_id,target.campaign_character_id])
- const classPowers=abilityRows.filter(row=>row.family===classId&&row.group_name==='poder')
- const trailPowers=abilityRows.filter(row=>row.family===classId&&row.group_name==='trilha'&&row.nex===10)
- const paranormalPowers=abilityRows.filter(row=>row.family==='paranormal')
- const transcending=selection?.kind==='power'&&classPowers.find(row=>row.id===selection.id)?.name==='Transcender'
- const selectedPower=selection?.kind==='power'?classPowers.find(row=>row.id===selection.id):null
- const needsElement=['Especialista em Elemento','Mestre em Elemento'].includes(selectedPower?.name)
- const needsRitual=selectedPower?.name==='Ritual Predileto'
- const canEvolve=!catalogLoading&&(!abilityRows.length||!['trail','power'].includes(stage)||Boolean(selection?.id))&&(!transcending||Boolean(selection.paranormal_id)&&!['paranormal_geral_aprender_ritual','paranormal_conhecimento_expansao_conhecimento'].includes(selection.paranormal_id)&&(!['paranormal_geral_resistir_elemento'].includes(selection.paranormal_id)||Boolean(selection.element))&&(!['paranormal_sangue_sangue_fervente'].includes(selection.paranormal_id)||Boolean(selection.attribute)))&&(!needsElement||PARANORMAL_ELEMENTS.includes(selection.element))&&(!needsRitual||knownRituals.some(row=>row.id===selection.ritual_id))
- useEffect(()=>{command.current=null;confirmedAt.current=null},[current])
- async function evolve(){
-  if(lock.current||!standard||!isValidNex(current)||next===null||!canProgress||!canEvolve||confirmedAt.current===current)return
-  lock.current=true;setPending(true);setProgressError('')
-  const commandId=command.current??crypto.randomUUID();command.current=commandId
-  try{
-   const {data,error}=await client.functions.invoke('character-progression',{body:{command_id:commandId,...target,target_nex:next,confirm_manual_99:next===99,...(selection?{selection}:{})}})
-   if(error)throw error
-   if(!data?.id)throw Error('Evolução não confirmada. Consulte o histórico antes de repetir.')
-   confirmedAt.current=current;command.current=null
-   await onProgressed?.()
-  }catch(cause){
-   let detail=cause.message||'Evolução não confirmada.'
-   try{const response=await cause.context?.json?.();if(typeof response?.error==='string')detail=response.error}catch{}
-   setProgressError(detail)
-  }finally{lock.current=false;setPending(false)}
- }
+ useEffect(()=>{confirmedAt.current=null;setProgressError('')},[current])
+ const onConfirmed=async()=>{await onProgressed?.();confirmedAt.current=current;setOpen(false)}
  return <section className="sheet-section progression-panel"><div className="section-heading-inline"><h2>Evolução</h2><details className="progression-settings section-settings"><summary aria-label="Configurar progressão e consultar histórico" title="Configurar progressão e consultar histórico"><Settings2 size={16} aria-hidden="true"/></summary><div className="section-settings-content"><SelectField label="Progressão" value={options.progression_mode??'nex'} onChange={v=>set({progression_mode:v})}><option value="nex">NEX · básico</option><option value="level">Nível separado · suplemento (manual)</option><option value="manual">Etapas personalizadas</option></SelectField><NumberField label="Nível de experiência" min={1} step={1} value={options.level} onChange={v=>set({level:v})}/>
   {options.progression_mode==='manual'&&<NumberField label="Etapas (inclui a inicial)" min={1} step={1} value={options.steps} onChange={v=>set({steps:v})}/>}
   <SelectField label="Referência para recursos automáticos" value={options.resource_rules??'manual'} onChange={v=>set({resource_rules:v})}><option value="manual">Manual / fórmulas personalizadas</option><option value={RESOURCE_RULE.id}>Básico · fonte comunitária (1ª edição)</option></SelectField>
-  <p className="hint">{RESOURCE_RULE.status}. Cálculo básico limitado a NEX 5–95; em 99%, os máximos automáticos de 95% são preservados em modo manual.</p><a href={RESOURCE_RULE.source} target="_blank" rel="noreferrer" className="hint">Fonte dos coeficientes</a>
   <h3>Histórico</h3>{sheet.progression.map(e=><details key={e.id}><summary>{e.at} · {e.kind}</summary><p>{e.notes}</p>{e.choices.map((c,i)=><p key={i}>{c.label??c.id} · {c.version}</p>)}</details>)}
   <button type="button" className="icon-action" title="Registrar escolha ou benefício" aria-label="Registrar escolha ou benefício" onClick={()=>{const note=window.prompt('Escolha, benefício ou evolução registrada manualmente');if(note?.trim())change(d=>{d.sheet_data.progression.push({id:`evolution_${crypto.randomUUID().replaceAll('-','')}`,at:new Date().toISOString(),kind:'manual_choice',choices:[],resource_changes:{},notes:note})})}}><Plus size={17}/></button>
  </div></details></div>
- <div className="progression-overview"><div><span>NEX atual</span><strong>{current??'—'}%</strong><small>{className}</small></div><div><span>Próximo NEX</span><strong>{next===null?'—':`${next}%`}</strong><button type="button" className="btn btn-accent" disabled={!standard||!isValidNex(current)||next===null||!canProgress||!canEvolve||pending||confirmedAt.current===current} onClick={()=>void evolve()}>{pending?'Evoluindo…':'Evoluir'}</button></div></div>
- {catalogError&&<p role="status" className="hint">{catalogError}</p>}
- {abilityRows.length>0&&stage==='trail'&&<div className="progression-choice"><label>Escolher trilha<select value={selection?.id??''} onChange={event=>choose(event.target.value?{kind:'trail',id:event.target.value}:null)}><option value="">Selecione</option>{trailPowers.map(row=><option key={row.id} value={row.id}>{row.track}</option>)}</select></label></div>}
- {abilityRows.length>0&&stage==='affinity'&&<div className="progression-choice"><label>Elemento para futura Afinidade<select value={selection?.element??''} onChange={event=>choose(event.target.value?{kind:'affinity',element:event.target.value}:null)}><option value="">Escolher depois</option>{PARANORMAL_ELEMENTS.map(value=><option key={value}>{value}</option>)}</select></label></div>}
- {abilityRows.length>0&&stage==='power'&&<div className="progression-choice"><label>Escolher poder de classe<select value={selection?.id??''} onChange={event=>choose(event.target.value?{kind:'power',id:event.target.value}:null)}><option value="">Selecione</option>{classPowers.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label>{transcending&&<><label>Poder paranormal<select value={selection.paranormal_id??''} onChange={event=>choose({...selection,paranormal_id:event.target.value,element:'',attribute:''})}><option value="">Selecione</option>{PARANORMAL_ELEMENTS.concat('Geral').map(element=><optgroup key={element} label={element}>{paranormalPowers.filter(row=>row.element===element).map(row=><option key={row.id} value={row.id} disabled={['paranormal_geral_aprender_ritual','paranormal_conhecimento_expansao_conhecimento'].includes(row.id)}>{row.name}</option>)}</optgroup>)}</select></label>{selection.paranormal_id==='paranormal_geral_resistir_elemento'&&<label>Elemento do poder<select value={selection.element??''} onChange={event=>choose({...selection,element:event.target.value})}><option value="">Selecione</option>{PARANORMAL_ELEMENTS.map(value=><option key={value}>{value}</option>)}</select></label>}{selection.paranormal_id==='paranormal_sangue_sangue_fervente'&&<label>Atributo escolhido<select value={selection.attribute??''} onChange={event=>choose({...selection,attribute:event.target.value})}><option value="">Selecione</option><option>Agilidade</option><option>Força</option></select></label>}{next>50&&!sheet.modules.official_ability_choices_v1?.affinity_element&&<label>Elemento de Afinidade<select value={selection.affinity_element??''} onChange={event=>choose({...selection,affinity_element:event.target.value})}><option value="">Escolher depois</option>{PARANORMAL_ELEMENTS.map(value=><option key={value}>{value}</option>)}</select></label>}{sheet.modules.official_ability_choices_v1?.affinity_developed&&<label className="sheet-check"><input type="checkbox" checked={selection.affinity??false} onChange={event=>choose({...selection,affinity:event.target.checked})}/>Adquirir versão de Afinidade</label>}</>}</div>}
- {needsElement&&<div className="progression-choice"><label>Elemento do poder<select value={selection.element??''} onChange={event=>choose({...selection,element:event.target.value})}><option value="">Selecione</option>{PARANORMAL_ELEMENTS.map(value=><option key={value}>{value}</option>)}</select></label></div>}
- {needsRitual&&<div className="progression-choice"><label>Ritual conhecido<select value={selection.ritual_id??''} onChange={event=>choose({...selection,ritual_id:event.target.value})}><option value="">Selecione</option>{knownRituals.map(row=><option key={row.id} value={row.id}>{row.data.snapshot.name}</option>)}</select></label>{!knownRituals.length&&<p className="hint">Nenhum ritual conhecido disponível nesta ficha.</p>}</div>}
+ <div className="progression-overview"><div><span>NEX atual</span><strong>{current??'—'}%</strong><small>{className}</small></div><div><span>Próximo NEX</span><strong>{next===null?'—':`${next}%`}</strong><button type="button" className="btn btn-accent" disabled={!standard||!isValidNex(current)||next===null||!canProgress||confirmedAt.current===current} onClick={()=>setOpen(true)}>Evoluir</button></div></div>
  {!standard&&<p role="status" className="hint">Esta ficha usa outro modo de progressão.</p>}
  {standard&&!isValidNex(current)&&<p role="alert">NEX legado fora da sequência padrão. Revise a ficha antes de evoluir.</p>}
  {progressError&&<p role="alert" className="notice notice-error">{progressError}</p>}
  {milestones.length>0&&<ol className="progression-trail" aria-label={`Marcos de ${className}`}>{milestones.map(stage=><li key={stage.nex} className={stage.nex===next?'next':isValidNex(current)&&stage.nex<=current?'completed':'future'} aria-current={stage.nex===next?'step':undefined}><span>{stage.nex}%</span><strong>{stage.label}</strong></li>)}</ol>}
- {milestones.length>0&&<p className="hint progression-manual">A trilha mostra os marcos. Escolhas e efeitos sem regra cadastrada continuam manuais.</p>}
+ {open&&next!==null&&<NexEvolutionModal sheet={sheet} client={client} target={target} next={next} command={command} onClose={()=>setOpen(false)} onConfirmed={onConfirmed}/>}
  </section>
 }

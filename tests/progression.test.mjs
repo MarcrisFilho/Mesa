@@ -70,12 +70,15 @@ test('endpoint recusa NEX 100 e pedido com benefícios forjados',async()=>{
 })
 test('payload de um clique em 5 → 10 passa no contrato local da Edge Function',async()=>{
  const actor=crypto.randomUUID(),character=crypto.randomUUID(),command=crypto.randomUUID()
- const row={id:character,owner_id:actor,campaign_id:null,revision:1,name:'Agente',sheet_data:sheet()}
+ const initial=sheet();initial.identity.class={id:'combatente',label:'Combatente',version:'1'}
+ const row={id:character,owner_id:actor,campaign_id:null,revision:1,name:'Agente',sheet_data:initial}
+ const trail={id:'combatente_trilha_teste',name:'Habilidade',family:'combatente',group_name:'trilha',track:'Teste',nex:10,data:{efeito:'Manual.'}}
+ const finalTrail={...trail,id:'combatente_trilha_final',name:'Final',nex:99}
  let rpcArgs
- const query=table=>({select(){return this},eq(){return this},single:async()=>({data:table==='managed_accounts'?{active:true,must_change_password:false,role:'player'}:row}),maybeSingle:async()=>({data:null})})
- const admin={auth:{getUser:async()=>({data:{user:{id:actor}}})},from:query,rpc:async(name,args)=>{assert.equal(name,'confirm_nex_progression');rpcArgs=args;return {data:{id:crypto.randomUUID()}}}}
+ const query=table=>({select(){return this},eq(){return this},single:async()=>({data:table==='managed_accounts'?{active:true,must_change_password:false,role:'player'}:row}),maybeSingle:async()=>({data:table==='official_nex_milestones'?{class_id:'combatente',nex:10,label:'Habilidade de trilha'}:null}),then(resolve){resolve({data:table==='official_abilities'?[trail,finalTrail]:table==='progression_events'&&row.sheet_data.identity.nex===95?[{snapshot:{ability_selection:{kind:'trail',nex:10,trail:'Teste',trail_id:trail.id}}}]:[],error:null})}})
+ const admin={auth:{getUser:async()=>({data:{user:{id:actor}}})},from:query,rpc:async(name,args)=>{assert.equal(name,'confirm_nex_progression_v2');rpcArgs=args;return {data:{id:crypto.randomUUID()}}}}
  const handle=createProgressionHandler({admin,allowedOrigins:['https://mesa.test']})
- const body={command_id:command,character_id:character,target_nex:getNextNex(5),confirm_manual_99:false}
+ const body={command_id:command,character_id:character,target_nex:getNextNex(5),confirm_manual_99:false,choices:{ability:{kind:'trail',id:trail.id},rituals:[]}}
  const response=await handle(new Request('https://mesa.test',{method:'POST',headers:{authorization:'Bearer token',origin:'https://mesa.test'},body:JSON.stringify(body)}))
  assert.equal(response.status,200,await response.text())
  assert.equal(rpcArgs.p_before,5);assert.equal(rpcArgs.p_after,10)
@@ -85,14 +88,14 @@ test('payload de um clique em 5 → 10 passa no contrato local da Edge Function'
  assert.equal(rpcArgs.p_sheet.resources.sanidade.current,9)
  const malformed=await handle(new Request('https://mesa.test',{method:'POST',headers:{authorization:'Bearer token',origin:'https://mesa.test'},body:JSON.stringify({...body,command_id:'not-a-uuid'})}))
  assert.equal(malformed.status,400)
- row.sheet_data=sheet();row.sheet_data.resources.pv={current:44,max:60};row.sheet_data.modules.resource_pv={mode:'custom',initial:60,gain:10}
+ row.sheet_data=structuredClone(initial);row.sheet_data.resources.pv={current:44,max:60};row.sheet_data.modules.resource_pv={mode:'custom',initial:60,gain:10}
  const gained=await handle(new Request('https://mesa.test',{method:'POST',headers:{authorization:'Bearer token',origin:'https://mesa.test'},body:JSON.stringify({...body,command_id:crypto.randomUUID()})}))
  assert.equal(gained.status,200)
  assert.equal(rpcArgs.p_sheet.resources.pv.current,54)
  assert.equal(rpcArgs.p_sheet.resources.pv.max,70)
  assert.equal(rpcArgs.p_sheet.progression.at(-1).resource_changes.pv,10)
- row.sheet_data=sheet();row.sheet_data.identity.nex=95
- const final=await handle(new Request('https://mesa.test',{method:'POST',headers:{authorization:'Bearer token',origin:'https://mesa.test'},body:JSON.stringify({...body,command_id:crypto.randomUUID(),target_nex:99,confirm_manual_99:true})}))
+ row.sheet_data=structuredClone(initial);row.sheet_data.identity.nex=95;row.sheet_data.identity.path={id:trail.id,label:'Teste',version:'1'}
+ const final=await handle(new Request('https://mesa.test',{method:'POST',headers:{authorization:'Bearer token',origin:'https://mesa.test'},body:JSON.stringify({...body,command_id:crypto.randomUUID(),target_nex:99,confirm_manual_99:true,choices:{rituals:[]}})}))
  assert.equal(final.status,200)
  assert.equal(rpcArgs.p_after,99)
  assert.deepEqual(rpcArgs.p_path,[99])
@@ -112,4 +115,14 @@ test('avanços unitários alcançam 99% sem chegar a 100% e tabelas têm vinte m
   assert.deepEqual(stages.map(stage=>stage.nex),VALID_NEX)
   assert.ok(stages.every(stage=>stage.label.length>0))
  }
+})
+
+test('Edge Function nega evolução de ficha alheia e de campanha por jogador',async()=>{
+ const actor=crypto.randomUUID(),owner=crypto.randomUUID(),character=crypto.randomUUID(),campaign=crypto.randomUUID()
+ const base=sheet();base.identity.class={id:'combatente',label:'Combatente',version:'1'}
+ const admin={auth:{getUser:async()=>({data:{user:{id:actor}}})},from:table=>({select(){return this},eq(){return this},single:async()=>({data:table==='managed_accounts'?{active:true,must_change_password:false,role:'player'}:table==='campaigns'?{owner_id:owner}:{id:character,owner_id:owner,campaign_id:campaign,revision:1,sheet_data:base}})})}
+ const handle=createProgressionHandler({admin})
+ const call=body=>handle(new Request('https://mesa.test',{method:'POST',headers:{authorization:'Bearer token'},body:JSON.stringify({command_id:crypto.randomUUID(),target_nex:10,choices:{},...body})}))
+ assert.equal((await call({character_id:character})).status,403)
+ assert.equal((await call({campaign_character_id:character})).status,403)
 })
