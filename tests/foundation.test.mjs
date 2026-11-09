@@ -140,6 +140,7 @@ test('Foundation migration: local PostgreSQL authorization, preservation and Sto
   s.identity.class={id:'combatente',label:'Combatente',version:'manual-1'}
   s.identity.origin={id:'custom-origin',label:'Fixture',version:'mesa-origin-v1'}
   Object.assign(s.modules.origin_v1,{description:'Fixture',ability:'Fixture',skill_1:'acrobacia',skill_2:'investigacao',effects:JSON.stringify([{id:'fixture',kind:'skill',target:'acrobacia',value:2,context:''}])})
+  Object.assign(s.modules.initial_training_v1,{combat_style:'luta',combat_resistance:'fortitude',free_skills:JSON.stringify(['sobrevivencia','tatica'])})
   const prepared=finishCreation(draft)
   const created=await one('insert into public.characters(owner_id,name,concept,ruleset,sheet_data) values($1,$2,$3,$4,$5) returning id',[id(2),prepared.name,prepared.concept,prepared.ruleset,prepared.sheet_data])
   assert.deepEqual((await one('select sheet_data from public.characters where id=$1',[created.id])).sheet_data,prepared.sheet_data)

@@ -28,6 +28,7 @@ function classRequirementMet(text, sheet, previous, targetNex) {
   match = /^treinado em (.+)$/i.exec(clause)
   if (match) return match[1].includes(' ou ') ? match[1].split(' ou ').some(trained) : match[1].split(' e ').every(trained)
   if (normalize(clause) === 'protecao pesada') return previous.some(choice => choice.class_power_id?.endsWith('_poder_protecao_pesada'))
+  if (normalize(clause) === 'especialista em elemento') return previous.some(choice => choice.class_power_id === 'ocultista_poder_especialista_em_elemento')
   return false // Unknown requirements must not be silently accepted.
  })
 }
@@ -59,10 +60,10 @@ function paranormalChoice(row, selection, previous, targetNex) {
  return element
 }
 
-export function applyOfficialAbilitySelection({ sheet, preview, selection, rows, events = [] }) {
+export function applyOfficialAbilitySelection({ sheet, preview, selection, rows, events = [], knownRituals = [] }) {
  if (!selection) return { sheet: preview.sheet, references: [], selection: null, transcended: false }
  if (!selection || typeof selection !== 'object' || Array.isArray(selection) || preview.path.length !== 1) throw new Error('Escolha requer avanço de um estágio.')
- if (Object.keys(selection).some(key => !['kind','id','paranormal_id','element','attribute','affinity','affinity_element'].includes(key))) throw new Error('Campos de escolha inválidos.')
+ if (Object.keys(selection).some(key => !['kind','id','paranormal_id','element','attribute','affinity','affinity_element','ritual_id'].includes(key))) throw new Error('Campos de escolha inválidos.')
  const classId = sheet.identity.class?.id, stage = abilitySelectionStage(classId, preview.target)
  if (!stage || selection.kind !== stage) throw new Error('Escolha incompatível com o marco de NEX.')
  if (stage==='trail' && Object.keys(selection).some(key=>!['kind','id'].includes(key)) || stage==='affinity' && Object.keys(selection).some(key=>!['kind','element'].includes(key))) throw new Error('Dados extras inválidos para esta escolha.')
@@ -87,6 +88,7 @@ export function applyOfficialAbilitySelection({ sheet, preview, selection, rows,
   saved.class_power_id = row.id
   references.push(ref(row))
   if (row.name === 'Transcender') {
+   if (selection.ritual_id) throw new Error('Ritual extra inválido para Transcender.')
    const paranormal = find(selection.paranormal_id)
    if (!paranormal) throw new Error('Escolha um poder paranormal.')
    saved.paranormal_element = paranormalChoice(paranormal, selection, previous, preview.target)
@@ -106,10 +108,22 @@ export function applyOfficialAbilitySelection({ sheet, preview, selection, rows,
     next.resources.sanidade.max = preview.resources.sanidade.after
     preview.resources.sanidade.gain = preview.resources.sanidade.after - preview.resources.sanidade.before
    }
-  } else if (selection.paranormal_id || selection.element || selection.attribute || selection.affinity || selection.affinity_element) throw new Error('Dados de Transcender em outro poder.')
+  } else if (['Especialista em Elemento','Mestre em Elemento'].includes(row.name)) {
+   if (!PARANORMAL_ELEMENTS.includes(selection.element)) throw new Error('Escolha um elemento válido para este poder.')
+   if (selection.paranormal_id || selection.attribute || selection.affinity || selection.affinity_element || selection.ritual_id) throw new Error('Dados extras inválidos para este poder.')
+   saved.class_power_element = selection.element
+  } else if (row.name === 'Ritual Predileto') {
+   const ritual = knownRituals.find(entry => entry.id === selection.ritual_id && entry.data?.snapshot?.type === 'ritual' && entry.data.quantity > 0)
+   if (!ritual) throw new Error('Escolha um ritual conhecido da ficha.')
+   if (selection.paranormal_id || selection.element || selection.attribute || selection.affinity || selection.affinity_element) throw new Error('Dados extras inválidos para este poder.')
+   saved.class_power_ritual_id = ritual.id
+   references.push({ id: ritual.id, version: '1', label: ritual.data.snapshot.name, source: 'content_instances' })
+  } else if (selection.paranormal_id || selection.element || selection.attribute || selection.affinity || selection.affinity_element || selection.ritual_id) throw new Error('Dados de escolha inválidos para este poder.')
  }
  const module = next.modules.official_ability_choices_v1 ?? {}
  module[`nex_${preview.target}`] = saved.class_power_id ?? saved.trail_id ?? saved.affinity_element
+ if (saved.class_power_element) module[`class_element_nex_${preview.target}`] = saved.class_power_element
+ if (saved.class_power_ritual_id) module[`class_ritual_nex_${preview.target}`] = saved.class_power_ritual_id
  if (saved.paranormal_id) module[`paranormal_${preview.target}`] = saved.paranormal_id
  if (saved.paranormal_element) module[`element_${preview.target}`] = saved.paranormal_element
  if (saved.affinity_element) module.affinity_element = saved.affinity_element

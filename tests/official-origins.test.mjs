@@ -83,6 +83,7 @@ test('seleção oficial preserva homebrew e aplica treino e bônus permanentes s
  const sources = collectEffectSources(sheet)
  assert.equal(resolveEffects({base:0,target:{kind:'damage',key:'melee'},rules:sheet.rules,sources,context:effectContext(sheet)}).value, 2)
  assert.equal(resolveEffects({base:0,target:{kind:'damage',key:'ranged'},rules:sheet.rules,sources,context:effectContext(sheet)}).value, 0)
+ Object.assign(sheet.modules.initial_training_v1,{combat_style:'luta',combat_resistance:'reflexos',free_skills:JSON.stringify(['acrobacia','artes','atletismo','ciencias'])})
  assert.equal(finishCreation({...draft,name:'Agente'}).sheet_data.identity.origin.id,'official_lutador')
  applyOfficialOrigin(sheet, row('academico','Acadêmico',['Ciências','Investigação']))
  assert.equal(collectEffectSources(sheet).filter(source => source.type === 'origin').length, 0)
@@ -90,6 +91,7 @@ test('seleção oficial preserva homebrew e aplica treino e bônus permanentes s
  applyOfficialOrigin(sheet,row('amnesico','Amnésico',[]),['Crime','Furtividade'])
  assert.equal(sheet.modules.origin_v1.skill_1,'crime')
  assert.equal(sheet.modules.origin_v1.skill_2,'furtividade')
+ Object.assign(sheet.modules.initial_training_v1,{combat_style:'luta',combat_resistance:'reflexos',free_skills:JSON.stringify(['acrobacia','artes'])})
  const amnesic = finishCreation({...draft,name:'Amnésica'}).sheet_data
  const restored = adaptSheet(amnesic).sheet
  assert.equal(skillTotal(restored,restored.skills.find(skill => skill.id === 'crime')).training,5)
@@ -113,6 +115,9 @@ test('Cultista Arrependido reduz só a Sanidade inicial, preserva crescimento e 
   applyOfficialOrigin(sheet,{id:'cultista_arrependido',name:'Cultista Arrependido',description:'Ex-cultista.',trained_skills:['Ocultismo','Religião'],power_name:'Traços do Outro Lado',power_description:'Metade da Sanidade inicial e poder à escolha.'})
   assert.ok(creationErrors({...draft,name:'Cultista'}).some(error => error.includes('poder paranormal')))
   sheet.modules.origin_v1.paranormal_power_choice = 'Poder escolhido pelo mestre'
+  if(classId==='combatente')Object.assign(sheet.modules.initial_training_v1,{combat_style:'luta',combat_resistance:'fortitude',free_skills:JSON.stringify(['acrobacia','artes'])})
+  if(classId==='especialista')Object.assign(sheet.modules.initial_training_v1,{free_skills:JSON.stringify(['acrobacia','adestramento','artes','atletismo','atualidades','ciencias','crime','diplomacia'])})
+  if(classId==='ocultista')Object.assign(sheet.modules.initial_training_v1,{free_skills:JSON.stringify(['acrobacia','adestramento','artes','atletismo','atualidades'])})
   const created = finishCreation({...draft,name:'Cultista'}).sheet_data
   assert.equal(created.resources.sanidade.max,initial/2)
   assert.equal(created.resources.sanidade.current,initial/2)

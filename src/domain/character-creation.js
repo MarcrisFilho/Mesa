@@ -3,11 +3,13 @@ import { ATTRIBUTES,CLASSES,RESOURCE_RULE } from './rules/registry.js'
 import { materializeResources } from './rules/character-calculations.js'
 import { originEffects } from './rules/origin.js'
 import { officialOriginId } from './rules/official-origin.js'
+import { INITIAL_TRAINING_PROFILE,initialTrainingPlan,applyInitialTraining } from './rules/initial-training.js'
 export function creationDraft(player='') {
  const sheet=emptySheet()
  sheet.attributes=Object.fromEntries(ATTRIBUTES.map(([key])=>[key,{base:1,modifiers:[]}]))
  sheet.skills=basicSkills();sheet.identity.nex=5
- sheet.modules.creation_v1={profile:'mesa-base-4-v1',allow_zero:true}
+ sheet.modules.creation_v1={profile:INITIAL_TRAINING_PROFILE,allow_zero:true}
+ sheet.modules.initial_training_v1={combat_style:'',combat_resistance:'',free_skills:'[]'}
  sheet.modules.narrative_v1={player,personality:'',objective:''}
  sheet.modules.origin_v1={description:'',ability:'',skill_1:'',skill_2:'',effects:'[]'}
  sheet.modules.mesa_editor_v1={resource_rules:RESOURCE_RULE.id,skill_rules:'community-training-2026-11',progression_mode:'nex'}
@@ -22,7 +24,7 @@ export function attributeBudget(sheet) {
  const valid=values.every(v=>Number.isInteger(v)&&v>=0&&v<=3)&&zero<=(allow?1:0)&&remaining>=0
  return {remaining,valid,complete:valid&&remaining===0}
 }
-export function creationErrors(draft,step=4) {
+export function creationErrors(draft,step=5) {
  const s=draft.sheet_data,o=s.modules.origin_v1??{},errors=[]
  if(!attributeBudget(s).complete)errors.push('Distribua todos os pontos: máximo 3 por atributo e no máximo um atributo em 0, se permitido.')
  if(step>=1){
@@ -32,14 +34,17 @@ export function creationErrors(draft,step=4) {
   try{originEffects(s)}catch(e){errors.push(e.message)}
  }
  if(step>=2&&!CLASSES[s.identity.class?.id])errors.push('Escolha uma classe.')
- if(step>=3&&!draft.name.trim())errors.push('Informe o nome do personagem.')
+ if(step>=3)errors.push(...initialTrainingPlan(s).errors)
+ if(step>=4&&!draft.name.trim())errors.push('Informe o nome do personagem.')
  return errors
 }
 export function finishCreation(draft) {
  const errors=creationErrors(draft)
  if(!['base','base_survival'].includes(draft.ruleset))errors.push('Conjunto de regras inválido.')
  if(errors.length)throw new Error(errors.join(' '))
- const result=prepareSheetSave(draft,{sheet_data:draft.sheet_data})
+ const prepared=structuredClone(draft)
+ applyInitialTraining(prepared.sheet_data)
+ const result=prepareSheetSave(prepared,{sheet_data:draft.sheet_data})
  result.sheet_data=materializeResources(result.sheet_data)
  for(const resource of Object.values(result.sheet_data.resources))resource.current=resource.max
  return result

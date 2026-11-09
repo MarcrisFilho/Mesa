@@ -13,6 +13,7 @@ function ready(){
  s.identity.class={id:'combatente',label:'Combatente',version:'manual-1'}
  s.identity.origin={id:'custom-origin',label:'Origem de teste',version:'mesa-origin-v1'}
  Object.assign(s.modules.origin_v1,{description:'Descrição de teste',ability:'Habilidade anotada',skill_1:'acrobacia',skill_2:'pontaria'})
+ Object.assign(s.modules.initial_training_v1,{combat_style:'luta',combat_resistance:'fortitude',free_skills:JSON.stringify(['sobrevivencia','tatica'])})
  return d
 }
 const effect=(patch={})=>({id:'fixture-effect',kind:'skill',target:'acrobacia',value:2,context:'',...patch})

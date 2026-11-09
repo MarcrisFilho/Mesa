@@ -39,12 +39,13 @@ export function createProgressionHandler({admin,allowedOrigins=[]}){
    if(preview.requiresManualAt99&&!body.confirm_manual_99)return reply(422,'Confirme que o máximo automático será preservado em modo manual no NEX 99%.')
    let ability={sheet:preview.sheet,references:[],selection:null,transcended:false}
    if(body.selection){
-    const [{data:abilities,error:catalogError},{data:events,error:eventsError}]=await Promise.all([
+    const [{data:abilities,error:catalogError},{data:events,error:eventsError},{data:knownRituals,error:ritualError}]=await Promise.all([
      admin.from('official_abilities').select('id,family,group_name,track,element,nex,name,data'),
      admin.from('progression_events').select('snapshot').eq(personal?'character_id':'campaign_character_id',id),
+     body.selection.ritual_id?admin.from('content_instances').select('id,data').eq(personal?'character_id':'campaign_character_id',id):Promise.resolve({data:[],error:null}),
     ])
-    if(catalogError||eventsError||!abilities||!events)return reply(503,'Catálogo ou histórico de escolhas indisponível.')
-    try{ability=applyOfficialAbilitySelection({sheet:row.sheet_data,preview,selection:body.selection,rows:abilities,events})}
+    if(catalogError||eventsError||ritualError||!abilities||!events||!knownRituals)return reply(503,'Catálogo ou histórico de escolhas indisponível.')
+    try{ability=applyOfficialAbilitySelection({sheet:row.sheet_data,preview,selection:body.selection,rows:abilities,events,knownRituals})}
     catch(cause){return reply(422,cause.message)}
     preview.sheet=ability.sheet
    }
