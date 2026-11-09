@@ -12,7 +12,7 @@ export function resolveAttackSkill(sheet, attack, requestedSkillId) {
     return {ok:false, reason:'Ataque inválido.'}
   }
 
-  const kind = sheet.modules?.attack_context_v1?.[attack.id]
+  const kind = attack.kind ?? sheet.modules?.attack_context_v1?.[attack.id]
   if (kind !== 'melee' && kind !== 'ranged') {
     return {ok:false, reason:'Tipo do ataque não configurado. Resolva manualmente.'}
   }

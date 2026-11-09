@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {Link,useParams} from 'react-router-dom'
-import {ArrowLeft,Focus,Minus,Plus,RotateCcw,Settings2,Dices,Swords,ScrollText,UserRound,Layers3} from 'lucide-react'
+import {ArrowLeft,Focus,Minus,Plus,RotateCcw,Settings2,Dices,ScrollText,UserRound,Layers3} from 'lucide-react'
 import Shell from '../components/Shell'
 import {Spinner} from '../components/UI'
 import {useAuth} from '../context/AuthContext'
@@ -29,8 +29,8 @@ export default function TabletopPage(){
  const {id}=useParams(),{user,account}=useAuth()
  const [campaign,setCampaign]=useState(null),[scenes,setScenes]=useState([]),[sceneId,setSceneId]=useState(''),[scene,setScene]=useState(null)
  const [tokens,setTokens]=useState([]),[entities,setEntities]=useState([]),[npcs,setNpcs]=useState([]),[npcPhoto,setNpcPhoto]=useState(null),[instances,setInstances]=useState(null)
- const [encounters,setEncounters]=useState([]),[participants,setParticipants]=useState([]),[attacks,setAttacks]=useState([]),[attackRolls,setAttackRolls]=useState({}),[tabletopEvents,setTabletopEvents]=useState([])
- const [selected,setSelected]=useState(''),[targetId,setTargetId]=useState(''),[attackId,setAttackId]=useState(''),[skillId,setSkillId]=useState('')
+ const [tabletopEvents,setTabletopEvents]=useState([])
+ const [selected,setSelected]=useState('')
  const [draft,setDraft]=useState({name:'',description:'',initial_zoom:1}),[newName,setNewName]=useState(''),[newMap,setNewMap]=useState(null),[newToken,setNewToken]=useState('')
  const [mapAsset,setMapAsset]=useState(null),[mapPreview,setMapPreview]=useState(null),[tokenImages,setTokenImages]=useState({}),[tokenPreview,setTokenPreview]=useState(null),[preview,setPreview]=useState(null),[camera,setCamera]=useState({zoom:1,x:0,y:0}),[viewportSize,setViewportSize]=useState({width:0,height:0})
  const [sizePreview,setSizePreview]=useState(null)
@@ -42,11 +42,9 @@ export default function TabletopPage(){
  const sceneAssetsRef=useRef([])
  currentSceneRef.current=sceneId
  sceneAssetsRef.current=[mapAsset,...Object.values(tokenImages)].filter(Boolean)
- const attackCommand=useRef(null),resolutionCommands=useRef(new Map())
  const master=campaign?.owner_id===user.id&&['admin','master'].includes(account?.role)
  const activeScene=scenes.find(item=>item.status==='active')
  const currentToken=tokens.find(item=>item.id===selected),entity=entities.find(item=>item.id===currentToken?.campaign_character_id),currentNpc=npcs.find(item=>item.id===currentToken?.narrative_npc_id)
- const eligibleAttacker=Boolean(currentToken&&entity&&(master||entity.owner_id===user.id&&currentToken.visibility==='campaign'))
  const canMove=token=>master||(token.visibility==='campaign'&&entities.some(item=>item.id===token.campaign_character_id&&item.owner_id===user.id))
 
  const load=useCallback(async()=>{
@@ -96,24 +94,17 @@ export default function TabletopPage(){
   if(!sceneId)return
   const request=sceneGeneration.current.next()
   try{
-  const [current,sceneTokens,characters,narrativeNpcs,activeEncounters,turns,requests,events]=await Promise.all([
+  const [current,sceneTokens,characters,narrativeNpcs,events]=await Promise.all([
    result(supabase.from('tabletop_scenes').select('*').eq('id',sceneId).maybeSingle()),
    result(supabase.from('tabletop_tokens').select('*').eq('scene_id',sceneId)),
    result(supabase.from('campaign_characters').select('id,campaign_id,owner_id,kind,name,sheet_data,revision').eq('campaign_id',id)),
    result(supabase.from('narrative_npcs').select('id,campaign_id,name,portrait_asset_id,token_asset_id,revision').eq('campaign_id',id)),
-   result(supabase.from('campaign_encounters').select('id,title,status,round_number,turn_index,revision,visibility').eq('campaign_id',id).eq('status','active')),
-   result(supabase.from('encounter_participants').select('id,encounter_id,campaign_character_id,display_name,turn_order,initiative_total').order('turn_order')),
-   result(supabase.from('tabletop_attack_requests').select('*').eq('scene_id',sceneId).order('created_at',{ascending:false}).limit(30)),
    result(supabase.from('tabletop_events').select('id,event_type,created_at').eq('scene_id',sceneId).eq('event_type','token_moved').order('created_at',{ascending:false}).limit(30))
   ])
   if(!current)throw new Error('Cena indisponível.')
   if(!sceneGeneration.current.isCurrent(request)||drag.current||currentSceneRef.current!==sceneId)return
-  setScene(current);setTokens(sceneTokens??[]);setEntities(characters??[]);setNpcs(narrativeNpcs??[]);setEncounters(activeEncounters??[]);setParticipants(turns??[]);setAttacks(requests??[]);setTabletopEvents(events??[])
+  setScene(current);setTokens(sceneTokens??[]);setEntities(characters??[]);setNpcs(narrativeNpcs??[]);setTabletopEvents(events??[])
   setSelected(old=>sceneTokens?.some(item=>item.id===old)?old:'')
-  if(requests?.length){
-   const rolls=await result(supabase.from('dice_rolls').select('id,result').in('id',requests.map(item=>item.attack_roll_id)))
-   if(sceneGeneration.current.isCurrent(request)&&currentSceneRef.current===sceneId)setAttackRolls(Object.fromEntries(rolls.map(item=>[item.id,item.result])))
-  }else setAttackRolls({})
   }catch(cause){if(sceneGeneration.current.isCurrent(request))throw cause}
  },[sceneId,id])
  useEffect(()=>{
@@ -123,10 +114,10 @@ export default function TabletopPage(){
   const changed=()=>{clearTimeout(timer);timer=setTimeout(()=>{void refreshScene().catch(cause=>{if(alive){setError(errorMessage(cause));setScene(null);setTokens([]);void load()}})},150)}
   changed()
   const channel=supabase.channel('mesa-tabletop-'+sceneId+'-'+user.id,{config:{postgres_changes_options:{wait:true}}})
-  for(const table of ['tabletop_tokens','tabletop_events','tabletop_attack_requests'])
+  for(const table of ['tabletop_tokens','tabletop_events'])
    channel.on('postgres_changes',{event:'*',schema:'public',table,filter:'scene_id=eq.'+sceneId},changed)
   channel.on('postgres_changes',{event:'UPDATE',schema:'public',table:'tabletop_scenes',filter:'id=eq.'+sceneId},changed)
-  for(const table of ['campaign_characters','campaign_encounters'])
+  for(const table of ['campaign_characters'])
    channel.on('postgres_changes',{event:'*',schema:'public',table,filter:'campaign_id=eq.'+id},changed)
   channel.subscribe(status=>{if(!alive)return;if(status==='SUBSCRIBED')changed();else if(['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status))setSyncPending(true)})
   window.addEventListener('focus',changed);window.addEventListener('online',changed)
@@ -140,7 +131,7 @@ export default function TabletopPage(){
   element.addEventListener('wheel',onWheel,{passive:false})
   return()=>element.removeEventListener('wheel',onWheel)
  },[scene?.id,loading])
- useEffect(()=>{setTargetId('');setAttackId('');setSkillId('');attackCommand.current=null;setInstances(null)
+ useEffect(()=>{setInstances(null)
   if(!entity?.id)return
   let alive=true
   result(supabase.from('content_instances').select('id,data,revision').eq('campaign_character_id',entity.id).limit(501))
@@ -248,14 +239,6 @@ export default function TabletopPage(){
   setCamera(value=>zoomCameraAt(value,value.zoom+step,bounds.left+bounds.width/2,bounds.top+bounds.height/2,bounds))
  }
  const position=row=>preview?.id===row.id?preview:row
- async function invokeCombat(body){const {data,error:invokeError}=await supabase.functions.invoke('tabletop-combat',{body});if(invokeError){let detail;try{detail=(await invokeError.context?.json())?.error}catch{}throw new Error(detail??errorMessage(invokeError))}if(!data?.request)throw new Error('Resposta de combate não confirmada.');return data}
- async function requestAttack(){if(!eligibleAttacker||!targetId||!attackId||!skillId)return;const signature=[currentToken.id,targetId,attackId,skillId].join(':');if(attackCommand.current?.signature!==signature)attackCommand.current={signature,id:crypto.randomUUID()};const command=attackCommand.current.id
-  const ok=await run(async()=>{await invokeCombat({mode:'request',command_id:command,attacker_token_id:currentToken.id,target_token_id:targetId,attack_id:attackId,skill_id:skillId});await refreshScene()},'Ataque registrado com rolagem oficial. Aguarde a confirmação do mestre.');if(ok)attackCommand.current=null
- }
- async function resolveAttack(request,hit){const existing=resolutionCommands.current.get(request.id),command=existing?.hit===hit?existing.id:crypto.randomUUID();resolutionCommands.current.set(request.id,{hit,id:command})
-  const ok=await run(async()=>{await invokeCombat({mode:'resolve',command_id:command,request_id:request.id,hit});await refreshScene()},hit?'Acerto e dano confirmados.':'Falha confirmada.');if(ok)resolutionCommands.current.delete(request.id)
- }
- const activeEncounter=encounters[0],turn=participants.find(item=>item.encounter_id===activeEncounter?.id&&item.turn_order===activeEncounter?.turn_index)
  const sidebar=<section className="tt-sidebar-scenes" aria-label="Cenas da campanha"><div className="sidebar-kicker">CENAS</div>
   {master?<><div className="tt-scene-list">{scenes.map((item,index)=><div key={item.id} className={'tt-scene-row '+(item.id===sceneId?'viewing':'')}>
    <button type="button" className="tt-scene-name" onClick={()=>setSceneId(item.id)} title={item.name}>{item.status==='active'&&<span className="tt-live-dot"/>}{item.name}</button>
@@ -271,7 +254,6 @@ export default function TabletopPage(){
     {scene&&<div className="tt-tools"><button type="button" onClick={()=>zoomBy(-.2)} aria-label="Reduzir zoom"><Minus size={17}/></button><span>{Math.round(camera.zoom*100)}%</span><button type="button" onClick={()=>zoomBy(.2)} aria-label="Aumentar zoom"><Plus size={17}/></button><button type="button" onClick={()=>setCamera({zoom:1,x:0,y:0})} aria-label="Ajustar mapa à tela"><Focus size={17}/></button><button type="button" onClick={()=>{void load();void refreshScene().catch(cause=>setError(errorMessage(cause)))}} aria-label="Atualizar cena"><RotateCcw size={17}/></button>
     <button type="button" className={panel==='tokens'?'pressed':''} onClick={()=>setPanel(panel==='tokens'?'':'tokens')} aria-label="Tokens" title="Tokens"><Layers3 size={17}/></button>
     <button type="button" className={panel==='dice'?'pressed':''} onClick={()=>setPanel(panel==='dice'?'':'dice')} aria-label="Dados"><Dices size={17}/></button>
-    {(attacks.length>0||activeEncounter)&&<button type="button" className={panel==='combat'?'pressed':''} onClick={()=>setPanel(panel==='combat'?'':'combat')} aria-label="Combate"><Swords size={17}/></button>}
     {tabletopEvents.length>0&&<button type="button" className={panel==='history'?'pressed':''} onClick={()=>setPanel(panel==='history'?'':'history')} aria-label="Histórico"><ScrollText size={17}/></button>}
     {master&&<button type="button" onClick={()=>setModal('edit')} aria-label="Configurar cena"><Settings2 size={17}/></button>}</div>}</div>
     <div className="tt-stage"><div className="tt-viewport" ref={viewport} onPointerDown={startPan} onPointerMove={movePan} onPointerUp={endPan} onPointerCancel={endPan}>
@@ -285,15 +267,12 @@ export default function TabletopPage(){
      {master&&<label className="tt-size-control">Tamanho do token <output>{Math.round((sizePreview?.id===currentToken.id?sizePreview.size:Number(currentToken.size))*100)}%</output><input type="range" min="0.4" max="3" step="0.05" value={sizePreview?.id===currentToken.id?sizePreview.size:Number(currentToken.size)} disabled={busy} onPointerDown={()=>{sizeDragging.current=true;clearTimeout(sizeTimer.current)}} onChange={event=>changeTokenSize(currentToken,event.target.value)} onPointerUp={()=>{sizeDragging.current=false;void commitTokenSize(currentToken)}} onPointerCancel={()=>{sizeDragging.current=false;void commitTokenSize(currentToken)}} onBlur={()=>void commitTokenSize(currentToken)} aria-label="Tamanho do token"/></label>}
      {currentNpc?.portrait_asset_id&&<PrivateImage asset={npcPhoto?.id===currentNpc.portrait_asset_id?npcPhoto:null} variant="portrait" className="tt-npc-photo" alt={'Foto de '+currentNpc.name}/>}
      {entity&&<><div className="tt-resources">{[['pv','PV'],['pe','PE'],['sanidade','SAN']].map(([key,label])=><span key={key}>{label} <strong>{number(entity.sheet_data?.resources?.[key]?.current)??'—'}</strong>/{instances?resourceMax(entity.sheet_data,key,instances):'—'}</span>)}</div><Link to={'/campanhas/'+id+'/fichas/'+entity.id}>Abrir ficha</Link><p>Condições: {entity.sheet_data?.conditions?.map(condition=>condition.label??condition.id).join(', ')||'Nenhuma'}</p></>}
-     {eligibleAttacker&&<details className="tt-panel"><summary>Ataque com alvo</summary><label>Alvo<select value={targetId} onChange={event=>setTargetId(event.target.value)}><option value="">Selecione</option>{tokens.filter(token=>token.id!==currentToken.id&&!token.narrative_npc_id).map(token=><option key={token.id} value={token.id}>{token.name_visible?token.display_name:'Token desconhecido'}</option>)}</select></label><label>Ataque<select value={attackId} onChange={event=>setAttackId(event.target.value)}><option value="">Selecione</option>{entity.sheet_data?.combat?.attacks?.map(attack=><option key={attack.id} value={attack.id}>{attack.name}</option>)}</select></label><label>Perícia<select value={skillId} onChange={event=>setSkillId(event.target.value)}><option value="">Selecione</option>{entity.sheet_data?.skills?.map(skill=><option key={skill.id} value={skill.id}>{skill.name}</option>)}</select></label><button type="button" className="btn btn-accent" disabled={busy||!targetId||!attackId||!skillId} onClick={requestAttack}>Rolar ataque</button></details>}
      {master&&<details className="tt-panel"><summary>Configurar token</summary><label className="tt-check"><input type="checkbox" checked={currentToken.visibility==='campaign'} onChange={()=>void run(async()=>{await save('tabletop_tokens',currentToken,{visibility:currentToken.visibility==='campaign'?'master':'campaign'});await refreshScene()},'Visibilidade do token atualizada.')}/>Visível aos jogadores</label><label className="tt-check"><input type="checkbox" checked={currentToken.name_visible} onChange={()=>void run(async()=>{await save('tabletop_tokens',currentToken,{name_visible:!currentToken.name_visible,display_name:currentToken.name_visible?'Desconhecido':currentNpc?.name??entity?.name??currentToken.display_name});await refreshScene()},'Nome atualizado.')}/>Mostrar nome</label><label>Estado visual<select value={currentToken.visual_state} onChange={event=>void run(async()=>{await save('tabletop_tokens',currentToken,{visual_state:event.target.value});await refreshScene()},'Estado atualizado.')}><option value="normal">Normal</option><option value="wounded">Ferido</option><option value="down">Caído</option><option value="marked">Marcado</option></select></label>{currentNpc?<p>Foto e token são editados na área Personagens da campanha.</p>:<><ImageUploadEditor profile="token" label="Enviar imagem" disabled={busy} onConfirm={uploadTokenImage}/>{currentToken.image_asset_id&&<button className="btn btn-outline" disabled={busy} onClick={()=>void run(async()=>{await save('tabletop_tokens',currentToken,{image_asset_id:null});await refreshScene()},'Imagem desvinculada; arquivo preservado.')}>Remover imagem</button>}</>}<button className="btn btn-outline" disabled={busy} onClick={()=>void removeToken(currentToken)}>Remover token</button></details>}
     </aside>}
-    {panel&&<aside className="tt-drawer" aria-label={panel==='tokens'?'Tokens':panel==='dice'?'Dados':panel==='combat'?'Combate':'Histórico'}><button type="button" className="tt-close" onClick={()=>setPanel('')} aria-label="Fechar painel">×</button>
+    {panel&&<aside className="tt-drawer" aria-label={panel==='tokens'?'Tokens':panel==='dice'?'Dados':'Histórico'}><button type="button" className="tt-close" onClick={()=>setPanel('')} aria-label="Fechar painel">×</button>
      {panel==='tokens'&&<><h2>Tokens da cena</h2>{master&&<div className="tt-token-add"><label>Adicionar token<select value={newToken} onChange={event=>setNewToken(event.target.value)}><option value="">Escolha personagem ou NPC</option>{entities.filter(item=>!tokens.some(token=>token.campaign_character_id===item.id)).map(item=><option key={item.id} value={'character:'+item.id}>{item.name}</option>)}{npcs.filter(item=>!tokens.some(token=>token.narrative_npc_id===item.id)).map(item=><option key={item.id} value={'npc:'+item.id}>{item.name} · NPC narrativo</option>)}</select></label><button type="button" className="btn btn-accent" disabled={busy||!newToken} onClick={()=>void addToken()}>Adicionar token</button></div>}
       {tokens.length?<ul className="tt-token-list">{tokens.map(token=>{const assetId=tokenAssetId(token);return <li key={token.id}><span className="tt-token-thumb">{tokenImages[assetId]?<PrivateImage asset={tokenImages[assetId]} variant="token" alt="" fallback={<UserRound aria-hidden="true"/>}/>:<UserRound aria-hidden="true"/>}</span><span className="tt-token-list-name">{master?npcs.find(item=>item.id===token.narrative_npc_id)?.name??entities.find(item=>item.id===token.campaign_character_id)?.name??token.display_name:token.name_visible?token.display_name:'Token desconhecido'}</span><button type="button" className="btn btn-outline" onClick={()=>{setSelected(token.id);setPanel('')}}>Selecionar</button>{master&&<button type="button" className="btn btn-outline" disabled={busy} onClick={()=>void removeToken(token)} aria-label={'Remover token '+token.display_name}>Remover</button>}</li>})}</ul>:<p>Nenhum token nesta cena.</p>}</>}
      {panel==='dice'&&<DicePanel client={supabase} campaignId={id} master={master}/>}
-     {panel==='combat'&&<><h2>Combate</h2>{activeEncounter&&<section className="tt-panel"><h3>{activeEncounter.title}</h3><p>Rodada {activeEncounter.round_number} · {turn?.display_name??'Combatente indisponível'}</p>{participants.filter(item=>item.encounter_id===activeEncounter.id).map(item=><p key={item.id}>{item.turn_order===activeEncounter.turn_index?'▶ ':''}{item.display_name} · iniciativa {item.initiative_total??'—'}</p>)}{master&&<button className="btn btn-accent" disabled={busy} onClick={()=>void run(async()=>{await result(supabase.rpc('command_encounter',{p_encounter:activeEncounter.id,p_action:'next',p_revision:activeEncounter.revision,p_command:crypto.randomUUID()}));await refreshScene()},'Turno avançado.')}>Próximo turno</button>}<Link to={'/campanhas/'+id}>Controlar encontro na Central</Link></section>}
-      {attacks.map(attack=>{const attacker=tokens.find(token=>token.id===attack.attacker_token_id),target=tokens.find(token=>token.id===attack.target_token_id),defender=entities.find(item=>item.id===target?.campaign_character_id),roll=attackRolls[attack.attack_roll_id];return <div className="tt-attack" key={attack.id}><strong>{attacker?.display_name??'Atacante removido'} → {target?.display_name??'Alvo removido'}</strong><p>{roll?.name??attack.attack_id} · rolagem oficial: {roll?.total??'consultar histórico'}</p>{attack.status==='pending'?master?<><p>Confirme após verificar as regras. {defender&&<Link to={'/campanhas/'+id+'/fichas/'+defender.id}>Abrir defensor</Link>}</p><button className="btn btn-accent" disabled={busy} onClick={()=>void resolveAttack(attack,true)}>Confirmar acerto e dano</button><button className="btn btn-outline" disabled={busy} onClick={()=>void resolveAttack(attack,false)}>Confirmar falha</button></>:<p>Aguardando o mestre.</p>:<p>{attack.status==='missed'?'Falha confirmada.':attack.status==='cancelled'?'Ataque cancelado.':'Acerto confirmado · bruto '+(attack.resolution?.raw??'—')+' · resistência '+(attack.resolution?.resistance??'—')+' · dano '+(attack.resolution?.effective??'—')}</p>}</div>})}</>}
      {panel==='history'&&<><h2>Histórico da cena</h2>{tabletopEvents.map(event=><p key={event.id}>{eventLabels[event.event_type]??event.event_type} · {new Date(event.created_at).toLocaleString('pt-BR')}</p>)}</>}
     </aside>}
    </div>{scene&&<p className="tt-hint">Arraste o mapa para navegar e use a rodinha do mouse para aproximar. Selecione um token para ver suas ações.</p>}</main>

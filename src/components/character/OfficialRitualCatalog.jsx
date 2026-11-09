@@ -8,7 +8,7 @@ function Version({ name, data, base = false }) {
  return <div className="ritual-version"><strong>{name}</strong>{base ? <p>Custo base de PE: {confirmed(data.custo_pe_base)}</p> : data ? <><p>PE adicional: {confirmed(data.custo_pe_extra)} · Círculo mínimo: {confirmed(data.requer_circulo)}</p>{data.requer_afinidade && <p>Requer Afinidade desenvolvida.</p>}<p>{confirmed(data.efeito)}</p></> : <p>Não confirmado.</p>}</div>
 }
 
-export default function OfficialRitualCatalog({ rows, sheet, instances, editable, busy, onClaim }) {
+export default function OfficialRitualCatalog({ rows, sheet, instances, editable, busy, onClaim, onManual }) {
  const [element, setElement] = useState('Todos'), [circle, setCircle] = useState(0), [search, setSearch] = useState(''), [choices, setChoices] = useState({})
  const visible = useMemo(() => filterOfficialRituals(rows, { element, circle, search }), [rows, element, circle, search])
  return <div className="official-ritual-catalog">
@@ -26,7 +26,7 @@ export default function OfficialRitualCatalog({ rows, sheet, instances, editable
     {ritual.estado_fonte === 'descricao_parcial' && <p className="notice">Descrição parcial; confira os detalhes antes de usar.</p>}{ritual.observacoes?.map((note, index) => <p className="hint" key={index}>{note}</p>)}
     {row.element === 'Varia' && <label>Elemento escolhido<select value={choices[row.id] ?? ''} onChange={event => setChoices(current => ({ ...current, [row.id]: event.target.value }))}><option value="">Selecione</option>{ritual.elementos.map(value => <option key={value}>{value}</option>)}</select></label>}
     {reason && <p className="hint">{reason}</p>}
-    {editable && <button type="button" className="btn btn-outline" disabled={busy || Boolean(reason) || row.element === 'Varia' && !choices[row.id]} onClick={() => onClaim(row, row.element === 'Varia' ? choices[row.id] : row.element)}>Aprender ritual</button>}
+    {editable && <div className="btn-row"><button type="button" className="btn btn-outline" disabled={busy || Boolean(reason) || row.element === 'Varia' && !choices[row.id]} onClick={() => onClaim(row, row.element === 'Varia' ? choices[row.id] : row.element)}>Aprender ritual</button><button type="button" className="btn btn-outline" disabled={busy || row.element === 'Varia' && !choices[row.id]} onClick={() => onManual(row, row.element === 'Varia' ? choices[row.id] : row.element)}>Adicionar manualmente</button></div>}
    </details>
   })}</div>
  </div>

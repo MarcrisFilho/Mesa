@@ -4,6 +4,7 @@ import { resolveAttackSkill } from '../../../src/domain/rules/attack-skills.js'
 import { resolveEffects,resolveDiceEffects } from '../../../src/domain/effects/engine.js'
 import { collectEffectSources,effectContext } from '../../../src/domain/effects/sources.js'
 import { validateDocument } from '../../../src/domain/contracts.js'
+import { findCombatAttack,isCriticalRoll,criticalDamageTerms } from '../../../src/domain/rules/combat-attacks.js'
 
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const fail=(status,error,headers)=>new Response(JSON.stringify({error}),{status,headers})
@@ -25,7 +26,12 @@ export function createDiceHandler({admin,allowedOrigins=[]}){
    if(accountError||!account?.active||account.must_change_password)return fail(403,'Conta indisponível.',headers)
    const raw=await req.text();if(raw.length>8192)return fail(400,'Pedido muito grande.',headers)
    const body=JSON.parse(raw),keys=Object.keys(body).sort()
-   if(keys.some(k=>!['command_id','type','character_id','campaign_character_id','campaign_id','visibility','skill_id','attack_id','expression','contexts'].includes(k))||!uuid.test(body.command_id)||!['manual','skill','attack','damage'].includes(body.type)||body.contexts!==undefined&&(!Array.isArray(body.contexts)||body.contexts.length>10||body.contexts.some(x=>typeof x!=='string'||x.length>100)))return fail(400,'Pedido inválido.',headers)
+   if(keys.some(k=>!['command_id','type','character_id','campaign_character_id','campaign_id','visibility','skill_id','attack_id','expression','contexts','critical_attack_roll_id'].includes(k))||!uuid.test(body.command_id)||!['manual','skill','attack','damage'].includes(body.type)||body.contexts!==undefined&&(!Array.isArray(body.contexts)||body.contexts.length>10||body.contexts.some(x=>typeof x!=='string'||x.length>100)))return fail(400,'Pedido inválido.',headers)
+   if(body.critical_attack_roll_id!==undefined&&(body.type!=='damage'||!uuid.test(body.critical_attack_roll_id)))return fail(400,'Crítico inválido.',headers)
+   const hash=await digest(body)
+   const {data:prior,error:priorError}=await admin.from('dice_rolls').select('*').eq('actor_id',actor).eq('command_id',body.command_id).maybeSingle()
+   if(priorError)return fail(503,'Histórico indisponível. Consulte antes de repetir.',headers)
+   if(prior)return prior.request_hash===hash?new Response(JSON.stringify(prior),{status:200,headers}):fail(409,'Comando já usado com outro pedido.',headers)
    const personal=body.character_id??null,campaignCharacter=body.campaign_character_id??null,campaign=body.campaign_id??null
    if(personal&&campaignCharacter||personal&&!uuid.test(personal)||campaignCharacter&&!uuid.test(campaignCharacter)||campaign&&!uuid.test(campaign))return fail(400,'Identificador inválido.',headers)
    if(body.type!=='manual'&&!personal&&!campaignCharacter)return fail(400,'Selecione uma ficha.',headers)
@@ -46,14 +52,14 @@ export function createDiceHandler({admin,allowedOrigins=[]}){
     if(body.type==='attack'){
      // Tags livres do cliente não podem ativar bônus condicionais em um ataque.
      if(body.contexts!==undefined)return fail(400,'Contexto de ataque não pode ser informado manualmente.',headers)
-     attack=sheet.combat.attacks?.find(x=>x.id===body.attack_id)
+     attack=findCombatAttack(sheet,instances,body.attack_id)
      attackSkill=resolveAttackSkill(sheet,attack,body.skill_id)
      if(!attackSkill.ok)return fail(422,attackSkill.reason,headers)
     }
     const contexts=attackSkill?[attackSkill.kind]:(body.contexts??[])
     const attribute=effectiveAttribute(sheet,skill.attribute,instances),calc=skillTotal(sheet,skill,contexts,instances)
     if(!Number.isInteger(attribute)||attribute<0||attribute>20)return fail(422,'Atributo inválido para a rolagem.',headers)
-    expression=[{kind:'dice',sign:1,count:attribute||2,sides:20}];selection=attribute===0?'lowest':'highest';bonus=calc.total;name=skill.name;details={attribute,skill:skill.id,training:calc.training,resolution:calc.resolution,revision:row.revision}
+    expression=[{kind:'dice',sign:1,count:attribute||2,sides:20}];selection=attribute===0?'lowest':'highest';bonus=calc.total;name=skill.name;details={attribute,skill:skill.id,training:calc.training,skillBase:skill.bonus,manual:calc.manual,penalty:skill.penalty,resolution:calc.resolution,revision:row.revision}
     if(attackSkill){
      const kind=attackSkill.kind
      const attackCalc=resolveEffects({base:bonus,target:{kind:'attack',key:kind},rules:sheet.rules,sources,context:effectContext(sheet,{tags:[kind],triggers:[kind]})})
@@ -61,19 +67,28 @@ export function createDiceHandler({admin,allowedOrigins=[]}){
     }
    }
    if(body.type==='damage'){
-    const attack=sheet.combat.attacks?.find(x=>x.id===body.attack_id),kind=sheet.modules.attack_context_v1?.[attack?.id]
+    const attack=findCombatAttack(sheet,instances,body.attack_id),kind=attack?.kind
     if(!attack||!['melee','ranged'].includes(kind)||!attack.damage?.length)return fail(422,'Dano ou contexto não configurado.',headers)
     const dice=resolveDiceEffects({expression:attack.damage,target:{kind:'damage',key:kind},rules:sheet.rules,sources,context:effectContext(sheet,{tags:[kind],triggers:[kind]}),policy:'append'})
-    expression=dice.expression.flatMap(d=>[{kind:'dice',sign:1,count:d.count,sides:d.sides},{kind:'number',value:d.modifier??0}]);const calc=resolveEffects({base:0,target:{kind:'damage',key:kind},rules:sheet.rules,sources,context:effectContext(sheet,{tags:[kind],triggers:[kind]})});bonus=calc.value;name=`Dano: ${attack.name}`;details={attack:attack.id,damageType:attack.damage_type??null,resolution:calc,diceEffects:dice,revision:row.revision}
+    let multiplier=1
+    if(body.critical_attack_roll_id){
+     const {data:source,error:sourceError}=await admin.from('dice_rolls').select('actor_id,character_id,campaign_character_id,campaign_id,action_type,result').eq('id',body.critical_attack_roll_id).maybeSingle()
+     if(sourceError||!source||source.actor_id!==actor||source.character_id!==personal||source.campaign_character_id!==campaignCharacter||source.campaign_id!==campaign||source.action_type!=='attack'||source.result?.details?.attack!==attack.id||source.result?.details?.revision!==row.revision||source.result?.details?.critical?.isCritical!==true)return fail(422,'Crítico não confirmado para esta revisão da ficha.',headers)
+     multiplier=attack.critical.multiplier
+    }
+    expression=[...criticalDamageTerms(dice.expression.slice(0,attack.damage.length),multiplier),...criticalDamageTerms(dice.expression.slice(attack.damage.length),1)];const calc=resolveEffects({base:0,target:{kind:'damage',key:kind},rules:sheet.rules,sources,context:effectContext(sheet,{tags:[kind],triggers:[kind]})});bonus=calc.value;name=`Dano: ${attack.name}`;details={attack:attack.id,damageType:attack.damage_type??null,resolution:calc,diceEffects:dice,critical:multiplier>1?{multiplier,sourceRollId:body.critical_attack_roll_id}:null,revision:row.revision}
    }
-   const hash=await digest(body)
    const rolled=evaluateDice(expression,{selection,bonus})
+   if(body.type==='attack'){
+    const attack=findCombatAttack(sheet,instances,body.attack_id)
+    details.critical={natural:rolled.dice.find(die=>die.selected)?.value??null,threshold:attack.critical.threshold,multiplier:attack.critical.multiplier,isCritical:isCriticalRoll(rolled,attack)}
+   }
    if(body.visibility==='campaign'){
     for(const resolution of [details.resolution,details.attackResolution])if(resolution){resolution.applied=resolution.applied.map(e=>({...e,sourceName:'Efeito',sourceId:null,effectId:null}));resolution.ignored=[];if(resolution.explanation?.steps)resolution.explanation.steps=resolution.explanation.steps.map(e=>({...e,source:'Efeito'}))}
     if(details.diceEffects){details.diceEffects.applied=details.diceEffects.applied.map(e=>({dice:e.dice,sourceName:'Efeito'}));details.diceEffects.ignored=[]}
    }
    const snapshot={engine:'mesa-dice-v1',type:body.type,name,expression:body.type==='manual'?body.expression:expression,selection,...rolled,details,rules:sheet?.rules??{system:'mesa-manual',version:'1'}}
-   const {data:saved,error:saveError}=await admin.rpc('record_dice_roll',{p_actor:actor,p_command:body.command_id,p_hash:hash,p_personal:personal,p_campaign_character:campaignCharacter,p_campaign:campaign,p_visibility:body.visibility,p_type:body.type,p_name:name,p_result:snapshot,p_revision:row?.revision??null})
+   const {data:saved,error:saveError}=await admin.rpc('record_dice_roll_v2',{p_actor:actor,p_command:body.command_id,p_hash:hash,p_personal:personal,p_campaign_character:campaignCharacter,p_campaign:campaign,p_visibility:body.visibility,p_type:body.type,p_name:name,p_result:snapshot,p_revision:row?.revision??null,p_critical_source:body.critical_attack_roll_id??null})
    if(saveError||!saved)return fail(503,'Rolagem não confirmada. Consulte o histórico antes de repetir.',headers)
    return new Response(JSON.stringify(saved),{status:200,headers})
   }catch{return fail(400,'Não foi possível executar a rolagem.',headers)}

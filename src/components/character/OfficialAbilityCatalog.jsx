@@ -4,7 +4,7 @@ const families = [['combatente', 'Combatente'], ['especialista', 'Especialista']
 const elements = ['Geral', 'Conhecimento', 'Energia', 'Morte', 'Sangue']
 const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR')
 
-export default function OfficialAbilityCatalog({ abilities, origins, sheet }) {
+export default function OfficialAbilityCatalog({ abilities, origins, sheet, editable, busy, onAdd }) {
  const [family, setFamily] = useState('combatente')
  const [group, setGroup] = useState('poder')
  const [track, setTrack] = useState('')
@@ -19,6 +19,6 @@ export default function OfficialAbilityCatalog({ abilities, origins, sheet }) {
   {family === 'paranormal' ? <div className="item-catalog-filters" role="group" aria-label="Elemento">{elements.map(value => <button type="button" key={value} aria-pressed={element === value} onClick={() => setElement(value)}>{value}</button>)}</div> : family !== 'origens' && <><div className="item-catalog-filters" role="group" aria-label="Tipo de habilidade">{[['classe', 'Classe'], ['poder', 'Poderes'], ['trilha', 'Trilhas']].map(([id, label]) => <button type="button" key={id} aria-pressed={group === id} onClick={() => setGroup(id)}>{label}</button>)}</div>{group === 'trilha' && <select aria-label="Filtrar trilha" value={track} onChange={event => setTrack(event.target.value)}><option value="">Todas as trilhas</option>{tracks.map(value => <option key={value} value={value}>{value}</option>)}</select>}</>}
   <input type="search" aria-label="Buscar habilidade oficial" placeholder="Buscar habilidade" value={search} onChange={event => setSearch(event.target.value)}/>
   {!visible.length && <p className="hint">Nenhuma habilidade encontrada.</p>}
-  <div className="item-catalog-list">{visible.map(row => <details className="item-catalog-entry" key={row.id}><summary><strong>{row.name}</strong><small>{family === 'origens' ? row.data.power_name : [row.track, row.nex ? `${row.nex}%` : null, acquired.has(row.id) ? 'Escolhido' : null].filter(Boolean).join(' · ')}</small></summary><p>{row.description}</p>{row.detail && <p className="hint">{row.detail}</p>}{row.data.afinidade_efeito && <p>Afinidade (exige aquisição adicional válida): {row.data.afinidade_efeito}</p>}{row.data.observacoes && <p className="hint">{row.data.observacoes}</p>}</details>)}</div>
+  <div className="item-catalog-list">{visible.map(row => <details className="item-catalog-entry" key={row.id}><summary><strong>{row.name}</strong><small>{family === 'origens' ? row.data.power_name : [row.track, row.nex ? `${row.nex}%` : null, acquired.has(row.id) ? 'Escolhido' : null].filter(Boolean).join(' · ')}</small></summary><p>{row.description}</p>{row.detail && <p className="hint">{row.detail}</p>}{row.data.afinidade_efeito && <p>Afinidade (exige aquisição adicional válida): {row.data.afinidade_efeito}</p>}{row.data.observacoes && <p className="hint">{row.data.observacoes}</p>}{editable&&<button type="button" className="btn btn-outline" disabled={busy} onClick={()=>onAdd(row,family)}>Adicionar manualmente</button>}</details>)}</div>
  </div>
 }
