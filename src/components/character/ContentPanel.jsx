@@ -7,10 +7,14 @@ import { ElementTag } from '../UI'
 import ContentImage from './ContentImage'
 import { collectEffectSources } from '../../domain/effects/sources.js'
 import { transitionEffectState } from '../../domain/effects/engine.js'
+import { officialItemSnapshot, officialItemDetails, officialModificationAllowed, officialModificationSnapshot, officialItemCurrentStats } from '../../domain/rules/official-item.js'
+import OfficialItemCatalog from './OfficialItemCatalog'
+import OfficialAbilityCatalog from './OfficialAbilityCatalog'
+import OfficialRitualCatalog from './OfficialRitualCatalog'
 const TYPES={inventory:['weapon','equipment','item'],abilities:['ability','power'],rituals:['ritual']}
 const LABELS={weapon:'Arma',equipment:'Equipamento',item:'Item',ability:'Habilidade',power:'Poder',ritual:'Ritual'}
 function newInstance(snapshot) {return {schema_version:1,snapshot,quantity:1,equipped:false,state:{},modifications:[],curses:[],adjustments:[],notes:''}}
-function InstanceEditor({row,client,editable,onSave,onRemove,busy,models}) {
+function InstanceEditor({row,client,editable,onSave,onRemove,busy,models,officialMods,rules}) {
  const [data,setData]=useState(row.data),[dirty,setDirty]=useState(false),[saveError,setSaveError]=useState(''),[resave,setResave]=useState(0)
  const [addition,setAddition]=useState('')
  const version=useRef(0),saving=useRef(false),saveRef=useRef(onSave)
@@ -26,12 +30,16 @@ function InstanceEditor({row,client,editable,onSave,onRemove,busy,models}) {
  },[data,dirty,busy,saveError,row,resave])
  const update=patch=>{version.current++;setSaveError('');setData(d=>({...d,...patch}));setDirty(true)}
  const content=data.snapshot
+ const catalogItem=(()=>{try{return ['weapon','equipment','item'].includes(content.type)?JSON.parse(content.mechanics.extensions?.catalog_json??'null'):null}catch{return null}})()
+ const currentStats=catalogItem?officialItemCurrentStats(catalogItem,data.modifications,data.state):null
+ const eligibleMods=officialMods.filter(mod=>officialModificationAllowed(catalogItem,mod.data,data.modifications))
  const effects=collectEffectSources({rules:content.rules,identity:{},attributes:{},skills:[],effects:[],modules:{}},[{...row,data}]).filter(source=>source.type!=='adjustment'||source.effect)
  const control=(source,kind)=>{
   const type=kind==='remaining'?'advance':kind==='ended'?'end':source.active?'deactivate':'activate'
   update({state:transitionEffectState(data.state,{id:source.stateId,type,amount:1,initialAmount:source.effect.duration.amount},'effect_')})
  }
  return <article className="sheet-entry content-entry" data-unsaved-content={dirty?'true':undefined}><div className="content-row"><ContentImage client={client} creationId={row.source_creation_id}/><div className="content-row-main"><h3>{content.name} <small>{LABELS[content.type]??content.type}</small></h3>{content.element&&<ElementTag element={content.element}/>}<p className="content-description">{content.description||'Sem descrição.'}</p></div><details className="content-settings"><summary aria-label={`Editar ${content.name}`} title={`Editar ${content.name}`}><Settings2 size={15} aria-hidden="true"/></summary><div className="content-settings-body"><ContentImage client={client} creationId={row.source_creation_id}/><p className="content-description-full">{content.description||'Sem descrição.'}</p>
+  {catalogItem&&<><p className="hint">{officialItemDetails(catalogItem).join(' · ')}</p>{currentStats&&<p className="hint">Com modificações: categoria {currentStats.category??'—'} · {currentStats.slots??'—'} espaço(s)</p>}{Object.entries(data.state).filter(([key])=>key.startsWith('choice_')).map(([key,value])=><p className="hint" key={key}>{key.slice(7)}: {value}</p>)}</>}
   {content.origin&&<p className="hint">Origem: {content.origin.label??content.origin.id} · {content.origin.version}</p>}
   {Object.keys(content.mechanics.costs??{}).length>0&&<p>Custo: {Object.entries(content.mechanics.costs).map(([k,v])=>`${v} ${k}`).join(', ')}</p>}
   {content.mechanics.properties?.prerequisites_text&&<p>Pré-requisitos: {content.mechanics.properties.prerequisites_text}</p>}
@@ -41,13 +49,13 @@ function InstanceEditor({row,client,editable,onSave,onRemove,busy,models}) {
   </fieldset>
   {dirty&&<p className="hint" role="status">{saveError?saveError:'Salvando item…'}</p>}
   {[['modifications','Modificações'],['curses','Maldições']].map(([k,label])=><p className="hint" key={k}>{label}: {data[k].map(c=>c.name).join(', ')||'nenhuma'}</p>)}
-  {editable&&['weapon','equipment','item'].includes(content.type)&&<details><summary>Modificações e maldições da instância</summary><select aria-label="Criação a incorporar ao item" value={addition} onChange={e=>setAddition(e.target.value)}><option value="">Selecione uma Criação autorizada</option>{models.filter(m=>['modification','curse'].includes(m.document.type)&&(m.document.type!=='modification'||!m.document.mechanics.compatible_equipment?.length||m.document.mechanics.compatible_equipment.includes(content.type))).map(m=><option key={m.id} value={m.id}>{m.document.name} · {m.document.type}</option>)}</select><button type="button" className="btn btn-outline" disabled={!addition} onClick={()=>{const model=models.find(m=>m.id===addition);if(!model)return;const field=model.document.type==='curse'?'curses':'modifications';update({[field]:[...data[field],structuredClone(model.document)]});setAddition('')}}>Incorporar cópia</button>{['modifications','curses'].map(field=>data[field].map((model,i)=><div className="sheet-entry" key={`${field}-${i}`}>{model.name}<button type="button" className="btn btn-outline" onClick={()=>update({[field]:data[field].filter((_,j)=>i!==j)})}>Remover</button></div>))}</details>}
+  {editable&&['weapon','equipment','item'].includes(content.type)&&<details><summary>Modificações e maldições da instância</summary><select aria-label="Criação a incorporar ao item" value={addition} onChange={e=>setAddition(e.target.value)}><option value="">Selecione uma Criação autorizada ou modificação oficial</option>{models.filter(m=>['modification','curse'].includes(m.document.type)&&(m.document.type!=='modification'||!m.document.mechanics.compatible_equipment?.length||m.document.mechanics.compatible_equipment.includes(content.type))).map(m=><option key={m.id} value={m.id}>{m.document.name} · {m.document.type}</option>)}{eligibleMods.map(mod=><option key={mod.id} value={`official:${mod.id}`}>{mod.name} · oficial</option>)}</select><button type="button" className="btn btn-outline" disabled={!addition} onClick={()=>{const mod=addition.startsWith('official:')?eligibleMods.find(item=>item.id===addition.slice(9)):null;const model=mod?officialModificationSnapshot(mod,rules):models.find(m=>m.id===addition)?.document;if(!model)return;const field=model.type==='curse'?'curses':'modifications';update({[field]:[...data[field],structuredClone(model)]});setAddition('')}}>Incorporar cópia</button>{['modifications','curses'].map(field=>data[field].map((model,i)=><div className="sheet-entry" key={`${field}-${i}`}>{model.name}<button type="button" className="btn btn-outline" onClick={()=>update({[field]:data[field].filter((_,j)=>i!==j)})}>Remover</button></div>))}</details>}
   {effects.length>0&&<details><summary>Efeitos ({effects.length})</summary>{effects.map((source,i)=><div className="sheet-entry" key={`${source.instanceId}:${source.effect.id}:${i}`}><p className="hint">{source.name} · {source.effect.target.kind}:{source.effect.target.key} · {source.effect.operation} {source.effect.value??'dados'} · {source.active?'ativo':'inativo'}{source.remaining!=null?` · ${source.remaining} restantes`:''}</p>{editable&&<div className="btn-row"><button type="button" className="btn btn-outline" disabled={busy||source.ended||source.remaining===0} onClick={()=>control(source,'active')}>{source.active?'Desativar':'Ativar'}</button>{['round','turn'].includes(source.effect.duration.unit)&&<button type="button" className="btn btn-outline" disabled={busy||source.ended||source.remaining===0||!Number.isInteger(source.remaining??source.effect.duration.amount)} onClick={()=>control(source,'remaining')}>Avançar duração</button>}<button type="button" className="btn btn-outline" disabled={busy||source.ended} onClick={()=>control(source,'ended')}>Encerrar</button></div>}</div>)}</details>}
   <details><summary>Origem e mecânica preservadas</summary><p className="hint">Snapshot independente · {row.source_creation_id?'modelo vinculado':'cadastro manual ou cópia'} · revisão {row.revision}</p><pre>{JSON.stringify(content.mechanics,null,2)}</pre></details>
  </div></details></div></article>
 }
-export default function ContentPanel({client,target,campaignId,kind,rules,editable,onChanged,beforeWrite}) {
- const [rows,setRows]=useState([]),[models,setModels]=useState([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[modelId,setModelId]=useState(''),[uncertain,setUncertain]=useState(false),[loading,setLoading]=useState(true)
+export default function ContentPanel({client,target,campaignId,kind,rules,sheet,editable,onChanged,beforeWrite}) {
+ const [rows,setRows]=useState([]),[models,setModels]=useState([]),[catalog,setCatalog]=useState([]),[officialMods,setOfficialMods]=useState([]),[abilities,setAbilities]=useState([]),[origins,setOrigins]=useState([]),[rituals,setRituals]=useState([]),[catalogError,setCatalogError]=useState(''),[view,setView]=useState('mine'),[busy,setBusy]=useState(false),[error,setError]=useState(''),[modelId,setModelId]=useState(''),[uncertain,setUncertain]=useState(false),[loading,setLoading]=useState(true)
  const [draft,setDraft]=useState({name:'',type:TYPES[kind][0],description:'',element:'',cost:null,prerequisites:''})
  const lock=useRef(false),[column,id]=Object.entries(target)[0]
  const load=useCallback(async()=>{
@@ -56,6 +64,21 @@ export default function ContentPanel({client,target,campaignId,kind,rules,editab
   query=campaignId?query.eq('campaign_id',campaignId):query.is('campaign_id',null)
   const {data,error}=await query;if(error)throw error
   setRows(items);setModels(data??[]);setUncertain(false)
+  if(kind==='inventory') {
+   const [result,extras]=await Promise.all([client.from('official_items').select('id,section,subgroup,name,category,slots,data').order('name'),client.from('official_item_supplements').select('id,kind,section,name,data').eq('kind','modification').order('name')])
+   if(result.error||extras.error){setCatalogError('Catálogo oficial indisponível. O inventário existente continua acessível.');setCatalog([]);setOfficialMods([])}
+   else {setCatalog(result.data??[]);setOfficialMods(extras.data??[]);setCatalogError('')}
+  }
+  if(kind==='abilities') {
+   const [result,originResult]=await Promise.all([client.from('official_abilities').select('id,family,group_name,track,element,nex,name,data').order('name'),client.from('official_origins').select('id,name,description,trained_skills,power_name,power_description').order('name')])
+   if(result.error||originResult.error){setCatalogError('Catálogo de habilidades indisponível. Seus poderes existentes continuam acessíveis.');setAbilities([]);setOrigins([])}
+   else {setAbilities(result.data??[]);setOrigins(originResult.data??[]);setCatalogError('')}
+  }
+  if(kind==='rituals') {
+   const {data:result,error:ritualError}=await client.from('official_rituals').select('id,name,circle,element,data').order('name')
+   if(ritualError){setCatalogError('Catálogo de rituais indisponível. Seus rituais existentes continuam acessíveis.');setRituals([])}
+   else {setRituals(result??[]);setCatalogError('')}
+  }
  },[client,column,id,campaignId])
  useEffect(()=>{setLoading(true);load().catch(e=>setError(e.message)).finally(()=>setLoading(false))},[load])
  async function run(action,{insert=false,reload=false}={}) {
@@ -74,10 +97,38 @@ export default function ContentPanel({client,target,campaignId,kind,rules,editab
   if(!validateDocument('instance',data))return setError('Revise nome, descrição, custo e campos do conteúdo.')
   await run(async()=>{const added=await createCharacterRepository(client).insert('content_instances',{...target,source_creation_id:model?.id??null,data});setRows(r=>[...r,added])},{insert:true})
  }
+ async function addOfficial(row, choices) {
+  try {
+   const required=[...(row.data.requer_escolha??[]),...(row.data.mecanicas?.categoria_por_circulo?['circulo']:[])]
+   if(required.some(key=>!choices[key]?.trim()))throw new Error('Preencha as escolhas obrigatórias do item.')
+   if(row.data.elementos&&choices.elemento&&!row.data.elementos.includes(choices.elemento))throw new Error('Elemento inválido para o item.')
+   if(row.data.mecanicas?.categoria_por_circulo&&!row.data.mecanicas.categoria_por_circulo[choices.circulo])throw new Error('Círculo inválido para o selo.')
+   const data=newInstance(officialItemSnapshot(row,rules))
+   data.state=Object.fromEntries(Object.entries(choices).map(([key,value])=>[`choice_${key}`,value.trim()]))
+   if(!validateDocument('instance',data))throw new Error('Item oficial inválido para o inventário.')
+   await run(async()=>{const added=await createCharacterRepository(client).insert('content_instances',{...target,data});setRows(current=>[...current,added]);setView('mine')},{insert:true})
+  } catch(cause){setError(cause.message)}
+ }
+ async function claimRitual(row, element) {
+  const ok=await run(async()=>{
+   const {data,error:claimError}=await client.rpc('claim_official_ritual',{p_personal:column==='character_id'?id:null,p_campaign_character:column==='campaign_character_id'?id:null,p_ritual_id:row.id,p_element:element})
+   if(claimError)throw claimError
+   if(!data)throw new Error('Seleção do ritual não confirmada. Confira a ficha antes de repetir.')
+  },{insert:true,reload:true})
+  if(ok)setView('mine')
+ }
  const visible=rows.filter(r=>TYPES[kind].includes(r.data.snapshot.type)||kind==='inventory'&&!['ability','power','ritual'].includes(r.data.snapshot.type))
+ const selectedOfficial=new Set(sheet?.progression?.flatMap(event=>event.choices?.map(choice=>choice.id)??[])??[])
+ const ownedOfficial=kind==='abilities'?abilities.filter(row=>selectedOfficial.has(row.id)||(row.family===sheet?.identity.class?.id&&row.nex<=(sheet?.identity.nex??0)&&(row.group_name==='classe'||row.group_name==='trilha'&&row.track===sheet?.identity.path?.label))):[]
  return <section className="sheet-section content-panel"><h2>{kind==='inventory'?'Inventário':kind==='rituals'?'Rituais':'Habilidades e poderes'}</h2>
   {error&&<div role="alert" className="notice notice-error">{error}</div>}
-  {loading?<p role="status">Carregando conteúdos…</p>:!visible.length&&<p className="hint">Nenhum conteúdo associado.</p>}
+  {['inventory','abilities','rituals'].includes(kind)&&<div className="item-catalog-tabs" role="group" aria-label={kind==='inventory'?'Itens do inventário':kind==='rituals'?'Rituais da ficha':'Habilidades da ficha'}><button type="button" aria-pressed={view==='catalog'} onClick={()=>setView('catalog')}>{kind==='inventory'?'Itens':'Catálogo'}</button><button type="button" aria-pressed={view==='mine'} onClick={()=>setView('mine')}>{kind==='inventory'?'Meus Itens':kind==='rituals'?'Meus Rituais':'Minhas Habilidades'}</button></div>}
+  {kind==='inventory'&&view==='catalog'&&<>{catalogError&&<p role="status" className="notice">{catalogError}</p>}<OfficialItemCatalog items={catalog} editable={editable} busy={busy||loading||uncertain} onAdd={addOfficial}/></>}
+  {kind==='abilities'&&view==='catalog'&&<>{catalogError&&<p role="status" className="notice">{catalogError}</p>}<OfficialAbilityCatalog abilities={abilities} origins={origins} sheet={sheet}/></>}
+  {kind==='rituals'&&view==='catalog'&&<>{catalogError&&<p role="status" className="notice">{catalogError}</p>}<OfficialRitualCatalog rows={rituals} sheet={sheet} instances={rows} editable={editable} busy={busy||loading||uncertain} onClaim={claimRitual}/></>}
+  {(!['inventory','abilities','rituals'].includes(kind)||view==='mine')&&<>
+  {kind==='abilities'&&ownedOfficial.length>0&&<div className="official-ability-owned"><h3>Habilidades oficiais da ficha</h3>{ownedOfficial.map(row=><details className="item-catalog-entry" key={row.id}><summary><strong>{row.name}</strong><small>{selectedOfficial.has(row.id)?'Escolhido':`NEX ${row.nex}%`}</small></summary><p>{row.data.efeito??row.data.efeito_resumido}</p>{row.data.afinidade_efeito&&<p>Afinidade: {row.data.afinidade_efeito}</p>}</details>)}</div>}
+  {loading?<p role="status">Carregando conteúdos…</p>:!visible.length&&!ownedOfficial.length&&<p className="hint">Nenhum conteúdo associado.</p>}
   {uncertain&&<p className="notice">Resultado da inclusão não confirmado. Recarregue e confira a lista antes de repetir.</p>}
   <div className="content-actions"><button type="button" className="icon-action" title="Recarregar lista" aria-label="Recarregar lista" disabled={busy} onClick={()=>{if(window.confirm('Recarregar itens? Alterações locais de itens serão descartadas.'))run(async()=>{},{reload:true})}}><RotateCcw size={16}/></button>{editable&&<details className="content-add"><summary aria-label="Adicionar conteúdo" title="Adicionar conteúdo"><Plus size={17} aria-hidden="true"/></summary><div className="content-add-body">
   <fieldset disabled={busy||uncertain||loading}><details><summary>Associar Criação existente</summary><SelectField label="Modelo autorizado" value={modelId} onChange={setModelId}><option value="">Selecione</option>{models.filter(m=>TYPES[kind].includes(m.document.type)).map(m=><option key={m.id} value={m.id}>{m.document.name}</option>)}</SelectField><button type="button" className="btn btn-outline" disabled={!modelId} onClick={()=>{const model=models.find(m=>m.id===modelId);if(model)add(model)}}>Associar cópia</button></details>
@@ -85,9 +136,10 @@ export default function ContentPanel({client,target,campaignId,kind,rules,editab
     {kind!=='inventory'&&<><NumberField label="Custo PE manual" min={0} value={draft.cost} onChange={v=>setDraft(d=>({...d,cost:v}))}/><TextField label="Pré-requisitos (anotação)" maxLength={2000} value={draft.prerequisites} onChange={v=>setDraft(d=>({...d,prerequisites:v}))}/></>}
     <button type="button" className="btn btn-accent" onClick={()=>add()}>Adicionar à ficha</button>
    </details></fieldset></div></details>}</div>
-  {visible.map(row=><InstanceEditor key={row.id} row={row} client={client} editable={editable} busy={busy} models={models} onSave={(r,data)=>{
+  {visible.map(row=><InstanceEditor key={row.id} row={row} client={client} editable={editable} busy={busy} models={models} officialMods={officialMods} rules={rules} onSave={(r,data)=>{
    if(!validateDocument('instance',data)){setError('Dados inválidos. Rascunho do item preservado.');return false}
    return run(async()=>{const saved=await createCharacterRepository(client).save('content_instances',r,{data});setRows(rows=>rows.map(row=>row.id===saved.id?saved:row))})
   }} onRemove={r=>{if(window.confirm('Remover esta instância? O modelo original será preservado.'))run(async()=>{await createCharacterRepository(client).remove('content_instances',r);setRows(rows=>rows.filter(row=>row.id!==r.id))})}}/>)}
+  </>}
  </section>
 }

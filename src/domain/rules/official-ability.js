@@ -1,0 +1,119 @@
+import { calculateResource } from './character-calculations.js'
+import { originTraining } from './origin.js'
+import { progressionMilestones } from './progression-milestones.js'
+
+export const PARANORMAL_ELEMENTS = ['Conhecimento', 'Energia', 'Morte', 'Sangue']
+const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR')
+const ref = row => ({ id: row.id, version: '1', label: row.name, source: 'official_abilities' })
+const priorChoices = events => events.map(event => event.snapshot?.ability_selection).filter(Boolean)
+
+export function abilitySelectionStage(classId, nex) {
+ const label = progressionMilestones(classId).find(stage => stage.nex === nex)?.label ?? ''
+ return nex === 10 ? 'trail' : /poder de (combatente|especialista|ocultista)/i.test(label) ? 'power' : nex === 50 ? 'affinity' : null
+}
+
+function classRequirementMet(text, sheet, previous, targetNex) {
+ if (!text) return true
+ const skills = sheet.skills ?? []
+ const trained = name => {
+  const skill = skills.find(entry => normalize(entry.name) === normalize(name))
+  return Boolean(skill && (skill.training !== 'untrained' || originTraining(sheet, skill)))
+ }
+ return text.split(';').every(part => {
+  const clause = part.trim()
+  let match = /^(Força|Agilidade|Intelecto|Presença|Vigor) (\d+)$/i.exec(clause)
+  if (match) return (sheet.attributes?.[({ forca: 'strength', agilidade: 'agility', intelecto: 'intellect', presenca: 'presence', vigor: 'vigor' })[normalize(match[1])]]?.base ?? -1) >= Number(match[2])
+  match = /^NEX (\d+)%$/i.exec(clause)
+  if (match) return targetNex >= Number(match[1])
+  match = /^treinado em (.+)$/i.exec(clause)
+  if (match) return match[1].includes(' ou ') ? match[1].split(' ou ').some(trained) : match[1].split(' e ').every(trained)
+  if (normalize(clause) === 'protecao pesada') return previous.some(choice => choice.class_power_id?.endsWith('_poder_protecao_pesada'))
+  return false // Unknown requirements must not be silently accepted.
+ })
+}
+
+function paranormalChoice(row, selection, previous, targetNex) {
+ const item = row.data
+ if (row.family !== 'paranormal' || row.group_name !== 'poder_paranormal' || !item) throw new Error('Poder paranormal inválido.')
+ if (item.id === 'paranormal_geral_aprender_ritual') throw new Error('Aprender Ritual exige catálogo e limite de rituais validados; escolha permanece manual.')
+ if (item.id === 'paranormal_conhecimento_expansao_conhecimento') throw new Error('Expansão de Conhecimento exige validação do poder de outra classe; escolha permanece manual.')
+ let element = item.elemento
+ if (item.id === 'paranormal_geral_resistir_elemento') {
+  element = selection.element
+  if (!PARANORMAL_ELEMENTS.includes(element)) throw new Error('Escolha um elemento válido para Resistir a Elemento.')
+ } else if (selection.element) throw new Error('Elemento extra inválido para este poder.')
+ if (item.id === 'paranormal_sangue_sangue_fervente') {
+  if (!['Agilidade', 'Força'].includes(selection.attribute)) throw new Error('Escolha Agilidade ou Força.')
+ } else if (selection.attribute) throw new Error('Atributo extra inválido para este poder.')
+ const acquired = previous.filter(choice => choice.paranormal_id === row.id)
+ const affinity = previous.find(choice => choice.affinity_element)?.affinity_element ?? null
+ const developed = previous.some(choice => choice.affinity_developed === true)
+ if (acquired.length && !(selection.affinity === true && acquired.length === 1 && developed && affinity === element && item.afinidade_efeito)) throw new Error('Poder já adquirido ou Afinidade indisponível.')
+ if (!acquired.length && selection.affinity) throw new Error('A versão de Afinidade exige a aquisição anterior do poder.')
+ for (const requirement of item.requisitos ?? []) {
+  if (!PARANORMAL_ELEMENTS.includes(requirement.elemento) || !Number.isInteger(requirement.outros_poderes_minimos)) throw new Error('Pré-requisito paranormal não reconhecido.')
+  const count = new Set(previous.filter(choice => choice.paranormal_id && choice.paranormal_id !== row.id && choice.paranormal_element === requirement.elemento).map(choice => choice.paranormal_id)).size
+  if (count < requirement.outros_poderes_minimos) throw new Error(`Exige outros ${requirement.outros_poderes_minimos} poderes de ${requirement.elemento}.`)
+ }
+ if (selection.affinity && targetNex < 50) throw new Error('Afinidade exige NEX 50%.')
+ return element
+}
+
+export function applyOfficialAbilitySelection({ sheet, preview, selection, rows, events = [] }) {
+ if (!selection) return { sheet: preview.sheet, references: [], selection: null, transcended: false }
+ if (!selection || typeof selection !== 'object' || Array.isArray(selection) || preview.path.length !== 1) throw new Error('Escolha requer avanço de um estágio.')
+ if (Object.keys(selection).some(key => !['kind','id','paranormal_id','element','attribute','affinity','affinity_element'].includes(key))) throw new Error('Campos de escolha inválidos.')
+ const classId = sheet.identity.class?.id, stage = abilitySelectionStage(classId, preview.target)
+ if (!stage || selection.kind !== stage) throw new Error('Escolha incompatível com o marco de NEX.')
+ if (stage==='trail' && Object.keys(selection).some(key=>!['kind','id'].includes(key)) || stage==='affinity' && Object.keys(selection).some(key=>!['kind','element'].includes(key))) throw new Error('Dados extras inválidos para esta escolha.')
+ const previous = priorChoices(events), find = id => rows.find(row => row.id === id)
+ const next = structuredClone(preview.sheet), references = []
+ const saved = { kind: stage, nex: preview.target }
+ if (stage === 'trail') {
+  const row = find(selection.id)
+  if (!row || row.family !== classId || row.group_name !== 'trilha' || row.nex !== 10 || previous.some(choice => choice.trail)) throw new Error('Trilha inválida ou já escolhida.')
+  saved.trail = row.track
+  saved.trail_id = row.id
+  next.identity.path = { id: row.id, version: '1', label: row.track, source: 'official_abilities' }
+  references.push(ref(row))
+ } else if (stage === 'affinity') {
+  if (!PARANORMAL_ELEMENTS.includes(selection.element) || previous.some(choice => choice.affinity_element)) throw new Error('Elemento de Afinidade inválido ou já escolhido.')
+  saved.affinity_element = selection.element
+ } else {
+  const row = find(selection.id)
+  if (!row || row.family !== classId || row.group_name !== 'poder') throw new Error('Poder de classe inválido.')
+  if (!classRequirementMet(row.data.requisitos, sheet, previous, preview.target)) throw new Error('Pré-requisitos do poder de classe não cumpridos ou não verificáveis.')
+  if (previous.some(choice => choice.class_power_id === row.id) && !['Transcender', 'Treinamento em Perícia'].includes(row.name)) throw new Error('Poder de classe já escolhido.')
+  saved.class_power_id = row.id
+  references.push(ref(row))
+  if (row.name === 'Transcender') {
+   const paranormal = find(selection.paranormal_id)
+   if (!paranormal) throw new Error('Escolha um poder paranormal.')
+   saved.paranormal_element = paranormalChoice(paranormal, selection, previous, preview.target)
+   saved.paranormal_id = paranormal.id
+   saved.affinity_power = selection.affinity === true
+   references.push(ref(paranormal))
+   const affinity = previous.find(choice => choice.affinity_element)?.affinity_element ?? selection.affinity_element
+   if (selection.affinity_element && (!PARANORMAL_ELEMENTS.includes(selection.affinity_element) || previous.some(choice => choice.affinity_element) || preview.target < 50)) throw new Error('Elemento de Afinidade inválido.')
+   if (selection.affinity_element) saved.affinity_element = selection.affinity_element
+   if (preview.target > 50 && affinity && !previous.some(choice => choice.affinity_developed)) { saved.affinity_developed = true; next.identity.affinity = normalize(affinity) }
+   const gain = preview.resources.sanidade?.gain ?? 0
+   if (gain > 0) {
+    const config = next.modules.resource_sanidade ?? {}
+    next.modules.resource_sanidade = { ...config, adjustment: (config.adjustment ?? 0) - gain }
+    next.resources.sanidade.current = sheet.resources.sanidade.current
+    preview.resources.sanidade.after = calculateResource(next, 'sanidade').effective
+    next.resources.sanidade.max = preview.resources.sanidade.after
+    preview.resources.sanidade.gain = preview.resources.sanidade.after - preview.resources.sanidade.before
+   }
+  } else if (selection.paranormal_id || selection.element || selection.attribute || selection.affinity || selection.affinity_element) throw new Error('Dados de Transcender em outro poder.')
+ }
+ const module = next.modules.official_ability_choices_v1 ?? {}
+ module[`nex_${preview.target}`] = saved.class_power_id ?? saved.trail_id ?? saved.affinity_element
+ if (saved.paranormal_id) module[`paranormal_${preview.target}`] = saved.paranormal_id
+ if (saved.paranormal_element) module[`element_${preview.target}`] = saved.paranormal_element
+ if (saved.affinity_element) module.affinity_element = saved.affinity_element
+ if (saved.affinity_developed) module.affinity_developed = true
+ next.modules.official_ability_choices_v1 = module
+ return { sheet: next, references, selection: saved, transcended: Boolean(saved.paranormal_id) }
+}
