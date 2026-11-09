@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { sheetAffinityTheme } from './sheet-theme.js'
 import { previewNexProgression } from '../../domain/rules/progression.js'
 import { advancementRequirements, advancementRitualSlots, applyNexAdvancement, fixedClassAbilities } from '../../domain/rules/nex-advancement.js'
 import { PARANORMAL_ELEMENTS } from '../../domain/rules/official-ability.js'
@@ -97,7 +98,7 @@ export default function NexEvolutionModal({ sheet, client, target, next, command
   {row?.name === 'Ritual Predileto' && <label>Ritual conhecido<select value={value.ritual_id ?? ''} onChange={event => change({ [key]: { ...value, ritual_id: event.target.value } })}><option value="">Selecione</option>{instances.filter(instance => instance.data?.snapshot?.type === 'ritual' && instance.data.quantity > 0).map(instance => <option key={instance.id} value={instance.id}>{instance.data.snapshot.name}</option>)}</select></label>}
   {row?.name === 'Mochila de Utilidades' && <label>Item beneficiado<select value={value.item_id ?? ''} onChange={event => change({ [key]: { ...value, item_id: event.target.value } })}><option value="">Selecione um item (exceto armas)</option>{instances.filter(instance => ['item', 'equipment'].includes(instance.data?.snapshot?.type) && instance.data.quantity > 0).map(instance => <option key={instance.id} value={instance.id}>{instance.data.snapshot.name}</option>)}</select></label>}
  </>
- return createPortal(<div className="nex-modal-backdrop"><section ref={dialogRef} tabIndex={-1} className="nex-modal" role="dialog" aria-modal="true" aria-labelledby="nex-modal-title">
+ return createPortal(<div className="nex-modal-backdrop sheet-dossier" data-affinity={sheetAffinityTheme(sheet)}><section ref={dialogRef} tabIndex={-1} className="nex-modal" role="dialog" aria-modal="true" aria-labelledby="nex-modal-title">
   <header><div><small>EVOLUÇÃO · {sheet.identity.class?.label} {sheet.identity.path?.label ? `· ${sheet.identity.path.label}` : ''}</small><h2 id="nex-modal-title">NEX {sheet.identity.nex}% → {next}%</h2></div><button type="button" className="icon-action" aria-label="Cancelar evolução" disabled={pending} onClick={onClose}>×</button></header>
   <div className="nex-modal-body">
    <div className="nex-gains">{[['pv', 'PV'], ['pe', 'PE'], ['sanidade', 'SAN']].map(([key, label]) => { const before = preview?.resources[key]?.before, after = eligibility?.value?.sheet.resources[key]?.max; const gain = Number.isFinite(before) && Number.isFinite(after) ? after - before : preview?.resources[key]?.gain; return <div key={key} className={`nex-gain-${key}`}><span>{label}</span><strong>{gain >= 0 ? '+' : ''}{gain ?? '—'}</strong></div> })}</div>

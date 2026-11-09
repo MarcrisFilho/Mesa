@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="800" viewBox="0 0 640 800">
+ <g fill="none" stroke="#c9c1b2" opacity=".18" stroke-width=".7">
+  <circle cx="480" cy="610" r="146"/><circle cx="480" cy="610" r="133"/><circle cx="480" cy="610" r="94"/>
+  <path d="m480 444 38 213-133-118 206 35-169 120Z M480 432v354M310 610h330M353 480l254 260M352 738l260-253"/>
+  <path d="m0 36 166-18M18 0l-8 207M631 22l-7 275M24 790l290-9M416 35l35 3-19 4 75 1M28 171l17-26-8 88M609 441l15-9-7 58"/>
+  <path d="m20 245 20 7-9 6 38 5m-32 10 9-13m546 92 22-13-9 54m-4 0 12-24M54 691l26-6 9 8 34-8"/>
+ </g>
+ <filter id="paper"><feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="3" stitchTiles="stitch"/></filter>
+ <path fill="#b9ad9b" opacity=".035" filter="url(#paper)" d="M0 0h640v800H0z"/>
+</svg>

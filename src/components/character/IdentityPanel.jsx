@@ -13,7 +13,7 @@ export function IdentityPanel({draft,change}) {
   <div className="sheet-pair"><TextField label="Patente" value={s.identity.rank} onChange={v=>identity('rank',v)}/><SelectField label="Afinidade" value={s.identity.affinity??''} onChange={v=>change(d=>{if(v)d.sheet_data.identity.affinity=v;else delete d.sheet_data.identity.affinity})}><option value="">Não definida</option>{['realidade','morte','sangue','conhecimento','energia','medo'].map(e=><option key={e} value={e}>{e}</option>)}</SelectField></div>
  </div></details></div><TextField label="Nome" value={draft.name} maxLength={90} required onChange={v=>change(d=>{d.name=v})}/>
   <SelectField label="Classe" value={s.identity.class?.id??''} onChange={v=>identity('class',{id:v||'manual',label:CLASSES[v]??v,version:'manual-1'})}><option value="">Não definida</option>{Object.entries(CLASSES).map(([id,name])=><option key={id} value={id}>{name}</option>)}{s.identity.class&&!CLASSES[s.identity.class.id]&&<option value={s.identity.class.id}>{s.identity.class.label||s.identity.class.id}</option>}</SelectField>
-  <div className="identity-nex">NEX <strong>{s.identity.nex??'—'}%</strong></div></section>
+  <div className="identity-reference"><span>Trilha</span><strong>{s.identity.path?.label??s.identity.path?.id??'—'}</strong></div><div className="identity-reference"><span>Origem</span><strong>{s.identity.origin?.label??s.identity.origin?.id??'—'}</strong></div><div className="identity-nex">NEX <strong>{s.identity.nex??'—'}%</strong></div><div className="identity-nex-track" aria-hidden="true"><span style={{width:`${Math.max(0,Math.min(100,Number(s.identity.nex)||0))}%`}}/></div></section>
 }
 export function AttributePanel({sheet,change,instances=[],editable=true}) {
  const settings=useRef(null)
