@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react'
 import { ChevronRight, Dices, LoaderCircle, ShieldCheck } from 'lucide-react'
 
 export function Brand({ to = '/' }) {
-  return <Link to={to} className="brand" aria-label="MESA, início"><img src="/assets/branding/mesa-logo.png" alt="MESA" decoding="async" /></Link>
+  return <Link to={to} className="brand" aria-label="MESA, início"><img src="/assets/branding/mesa-logo.svg" alt="MESA" decoding="async" /></Link>
 }
 export function Spinner({ text = 'Carregando...' }) {
   return <div className="waiting" role="status"><LoaderCircle className="spinner-icon" size={22}/><span>{text}</span></div>

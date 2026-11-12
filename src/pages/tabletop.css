@@ -1,7 +1,9 @@
-.shell-tabletop .workspace{height:100dvh;min-height:0}
-.shell-tabletop .workspace-main{max-width:none;align-self:stretch;padding:0;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.shell-tabletop .workspace{height:100dvh;min-height:0;display:grid;grid-template-columns:230px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+.shell-tabletop .topbar{grid-column:1/-1;grid-row:1}
+.shell-tabletop .scene-panel{grid-column:1;grid-row:2;min-height:0;overflow:auto;background:#0d0c0a;border-right:1px solid #766856;padding:12px}
+.shell-tabletop .workspace-main{grid-column:2;grid-row:2;max-width:none;align-self:stretch;padding:0;display:flex;flex-direction:column;min-height:0;overflow:hidden}
 .shell-tabletop .workspace-footer{display:none}
-.tt-sidebar-scenes{border-top:1px solid var(--mesa-border);margin-top:20px;padding-top:16px;min-height:0;overflow:auto}
+.tt-sidebar-scenes{border-top:0;margin-top:0;padding-top:4px;min-height:0;overflow:auto}
 .tt-scene-list{display:flex;flex-direction:column;gap:3px}
 .tt-scene-row{padding:7px 8px;border:1px solid transparent;border-radius:5px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 4px;align-items:center}
 .tt-scene-row.viewing{background:var(--mesa-surface);border-color:var(--mesa-border)}
@@ -65,7 +67,7 @@
 .tt-modal .btn{margin:5px 5px 5px 0}
 .tt-page button:disabled,.tt-sidebar-scenes button:disabled{opacity:.5;cursor:not-allowed}
 @media(max-width:900px){.tt-context,.tt-drawer{width:min(320px,calc(100% - 20px))}}
-@media(max-width:700px){.shell-tabletop{grid-template-rows:auto minmax(0,1fr)}.shell-tabletop .sidebar{position:static;height:auto}.shell-tabletop .workspace{height:auto;min-height:calc(100dvh - 150px)}.shell-tabletop .workspace-main{min-height:60dvh}.tt-sidebar-scenes{grid-column:1/-1;overflow:visible;margin-top:4px;padding-top:10px}.tt-scene-list{display:flex;flex-direction:row;overflow:auto;gap:5px}.tt-scene-row{min-width:145px}.tt-header{padding:5px 10px}.tt-tools button{width:30px;height:30px}.tt-toolbar{flex-wrap:wrap}.tt-stage{min-height:55dvh}}
+@media(max-width:700px){.shell-tabletop .workspace{height:auto;min-height:100dvh;grid-template-columns:1fr;grid-template-rows:auto auto minmax(60dvh,1fr)}.shell-tabletop .scene-panel{grid-column:1;grid-row:2;border-right:0;border-bottom:1px solid #766856;overflow:visible;padding:4px 10px}.shell-tabletop .workspace-main{grid-column:1;grid-row:3;min-height:60dvh}.tt-sidebar-scenes{overflow:visible;margin-top:0;padding-top:0}.tt-scene-list{display:flex;flex-direction:row;overflow:auto;gap:5px}.tt-scene-row{min-width:145px}.tt-header{padding:5px 10px}.tt-tools button{width:30px;height:30px}.tt-toolbar{flex-wrap:wrap}.tt-stage{min-height:55dvh}}
 @media(max-width:480px){.tt-context,.tt-drawer{left:8px;right:8px;width:auto;max-height:65%}.tt-prepared{display:none}.tt-toolbar strong{max-width:100%}.tt-tools{width:100%;justify-content:flex-start;margin-left:0}.tt-stage{min-height:52dvh}.tt-token{min-width:32px;min-height:32px}}
 .tt-npc-photo{display:block;width:96px;height:96px;object-fit:contain;background:var(--mesa-sidebar);border:1px solid var(--mesa-border);border-radius:4px}
 .tt-token{padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;overflow:visible;text-shadow:0 1px 4px #000;min-width:0;min-height:0}
@@ -86,3 +88,13 @@
 .tt-token-list-name{font-size:12px;min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tt-token-list .btn{margin:0;padding:5px 6px;min-height:29px}
 @media(max-width:480px){.tt-token{min-width:0;min-height:0}.tt-token-list li{flex-wrap:wrap}.tt-token-list-name{flex-basis:calc(100% - 44px)}}
+.shell-tabletop .tt-main{background:#100f0d}
+.shell-tabletop .tt-toolbar{background:#17140f;border-color:#766856;color:#eadfce}
+.shell-tabletop .tt-tools button{background:#201c16;border-color:#766856;color:#e9dbc5}
+.shell-tabletop .tt-tools button:hover,.shell-tabletop .tt-tools button.pressed{background:#4a3e2d;border-color:#c7ab7c}
+.shell-tabletop .tt-viewport{background-color:#0e0e0e;background-image:radial-gradient(#25221d 1px,transparent 1px);background-size:24px 24px}
+.shell-tabletop .tt-context,.shell-tabletop .tt-drawer,.shell-tabletop .tt-modal{background:#14120ff5;border-color:#8b7c66;border-radius:2px;box-shadow:0 18px 45px #000d,inset 0 0 0 3px #0a0908}
+.shell-tabletop .tt-panel{background:#1c1914;border-color:#665b4b;border-radius:2px}
+.shell-tabletop .tt-panel input,.shell-tabletop .tt-panel select,.shell-tabletop .tt-modal input,.shell-tabletop .tt-modal select,.shell-tabletop .tt-modal textarea{background:#0b0a08;color:#eee7da;border-color:#766856}
+.shell-tabletop .tt-scene-row.viewing{background:#2b241a;border-color:#8b7659}
+.shell-tabletop .tt-modal-backdrop{z-index:200}

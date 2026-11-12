@@ -113,3 +113,38 @@
 .passive-compatibility-actions{display:flex;align-items:center;gap:.7rem;margin-top:.7rem}
 .passive-compatibility-actions span{font-size:.8rem;color:#8ec7a4}
 .passive-compatibility-dialog footer{display:flex;justify-content:flex-end}
+/* The compact dossier keeps training rank separate from the final roll bonus. */
+.sheet-dossier .skill-item.training-trained{--skill-rank:#78d699}
+.sheet-dossier .skill-item.training-veteran{--skill-rank:#68b9ed}
+.sheet-dossier .skill-item.training-expert{--skill-rank:#efa951}
+.sheet-dossier .skill-item:is(.training-trained,.training-veteran,.training-expert) .training-dot{background:var(--skill-rank);box-shadow:0 0 0 2px color-mix(in srgb,var(--skill-rank) 24%,transparent)}
+.sheet-dossier .sheet-center .skill-item:is(.training-trained,.training-veteran,.training-expert) .skill-name{color:var(--skill-rank)}
+.sheet-dossier .skill-item:is(.training-trained,.training-veteran,.training-expert) .skill-grade{color:var(--skill-rank);border-color:color-mix(in srgb,var(--skill-rank) 65%,#4d4439)}
+.sheet-dossier .sheet-center .skill-item .skill-value.bonus-five{color:#78d699}
+.sheet-dossier .sheet-center .skill-item .skill-value.bonus-ten{color:#68b9ed}
+.sheet-dossier .sheet-center .skill-item .skill-value.bonus-fifteen{color:#efa951}
+.sheet-dossier .sheet-center .skill-item .skill-value.bonus-other{color:#ddd7ca}
+.sheet-dossier .sheet-regions{border-color:#8d7e68;box-shadow:inset 0 0 0 3px #050504,inset 0 0 0 4px #4e4436}
+.sheet-dossier .sheet-left,.sheet-dossier .sheet-center,.sheet-dossier .sheet-right{background-color:#080807af}
+.sheet-dossier .sheet-tabs{border-color:#766a59}
+.sheet-dossier .sheet-tabs button[aria-selected=true]{background:linear-gradient(110deg,#c7b394,#e8d9bd,#c2ab89);color:#17120d;border-color:#ab9474}
+.sheet-dossier .attack-entry{border-color:#8a7961!important;background:#0b0a08d9;box-shadow:inset 0 0 0 3px #060605,inset 0 0 0 4px #514738}
+.sheet-dossier .attack-button{border-color:#8c7b62;background:#100f0b;color:#eadfce}
+.sheet-dossier .attack-button:hover{background:#292116;border-color:#d5bb92}
+@media(min-width:1100px){
+ .sheet-dossier .sheet-left .attribute-wheel-shell{width:min(100%,clamp(175px,26dvh,250px))}
+ .sheet-dossier .sheet-identity-top .portrait-frame{height:clamp(110px,15dvh,145px)}
+ .sheet-dossier .sheet-identity-top{grid-template-columns:clamp(82px,7.5vw,120px) minmax(0,1fr);gap:11px;margin-bottom:5px}
+ .sheet-dossier .identity-reference{padding:3px 0}
+ .sheet-dossier .identity-nex{padding:3px 0}
+ .sheet-dossier .attributes-panel{padding-bottom:0}
+ .sheet-dossier .sheet-left .resource-tracker{padding:4px 0}
+ .sheet-dossier .combat-indicators>div{padding:5px 2px}
+ .sheet-dossier .sheet-center .skill-compact{min-height:23px;line-height:1.08}
+ .sheet-dossier .skill-compact .icon-action{height:21px;width:21px}
+ .sheet-dossier .skills-column-head{padding:5px;height:27px}
+ .sheet-dossier .skill-search{height:28px;min-height:28px;margin-bottom:5px}
+ .sheet-dossier .skills-panel>.section-heading-inline{min-height:30px}
+ .sheet-dossier .skill-name{font-size:12px}
+}
+@media(max-width:850px){.sheet-dossier .sheet-center .skill-compact{min-height:34px}.sheet-dossier .sheet-left .attribute-wheel-shell{width:min(100%,280px)}}
