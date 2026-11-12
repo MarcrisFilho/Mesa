@@ -28,7 +28,7 @@ export default function CharacterSheet({row,table,client,editable,canAct=editabl
  const initial=makeDraft(row),[view,setView]=useState({base:row,draft:initial.draft,dirty:false,queue:[],busy:false,error:'',conflict:false,status:'saved'}),[error,setError]=useState(''),[message,setMessage]=useState(''),[tab,setTab]=useState('combat'),[diceOpen,setDiceOpen]=useState(false),[rollNotice,setRollNotice]=useState(null)
  const [instances,setInstances]=useState([])
  const [instancesLoaded,setInstancesLoaded]=useState(false),[compatibilityOpen,setCompatibilityOpen]=useState(true),[inventoryRefresh,setInventoryRefresh]=useState(0)
- const current=useRef(initial.draft),lock=useRef(false),form=useRef(null),writerRef=useRef(null),tokenLock=useRef(false),legacyConfirmed=useRef(false)
+ const current=useRef(initial.draft),lock=useRef(false),form=useRef(null),writerRef=useRef(null),tokenLock=useRef(false),legacyConfirmed=useRef(false),rollSequence=useRef(0)
  const {base,draft,dirty,queue,busy,conflict}=view
  const resourceBusy=queue.length>0
  const live=useRef({revision:row.revision,dirty:false,busy:false})
@@ -44,8 +44,7 @@ export default function CharacterSheet({row,table,client,editable,canAct=editabl
   onChange:snapshot=>{current.current=snapshot.draft;setView(snapshot)}
  })
  const writer=writerRef.current
- useEffect(()=>{if(!rollNotice||rollNotice.pending)return;const timer=setTimeout(()=>setRollNotice(null),5200);return()=>clearTimeout(timer)},[rollNotice])
- function handleRoll(event){setRollNotice(event)}
+ function handleRoll(event){setRollNotice({...event,sequence:++rollSequence.current,shownAt:Date.now()})}
  async function refreshInstances(){const [column,id]=Object.entries(target)[0];setInstances(await createCharacterRepository(client).list('content_instances',column,id));setInstancesLoaded(true)}
  function commitResource(key,delta,reason){writer.enqueueResource(key,delta,reason,instances)}
  async function setTokenSetting(field,value){
@@ -145,6 +144,6 @@ export default function CharacterSheet({row,table,client,editable,canAct=editabl
   </div></form>
   <DicePanel client={client} campaignId={campaignId} master={Boolean(campaignId&&editable)} open={diceOpen} onClose={()=>setDiceOpen(false)} onRoll={handleRoll}/>
   {editable&&compatibilityOpen&&compatibilityIssues.length>0&&<PassiveCompatibilityModal issues={compatibilityIssues} onResolve={resolveCompatibility} onLater={()=>setCompatibilityOpen(false)}/>}
-  <RollToast key={rollNotice?.roll?.id??(rollNotice?.pending?'pending':'message')} notice={rollNotice}/>
+  <RollToast key={rollNotice?.sequence} notice={rollNotice} affinity={sheetAffinityTheme(s)} onDismiss={()=>setRollNotice(current=>current?.sequence===rollNotice?.sequence?null:current)}/>
  </div>
 }

@@ -1,69 +1,102 @@
+import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import './roll-feedback.css'
 
 const criticalOf = result => result?.details?.critical?.automaticCritical === true
  || result?.details?.critical?.isCritical === true
  || Boolean(result?.details?.critical?.multiplier && result.type === 'damage')
 
-function DiceMotion({result,pending,type}) {
- const rolled=result?.dice??[]
- const dice=result?.details?.damageRoll
-  ? [rolled.find(die=>die.selected),result.details.damageRoll.dice?.[0]].filter(Boolean)
-  : [...rolled.filter(die=>die.selected),...rolled.filter(die=>!die.selected)].slice(0,3)
- const faces=pending ? Array.from({length:type==='attack'?2:1},()=>null) : dice
- return <div className="mesa-dice-stage" aria-hidden="true">{faces.map((die,index)=><div className="mesa-die" key={index} style={{'--die-index':index}}>
-  <svg viewBox="0 0 100 110" focusable="false"><defs><linearGradient id={`die-shade-${index}`} x2="1" y2="1"><stop stopColor="#39383b"/><stop offset=".54" stopColor="#0a0a0e"/><stop offset="1" stopColor="#242329"/></linearGradient></defs>
-   <path d="M50 3 85 21 97 61 70 101 29 101 3 61 15 21Z" fill={`url(#die-shade-${index})`} stroke="currentColor" strokeWidth="2"/>
-   <path d="M50 3 50 31 15 21 M50 31 85 21 M50 31 97 61 70 101 50 31 29 101 3 61 50 31 M3 61 29 101 M97 61 70 101" fill="none" stroke="currentColor" strokeWidth="1" opacity=".43"/>
-   {!pending&&<text x="50" y="66" textAnchor="middle" fill="#eee9de" fontSize="28" fontFamily="Georgia,serif">{die.value}</text>}
-  </svg><small>{pending?'':`d${die.sides}`}</small>
- </div>)}</div>
+function D20({ total, pending = false }) {
+ return <svg className="mesa-roll-d20" viewBox="0 0 72 76" aria-hidden="true" focusable="false">
+  <path className="mesa-roll-d20-outline" d="M36 3 63 18 69 50 36 73 3 50 9 18Z"/>
+  <path className="mesa-roll-d20-facets" d="M36 3 36 24 9 18 M36 24 63 18 M36 24 69 50 36 73 3 50 36 24 M3 50 9 18 M69 50 63 18"/>
+  {!pending && <text className="mesa-roll-d20-total" x="36" y="47" textAnchor="middle">{total}</text>}
+ </svg>
 }
 
-export function RollToast({notice}) {
- if(!notice)return null
- const result=notice.roll?.result,damage=result?.details?.damageRoll,critical=criticalOf(result)
- return <div className={`mesa-roll-toast ${notice.pending?'is-pending':'is-confirmed'} ${critical?'is-critical':''} ${notice.error?'is-error':''}`} role="status" aria-live="polite">
-  {notice.error?<p>{notice.error}</p>:<>
-   <DiceMotion result={result} pending={notice.pending} type={notice.type}/>
-   <div className="mesa-roll-toast-content">
-    <small>{notice.pending?'ROLANDO':result?.type==='attack_action'?'ATAQUE E DANO':result?.type==='skill'?'PERÍCIA':'ROLAGEM'}</small>
-    <strong>{result?.name??notice.name}</strong>
-    {notice.pending?<span className="mesa-roll-wait">Aguardando confirmação…</span>
-     :damage?<div className="mesa-roll-totals"><span>ATAQUE <b>{result.total}</b></span><span>DANO <b>{damage.total}</b></span></div>
-     :<div className="mesa-roll-totals"><span>RESULTADO <b>{result.total}</b></span></div>}
-    {critical&&<em>CRÍTICO · ×{result.details.critical.multiplier}</em>}
-   </div>
-  </>}
- </div>
+function DieValues({ roll, label }) {
+ return <div className="mesa-roll-values"><strong>{label}</strong><div className="dice-results" aria-label={label}>{(roll.dice ?? []).map((die, index) => <span className={die.selected ? 'selected-die' : ''} title={die.selected ? 'Considerado' : 'Descartado'} key={index}>{die.sign < 0 ? '−' : ''}{die.value}<small>d{die.sides}{!die.selected && ' · descartado'}</small></span>)}</div></div>
 }
 
-function DiceValues({roll,label}) {
- return <div className="mesa-roll-values"><strong>{label}</strong><div className="dice-results" aria-label={label}>{(roll.dice??[]).map((die,index)=><span className={die.selected?'selected-die':''} title={die.selected?'Considerado':'Descartado'} key={index}>{die.value}{!die.selected&&<small>descartado</small>}</span>)}</div></div>
+function expressionText(expression) {
+ if (typeof expression === 'string') return expression
+ if (!Array.isArray(expression)) return '—'
+ return expression.map((term, index) => {
+  const value = term.kind === 'dice' ? `${term.count}d${term.sides}` : String(Math.abs(term.value))
+  const negative = term.kind === 'dice' ? term.sign < 0 : term.value < 0
+  return `${index ? negative ? ' − ' : ' + ' : negative ? '−' : ''}${value}`
+ }).join('')
 }
 
-function Calculation({result,label}) {
- const applied=result.details?.resolution?.applied??[],attackApplied=result.details?.attackResolution?.applied??[]
- const diceApplied=result.details?.diceEffects?.applied??[]
- const terms=typeof result.expression==='string'?result.expression:result.expression?.map(term=>term.kind==='dice'?`${term.count}d${term.sides}`:term.value).join(' + ')
+function Calculation({ result, label }) {
+ const details = result.details ?? {}
+ const applied = [...(details.resolution?.applied ?? []), ...(details.attackResolution?.applied ?? [])]
+ const diceApplied = details.diceEffects?.applied ?? []
+ const selection = { highest: 'maior', lowest: 'menor', all: 'todos' }[result.selection] ?? result.selection
+ const selected = (result.dice ?? []).filter(die => die.selected).map(die => (die.sign ?? 1) * die.value)
+ const terms = [...selected, ...(result.numbers ?? [])]
  return <section className="mesa-roll-calculation"><h4>{label}</h4>
-  <p>Dados: {terms} · seleção: {result.selection} · parcelas fixas: {(result.numbers??[]).join(' + ')||'0'} · bônus: {result.bonus} · total: <strong>{result.total}</strong></p>
-  {result.details?.attribute!=null&&<p>Atributo: {result.details.attribute} · treino: {result.details.training??0} · base: {result.details.skillBase??0} · manual: {result.details.manual??0} · penalidade: {result.details.penalty??0}</p>}
-  {[...applied,...attackApplied].map((effect,index)=><p key={index} className="hint">{effect.sourceName}: {effect.operation} {effect.value}</p>)}
-  {diceApplied.map((effect,index)=><p key={index} className="hint">{effect.sourceName}: dado adicional {effect.dice?.count}d{effect.dice?.sides}</p>)}
+  <p className="mesa-roll-expression">Dados: {expressionText(result.expression)}{selection && ` · ${selection}`}</p>
+  {details.skill != null && <dl className="mesa-roll-breakdown">
+   {details.attribute != null && <div><dt>Atributo (dados d20)</dt><dd>{details.attribute}</dd></div>}
+   <div><dt>Treinamento</dt><dd>{details.training ?? 0}</dd></div>
+   <div><dt>Bônus da perícia</dt><dd>{details.skillBase ?? 0}</dd></div>
+   <div><dt>Ajuste manual</dt><dd>{details.manual ?? 0}</dd></div>
+   <div><dt>Penalidade</dt><dd>−{details.penalty ?? 0}</dd></div>
+  </dl>}
+  {applied.map((effect, index) => <p key={index} className="mesa-roll-effect">{effect.sourceName ?? 'Efeito'}: {effect.operation} {effect.value}</p>)}
+  {diceApplied.map((effect, index) => <p key={index} className="mesa-roll-effect">{effect.sourceName ?? 'Efeito'}: dado adicional {effect.dice?.count}d{effect.dice?.sides}</p>)}
+  <p className="mesa-roll-formula">Fórmula: {terms.length ? terms.join(' + ') : '0'} + bônus {result.bonus ?? 0} = <strong>{result.total}</strong></p>
  </section>
 }
 
-export function RollDetail({roll}) {
- const result=roll.result,damage=result.details?.damageRoll,critical=result.details?.critical
+export function RollDetail({ roll, expanded = false }) {
+ const result = roll.result, damage = result.details?.damageRoll, critical = result.details?.critical
  return <div className="roll-detail">
-  <div className="mesa-roll-detail-head"><strong>{result.name}</strong><span>{new Date(roll.created_at).toLocaleString('pt-BR')}</span></div>
-  {damage?<div className="mesa-roll-detail-totals"><span>ATAQUE <b>{result.total}</b></span><span>DANO <b>{damage.total}</b></span></div>
-   :<p className="roll-total"><strong>{result.total}</strong></p>}
-  <DiceValues roll={result} label={damage?'Dados de ataque':'Dados rolados'}/>
-  {damage&&<DiceValues roll={damage} label="Dados de dano"/>}
-  {critical&&(critical.isCritical||critical.automaticCritical)&&<p className="mesa-roll-critical">Dado natural {critical.natural} · margem {critical.threshold} · multiplicador ×{critical.multiplier}{critical.automaticCritical?' · dano crítico automático':''}</p>}
-  {result.type==='damage'&&critical?.multiplier&&<p className="mesa-roll-critical">Dano crítico · multiplicador ×{critical.multiplier}</p>}
-  {damage?.details?.critical&&!critical?.automaticCritical&&<p className="mesa-roll-critical">Dano crítico · multiplicador ×{damage.details.critical.multiplier}</p>}
-  <details><summary>Ver cálculo</summary><Calculation result={result} label={damage?'Ataque':'Rolagem'}/>{damage&&<Calculation result={damage} label="Dano"/>}</details>
+  <div className="mesa-roll-detail-head"><strong>{result.name}</strong><span>{roll.created_at ? new Date(roll.created_at).toLocaleString('pt-BR') : ''}</span></div>
+  {damage ? <div className="mesa-roll-detail-totals"><span>ATAQUE <b>{result.total}</b></span><span>DANO <b>{damage.total}</b></span></div>
+   : <p className="roll-total"><strong>{result.total}</strong></p>}
+  <DieValues roll={result} label={damage ? 'Dados de ataque' : 'Dados rolados'}/>
+  {damage && <DieValues roll={damage} label="Dados de dano"/>}
+  {(critical?.isCritical || critical?.automaticCritical) && <p className="mesa-roll-critical">Dado natural {critical.natural} · margem {critical.threshold} · multiplicador ×{critical.multiplier}{critical.automaticCritical ? ' · dano crítico automático' : ''}</p>}
+  {result.type === 'damage' && critical?.multiplier && <p className="mesa-roll-critical">Dano crítico · multiplicador ×{critical.multiplier}</p>}
+  {damage?.details?.critical && !critical?.automaticCritical && <p className="mesa-roll-critical">Dano crítico · multiplicador ×{damage.details.critical.multiplier}</p>}
+  {expanded ? <><Calculation result={result} label={damage ? 'Ataque' : 'Cálculo'}/>{damage && <Calculation result={damage} label="Dano"/>}</>
+   : <details><summary>Ver cálculo</summary><Calculation result={result} label={damage ? 'Ataque' : 'Cálculo'}/>{damage && <Calculation result={damage} label="Dano"/>}</details>}
  </div>
+}
+
+export const rollDismissDelay = (shownAt, now = Date.now()) => Math.max(0, 10000 - (now - shownAt))
+
+export function RollToast({ notice, affinity = 'neutral', onDismiss }) {
+ const [expanded, setExpanded] = useState(false)
+ const [leaving, setLeaving] = useState(false)
+ useEffect(() => {
+  if (!notice?.roll || expanded || leaving) return undefined
+  const delay = rollDismissDelay(notice.shownAt ?? Date.now())
+  const timer = setTimeout(() => setLeaving(true), delay)
+  return () => clearTimeout(timer)
+ }, [notice, expanded, leaving])
+ useEffect(() => {
+  if (!leaving) return undefined
+  const timer = setTimeout(() => onDismiss?.(), 240)
+  return () => clearTimeout(timer)
+ }, [leaving, onDismiss])
+ if (!notice) return null
+ const result = notice.roll?.result, damage = result?.details?.damageRoll, critical = criticalOf(result)
+ const name = result?.name ?? notice.name ?? 'Rolagem'
+ const content = <div className="mesa-roll-layer" data-affinity={affinity}>
+  <aside className={`mesa-roll-card${critical ? ' is-critical' : ''}${expanded ? ' is-expanded' : ''}${notice.error ? ' is-error' : ''}${leaving ? ' is-leaving' : ''}`} role="status" aria-live="polite">
+   <div className="mesa-roll-card-main">
+    {notice.error ? <p className="mesa-roll-error">{notice.error}</p> : notice.pending ? <div className="mesa-roll-pending"><D20 pending/><span>Rolando {name}…</span></div> : <button type="button" className="mesa-roll-summary" aria-expanded={expanded} aria-label={`${name}: ${damage ? `ataque ${result.total}, dano ${damage.total}` : `resultado ${result.total}`}. ${expanded ? 'Ocultar' : 'Mostrar'} detalhes`} onClick={() => setExpanded(value => !value)}>
+     <D20 total={result.total}/>
+     <span className="mesa-roll-summary-body"><span className="mesa-roll-title">{name}</span><span className="mesa-roll-numbers">{damage ? <><span>ATAQUE <b>{result.total}</b></span><span className="mesa-roll-damage">DANO <b>{damage.total}</b></span></> : <span>RESULTADO <b>{result.total}</b></span>}</span>{affinity !== 'neutral' && <small className="mesa-roll-affinity">Afinidade · {affinity}</small>}</span>
+    </button>}
+    {!notice.pending && <button type="button" className="mesa-roll-close" title="Fechar resultado" aria-label="Fechar resultado" onClick={() => setLeaving(true)}>×</button>}
+   </div>
+   {critical && <div className="mesa-roll-critical-banner">CRÍTICO · ×{result.details.critical.multiplier}</div>}
+   {expanded && notice.roll && <div className="mesa-roll-expanded"><RollDetail roll={notice.roll} expanded/></div>}
+  </aside>
+ </div>
+ return typeof document === 'undefined' ? content : createPortal(content, document.body)
 }
