@@ -73,7 +73,7 @@ export async function assetsById(client,userId,ids){
  }
  return Object.fromEntries(unique.map(id=>[id,peekAssetById(userId,id)??null]))
 }
-const variants={cover:{width:340,height:117,resize:'cover',quality:72},portrait:{width:160,height:200,resize:'contain',quality:72},token:{width:96,height:96,resize:'contain',quality:72},creation:{width:200,height:200,resize:'contain',quality:72}}
+const variants={cover:{width:460,height:259,resize:'cover',quality:72},portrait:{width:180,height:240,resize:'contain',quality:72},token:{width:96,height:96,resize:'contain',quality:72},creation:{width:200,height:200,resize:'contain',quality:72}}
 const signedKey=(asset,variant)=>`${asset.id}:${asset.object_path}:${variant}`
 export function peekSignedImage(userId,asset,variant='full'){
  if(!ensureScope(userId)||!asset)return ''

@@ -24,7 +24,7 @@ test('primeira visita consulta metadados; retorno reutiliza asset e URL, pedidos
  assert.equal(a.id,'cover-new');assert.equal(b.id,a.id);assert.equal(client.calls.metadata,1)
  const [first,second]=await Promise.all([signedImage(client,'user',a,'cover'),signedImage(client,'user',a,'cover')])
  assert.equal(first,second);assert.equal(client.calls.sign,1)
- assert.deepEqual(client.calls.options[0].transform,{width:340,height:117,resize:'cover',quality:72})
+ assert.deepEqual(client.calls.options[0].transform,{width:460,height:259,resize:'cover',quality:72})
  assert.equal(await signedImage(client,'user',a,'cover'),first)
  assert.equal(client.calls.sign,1)
 })

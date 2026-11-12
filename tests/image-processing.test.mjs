@@ -9,15 +9,15 @@ const webp=Uint8Array.from([82,73,70,70,0,0,0,0,87,69,66,80])
 
 test('capas horizontais, verticais e quadradas mantêm proporção e recorte controlado',()=>{
  const horizontal=imageFrame(2900,1000,'cover')
- assert.deepEqual(horizontal,{width:1600,height:550,mode:'cover'})
+ assert.deepEqual(horizontal,{width:1600,height:900,mode:'cover'})
  const vertical=imageFrame(800,1200,'cover')
- assert.equal(vertical.width,800);assert.equal(vertical.height,275)
+ assert.equal(vertical.width,800);assert.equal(vertical.height,450)
  const crop=imagePlacement(800,1200,vertical)
  assert.equal(crop.width,800);assert.ok(crop.height>vertical.height);assert.ok(crop.y<0)
  const moved=imagePlacement(800,1200,vertical,{zoom:1.5,x:200,y:100})
  assert.equal(moved.x,0);assert.ok(moved.y>imagePlacement(800,1200,vertical,{zoom:1.5}).y)
  const square=imageFrame(500,500,'cover')
- assert.equal(square.width,500);assert.equal(square.height,172)
+ assert.equal(square.width,500);assert.equal(square.height,281)
 })
 
 test('retratos, tokens, contain e free aplicam perfis sem distorção',()=>{

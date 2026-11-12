@@ -7,7 +7,7 @@
 .center-cover-empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--mesa-text-secondary);font-size:12px;text-transform:uppercase;letter-spacing:.12em}
 .center-cover small{position:relative;z-index:1;background:var(--mesa-sidebar);margin-left:10px;color:#f3a7a7}
 .campaign-cover{position:relative;overflow:hidden}.campaign-thumb-image{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.campaign-cover{height:auto;aspect-ratio:1600/550}
+.campaign-cover{height:auto;aspect-ratio:16/9}
 .center-form{display:grid;gap:14px;margin:14px 0}.center-form label{min-width:0}.center-form .btn{justify-self:start}.center-check{display:flex;align-items:center;gap:8px}.center-select{max-width:420px;margin-bottom:18px}.center-actions{margin-top:18px}
 .center-resources{display:flex;flex-wrap:wrap;gap:8px;margin-top:7px;font-size:11px}.center-resources span{border:1px solid var(--mesa-border);padding:3px 6px}.center-resources .resource-pv{border-left:2px solid #b25050}.center-resources .resource-pe{border-left:2px solid #4f82b5}.center-resources .resource-san{border-left:2px solid #8468ad}
 .center-detail{border-bottom:1px solid var(--mesa-border);padding:14px 0}.center-detail summary{cursor:pointer;font-weight:600}.center-detail p{margin:10px 0;color:var(--mesa-text-secondary);white-space:pre-wrap}.center-clue-image{display:block;max-width:min(100%,480px);max-height:360px;object-fit:contain;margin-top:12px}
@@ -19,5 +19,7 @@
 .center-tabs button{font:700 13px Georgia,serif;color:#c7b9a4}
 .center-tabs button:hover,.center-tabs button.active{color:#f0e5d2;border-bottom-color:#d8bf96}
 .center-cover{border-color:#897965;min-height:210px;box-shadow:inset 0 0 0 4px #080706}
+.center-cover-actions{position:relative;z-index:1;display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.center-cover-actions small{margin:0;padding:5px 8px;background:#080706d9;color:#e3d0b0;font:11px Georgia,serif}
 .center-detail{border-color:#746753}
 .center-resources span{border-color:#766856;background:#14110c}
