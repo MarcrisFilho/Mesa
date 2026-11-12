@@ -5,9 +5,11 @@ import { PGlite } from '@electric-sql/pglite'
 import { creationDraft } from '../src/domain/character-creation.js'
 import { validateDocument } from '../src/domain/contracts.js'
 import { filterOfficialRituals, ritualCircleAvailable, ritualClaimBlockReason } from '../src/domain/rules/official-ritual.js'
+import { seededCatalog } from './helpers/official-catalogs.mjs'
 
 const read = name => readFile(new URL(`../${name}`, import.meta.url), 'utf8')
-const groups = await Promise.all([1, 2, 3, 4].map(async n => JSON.parse(await read(`MESA_rituais_catalogo/rituais_circulo_${n}.json`))))
+const seed = await seededCatalog('20261119120000_official_rituals.sql', 'official_rituals')
+const groups = [1, 2, 3, 4].map(circle => seed.filter(({ data }) => data.circulo === circle).map(({ data }) => data))
 const records = groups.flat()
 const rows = records.map(data => ({ id: data.id, name: data.nome, circle: data.circulo, element: data.elemento, data }))
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -18,7 +20,7 @@ test('82 rituais únicos, filtros e versões sem custo base inventado', () => {
  assert.equal(records.length, 82)
  assert.equal(new Set(records.map(row => row.id)).size, 82)
  assert.deepEqual(Object.fromEntries(['Conhecimento','Energia','Morte','Sangue','Medo','Varia'].map(element => [element, rows.filter(row => row.element === element).length])), { Conhecimento: 18, Energia: 18, Morte: 18, Sangue: 18, Medo: 9, Varia: 1 })
- assert.equal(records.every(row => row.custo_pe_base === null && row.automatizacao === 'manual_ate_validacao'), true)
+ assert.equal(records.every(row => Number.isInteger(row.custo_pe_base) && row.custo_pe_base > 0 && row.automatizacao === 'manual_ate_validacao'), true)
  assert.equal(filterOfficialRituals(rows, { element: 'Conhecimento' }).length, 19) // inclui Amaldiçoar Arma
  assert.equal(filterOfficialRituals(rows, { element: 'Varia' }).length, 1)
  assert.equal(filterOfficialRituals(rows, { circle: 4 }).length, 17)
@@ -78,15 +80,16 @@ test('SQL local preserva criações e protege seleção oficial, cópias e isola
   await assert.rejects(claim(id(10),null,'amaldicoar_arma',null), /elemento/i)
   const first = await claim(id(10),null,'amaldicoar_arma','Energia')
   assert.equal(await claim(id(10),null,'amaldicoar_arma','Energia'), first)
-  await assert.rejects(claim(id(10),null,'amaldicoar_arma','Morte'), /outro elemento/i)
-  await claim(id(10),null,'luz','Energia')
-  await claim(id(10),null,'cicatrizacao','Morte')
-  await assert.rejects(claim(id(10),null,'enfeiticar','Conhecimento'), /Vagas/i)
+  const variant = await claim(id(10),null,'amaldicoar_arma','Morte')
+  assert.notEqual(variant, first)
+  assert.equal(await claim(id(10),null,'amaldicoar_arma','Morte'), variant)
+  await assert.rejects(claim(id(10),null,'cicatrizacao','Morte'), /Limite/i)
+  await assert.rejects(claim(id(10),null,'enfeiticar','Conhecimento'), /Limite/i)
   const instance = (await db.query('select data from public.content_instances where id=$1',[first])).rows[0].data
   assert.equal(validateDocument('instance',instance),true)
   assert.equal(instance.snapshot.mechanics.extensions.catalog_json.includes('amaldicoar_arma'),true)
   assert.equal(instance.snapshot.effects.length,0)
-  assert.equal((await db.query('select count(*)::int n from public.official_ritual_claims')).rows[0].n,3)
+  assert.equal((await db.query('select count(*)::int n from public.official_ritual_claims')).rows[0].n,2)
   await assert.rejects(db.query('insert into public.content_instances(character_id,data) values($1,$2)',[id(10),instance]), /claim_official_ritual/i)
   const forged = structuredClone(custom.snapshot)
   forged.origin = { id: 'official-ritual:luz', version: '1', label: 'Luz' }

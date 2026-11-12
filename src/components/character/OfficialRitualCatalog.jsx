@@ -4,8 +4,8 @@ import { filterOfficialRituals, ritualClaimBlockReason } from '../../domain/rule
 const elements = ['Todos', 'Conhecimento', 'Energia', 'Morte', 'Sangue', 'Medo', 'Varia']
 const confirmed = value => value == null || value === '' ? 'Não confirmado' : String(value)
 
-function Version({ name, data, base = false }) {
- return <div className="ritual-version"><strong>{name}</strong>{base ? <p>Custo base de PE: {confirmed(data.custo_pe_base)}</p> : data ? <><p>PE adicional: {confirmed(data.custo_pe_extra)} · Círculo mínimo: {confirmed(data.requer_circulo)}</p>{data.requer_afinidade && <p>Requer Afinidade desenvolvida.</p>}<p>{confirmed(data.efeito)}</p></> : <p>Não confirmado.</p>}</div>
+export function RitualVersion({ name, data, base = false }) {
+ return <div className="ritual-version"><strong>{name}</strong>{base ? <><p>Custo base de PE: {confirmed(data.custo_pe_base)}</p><p>{confirmed(data.descricao??data.resumo)}</p></> : data ? <><p>PE adicional: {confirmed(data.custo_pe_extra)} · Círculo mínimo: {confirmed(data.requer_circulo)}</p>{data.requer_afinidade && <p>Requer Afinidade desenvolvida.</p>}<p>{confirmed(data.efeito)}</p></> : <p>Não confirmado.</p>}</div>
 }
 
 export default function OfficialRitualCatalog({ rows, sheet, instances, editable, busy, onClaim, onManual }) {
@@ -22,7 +22,7 @@ export default function OfficialRitualCatalog({ rows, sheet, instances, editable
     <p>{ritual.descricao || ritual.resumo}</p>
     <p className="hint">Execução: {confirmed(ritual.execucao)} · Alcance: {confirmed(ritual.alcance)} · Alvo/área: {confirmed(ritual.alvo_ou_area)}</p>
     <p className="hint">Duração: {confirmed(ritual.duracao)} · Resistência: {confirmed(ritual.resistencia)}</p>
-    <Version name="Base" data={ritual} base/><Version name="Discente" data={ritual.discente}/><Version name="Verdadeiro" data={ritual.verdadeiro}/>
+    <RitualVersion name="Padrão" data={ritual} base/><RitualVersion name="Discente" data={ritual.discente}/><RitualVersion name="Verdadeira" data={ritual.verdadeiro}/>
     {ritual.estado_fonte === 'descricao_parcial' && <p className="notice">Descrição parcial; confira os detalhes antes de usar.</p>}{ritual.observacoes?.map((note, index) => <p className="hint" key={index}>{note}</p>)}
     {row.element === 'Varia' && <label>Elemento escolhido<select value={choices[row.id] ?? ''} onChange={event => setChoices(current => ({ ...current, [row.id]: event.target.value }))}><option value="">Selecione</option>{ritual.elementos.map(value => <option key={value}>{value}</option>)}</select></label>}
     {reason && <p className="hint">{reason}</p>}

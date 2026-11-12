@@ -6,16 +6,14 @@ import { validateDocument } from '../src/domain/contracts.js'
 import { RULES } from '../src/domain/creations.js'
 import { filterOfficialItems, officialItemCurrentStats, officialItemSnapshot, officialModificationAllowed, officialModificationSnapshot } from '../src/domain/rules/official-item.js'
 import { collectEffectSources } from '../src/domain/effects/sources.js'
+import { seededCatalog } from './helpers/official-catalogs.mjs'
 
 const read = name => readFile(new URL(`../${name}`, import.meta.url), 'utf8')
-const files = ['armas', 'municoes', 'protecoes', 'equipamentos_gerais', 'itens_paranormais', 'itens_amaldicoados']
-const sources = await Promise.all(files.map(async name => JSON.parse(await read(`MESA_Catalogo_Itens_Com_Amaldicoados/${name}.json`))))
-const records = sources.flatMap((file, index) => {
- const section = ['Armas', 'Munições', 'Proteções', 'Geral', 'Geral', 'Itens Amaldiçoados'][index]
- return [...(file.registros ?? []), ...(file.itens ?? []), ...(file.protecoes ?? []), ...(file.recargas_adicionais_descritivas ?? [])]
-  .filter(item => item.item_independente !== false)
-  .map(item => ({ id: item.id, name: item.nome, section, subgroup: section === 'Geral' ? index === 4 ? 'Paranormais' : ({ acessorios: 'Acessórios', explosivos: 'Explosivos', operacionais: 'Operacionais' })[item.subgrupo] : section === 'Itens Amaldiçoados' ? item.elemento : null, data: item }))
-})
+const records = (await seededCatalog('20261117120000_official_items.sql', 'official_items')).map(({ literals, data }) => ({
+ id: literals[0], section: literals[1], subgroup: literals[2] ?? null, name: data.nome, data,
+}))
+const protectionMods = (await seededCatalog('20261117120000_official_items.sql', 'official_item_supplements'))
+ .filter(({ literals }) => literals[1] === 'modification' && literals[2] === 'Proteções').map(({ data }) => data)
 
 test('106 registros da fonte geram snapshots válidos e independentes, sem automação incerta', () => {
  assert.equal(records.length, 106)
@@ -43,7 +41,7 @@ test('categorias, escolhas, modificações e slots preservam as regras fornecida
  assert.equal(officialItemCurrentStats(selos, [], { choice_circulo: '1' }).category, 'I')
  assert.equal(officialItemCurrentStats(selos).category, 'variavel')
  const protection = records.find(row => row.id === 'protecao_leve').data
- const mods = sources[2].modificacoes
+ const mods = protectionMods
  const discreet = mods.find(item => item.id === 'discreta')
  const reinforced = mods.find(item => item.id === 'reforcada')
  assert.equal(officialModificationAllowed(protection, discreet), true)

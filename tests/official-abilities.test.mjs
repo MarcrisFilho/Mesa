@@ -6,17 +6,16 @@ import { emptySheet } from '../src/domain/character-sheet.js'
 import { previewNexProgression } from '../src/domain/rules/progression.js'
 import { abilitySelectionStage, applyOfficialAbilitySelection } from '../src/domain/rules/official-ability.js'
 import { createProgressionHandler } from '../supabase/functions/character-progression/handler.js'
+import { seededCatalog } from './helpers/official-catalogs.mjs'
+import { progressionMilestones } from '../src/domain/rules/progression-milestones.js'
 
 const read = name => readFile(new URL(`../${name}`, import.meta.url), 'utf8')
-const files = ['combatente', 'especialista', 'ocultista', 'poderes_paranormais']
-const sources = await Promise.all(files.map(async name => JSON.parse(await read(`MESA_habilidades_catalogo/${name}.json`))))
-const milestones = JSON.parse(await read('MESA_habilidades_catalogo/marcos_nex.json'))
-const rows = sources.flatMap((source, index) => (source.habilidades ?? source.poderes).map(data => ({
- id: data.id, family: index === 3 ? 'paranormal' : data.classe,
- group_name: index === 3 ? 'poder_paranormal' : data.grupo,
+const rows = (await seededCatalog('20261118120000_official_abilities.sql', 'official_abilities')).map(({ literals, data }) => ({
+ id: literals[0], family: data.classe ?? 'paranormal', group_name: data.grupo ?? 'poder_paranormal',
  track: data.trilha ?? null, element: data.elemento ?? null, nex: data.nex ?? null,
  name: data.nome, data,
-})))
+}))
+const milestones = Object.fromEntries(['combatente', 'especialista', 'ocultista'].map(name => [name, progressionMilestones(name)]))
 const makeSheet = (nex = 5) => {
  const sheet = emptySheet()
  sheet.identity.class = { id: 'combatente', version: '1', label: 'Combatente' }
@@ -28,7 +27,7 @@ const makeSheet = (nex = 5) => {
 const select = (sheet, target, selection, events = []) => applyOfficialAbilitySelection({ sheet, preview: previewNexProgression(sheet, target), selection, rows, events })
 const event = result => ({ snapshot: { ability_selection: result.selection } })
 
-test('132 IDs e 60 marcos correspondem aos JSONs; trilhas e elementos são separados', () => {
+test('132 IDs e 60 marcos correspondem ao seed SQL; trilhas e elementos são separados', () => {
  assert.equal(rows.length, 132)
  assert.equal(new Set(rows.map(row => row.id)).size, 132)
  assert.deepEqual(Object.values(milestones).map(stages => stages.length), [20, 20, 20])
@@ -86,11 +85,11 @@ test('Edge Function confirma escolha no mesmo evento da evolução', async () =>
  let rpcArgs
  const admin = {
   auth: { getUser: async () => ({ data: { user: { id: actor } } }) },
-  from: table => ({ select() { return this }, eq() { return this }, single: async () => ({ data: table === 'managed_accounts' ? { active: true, must_change_password: false, role: 'player' } : { id: character, owner_id: actor, revision: 1, sheet_data: sheet } }), maybeSingle: async () => ({ data: null }), then(resolve) { return resolve({ data: table === 'official_abilities' ? rows : [] }) } }),
+  from: table => ({ select() { return this }, eq() { return this }, single: async () => ({ data: table === 'managed_accounts' ? { active: true, must_change_password: false, role: 'player' } : { id: character, owner_id: actor, revision: 1, sheet_data: sheet } }), maybeSingle: async () => ({ data: table === 'official_nex_milestones' ? { class_id: 'combatente', nex: 10, label: 'Habilidade de trilha' } : null }), then(resolve) { return resolve({ data: table === 'official_abilities' ? rows : [] }) } }),
   rpc: async (_, args) => { rpcArgs = args; return { data: { id: crypto.randomUUID() } } },
  }
  const handler = createProgressionHandler({ admin, allowedOrigins: ['https://mesa.test'] })
- const response = await handler(new Request('https://mesa.test', { method: 'POST', headers: { authorization: 'Bearer token', origin: 'https://mesa.test' }, body: JSON.stringify({ command_id: crypto.randomUUID(), character_id: character, target_nex: 10, selection: { kind: 'trail', id: 'combatente_trilha_a_favorita' } }) }))
+ const response = await handler(new Request('https://mesa.test', { method: 'POST', headers: { authorization: 'Bearer token', origin: 'https://mesa.test' }, body: JSON.stringify({ command_id: crypto.randomUUID(), character_id: character, target_nex: 10, choices: { ability: { kind: 'trail', id: 'combatente_trilha_a_favorita' } } }) }))
  assert.equal(response.status, 200)
  assert.equal(rpcArgs.p_sheet.identity.path.label, 'Aniquilador')
  assert.equal(rpcArgs.p_snapshot.ability_selection.trail, 'Aniquilador')

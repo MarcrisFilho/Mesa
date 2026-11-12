@@ -10,7 +10,7 @@ export function manualCatalogInstance(row, family, element, rules) {
   secondary_elements: [], rules,
   origin: { id: `manual-catalog-${ritual ? 'ritual' : 'ability'}:${row.id}`, version: '1', label: row.name, source: 'Catálogo oficial · inclusão manual' },
   effects: [],
-  mechanics: ritual ? { circle: row.circle, costs: Number.isFinite(source.custo_pe_base) ? { pe: source.custo_pe_base } : {}, properties: { catalog_id: row.id } }
+  mechanics: ritual ? { circle: row.circle, costs: Number.isFinite(source.custo_pe_base) ? { pe: source.custo_pe_base } : {}, properties: { catalog_id: row.id }, extensions: { catalog_json: JSON.stringify(source) } }
    : { costs: {}, properties: { catalog_id: row.id, manual: true } },
  }
  if (ritual && element && element !== 'Varia') {

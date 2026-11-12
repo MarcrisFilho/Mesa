@@ -7,7 +7,7 @@ const subgroups = {
  'Itens Amaldiçoados': ['Sangue', 'Morte', 'Conhecimento', 'Energia', 'Medo', 'Vários'],
 }
 
-export default function OfficialItemCatalog({ items, editable, busy, onAdd }) {
+export default function OfficialItemCatalog({ items, skills=[], editable, busy, onAdd }) {
  const [section, setSection] = useState('Armas')
  const [subgroup, setSubgroup] = useState('')
  const [search, setSearch] = useState('')
@@ -26,7 +26,7 @@ export default function OfficialItemCatalog({ items, editable, busy, onAdd }) {
     {item.aparencia && <p>Aparência: {item.aparencia}</p>}
     {item.regras_especiais?.length > 0 && <ul>{item.regras_especiais.map((rule, index) => <li key={index}>{rule}</li>)}</ul>}
     {item.informacao_incompleta && <p className="notice">Informação incompleta: {item.pendencia}</p>}
-    {required.map(field => <label key={field}>Escolha: {field}{field === 'elemento' && item.elementos ? <select value={choices[row.id]?.[field] ?? ''} onChange={event => setChoices(current => ({ ...current, [row.id]: { ...current[row.id], [field]: event.target.value } }))}><option value="">Selecione</option>{item.elementos.map(value => <option key={value} value={value}>{value}</option>)}</select> : field === 'circulo' ? <select value={choices[row.id]?.[field] ?? ''} onChange={event => setChoices(current => ({ ...current, [row.id]: { ...current[row.id], [field]: event.target.value } }))}><option value="">Selecione</option>{Object.entries(item.mecanicas.categoria_por_circulo).map(([value,category]) => <option key={value} value={value}>{value}º círculo · Categoria {category}</option>)}</select> : <input type="text" value={choices[row.id]?.[field] ?? ''} onChange={event => setChoices(current => ({ ...current, [row.id]: { ...current[row.id], [field]: event.target.value } }))}/>}</label>)}
+    {required.map(field => <label key={field}>Escolha: {field}{field === 'pericia'&&['utensilio','vestimenta'].includes(row.id) ? <select value={choices[row.id]?.[field]??''} onChange={event=>setChoices(current=>({...current,[row.id]:{...current[row.id],[field]:event.target.value}}))}><option value="">Selecione</option>{skills.filter(skill=>!['luta','pontaria'].includes(skill.id)).map(skill=><option key={skill.id} value={skill.id}>{skill.name}</option>)}</select> : field === 'elemento' && item.elementos ? <select value={choices[row.id]?.[field] ?? ''} onChange={event => setChoices(current => ({ ...current, [row.id]: { ...current[row.id], [field]: event.target.value } }))}><option value="">Selecione</option>{item.elementos.map(value => <option key={value} value={value}>{value}</option>)}</select> : field === 'circulo' ? <select value={choices[row.id]?.[field] ?? ''} onChange={event => setChoices(current => ({ ...current, [row.id]: { ...current[row.id], [field]: event.target.value } }))}><option value="">Selecione</option>{Object.entries(item.mecanicas.categoria_por_circulo).map(([value,category]) => <option key={value} value={value}>{value}º círculo · Categoria {category}</option>)}</select> : <input type="text" value={choices[row.id]?.[field] ?? ''} onChange={event => setChoices(current => ({ ...current, [row.id]: { ...current[row.id], [field]: event.target.value } }))}/>}</label>)}
     {editable && <button type="button" className="btn btn-outline" disabled={busy || required.some(field => !choices[row.id]?.[field]?.trim())} onClick={() => onAdd(row, choices[row.id] ?? {})}>Adicionar à ficha</button>}
    </details>
   })}</div>

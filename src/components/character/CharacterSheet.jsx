@@ -15,6 +15,9 @@ import DefensePanel from './DefensePanel.jsx'
 import { sheetAffinityTheme } from './sheet-theme.js'
 import { transitionEffectState } from '../../domain/effects/engine.js'
 import DicePanel from './DicePanel.jsx'
+import { RollToast } from './RollFeedback.jsx'
+import PassiveCompatibilityModal from './PassiveCompatibilityModal.jsx'
+import { passiveCompatibilityIssues,setCompatibilityDecision } from '../../domain/rules/passive-compatibility.js'
 import {invalidateLibrarySnapshot} from '../../lib/private-image-cache'
 import {SheetWriteCoordinator} from '../../lib/sheet-write-coordinator.js'
 import './character-sheet.css'
@@ -24,6 +27,7 @@ function makeDraft(row) {const adapted=adaptSheet(row.sheet_data);return {...ada
 export default function CharacterSheet({row,table,client,editable,canAct=editable,onReload,onDeleted,backTo,campaignId}) {
  const initial=makeDraft(row),[view,setView]=useState({base:row,draft:initial.draft,dirty:false,queue:[],busy:false,error:'',conflict:false,status:'saved'}),[error,setError]=useState(''),[message,setMessage]=useState(''),[tab,setTab]=useState('combat'),[diceOpen,setDiceOpen]=useState(false),[rollNotice,setRollNotice]=useState(null)
  const [instances,setInstances]=useState([])
+ const [instancesLoaded,setInstancesLoaded]=useState(false),[compatibilityOpen,setCompatibilityOpen]=useState(true),[inventoryRefresh,setInventoryRefresh]=useState(0)
  const current=useRef(initial.draft),lock=useRef(false),form=useRef(null),writerRef=useRef(null),tokenLock=useRef(false),legacyConfirmed=useRef(false)
  const {base,draft,dirty,queue,busy,conflict}=view
  const resourceBusy=queue.length>0
@@ -40,9 +44,9 @@ export default function CharacterSheet({row,table,client,editable,canAct=editabl
   onChange:snapshot=>{current.current=snapshot.draft;setView(snapshot)}
  })
  const writer=writerRef.current
- useEffect(()=>{if(!rollNotice||rollNotice.pending)return;const timer=setTimeout(()=>setRollNotice(null),4500);return()=>clearTimeout(timer)},[rollNotice])
+ useEffect(()=>{if(!rollNotice||rollNotice.pending)return;const timer=setTimeout(()=>setRollNotice(null),5200);return()=>clearTimeout(timer)},[rollNotice])
  function handleRoll(event){setRollNotice(event)}
- async function refreshInstances(){const [column,id]=Object.entries(target)[0];setInstances(await createCharacterRepository(client).list('content_instances',column,id))}
+ async function refreshInstances(){const [column,id]=Object.entries(target)[0];setInstances(await createCharacterRepository(client).list('content_instances',column,id));setInstancesLoaded(true)}
  function commitResource(key,delta,reason){writer.enqueueResource(key,delta,reason,instances)}
  async function setTokenSetting(field,value){
   if(editable){change(d=>{d.sheet_data.modules.token_state_v1={...d.sheet_data.modules.token_state_v1,[field]:value}},{immediate:true});return}
@@ -69,6 +73,41 @@ export default function CharacterSheet({row,table,client,editable,canAct=editabl
   if(initial.legacy&&!base.sheet_data.schema_version&&!legacyConfirmed.current){if(!window.confirm('Converter esta ficha legada para edição automática? O conteúdo original será preservado em backup.'))return;legacyConfirmed.current=true}
   writer.edit(fn,options);setMessage('')
  }
+ async function resolveCompatibility(issue,value) {
+  if (issue.type==='favorite') {
+   change(d=>{d.sheet_data.modules.ability_settings_v1={...d.sheet_data.modules.ability_settings_v1,favorite_weapon:value}},{immediate:true})
+   await writer.flush()
+   return
+  }
+  if (issue.type==='resist_element') {
+   change(d=>{d.sheet_data.modules.passive_compatibility_v1={...d.sheet_data.modules.passive_compatibility_v1,version:1,resist_element:value}},{immediate:true})
+   await writer.flush()
+   return
+  }
+  if (issue.type==='defense_mode' || issue.type==='reconcile') {
+   change(d=>{
+    if(issue.type==='defense_mode') d.sheet_data.modules.combat_config={...d.sheet_data.modules.combat_config,automatic_defense:value==='automatic'}
+    setCompatibilityDecision(d.sheet_data,issue.key??'defense_mode',value)
+   },{immediate:true})
+   await writer.flush()
+   return
+  }
+  await writer.flush()
+  const release=writer.pause()
+  try {
+   const repo=createCharacterRepository(client)
+   const updates=issue.type==='armor'
+    ? instances.filter(row=>issue.options.some(option=>option.value===row.id)).map(row=>({row,data:{...row.data,equipped:row.id===value}}))
+    : [{row:issue.row,data:{...issue.row.data,state:{...issue.row.data.state,[issue.type==='hand'?'in_hand':'choice_pericia']:issue.type==='hand'?value==='yes':value}}}]
+   for(const {row,data} of updates) {
+    const saved=await repo.save('content_instances',row,{data})
+    setInstances(current=>current.map(entry=>entry.id===saved.id?saved:entry))
+   }
+   writer.rebase(await repo.load(table,row.id))
+   setInventoryRefresh(current=>current+1)
+  } catch(cause) {await refreshInstances();writer.rebase(await createCharacterRepository(client).load(table,row.id));throw cause}
+  finally {release()}
+ }
  function controlSheetEffect(effect,type){change(d=>{d.sheet_data.modules.effect_state_v1=transitionEffectState(d.sheet_data.modules.effect_state_v1??{},{id:effect.id,type,amount:1,initialAmount:effect.duration.amount})})}
  useEffect(()=>{
   const hasChanges=()=>writer.dirty||writer.queue.length>0||writer.busy||Boolean(form.current?.querySelector('[data-unsaved-content="true"]'))
@@ -85,6 +124,7 @@ export default function CharacterSheet({row,table,client,editable,canAct=editabl
  const occupied=busy||resourceBusy
  if(!draft)return <section><Link to={backTo}>Voltar</Link><p role="alert" className="notice notice-error">{initial.error}</p><button className="btn btn-outline" onClick={exportDraft}>Exportar dados preservados</button></section>
  const s=draft.sheet_data,panels={combat:CombatPanel,conditions:ConditionsPanel,description:DescriptionPanel,progression:ProgressionPanel},Panel=panels[tab]
+ const compatibilityIssues=instancesLoaded?passiveCompatibilityIssues(s,instances):[]
  let optimistic={};try{optimistic=writer.projectResources(instances)}catch{optimistic={}}
  return <div className="full-sheet character-sheet-view sheet-dossier" data-affinity={sheetAffinityTheme(s)}><div className="sheet-title"><div><Link className="back-link" to={backTo}>← Voltar</Link><div className="eyebrow">{table==='characters'?'ORIGINAL PESSOAL':'INSTÂNCIA DA CAMPANHA'} · {editable?'EDIÇÃO':'CONSULTA'}</div><h1>{draft.name}</h1></div><div className="sheet-title-actions"><div className={`sheet-status status-${view.status}`} role="status">{view.status==='error'?'Erro':view.status==='saving'?'Salvando…':'Salvo'}{view.status==='error'&&!conflict&&<button type="button" className="btn btn-outline" onClick={()=>writer.retry()}>Tentar novamente</button>}</div><button type="button" className="icon-action" title="Dados e histórico" aria-label="Abrir dados e histórico" aria-expanded={diceOpen} onClick={()=>setDiceOpen(value=>!value)}><Dices size={18}/></button><details className="sheet-tools sheet-more"><summary aria-label="Mais opções" title="Mais opções">⋯</summary><div className="sheet-more-content"><button type="button" className="btn btn-outline" onClick={exportDraft}>Exportar rascunho</button><button type="button" className="btn btn-outline" onClick={()=>{if((!writer.dirty&&!writer.queue.length&&!form.current?.querySelector('[data-unsaved-content="true"]'))||window.confirm('Recarregar e descartar o rascunho? Exporte-o antes se precisar comparar.'))onReload()}}>Recarregar ficha</button>{editable&&table==='characters'&&<button type="button" className="btn btn-danger-outline" disabled={occupied||dirty} onClick={remove}>Excluir original</button>}</div></details></div></div>
   <div className="sheet-utilities">
@@ -99,11 +139,12 @@ export default function CharacterSheet({row,table,client,editable,canAct=editabl
    <div className="sheet-center" id="region-skills" tabIndex={-1}><SkillsTable sheet={s} change={change} editable={editable} instances={instances} client={client} target={target} campaignId={campaignId} beforeRoll={()=>writer.dirty?writer.flush():undefined} onRoll={handleRoll}/></div>
    <div className="sheet-right" id="region-content" tabIndex={-1}><div className="sheet-tabs" role="tablist" aria-label="Conteúdo da ficha">{TABS.map(([key,label],i)=><button type="button" role="tab" id={`tab-${key}`} aria-controls={`panel-${key}`} aria-selected={tab===key} tabIndex={tab===key?0:-1} key={key} onClick={()=>setTab(key)} onKeyDown={e=>{let next;if(e.key==='ArrowRight')next=(i+1)%TABS.length;if(e.key==='ArrowLeft')next=(i+TABS.length-1)%TABS.length;if(e.key==='Home')next=0;if(e.key==='End')next=TABS.length-1;if(next!==undefined){e.preventDefault();setTab(TABS[next][0]);document.getElementById(`tab-${TABS[next][0]}`).focus()}}}>{label}</button>)}</div>
     {TABS.map(([key])=><div key={key} role="tabpanel" id={`panel-${key}`} aria-labelledby={`tab-${key}`} hidden={tab!==key}>
-     {['inventory','abilities','rituals'].includes(key)?<ContentPanel client={client} target={target} campaignId={campaignId} kind={key} rules={s.rules} sheet={s} editable={editable} beforeWrite={async()=>{await writer.flush();return writer.pause()}} onChanged={async()=>{await refreshInstances();const saved=await createCharacterRepository(client).load(table,row.id);writer.rebase(saved)}}/>:key==='tokens'?<TokenPanel client={client} target={target} sheet={s} canEdit={editable||Boolean(campaignId&&canAct)} onSetting={setTokenSetting}/>:key===tab&&<fieldset disabled={!editable}><Panel sheet={s} change={change} instances={instances} client={client} target={target} campaignId={campaignId} beforeRoll={()=>writer.dirty?writer.flush():undefined} onRoll={handleRoll} onProgressed={onReload} canProgress={!dirty&&!occupied}/></fieldset>}
+     {['inventory','abilities','rituals'].includes(key)?<ContentPanel key={key==='inventory'?inventoryRefresh:key} client={client} target={target} campaignId={campaignId} kind={key} rules={s.rules} sheet={s} change={change} editable={editable} beforeWrite={async()=>{await writer.flush();return writer.pause()}} onChanged={async()=>{await refreshInstances();const saved=await createCharacterRepository(client).load(table,row.id);writer.rebase(saved)}}/>:key==='tokens'?<TokenPanel client={client} target={target} sheet={s} canEdit={editable||Boolean(campaignId&&canAct)} onSetting={setTokenSetting}/>:key===tab&&<fieldset disabled={!editable}><Panel sheet={s} change={change} instances={instances} client={client} target={target} campaignId={campaignId} beforeRoll={()=>writer.dirty?writer.flush():undefined} onRoll={handleRoll} onProgressed={onReload} canProgress={!dirty&&!occupied}/></fieldset>}
     </div>)}
    </div>
   </div></form>
   <DicePanel client={client} campaignId={campaignId} master={Boolean(campaignId&&editable)} open={diceOpen} onClose={()=>setDiceOpen(false)} onRoll={handleRoll}/>
-  {rollNotice&&<div className={`roll-toast${rollNotice.roll?.result?.details?.critical?.isCritical||rollNotice.roll?.result?.details?.critical?.multiplier?' is-critical':''}`} role="status" aria-live="polite">{rollNotice.pending?<><Dices size={25} className="roll-toast-die is-rolling"/><span>Rolando {rollNotice.name}…</span></>:rollNotice.error?<span>{rollNotice.error}</span>:<><div className={`roll-toast-die ${['skill','attack'].includes(rollNotice.roll.result.type)?'is-d20':''}`}>{['skill','attack'].includes(rollNotice.roll.result.type)?null:<Dices size={37}/>}<strong>{rollNotice.roll.result.total}</strong></div><div><strong>{rollNotice.roll.result.name}</strong>{(rollNotice.roll.result.details?.critical?.isCritical||rollNotice.roll.result.details?.critical?.multiplier)&&<span>Crítico!</span>}<small>{rollNotice.roll.result.dice.map(d=>d.value).join(' · ')}</small></div></>}</div>}
+  {editable&&compatibilityOpen&&compatibilityIssues.length>0&&<PassiveCompatibilityModal issues={compatibilityIssues} onResolve={resolveCompatibility} onLater={()=>setCompatibilityOpen(false)}/>}
+  <RollToast key={rollNotice?.roll?.id??(rollNotice?.pending?'pending':'message')} notice={rollNotice}/>
  </div>
 }

@@ -20,6 +20,7 @@
 .sheet-dossier .identity-panel>.section-heading-inline{border:0;min-height:0;margin:0;position:absolute;right:0;top:0}
 .sheet-dossier .identity-panel>.section-heading-inline h2{display:none}
 .sheet-dossier .identity-panel{position:relative;padding:0 0 4px}
+.sheet-dossier .identity-panel>.section-heading-inline:has(.section-settings[open]){position:relative;width:100%}
 .sheet-dossier .identity-panel>label{font-size:0;margin:0;border-bottom:1px solid var(--sheet-line)}
 .sheet-dossier .identity-panel>label>.form-control{font:700 clamp(17px,1.35vw,24px) Georgia,serif;padding:3px 22px 6px 0!important;background:transparent!important;border:0!important;color:#f1eee6;min-height:32px}
 .sheet-dossier .identity-panel>label>.form-select{font-size:13px;border:0!important;background-color:transparent!important;padding:5px 22px 5px 0!important;min-height:28px}
@@ -53,12 +54,16 @@
 .sheet-dossier .combat-indicators strong{font:26px Georgia,serif;color:#eee9dc}
 .sheet-dossier .combat-resistances{margin:4px 0 0;padding:3px 0;border:0}
 .sheet-dossier .combat-resistances>summary{font-size:11px;text-align:right}
+.sheet-dossier .defense-panel>.section-heading-inline:has(.combat-settings[open]){display:block}
+.sheet-dossier .defense-panel .combat-settings[open]{position:static;width:100%}
+.sheet-dossier .defense-panel .combat-settings .section-settings-content{position:static;width:100%;margin-top:6px}
 .sheet-dossier .skills-panel{position:relative;padding:0}
 .sheet-dossier .skills-panel>.section-heading-inline{padding-right:0;min-height:34px}
 .sheet-dossier .skills-panel h2{font-size:16px;letter-spacing:-.03em}
 .sheet-dossier .skills-panel h2 small{font:inherit;color:inherit}
 .sheet-dossier .skill-search{position:static;height:30px;min-height:30px;margin:6px 0 8px;background:#080808!important;border-color:#777166;font-size:12px}
 .sheet-dossier .skills-column-head{display:grid;grid-template-columns:minmax(0,1fr) 29px 43px 83px 52px;gap:5px;padding:7px 5px;border:1px solid #777166;color:#c5c1b8;font:11px Georgia,serif;text-transform:uppercase}
+.sheet-dossier .skills-column-head>span:not(:first-child){text-align:center;min-width:0;font-size:10px}
 .sheet-dossier .skill-compact{grid-template-columns:6px minmax(0,1fr) 29px 43px 83px 25px 22px;gap:5px;min-height:26px;border-bottom:1px solid #ffffff15}
 .sheet-dossier .skill-name{font-size:12px;font-weight:500}.sheet-dossier .skill-value{font-size:14px;text-align:center}
 .sheet-dossier .attribute-tag{font:11px Georgia,serif}
@@ -94,3 +99,17 @@
 @media(max-width:1399px) and (min-width:1100px){.sheet-dossier .sheet-regions{grid-template-columns:minmax(250px,.85fr) minmax(320px,1fr) minmax(290px,1fr)}.sheet-dossier .sheet-left,.sheet-dossier .sheet-center,.sheet-dossier .sheet-right{padding:10px}.sheet-dossier .attack-row{grid-template-columns:45px minmax(0,1fr) minmax(55px,auto);gap:7px}.sheet-dossier .attack-emblem{grid-row:1/4;height:70px}.sheet-dossier .attack-identity{grid-column:2/4}.sheet-dossier .attack-stat{align-items:start}.sheet-dossier .attack-hit{grid-column:2}.sheet-dossier .attack-damage{grid-column:3}.sheet-dossier .skill-grade{font-size:9px}.sheet-dossier .skill-compact{grid-template-columns:5px minmax(0,1fr) 25px 32px 69px 23px 20px;gap:3px}.sheet-dossier .skills-column-head{grid-template-columns:minmax(0,1fr) 25px 32px 69px 46px;gap:3px}}
 @media(max-width:1099px){.sheet-dossier .sheet-regions{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}.sheet-dossier .sheet-right{grid-column:1/-1}.sheet-dossier .sheet-center{max-height:800px;overflow:auto}.sheet-dossier .sheet-left .attribute-wheel-shell{width:min(100%,280px)}}
 @media(max-width:850px){.sheet-dossier .sheet-regions{display:block}.sheet-dossier .sheet-center{max-height:75dvh}.sheet-dossier .skill-compact{min-height:35px}.sheet-dossier .sheet-tabs button{min-height:38px}.sheet-dossier .sheet-left,.sheet-dossier .sheet-center,.sheet-dossier .sheet-right{padding:12px}.sheet-dossier .attack-row{grid-template-columns:44px minmax(0,1fr) 66px;gap:8px}.sheet-dossier .attack-identity{grid-column:2/4}.sheet-dossier .attack-emblem{grid-row:1/4;height:80px}.sheet-dossier .attack-hit{grid-column:2}.sheet-dossier .attack-damage{grid-column:3}.sheet-dossier .attack-stat{align-items:start}.sheet-dossier .skill-compact{grid-template-columns:5px minmax(0,1fr) 25px 32px 69px 25px 20px;gap:3px}.sheet-dossier .skills-column-head{grid-template-columns:minmax(0,1fr) 25px 32px 69px 48px;gap:3px}}
+.passive-compatibility-backdrop{position:fixed;inset:0;z-index:1200;display:grid;place-items:center;padding:1rem;background:rgba(5,5,8,.82);backdrop-filter:blur(5px)}
+.passive-compatibility-dialog{width:min(42rem,100%);max-height:min(88vh,52rem);display:flex;flex-direction:column;overflow:hidden;border:1px solid #8b5a50;background:#141318;color:#eee8df;box-shadow:0 1.5rem 5rem #000}
+.passive-compatibility-dialog header,.passive-compatibility-dialog footer{padding:1rem 1.25rem}
+.passive-compatibility-dialog header{border-bottom:1px solid #57443e}
+.passive-compatibility-dialog h2{margin:.25rem 0 .5rem;font-size:1.5rem}
+.passive-compatibility-dialog h3{margin:0 0 .35rem;font-size:1rem;color:#f3dfc9}
+.passive-compatibility-dialog p{margin:0;color:#c7bbb0;line-height:1.4}
+.passive-compatibility-list{overflow:auto;padding:0 1.25rem}
+.passive-compatibility-issue{padding:1rem 0;border-bottom:1px solid #463a39}
+.passive-compatibility-issue label{display:grid;gap:.35rem;margin-top:.7rem;font-size:.82rem}
+.passive-compatibility-issue select{width:100%;min-height:2.5rem;background:#201d21;color:#fff;border:1px solid #79655b;padding:.4rem}
+.passive-compatibility-actions{display:flex;align-items:center;gap:.7rem;margin-top:.7rem}
+.passive-compatibility-actions span{font-size:.8rem;color:#8ec7a4}
+.passive-compatibility-dialog footer{display:flex;justify-content:flex-end}

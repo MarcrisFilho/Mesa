@@ -1,6 +1,6 @@
 import { useEffect,useRef,useState } from 'react'
 import { Dices,Plus,Settings2,Swords,Trash2 } from 'lucide-react'
-import { RollDetail } from './SkillsTable.jsx'
+import { RollDetail } from './RollFeedback.jsx'
 import { getNextNex,isValidNex } from '../../domain/rules/progression.js'
 import { progressionMilestones } from '../../domain/rules/progression-milestones.js'
 import NexEvolutionModal from './NexEvolutionModal.jsx'

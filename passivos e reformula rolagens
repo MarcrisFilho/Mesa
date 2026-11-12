@@ -1,0 +1,13 @@
+warning: in the working copy of 'src/components/character/DetailPanels.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/components/character/DicePanel.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/components/character/OfficialItemCatalog.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/components/character/sheet-redesign.css', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/domain/effects/sources.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/domain/rules/combat-attacks.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/domain/rules/inventory-overview.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'supabase/functions/dice-roll/handler.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/combat-roll-db.test.mjs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/inventory-overview.test.mjs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/official-abilities.test.mjs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/official-items.test.mjs', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/official-rituals.test.mjs', LF will be replaced by CRLF the next time Git touches it

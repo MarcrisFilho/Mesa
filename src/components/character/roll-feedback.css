@@ -1,0 +1,32 @@
+.sheet-dossier .mesa-roll-toast{position:fixed;z-index:1150;right:20px;bottom:20px;width:min(410px,calc(100vw - 28px));min-height:118px;display:grid;grid-template-columns:106px minmax(0,1fr);align-items:center;gap:12px;padding:14px 17px;color:#eeeae3;background:linear-gradient(135deg,#1c1b1f,#08090c 72%);border:1px solid var(--dossier-border,#826a52);box-shadow:0 18px 46px #000d,inset 0 1px #ffffff16;pointer-events:none;overflow:hidden;animation:mesa-toast-in .22s ease-out both,mesa-toast-out .3s 4.8s ease-in forwards}
+.sheet-dossier .mesa-roll-toast::before{content:"";position:absolute;inset:0;background:url('/assets/sheet/dossier-marks.svg') center/cover;opacity:.1;pointer-events:none}
+.sheet-dossier .mesa-roll-toast.is-pending{animation:mesa-toast-in .22s ease-out both}
+.sheet-dossier .mesa-roll-toast.is-critical{border-color:#d7ad56;box-shadow:0 0 22px #d7ad563d,0 18px 46px #000d}
+.sheet-dossier .mesa-roll-toast.is-error{display:block;min-height:0;width:min(360px,calc(100vw - 28px));border-color:#ae5858}
+.sheet-dossier .mesa-roll-toast.is-error p{position:relative;margin:0;line-height:1.4}
+.mesa-dice-stage{position:relative;display:flex;align-items:center;justify-content:center;perspective:420px;min-height:88px}
+.mesa-die{position:relative;width:67px;height:78px;margin-left:calc(var(--die-index)*-28px);transform-style:preserve-3d;color:var(--dossier-accent,#d8c3a1);filter:drop-shadow(5px 8px 5px #000a);animation:mesa-die-tumble .58s cubic-bezier(.23,.65,.32,1) both}
+.mesa-roll-toast.is-pending .mesa-die{animation:mesa-die-tumble .58s cubic-bezier(.23,.65,.32,1) infinite}
+.mesa-die svg{width:100%;height:100%;backface-visibility:hidden}
+.mesa-die small{position:absolute;bottom:0;left:50%;transform:translateX(-50%);font-size:9px;color:#c8bba4}
+.mesa-roll-toast-content{position:relative;display:flex;flex-direction:column;gap:3px;min-width:0}
+.mesa-roll-toast-content>small{color:var(--dossier-accent,#d8c3a1);font-size:9px;letter-spacing:.18em}
+.mesa-roll-toast-content>strong{font-family:Georgia,serif;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mesa-roll-wait{font-size:11px;color:#aaa7a0}
+.mesa-roll-totals,.mesa-roll-detail-totals{display:flex;gap:18px;align-items:baseline;flex-wrap:wrap}
+.mesa-roll-totals span,.mesa-roll-detail-totals span{display:flex;align-items:baseline;gap:6px;font-size:10px;letter-spacing:.08em;color:#b8b4aa}
+.mesa-roll-totals b,.mesa-roll-detail-totals b{font-family:Georgia,serif;font-size:30px;line-height:1.1;color:#f1ede5;letter-spacing:0}
+.mesa-roll-toast-content em,.mesa-roll-critical{font-style:normal;font-size:10px;letter-spacing:.1em;color:#e8be64}
+.mesa-roll-detail-head{display:flex;justify-content:space-between;gap:10px;color:#e9e2d3}
+.mesa-roll-detail-head span{font-size:10px;color:#aaa7a0}
+.mesa-roll-detail-totals{margin:8px 0 12px}
+.mesa-roll-values{margin:9px 0}
+.mesa-roll-values>strong{display:block;margin-bottom:5px;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#d5c39c}
+.mesa-roll-calculation{border-top:1px solid #ffffff20;padding-top:7px;margin-top:7px}
+.mesa-roll-calculation h4{font-size:12px;color:#d5c39c;margin:0 0 5px}
+.mesa-roll-calculation p{font-size:11px;margin:4px 0;line-height:1.35}
+@keyframes mesa-die-tumble{0%{transform:translateY(-20px) rotateX(-75deg) rotateY(110deg) rotateZ(-35deg) scale(.8)}48%{transform:translateY(8px) rotateX(65deg) rotateY(230deg) rotateZ(15deg) scale(1.08)}74%{transform:translateY(-5px) rotateX(18deg) rotateY(340deg) rotateZ(-8deg)}100%{transform:translateY(0) rotateX(0) rotateY(360deg) rotateZ(0) scale(1)}}
+@keyframes mesa-toast-in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+@keyframes mesa-toast-out{to{opacity:0;transform:translateY(10px)}}
+@media(max-width:600px){.sheet-dossier .mesa-roll-toast{right:10px;bottom:10px;grid-template-columns:75px minmax(0,1fr);gap:8px;padding:10px 12px;min-height:95px}.mesa-die{width:54px;height:65px}.mesa-roll-totals{gap:10px}.mesa-roll-totals b{font-size:24px}}
+@media(prefers-reduced-motion:reduce){.sheet-dossier .mesa-roll-toast,.sheet-dossier .mesa-roll-toast.is-pending,.mesa-die,.mesa-roll-toast.is-pending .mesa-die{animation:none!important;transform:none!important}}

@@ -1,5 +1,6 @@
 import { effectiveAttribute } from './character-calculations.js'
 import { officialItemCurrentStats } from './official-item.js'
+import { favoriteCategoryReduction } from './official-ability-effects.js'
 
 export const INVENTORY_CATEGORIES = ['0', 'I', 'II', 'III', 'IV']
 
@@ -15,11 +16,14 @@ function damageText(snapshot, catalog) {
  return dice.map(entry => `${entry.count}d${entry.sides}${entry.modifier > 0 ? `+${entry.modifier}` : entry.modifier || ''}`).join(' + ')
 }
 
-export function inventoryItemSummary(row) {
+export function inventoryItemSummary(row,sheet,rows=[]) {
  const snapshot = row.data.snapshot
  const catalog = catalogData(snapshot)
  const stats = catalog ? officialItemCurrentStats(catalog, row.data.modifications ?? [], row.data.state ?? {}) : null
- const category = stats?.category ?? snapshot.mechanics?.category ?? null
+ const originalCategory = stats?.category ?? snapshot.mechanics?.category ?? null
+ const reduction = snapshot.type==='weapon' ? favoriteCategoryReduction(sheet,rows,row.id) : 0
+ const categoryIndex=INVENTORY_CATEGORIES.indexOf(originalCategory)
+ const category=reduction&&categoryIndex>=0?INVENTORY_CATEGORIES[Math.max(0,categoryIndex-reduction)]:originalCategory
  const catalogSlots = stats?.slots
  const explicitSlots = typeof catalogSlots === 'number' ? catalogSlots : snapshot.mechanics?.slots
  const backpack = catalog?.id === 'mochila_militar'
@@ -44,13 +48,13 @@ export function inventoryOverview(sheet, rows) {
  const counts = Object.fromEntries(INVENTORY_CATEGORIES.map(category => [category, 0]))
  let used = 0, assumed = 0, uncategorized = 0, backpack = false
  for (const row of rows) {
-  const item = inventoryItemSummary(row)
+  const item = inventoryItemSummary(row,sheet,rows)
   if (!item.quantity) continue
   used += item.slots * item.quantity
   if (item.assumedSlots) assumed += item.quantity
   if (Object.hasOwn(counts, item.category)) counts[item.category] += item.quantity
   else uncategorized += item.quantity
-  if (item.backpack) backpack = true
+  if (item.backpack && row.data.equipped) backpack = true
  }
  const strength = effectiveAttribute(sheet, 'strength', rows)
  const optimized = sheet.identity?.class?.id === 'especialista' && sheet.identity?.nex >= 10 && (
