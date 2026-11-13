@@ -3,6 +3,7 @@ import { useNavigate,useParams } from 'react-router-dom'
 import Shell from '../components/Shell'
 import { Spinner } from '../components/UI'
 import CharacterSheet from '../components/character/CharacterSheet'
+import CreatureSheet from '../components/creatures/CreatureSheet'
 import { supabase } from '../lib/supabase'
 import { createCharacterRepository } from '../lib/character-repository'
 import { useAuth } from '../context/AuthContext'
@@ -25,5 +26,5 @@ export default function CharacterPage() {
   }catch(e){setError(e.message);setRow(null)}finally{setLoading(false)}
  },[table,id,campaignId,user.id,account?.role])
  useEffect(()=>{load()},[load])
- return <Shell mode={master?'mestre':'jogador'}>{loading?<Spinner/>:row?<>{row.preserved_from_campaign_id&&<div className="notice" role="status">Ficha preservada de uma campanha excluída. A versão pessoal anterior continua independente.{row.preserved_campaign_notes&&<details><summary>Observações preservadas da campanha</summary><p style={{whiteSpace:'pre-wrap'}}>{row.preserved_campaign_notes}</p></details>}</div>}<CharacterSheet key={`${row.id}:${generation}`} row={row} table={table} client={supabase} editable={campaignId?master:row.owner_id===user.id} canAct={master||row.owner_id===user.id} campaignId={campaignId} backTo={campaignId?`/campanhas/${campaignId}`:'/app?modo=jogador'} onReload={load} onDeleted={()=>navigate('/app?modo=jogador')}/></>:<div className="notice notice-error" role="alert">{error||'Ficha indisponível.'}<button className="btn btn-outline" onClick={load}>Tentar novamente</button></div>}</Shell>
+ return <Shell mode={master?'mestre':'jogador'}>{loading?<Spinner/>:row?<>{row.preserved_from_campaign_id&&<div className="notice" role="status">Ficha preservada de uma campanha excluída. A versão pessoal anterior continua independente.{row.preserved_campaign_notes&&<details><summary>Observações preservadas da campanha</summary><p style={{whiteSpace:'pre-wrap'}}>{row.preserved_campaign_notes}</p></details>}</div>}{row.kind==='creature'?<CreatureSheet key={`${row.id}:${generation}`} row={row} client={supabase} editable={master} campaignId={campaignId}/>:<CharacterSheet key={`${row.id}:${generation}`} row={row} table={table} client={supabase} editable={campaignId?master:row.owner_id===user.id} canAct={master||row.owner_id===user.id} campaignId={campaignId} backTo={campaignId?`/campanhas/${campaignId}`:'/app?modo=jogador'} onReload={load} onDeleted={()=>navigate('/app?modo=jogador')}/>}</>:<div className="notice notice-error" role="alert">{error||'Ficha indisponível.'}<button className="btn btn-outline" onClick={load}>Tentar novamente</button></div>}</Shell>
 }

@@ -3,7 +3,7 @@
  --mesa-bg:#090908;--mesa-sidebar:#11100f;--mesa-surface:#1b1916;--mesa-surface-hover:#29251e;
  --mesa-border:#655d50;--mesa-text:#eee8dc;--mesa-text-secondary:#b7ae9e;--mesa-primary:#ded0b7;
  --mesa-paper:#d6c5a9;--mesa-paper-ink:#15120f;--mesa-line:#6d6253;
- --mesa-background-overlay:rgba(0,0,0,.72);
+ --mesa-background-overlay:rgba(0,0,0,.83);
  --mesa-background-position:center center;
  --mesa-font:system-ui,-apple-system,'Segoe UI',sans-serif;
  color-scheme:dark;

@@ -5,6 +5,7 @@ import { resolveEffects,resolveDiceEffects } from '../../../src/domain/effects/e
 import { collectEffectSources,effectContext } from '../../../src/domain/effects/sources.js'
 import { validateDocument } from '../../../src/domain/contracts.js'
 import { findCombatAttack,isCriticalRoll,criticalDamageTerms } from '../../../src/domain/rules/combat-attacks.js'
+import {creatureDocument,creatureTestProfile,CREATURE_TESTS,validateCreature} from '../../../src/domain/rules/creature-sheet.js'
 
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const fail=(status,error,headers)=>new Response(JSON.stringify({error}),{status,headers})
@@ -26,7 +27,7 @@ export function createDiceHandler({admin,allowedOrigins=[],die}){
    if(accountError||!account?.active||account.must_change_password)return fail(403,'Conta indisponível.',headers)
    const raw=await req.text();if(raw.length>8192)return fail(400,'Pedido muito grande.',headers)
    const body=JSON.parse(raw),keys=Object.keys(body).sort()
-   if(keys.some(k=>!['command_id','type','character_id','campaign_character_id','campaign_id','visibility','skill_id','attack_id','expression','contexts','critical_attack_roll_id','include_damage'].includes(k))||!uuid.test(body.command_id)||!['manual','skill','attack','damage'].includes(body.type)||body.contexts!==undefined&&(!Array.isArray(body.contexts)||body.contexts.length>10||body.contexts.some(x=>typeof x!=='string'||x.length>100)))return fail(400,'Pedido inválido.',headers)
+   if(keys.some(k=>!['command_id','type','character_id','campaign_character_id','campaign_id','visibility','skill_id','attack_id','expression','contexts','critical_attack_roll_id','include_damage','expected_revision'].includes(k))||!uuid.test(body.command_id)||!['manual','skill','attack','damage'].includes(body.type)||body.contexts!==undefined&&(!Array.isArray(body.contexts)||body.contexts.length>10||body.contexts.some(x=>typeof x!=='string'||x.length>100)))return fail(400,'Pedido inválido.',headers)
    if(body.critical_attack_roll_id!==undefined&&(body.type!=='damage'||!uuid.test(body.critical_attack_roll_id)))return fail(400,'Crítico inválido.',headers)
    if(body.include_damage!==undefined&&(body.type!=='attack'||body.include_damage!==true))return fail(400,'Ação de ataque inválida.',headers)
    const hash=await digest(body)
@@ -41,12 +42,36 @@ export function createDiceHandler({admin,allowedOrigins=[],die}){
     if(!master){const {data:member}=await admin.from('campaign_members').select('user_id').eq('campaign_id',campaign).eq('user_id',actor).maybeSingle();if(!member)return fail(403,'Sem acesso à campanha.',headers)}
    }
    if(personal){if(campaign)return fail(400,'Escopos incompatíveis.',headers);const {data,error}=await admin.from('characters').select('id,owner_id,name,revision,sheet_data').eq('id',personal).single();if(error||data?.owner_id!==actor)return fail(403,'Ficha indisponível.',headers);row=data}
-   if(campaignCharacter){if(!campaign)return fail(400,'Informe a campanha.',headers);const {data,error}=await admin.from('campaign_characters').select('id,campaign_id,owner_id,name,revision,sheet_data').eq('id',campaignCharacter).single();if(error||data?.campaign_id!==campaign||(!master&&data.owner_id!==actor))return fail(403,'Ficha indisponível.',headers);row=data}
+   if(campaignCharacter){if(!campaign)return fail(400,'Informe a campanha.',headers);const {data,error}=await admin.from('campaign_characters').select('id,campaign_id,owner_id,kind,name,revision,sheet_data').eq('id',campaignCharacter).single();if(error||data?.campaign_id!==campaign||(!master&&data.owner_id!==actor))return fail(403,'Ficha indisponível.',headers);row=data}
    if(body.visibility==='master'&&!master||body.visibility==='campaign'&&!campaign||body.visibility==='personal'&&campaign||!['master','campaign','personal'].includes(body.visibility))return fail(403,'Visibilidade inválida.',headers)
-   if(row){sheet=row.sheet_data;if(!validateDocument('sheet',sheet))return fail(422,'Ficha incompatível.',headers);const column=personal?'character_id':'campaign_character_id';const {data,error}=await admin.from('content_instances').select('id,data').eq(column,row.id).limit(501);if(error)return fail(503,'Conteúdo indisponível.',headers);if((data?.length??0)>500)return fail(422,'Inventário grande demais para cálculo seguro.',headers);instances=data??[]}
-   let expression,selection='all',bonus=0,name=body.type==='manual'?'Rolagem manual':row.name,details={},sources=sheet?collectEffectSources(sheet,instances):[]
+   const isCreature=row?.kind==='creature'
+   if(isCreature&&(!Number.isSafeInteger(body.expected_revision)||Number(row.revision)!==body.expected_revision))return fail(409,'Ficha da ameaça alterada. Recarregue antes de rolar.',headers)
+   if(!isCreature&&body.expected_revision!==undefined)return fail(400,'Revisão inesperada.',headers)
+   let creature=null
+   if(row){sheet=row.sheet_data
+    if(isCreature){if(!master||!sheet?.modules?.creature_v1)return fail(422,'Ameaça não configurada.',headers);creature=creatureDocument(row);try{validateCreature(creature)}catch{return fail(422,'Ficha de ameaça inválida.',headers)}}
+    else{if(!validateDocument('sheet',sheet))return fail(422,'Ficha incompatível.',headers);const column=personal?'character_id':'campaign_character_id';const {data,error}=await admin.from('content_instances').select('id,data').eq(column,row.id).limit(501);if(error)return fail(503,'Conteúdo indisponível.',headers);if((data?.length??0)>500)return fail(422,'Inventário grande demais para cálculo seguro.',headers);instances=data??[]}}
+   let expression,selection='all',bonus=0,name=body.type==='manual'?'Rolagem manual':row.name,details={},sources=sheet&&!isCreature?collectEffectSources(sheet,instances):[]
    if(body.type==='manual'){if(typeof body.expression!=='string'||body.skill_id||body.attack_id||personal||campaignCharacter)return fail(400,'Rolagem manual inválida.',headers);expression=parseDiceExpression(body.expression)}
-   if(body.type==='skill'||body.type==='attack'){
+   if(isCreature){
+    if(!['skill','attack'].includes(body.type)||body.expression!==undefined||body.contexts!==undefined||body.include_damage!==undefined||body.critical_attack_roll_id!==undefined)return fail(400,'Ação de ameaça inválida.',headers)
+    let config
+    if(body.type==='skill'){
+     if(body.attack_id!==undefined||typeof body.skill_id!=='string'||body.skill_id.length>90)return fail(400,'Perícia inválida.',headers)
+     config=CREATURE_TESTS.includes(body.skill_id)?creature.tests[body.skill_id]:creature.extraSkills.find(item=>item.name===body.skill_id)
+     name=body.skill_id
+    }else{
+     if(body.skill_id!==undefined||typeof body.attack_id!=='string')return fail(400,'Ataque inválido.',headers)
+     config=uuid.test(body.attack_id)?creature.attacks.find(item=>item.id===body.attack_id):/^\d{1,2}$/.test(body.attack_id)?creature.attacks[Number(body.attack_id)]:null
+     name=config?.name
+    }
+    if(!config)return fail(422,'Teste de ameaça indisponível.',headers)
+    let profile;try{profile=creatureTestProfile(config,creature.attributes)}catch{return fail(422,'Configure os dados da ameaça antes de rolar.',headers)}
+    expression=[{kind:'dice',sign:1,count:profile.count,sides:profile.sides}]
+    selection=profile.selection;bonus=profile.bonus+profile.modifier
+    details={creature:true,attribute:profile.attribute?creature.attributes[profile.attribute]:null,attributeKey:profile.attribute||null,extraDice:profile.extraDice,fixedDice:config.dice,skill:body.type==='skill'?body.skill_id:null,attack:body.type==='attack'?(config.id??body.attack_id):null,skillBase:profile.bonus,manual:profile.modifier,revision:row.revision}
+   }
+   if(!isCreature&&(body.type==='skill'||body.type==='attack')){
     const skill=sheet.skills.find(x=>x.id===body.skill_id)
     if(!skill)return fail(422,'Perícia indisponível.',headers)
     let attack=null,attackSkill=null
@@ -67,7 +92,7 @@ export function createDiceHandler({admin,allowedOrigins=[],die}){
      bonus=attackCalc.value;name=attack.name;details.attack=attack.id;details.attackResolution=attackCalc
     }
    }
-   if(body.type==='damage'){
+   if(!isCreature&&body.type==='damage'){
     const attack=findCombatAttack(sheet,instances,body.attack_id),kind=attack?.kind
     if(!attack||!['melee','ranged'].includes(kind)||!attack.damage?.length)return fail(422,'Dano ou contexto não configurado.',headers)
     const dice=resolveDiceEffects({expression:attack.damage,target:{kind:'damage',key:kind},rules:sheet.rules,sources,context:effectContext(sheet,{tags:[kind],triggers:[kind]}),policy:'append'})
@@ -80,7 +105,7 @@ export function createDiceHandler({admin,allowedOrigins=[],die}){
     expression=[...criticalDamageTerms(dice.expression.slice(0,attack.damage.length),multiplier),...criticalDamageTerms(dice.expression.slice(attack.damage.length),1)];const calc=resolveEffects({base:0,target:{kind:'damage',key:kind},rules:sheet.rules,sources,context:effectContext(sheet,{tags:[kind],triggers:[kind]})});bonus=calc.value;name=`Dano: ${attack.name}`;details={attack:attack.id,damageType:attack.damage_type??null,resolution:calc,diceEffects:dice,critical:multiplier>1?{multiplier,sourceRollId:body.critical_attack_roll_id}:null,revision:row.revision}
    }
    const rolled=evaluateDice(expression,{selection,bonus,die})
-   if(body.type==='attack'){
+   if(!isCreature&&body.type==='attack'){
     const attack=findCombatAttack(sheet,instances,body.attack_id)
     const natural=rolled.dice.find(die=>die.selected)?.value??null
     const critical=isCriticalRoll(rolled,attack)

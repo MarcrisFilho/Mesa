@@ -71,8 +71,8 @@ export default function NarrativeNpcPanel({campaignId,open,setOpen,createRequest
    await load();if(editing?.id===row.id)cancel();setNotice('NPC excluído da campanha.')
   }catch(cause){setError(cause.message)}finally{lock.current=false;setBusy(false)}
  }
- return <section className="narrative-npcs" aria-label="NPCs narrativos">
-  <div className="section-toolbar"><h2>NPCs narrativos</h2></div>
+ return <section className="narrative-npcs" aria-label="NPCs simples">
+  <div className="section-toolbar"><h2>NPCs simples da campanha</h2></div>
   {error&&<p className="notice notice-error" role="alert">{error}</p>}{notice&&<p className="notice notice-success" role="status">{notice}</p>}
   {open&&<form className="narrative-npc-form" onSubmit={save}>
    <div className="section-toolbar"><h3>{editing?'Editar NPC':'Criar NPC'}</h3><button type="button" className="btn btn-outline" disabled={busy} onClick={cancel}>Cancelar</button></div>

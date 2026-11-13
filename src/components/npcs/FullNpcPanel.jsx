@@ -1,0 +1,46 @@
+import {useEffect,useRef,useState} from 'react'
+import {Link,useNavigate} from 'react-router-dom'
+import CharacterCreator from '../character/CharacterCreator'
+import {useAuth} from '../../context/AuthContext'
+import {supabase} from '../../lib/supabase'
+
+const result=async query=>{const {data,error}=await query;if(error)throw error;return data}
+
+export default function FullNpcPanel({campaignId,rows,onChanged}){
+ const {user}=useAuth(),navigate=useNavigate()
+ const [open,setOpen]=useState(false),[personal,setPersonal]=useState([]),[selected,setSelected]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('')
+ const copyCommand=useRef(null)
+ useEffect(()=>{let alive=true
+  result(supabase.from('characters').select('id,name').eq('owner_id',user.id).order('name'))
+   .then(data=>{if(alive)setPersonal(data??[])}).catch(cause=>{if(alive)setError(cause.message)})
+  return()=>{alive=false}
+ },[user.id])
+ async function addExisting(){const source=personal.find(row=>row.id===selected);if(!source)return
+  setBusy(true);setError('')
+  try{
+   if(copyCommand.current?.source!==selected)copyCommand.current={source:selected,id:crypto.randomUUID()}
+   await result(supabase.rpc('copy_personal_character_as_npc',{p_campaign_id:campaignId,p_character_id:selected,p_command_id:copyCommand.current.id}))
+   await onChanged();copyCommand.current=null;setSelected('')
+  }
+  catch(cause){setError(cause.message)}finally{setBusy(false)}
+ }
+ async function create(ready,{verifyOnly=false}={}){
+  const requestId=ready.sheet_data?.modules?.creation_v1?.request_id
+  if(!requestId)throw new Error('Identificador da criação ausente.')
+  const existing=await result(supabase.from('campaign_characters').select('id').eq('campaign_id',campaignId).eq('kind','npc').contains('sheet_data',{modules:{creation_v1:{request_id:requestId}}}).maybeSingle())
+  if(existing){navigate(`/campanhas/${campaignId}/fichas/${existing.id}`);return}
+  if(verifyOnly)throw new Error('Não foi possível confirmar a criação anterior. Recarregue antes de tentar novamente.')
+  const created=await result(supabase.from('campaign_characters').insert({campaign_id:campaignId,kind:'npc',name:ready.name,notes:ready.concept??'',sheet_data:ready.sheet_data}).select('id').single())
+  await onChanged();navigate(`/campanhas/${campaignId}/fichas/${created.id}`)
+ }
+ async function remove(row){if(!window.confirm(`Remover “${row.name}” desta campanha? A ficha pessoal original, se existir, será mantida.`))return
+  setBusy(true);setError('')
+  try{await result(supabase.from('campaign_characters').delete().eq('id',row.id).eq('campaign_id',campaignId));await onChanged()}
+  catch(cause){setError(cause.message)}finally{setBusy(false)}
+ }
+ return <section className="panel-section"><div className="section-toolbar"><h2>NPCs com ficha</h2><button type="button" className="btn btn-outline" onClick={()=>setOpen(value=>!value)}>{open?'Fechar criação':'Criar NPC com ficha'}</button></div>
+  {error&&<p className="notice notice-error" role="alert">{error}</p>}
+  {open&&<div className="center-form"><p>Crie uma ficha independente ou copie uma ficha pessoal sua, incluindo inventário, habilidades e rituais. A original permanece separada. Retrato e token privados devem ser enviados novamente para o NPC.</p><label>Ficha pessoal existente<select className="form-select" value={selected} onChange={event=>{setSelected(event.target.value);copyCommand.current=null}}><option value="">Selecione uma ficha sua</option>{personal.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label><button type="button" className="btn btn-outline" disabled={!selected||busy} onClick={addExisting}>Adicionar cópia à campanha</button><CharacterCreator player="NPC" onCreate={create} onCancel={()=>setOpen(false)}/></div>}
+  {rows.length?<div className="entity-list">{rows.map(row=><div className="entity-row" key={row.id}><div className="entity-info"><strong>{row.name}</strong><div className="entity-sub">NPC com ficha completa · instância da campanha</div></div><Link className="btn btn-outline" to={`/campanhas/${campaignId}/fichas/${row.id}`}>Abrir ficha</Link><button className="btn btn-danger-outline" type="button" disabled={busy} onClick={()=>remove(row)}>Remover</button></div>)}</div>:<p className="panel-placeholder">Nenhum NPC com ficha.</p>}
+ </section>
+}

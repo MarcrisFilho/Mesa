@@ -6,7 +6,7 @@ import {emptySheet} from '../src/domain/character-sheet.js'
 import {tokenImageId,tokenVariant} from '../src/domain/rules/character-token.js'
 
 const id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`
-const migrations=['001_initial.sql','002_private_auth.sql','003_fix_admin_creation.sql','20261105120000_character_creation_foundation.sql','20261106120000_dice_roll_history.sql','20261107120000_game_resource_actions.sql','20261108120000_character_progression.sql','20261109120000_master_center.sql','20261110120000_resource_integrity.sql','20261111120000_tabletop.sql','20261112120000_campaign_deletion.sql','20261113120000_tabletop_scene_simplification.sql','20261114120000_narrative_npcs.sql','20261115120000_official_origins.sql','20261116120000_character_tokens.sql']
+const migrations=['001_initial.sql','002_private_auth.sql','003_fix_admin_creation.sql','20261105120000_character_creation_foundation.sql','20261106120000_dice_roll_history.sql','20261107120000_game_resource_actions.sql','20261108120000_character_progression.sql','20261109120000_master_center.sql','20261110120000_resource_integrity.sql','20261111120000_tabletop.sql','20261112120000_campaign_deletion.sql','20261113120000_tabletop_scene_simplification.sql','20261114120000_narrative_npcs.sql','20261115120000_official_origins.sql','20261116120000_character_tokens.sql','20261125120000_campaign_entities.sql']
 
 test('variantes priorizam Caído, Armado e Normal sem criar condições',()=>{
  const sheet=emptySheet()
