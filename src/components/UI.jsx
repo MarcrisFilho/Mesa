@@ -8,7 +8,7 @@ export function Brand({ to = '/' }) {
 export function Spinner({ text = 'Carregando...' }) {
   return <div className="waiting" role="status"><LoaderCircle className="spinner-icon" size={22}/><span>{text}</span></div>
 }
-export function Modal({ children, onClose }) {
+export function Modal({ children, onClose, ariaLabel = 'Editar ficha de campanha' }) {
   const ref = useRef(null)
   useEffect(() => {
     const dialog = ref.current
@@ -22,7 +22,7 @@ export function Modal({ children, onClose }) {
       previous?.focus()
     }
   }, [])
-  return <dialog ref={ref} className="modal-overlay" aria-label="Editar ficha de campanha"
+  return <dialog ref={ref} className="modal-overlay" aria-label={ariaLabel}
     onCancel={e => { e.preventDefault(); onClose() }}
     onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>{children}</dialog>
 }
