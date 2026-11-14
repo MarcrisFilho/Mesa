@@ -25,7 +25,7 @@ export default function Shell({ children, mode = 'jogador', sceneSidebar = null,
    navigate('/')
   } catch (err) { setError(errorMessage(err)) } finally { setBusy(false) }
  }
- return <div className={`shell ${tabletop ? 'shell-tabletop' : ''}`}><a className="skip-link" href="#conteudo">Pular para o conteúdo</a>
+ return <div className={`shell ${tabletop ? 'shell-tabletop' : ''} ${(tabletop || pathname.startsWith('/personagens/') || pathname.includes('/fichas/')) ? 'shell-plain' : ''}`}><a className="skip-link" href="#conteudo">Pular para o conteúdo</a>
   <div className="workspace">
    <header className="topbar">
     <Brand to="/app?modo=jogador"/>

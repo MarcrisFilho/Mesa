@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {Link,useParams} from 'react-router-dom'
-import {ArrowLeft,Focus,Minus,Plus,RotateCcw,Settings2,Dices,ScrollText,UserRound,Layers3} from 'lucide-react'
+import {ArrowLeft,Focus,Minus,Plus,RotateCcw,Settings2,Dices,ScrollText,UserRound,Layers3,UserPlus,Trash2,BookOpen} from 'lucide-react'
 import Shell from '../components/Shell'
 import {Spinner} from '../components/UI'
 import {useAuth} from '../context/AuthContext'
@@ -37,6 +37,7 @@ export default function TabletopPage(){
  const [sizePreview,setSizePreview]=useState(null)
  const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState(''),[panel,setPanel]=useState(''),[modal,setModal]=useState('')
  const [syncPending,setSyncPending]=useState(false)
+ const [team,setTeam]=useState([]),[teamPortraits,setTeamPortraits]=useState({})
  const world=useRef(null),viewport=useRef(null),drag=useRef(null),pan=useRef(null),lock=useRef(false),generation=useRef(0),sceneGeneration=useRef(createSceneRequestGate()),activeCheck=useRef(createSceneRequestGate()),activeSceneRef=useRef(''),currentSceneRef=useRef(sceneId)
  const sizeDraft=useRef(null),sizeTimer=useRef(null),sizeDragging=useRef(false)
  useEffect(()=>()=>clearTimeout(sizeTimer.current),[])
@@ -47,6 +48,27 @@ export default function TabletopPage(){
  const activeScene=scenes.find(item=>item.status==='active')
  const currentToken=tokens.find(item=>item.id===selected),entity=entities.find(item=>item.id===currentToken?.campaign_character_id),currentNpc=npcs.find(item=>item.id===currentToken?.narrative_npc_id)
  const canMove=token=>master||(token.visibility==='campaign'&&entities.some(item=>item.id===token.campaign_character_id&&item.owner_id===user.id))
+ const myTeam=team.filter(item=>item.owner_id===user.id)
+ const myTokens=tokens.filter(token=>myTeam.some(item=>item.link_id===token.campaign_character_id))
+ const teamRequest=useRef(0)
+ const loadTeam=useCallback(async()=>{
+  const request=++teamRequest.current
+  try{const rows=await result(supabase.from('tabletop_team_status').select('*').eq('campaign_id',id).order('name'))
+   if(request!==teamRequest.current)return
+   setTeam(rows??[])
+   const ids=[...new Set((rows??[]).map(item=>item.portrait_asset_id).filter(Boolean))]
+   if(ids.length){const images=await assetsById(supabase,user.id,ids);if(request===teamRequest.current)setTeamPortraits(images)}
+   else setTeamPortraits({})
+  }catch(cause){if(request===teamRequest.current)setError(errorMessage(cause))}
+ },[id,user.id])
+ useEffect(()=>{let timer,alive=true;const changed=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(alive)void loadTeam()},90)}
+  changed();const channel=supabase.channel('mesa-team-'+id+'-'+user.id)
+   .on('postgres_changes',{event:'*',schema:'public',table:'tabletop_team_status',filter:'campaign_id=eq.'+id},changed)
+   .subscribe(status=>{if(status==='SUBSCRIBED')changed()})
+  const fallback=setInterval(changed,15000)
+  window.addEventListener('focus',changed);window.addEventListener('online',changed)
+  return()=>{alive=false;teamRequest.current++;clearTimeout(timer);clearInterval(fallback);window.removeEventListener('focus',changed);window.removeEventListener('online',changed);void supabase.removeChannel(channel)}
+ },[id,user.id,loadTeam])
 
  const load=useCallback(async()=>{
   const request=++generation.current
@@ -194,6 +216,15 @@ export default function TabletopPage(){
  async function removeToken(token){if(!master)return
   await run(async()=>{const deleted=await result(supabase.from('tabletop_tokens').delete().eq('id',token.id).eq('revision',token.revision).select('id').maybeSingle());if(!deleted)throw new Error('O token mudou em outra sessão. Recarregue antes de remover.');if(selected===token.id)setSelected('');await refreshScene()},'Token removido; a entidade de origem foi preservada.')
  }
+ async function manageMyToken(link,action,token=null){if(!scene||scene.status!=='active')return
+  await run(async()=>{const tokenId=await result(supabase.rpc('manage_my_tabletop_token',{
+   p_scene:scene.id,p_link:link.link_id,p_action:action,p_token:token?.id??null,p_revision:token?.revision??null
+  }));if(action==='add')setSelected(tokenId);else if(selected===tokenId)setSelected('');await refreshScene()},action==='add'?'Seu token está na cena.':'Seu token foi removido; a ficha foi preservada.')
+ }
+ async function setMyAppearance(token,mode){await run(async()=>{
+  const updated=await result(supabase.rpc('set_my_tabletop_appearance',{p_token:token.id,p_mode:mode,p_revision:token.revision}))
+  setTokens(rows=>rows.map(row=>row.id===updated.id?updated:row));await refreshScene();await loadTeam()
+ },'Aparência atualizada na ficha e no mapa.')}
  async function storeMap(prepared,target){const {blob,width,height}=await prepareTabletopMap(prepared.blob)
   if(width!==prepared.width||height!==prepared.height)throw new Error('As dimensões do mapa processado não foram confirmadas.')
   const asset=await result(supabase.from('media_assets').insert({campaign_id:id,slot:'image',visibility:'private',mime_type:blob.type,byte_size:blob.size}).select('*').single())
@@ -242,14 +273,18 @@ export default function TabletopPage(){
   setCamera(value=>zoomCameraAt(value,value.zoom+step,bounds.left+bounds.width/2,bounds.top+bounds.height/2,bounds))
  }
  const position=row=>preview?.id===row.id?preview:row
- const sidebar=<section className="tt-sidebar-scenes" aria-label="Cenas da campanha"><div className="sidebar-kicker">CENAS</div>
-  {master?<><div className="tt-scene-list">{scenes.map((item,index)=><div key={item.id} className={'tt-scene-row '+(item.id===sceneId?'viewing':'')}>
+ const sidebar=<div className="tt-sidebar-layout"><section className="tt-team" aria-label="Equipe"><div className="sidebar-kicker">EQUIPE <span>{team.length}</span></div>
+  <div className="tt-team-list">{team.map(member=>{const stats=[['pv','PV',member.pv_current,member.pv_max],['pe','PE',member.pe_current,member.pe_max],['san','SAN',member.san_current,member.san_max]];const down=(member.conditions??[]).some(condition=>/ca[ií]do|morrendo/i.test(`${condition.id??''} ${condition.label??''}`));return <article key={member.link_id} className={'tt-member '+(down?'is-down':'')}>
+   <div className="tt-member-head"><div className="tt-member-photo"><PrivateImage asset={teamPortraits[member.portrait_asset_id]} variant="portrait" alt="" fallback={<UserRound size={25}/>} /></div><div><strong>{member.name}</strong><small>{down?'Caído':Number(member.pv_current)<=Number(member.pv_max)/2?'Ferido':Number(member.pe_current)<=0?'Sem PE':'Na equipe'}</small></div></div>
+   <div className="tt-member-stats">{stats.map(([key,label,current,max])=><div className={'tt-stat tt-stat-'+key} key={key}><span>{label}</span><div className="tt-stat-track"><i style={{width:`${Math.max(0,Math.min(100,Number(max)>0?100*Number(current)/Number(max):0))}%`}}/></div><b>{current??'—'}/{max??'—'}</b></div>)}</div>
+  </article>})}{!team.length&&<p className="tt-player-scene">Nenhum personagem vinculado.</p>}</div></section>
+  {!master&&<section className="tt-my-character" aria-label="Meu personagem"><div className="sidebar-kicker">MEU PERSONAGEM</div>{myTeam.map(member=>{const token=myTokens.find(item=>item.campaign_character_id===member.link_id);const down=(member.conditions??[]).some(condition=>/ca[ií]do|morrendo/i.test(`${condition.id??''} ${condition.label??''}`));return <div className="tt-my-row" key={member.link_id}><strong>{member.name}</strong><div className="tt-my-actions"><Link to={'/campanhas/'+id+'/fichas/'+member.link_id}><BookOpen size={14}/> Abrir ficha</Link><button type="button" onClick={()=>{if(token){setSelected(token.id);setPanel('')}else setPanel('tokens')}}><Layers3 size={14}/> Meus tokens</button>{scene?.status==='active'&&(token?<><button type="button" onClick={()=>{setSelected(token.id);setPanel('')}}>Selecionar</button><button type="button" disabled={busy} onClick={()=>void manageMyToken(member,'remove',token)}><Trash2 size={14}/> Remover</button></>:<button type="button" disabled={busy} onClick={()=>void manageMyToken(member,'add')}><UserPlus size={14}/> Adicionar à cena</button>)}</div>{token&&<div className="tt-appearance" role="group" aria-label={'Aparência de '+member.name}><button disabled={busy||down} onClick={()=>void setMyAppearance(token,'normal')}>Normal</button><button disabled={busy||down} onClick={()=>void setMyAppearance(token,'combat')}>Combate</button><button disabled={busy||!down} onClick={()=>void setMyAppearance(token,'down')}>Caído</button></div>}</div>})}{!myTeam.length&&<p className="tt-player-scene">Vincule sua ficha à campanha para controlar seu token.</p>}</section>}
+  {master&&<section className="tt-sidebar-scenes" aria-label="Cenas da campanha"><div className="sidebar-kicker">CENAS</div><div className="tt-scene-list">{scenes.map((item,index)=><div key={item.id} className={'tt-scene-row '+(item.id===sceneId?'viewing':'')}>
    <button type="button" className="tt-scene-name" onClick={()=>setSceneId(item.id)} title={item.name}>{item.status==='active'&&<span className="tt-live-dot"/>}{item.name}</button>
    {item.status==='active'?<small>Ativa</small>:<button type="button" className="tt-activate" disabled={busy} onClick={()=>void activate(item)}>Ativar cena</button>}
    <div className="tt-order"><button type="button" aria-label={'Subir '+item.name} disabled={busy||index===0} onClick={()=>void reorder(item,scenes[index-1])}>↑</button><button type="button" aria-label={'Descer '+item.name} disabled={busy||index===scenes.length-1} onClick={()=>void reorder(item,scenes[index+1])}>↓</button></div>
-  </div>)}</div><button type="button" className="tt-new-scene" disabled={busy} onClick={()=>setModal('create')}>+ Nova cena</button></>
-   :<p className="tt-player-scene">{activeScene?.name??'Nenhuma cena ativa'}</p>}
- </section>
+  </div>)}</div><button type="button" className="tt-new-scene" disabled={busy} onClick={()=>setModal('create')}>+ Nova cena</button></section>}
+ </div>
  return <Shell mode={master?'mestre':'jogador'} sceneSidebar={sidebar} tabletop><div className="tt-page">
   <header className="tt-header"><Link to={'/campanhas/'+id} className="back-link"><ArrowLeft size={16}/> Campanha</Link><span className="eyebrow">{campaign?.name??'TABLETOP'}</span></header>
   {loading?<Spinner/>:<>{error&&<p role="alert" className="notice notice-error">{error}</p>}{syncPending&&<p role="status" className="notice">Conexão em recuperação; a cena será conferida periodicamente.</p>}{busy&&<p role="status" className="notice">Aguardando confirmação do servidor…</p>}{notice&&<p role="status" className="notice notice-success">{notice}</p>}

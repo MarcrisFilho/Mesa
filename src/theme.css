@@ -17,6 +17,7 @@ body{
  background-attachment:fixed,fixed;
  color:var(--mesa-text);
 }
+body:has(.shell-plain){background-image:none;background-color:#090908}
 h1,h2,h3,h4{font-family:Georgia,'Times New Roman',serif;letter-spacing:0}
 a,button{transition:color .15s,border-color .15s,background-color .15s,box-shadow .15s}
 .shell{display:block;min-height:100dvh}
