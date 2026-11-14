@@ -133,4 +133,7 @@
 .tt-size-control span{margin-right:auto}.tt-size-control output{float:none;min-width:32px;text-align:center}
 .tt-size-control button{width:28px;height:28px;background:#2b241a;border:1px solid #796449;color:#ead8b8;cursor:pointer}
 .tt-size-control button:disabled{opacity:.4;cursor:not-allowed}
+.tt-token-add label{margin:8px 0}
+.tt-token-add input{width:100%;min-width:0;background:#0b0a08;color:#eee7da;border:1px solid #766856;border-radius:4px;padding:7px}
+.tt-image-choice{display:block;width:72px;height:72px;object-fit:contain;margin:5px 0 10px;background:#0b0a08;border:1px solid #766856}
 @media(max-width:700px){.shell-tabletop .workspace{grid-template-columns:1fr}.shell-tabletop .scene-panel{max-height:45dvh;overflow:auto}.tt-sidebar-layout{height:auto}.tt-team-list{flex-direction:row;overflow:auto}.tt-member{min-width:215px;max-height:none}.tt-my-character{max-height:none}}
