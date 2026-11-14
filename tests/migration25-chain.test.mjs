@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFile,readdir} from 'node:fs/promises'
 import {PGlite} from '@electric-sql/pglite'
 
-test('migration 25 aplica após todas as anteriores no PostgreSQL local',async()=>{
+test('migration de vínculos aplica após todas as anteriores no PostgreSQL local',async()=>{
  const db=new PGlite()
  try{
   await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;create role supabase_auth_admin;
@@ -16,7 +16,7 @@ test('migration 25 aplica após todas as anteriores no PostgreSQL local',async()
    grant select,insert,update,delete on storage.objects to authenticated,anon;create publication supabase_realtime;`)
   const directory=new URL('../supabase/migrations/',import.meta.url)
   const names=(await readdir(directory)).filter(name=>name.endsWith('.sql')).sort()
-  assert.equal(names.at(-1),'20261125120000_campaign_entities.sql')
+  assert.equal(names.at(-1),'20261126120000_live_player_links.sql')
   for(const name of names)await db.exec(await readFile(new URL(name,directory),'utf8'))
   assert.equal((await db.query("select count(*)::int n from pg_proc where proname='valid_creature_document'")).rows[0].n,1)
   assert.equal((await db.query("select count(*)::int n from pg_proc where proname='copy_personal_character_as_npc'")).rows[0].n,1)

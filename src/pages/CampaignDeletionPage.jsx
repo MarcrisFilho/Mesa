@@ -40,7 +40,7 @@ export default function CampaignDeletionPage(){
  return <Shell mode="mestre"><div className="page-heading"><div><p className="eyebrow">CONFIGURAÇÕES DA CAMPANHA</p><h1>Excluir campanha definitivamente</h1></div><Link className="btn btn-outline" to={state?.campaign?`/campanhas/${id}?aba=settings`:'/app?modo=mestre'}>Voltar</Link></div>
   {!state&&!error?<Spinner text="Verificando campanha..."/>:<section className="panel-section" style={{maxWidth:720}}>
    <h2>{name??'Campanha'}</h2>
-   <p>Os personagens dos jogadores serão preservados no estado atual como fichas pessoais dos respectivos proprietários. As fichas pessoais existentes continuarão intactas.</p>
+   <p>Fichas já vinculadas continuam na biblioteca pessoal. Cópias antigas da campanha serão preservadas como fichas pessoais separadas, sem alterar as originais.</p>
    <p>Os demais dados exclusivos da campanha, incluindo cenas, históricos e imagens, serão apagados. A operação é irreversível.</p>
    {state&&<p role="status">Estado: {labels[state.status]??state.status}{state.preserved_count!=null?` · ${state.preserved_count} ficha(s) planejada(s)` : ''}{state.file_count!=null?` · ${state.file_count} arquivo(s) para limpeza` : ''}</p>}
    {state?.status==='ready'&&state.campaign&&<><label>Digite o nome exato da campanha para confirmar<input className="form-control" value={typed} onChange={e=>setTyped(e.target.value)} autoComplete="off" disabled={busy}/></label><button className="btn btn-danger-outline" disabled={busy||typed!==state.campaign.name} onClick={()=>drive('start')}>Excluir campanha definitivamente</button></>}

@@ -1,5 +1,5 @@
 // Cache apenas em memória. URLs assinadas permanecem válidas por no máximo 120 s.
-const metadata=new Map(),signed=new Map(),libraries=new Map(),preloaded=new Map(),failedTransforms=new Map()
+const metadata=new Map(),signed=new Map(),libraries=new Map(),preloaded=new Map(),failedTransforms=new Map(),pendingMetadata=new Map()
 const META_TTL=60_000,SIGNED_TTL=105_000,LIBRARY_TTL=60_000
 let scope='',generation=0
 
@@ -15,9 +15,9 @@ function valid(map,key){const entry=map.get(key);if(!entry)return undefined
 export function setPrivateImageScope(next){
  if(scope===next)return
  scope=next??'';generation++
- metadata.clear();signed.clear();libraries.clear();preloaded.clear();failedTransforms.clear()
+ metadata.clear();signed.clear();libraries.clear();preloaded.clear();failedTransforms.clear();pendingMetadata.clear()
 }
-export function clearPrivateImageCache(){generation++;metadata.clear();signed.clear();libraries.clear();preloaded.clear();failedTransforms.clear()}
+export function clearPrivateImageCache(){generation++;metadata.clear();signed.clear();libraries.clear();preloaded.clear();failedTransforms.clear();pendingMetadata.clear()}
 function ensureScope(userId){if(!userId||scope!==userId)return false;return true}
 const metaKey=(column,id,slot)=>`${column}:${id}:${slot}`
 const assetKey=id=>`asset:${id}`
@@ -38,7 +38,7 @@ export async function latestAsset(client,userId,column,id,slot){
   const {data,error}=await client.from('media_assets').select('id,object_path,mime_type,byte_size').eq(column,id).eq('slot',slot).order('created_at',{ascending:false}).limit(1)
   if(error)throw error
   const value=data?.[0]??null
-  if(epoch===generation)bounded(metadata,key,{value,until:Date.now()+META_TTL},250)
+  if(epoch===generation&&metadata.get(key)?.promise===promise)bounded(metadata,key,{value,until:Date.now()+META_TTL},250)
   return value
  })()
  bounded(metadata,key,{promise,until:Date.now()+META_TTL},250)
@@ -46,34 +46,37 @@ export async function latestAsset(client,userId,column,id,slot){
 }
 export async function latestAssets(client,userId,column,ids,slot){
  if(!ensureScope(userId))return {}
- const unique=[...new Set(ids.filter(Boolean))],missing=unique.filter(id=>peekLatestAsset(userId,column,id,slot)===undefined)
+ const unique=[...new Set(ids.filter(Boolean))],missing=unique.filter(id=>peekLatestAsset(userId,column,id,slot)===undefined&&!pendingMetadata.has(metaKey(column,id,slot)))
  if(missing.length){
   const epoch=generation
-  const {data,error}=await client.from('media_assets').select('id,object_path,mime_type,byte_size,created_at,'+column).eq('slot',slot).in(column,missing).order('created_at',{ascending:false})
-  if(error)throw error
-  if(epoch===generation){
-   const first=new Map()
-   for(const asset of data??[])if(!first.has(asset[column]))first.set(asset[column],asset)
-   for(const id of missing)bounded(metadata,metaKey(column,id,slot),{value:first.get(id)??null,until:Date.now()+META_TTL},250)
-  }
+  const promise=(async()=>{const {data,error}=await client.from('media_assets').select('id,object_path,mime_type,byte_size,created_at,'+column).eq('slot',slot).in(column,missing).order('created_at',{ascending:false})
+   if(error)throw error
+   if(epoch===generation){const first=new Map();for(const asset of data??[])if(!first.has(asset[column]))first.set(asset[column],asset)
+    for(const id of missing){const key=metaKey(column,id,slot);if(pendingMetadata.get(key)===promise)bounded(metadata,key,{value:first.get(id)??null,until:Date.now()+META_TTL},250)}}
+  })()
+  for(const id of missing)pendingMetadata.set(metaKey(column,id,slot),promise)
+  void promise.finally(()=>{for(const id of missing)if(pendingMetadata.get(metaKey(column,id,slot))===promise)pendingMetadata.delete(metaKey(column,id,slot))}).catch(()=>{})
  }
+ await Promise.all(unique.map(id=>pendingMetadata.get(metaKey(column,id,slot))).filter(Boolean))
  return Object.fromEntries(unique.map(id=>[id,peekLatestAsset(userId,column,id,slot)??null]))
 }
 export async function assetsById(client,userId,ids){
  if(!ensureScope(userId))return {}
- const unique=[...new Set(ids.filter(Boolean))],missing=unique.filter(id=>peekAssetById(userId,id)===undefined)
+ const unique=[...new Set(ids.filter(Boolean))],missing=unique.filter(id=>peekAssetById(userId,id)===undefined&&!pendingMetadata.has(assetKey(id)))
  if(missing.length){
   const epoch=generation
-  const {data,error}=await client.from('media_assets').select('id,object_path,mime_type,byte_size').in('id',missing)
-  if(error)throw error
-  if(epoch===generation){
-   const byId=new Map((data??[]).map(asset=>[asset.id,asset]))
-   for(const id of missing)bounded(metadata,assetKey(id),{value:byId.get(id)??null,until:Date.now()+META_TTL},250)
-  }
+  const promise=(async()=>{const {data,error}=await client.from('media_assets').select('id,object_path,mime_type,byte_size').in('id',missing)
+   if(error)throw error
+   if(epoch===generation){const byId=new Map((data??[]).map(asset=>[asset.id,asset]))
+    for(const id of missing){const key=assetKey(id);if(pendingMetadata.get(key)===promise)bounded(metadata,key,{value:byId.get(id)??null,until:Date.now()+META_TTL},250)}}
+  })()
+  for(const id of missing)pendingMetadata.set(assetKey(id),promise)
+  void promise.finally(()=>{for(const id of missing)if(pendingMetadata.get(assetKey(id))===promise)pendingMetadata.delete(assetKey(id))}).catch(()=>{})
  }
+ await Promise.all(unique.map(id=>pendingMetadata.get(assetKey(id))).filter(Boolean))
  return Object.fromEntries(unique.map(id=>[id,peekAssetById(userId,id)??null]))
 }
-const variants={cover:{width:460,height:259,resize:'cover',quality:72},portrait:{width:180,height:240,resize:'contain',quality:72},token:{width:96,height:96,resize:'contain',quality:72},creation:{width:200,height:200,resize:'contain',quality:72}}
+const variants={cover:{width:460,height:259,resize:'cover',quality:72},portrait:{width:180,height:240,resize:'contain',quality:72},token:{width:96,height:96,resize:'contain',quality:72},tokenCard:{width:320,height:320,resize:'contain',quality:78},creation:{width:200,height:200,resize:'contain',quality:72}}
 const signedKey=(asset,variant)=>`${asset.id}:${asset.object_path}:${variant}`
 export function peekSignedImage(userId,asset,variant='full'){
  if(!ensureScope(userId)||!asset)return ''
@@ -90,15 +93,15 @@ export async function signedImage(client,userId,asset,variant='full'){
   const options=variants[variant]?{transform:variants[variant]}:undefined
   const {data,error}=await client.storage.from('mesa-images').createSignedUrl(asset.object_path,120,options)
   if(error)throw error
-  if(epoch===generation)bounded(signed,key,{url:data.signedUrl,until:Date.now()+SIGNED_TTL},120)
+  if(epoch===generation&&signed.get(key)?.promise===promise)bounded(signed,key,{url:data.signedUrl,until:Date.now()+SIGNED_TTL},120)
   return epoch===generation?data.signedUrl:''
  })()
  bounded(signed,key,{promise,until:Date.now()+SIGNED_TTL},120)
  try{return await promise}catch(error){if(epoch===generation)signed.delete(key);throw error}
 }
 export function invalidatePrivateAsset(asset,{column,id,slot}={}){
- if(asset?.id){metadata.delete(assetKey(asset.id));for(const key of signed.keys())if(key.startsWith(asset.id+':'))signed.delete(key)}
- if(column&&id&&slot)metadata.delete(metaKey(column,id,slot))
+ if(asset?.id){metadata.delete(assetKey(asset.id));pendingMetadata.delete(assetKey(asset.id));for(const key of signed.keys())if(key.startsWith(asset.id+':'))signed.delete(key)}
+ if(column&&id&&slot){metadata.delete(metaKey(column,id,slot));pendingMetadata.delete(metaKey(column,id,slot))}
 }
 export function invalidateSignedVariant(asset,variant){if(asset)signed.delete(signedKey(asset,variant))}
 export function markImageVariantFailed(asset,variant){if(asset&&variant!=='full'){const key=signedKey(asset,variant);signed.delete(key);bounded(failedTransforms,key,{until:Date.now()+300_000},120)}}

@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import {setPrivateImageScope,clearPrivateImageCache} from '../lib/private-image-cache'
-const AuthContext = createContext(null)
+export const AuthContext = createContext(null)
 export const useAuth = () => useContext(AuthContext)
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null)

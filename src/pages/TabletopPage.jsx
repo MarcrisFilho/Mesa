@@ -12,6 +12,7 @@ import {assetsById,invalidatePrivateAsset,peekAssetById} from '../lib/private-im
 import {createSceneRequestGate,readActiveSceneId,subscribeSceneChanges} from '../lib/tabletop-scene-sync'
 import {errorMessage} from '../lib/utils'
 import {calculateResource} from '../domain/rules/character-calculations'
+import {hydrateCampaignCharacters} from '../lib/campaign-character-links'
 import {clampZoom,mapPoint,wheelCamera,zoomCameraAt} from '../lib/tabletop-camera'
 import DicePanel from '../components/character/DicePanel'
 import './tabletop.css'
@@ -56,10 +57,11 @@ export default function TabletopPage(){
     result(owns?supabase.from('tabletop_scenes').select('*').eq('campaign_id',id).order('sort_order'):supabase.from('tabletop_scenes').select('*').eq('campaign_id',id).eq('status','active')),
     result(supabase.from('campaign_characters').select('id,campaign_id,owner_id,kind,name,sheet_data,revision').eq('campaign_id',id))
    ])
+   const hydrated=await hydrateCampaignCharacters(supabase,characters??[])
    if(request!==generation.current)return true
    const list=ordered(sceneRows??[]),active=list.find(item=>item.status==='active')
    const priorActive=activeSceneRef.current
-   setCampaign(current);setScenes(list);setEntities(characters??[])
+   setCampaign(current);setScenes(list);setEntities(hydrated)
    setSceneId(previous=>owns&&previous&&previous!==priorActive&&list.some(item=>item.id===previous)
     ?previous:active?.id??(owns?list[0]?.id:'')??'')
    activeSceneRef.current=active?.id??''
@@ -102,8 +104,9 @@ export default function TabletopPage(){
    result(supabase.from('tabletop_events').select('id,event_type,created_at').eq('scene_id',sceneId).eq('event_type','token_moved').order('created_at',{ascending:false}).limit(30))
   ])
   if(!current)throw new Error('Cena indisponível.')
+  const hydrated=await hydrateCampaignCharacters(supabase,characters??[])
   if(!sceneGeneration.current.isCurrent(request)||drag.current||currentSceneRef.current!==sceneId)return
-  setScene(current);setTokens(sceneTokens??[]);setEntities(characters??[]);setNpcs(narrativeNpcs??[]);setTabletopEvents(events??[])
+  setScene(current);setTokens(sceneTokens??[]);setEntities(hydrated);setNpcs(narrativeNpcs??[]);setTabletopEvents(events??[])
   setSelected(old=>sceneTokens?.some(item=>item.id===old)?old:'')
   }catch(cause){if(sceneGeneration.current.isCurrent(request))throw cause}
  },[sceneId,id])

@@ -88,7 +88,13 @@ export function createGameActionHandler({ admin, allowedOrigins = [] }) {
       const { data: row, error } = await admin.from(table).select(fields).eq('id', id).single()
       if (error || !row) return reply(404, 'Ficha indisponível.')
 
-      if (personal && row.owner_id !== actor) return reply(403, 'Sem permissão.')
+      if (personal && row.owner_id !== actor) {
+        if (!['admin', 'master'].includes(account.role)) return reply(403, 'Sem permissão.')
+        const { data:links,error:linkError } = await admin.from('campaign_characters').select('campaign_id').eq('source_character_id',personal).eq('owner_id',row.owner_id).eq('link_state','live')
+        if(linkError||!links?.length)return reply(403,'Sem permissão.')
+        const {data:campaigns,error:campaignError}=await admin.from('campaigns').select('id').eq('owner_id',actor).in('id',links.map(link=>link.campaign_id)).limit(1)
+        if(campaignError||!campaigns?.length)return reply(403,'Sem permissão.')
+      }
 
       if (campaignCharacter) {
         const { data: campaign, error: campaignError } = await admin

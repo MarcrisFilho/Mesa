@@ -41,7 +41,10 @@ export function createDiceHandler({admin,allowedOrigins=[],die}){
    if(campaign){const {data:c,error}=await admin.from('campaigns').select('owner_id').eq('id',campaign).single();if(error||!c)return fail(404,'Campanha indisponível.',headers);master=c.owner_id===actor&&['admin','master'].includes(account.role)
     if(!master){const {data:member}=await admin.from('campaign_members').select('user_id').eq('campaign_id',campaign).eq('user_id',actor).maybeSingle();if(!member)return fail(403,'Sem acesso à campanha.',headers)}
    }
-   if(personal){if(campaign)return fail(400,'Escopos incompatíveis.',headers);const {data,error}=await admin.from('characters').select('id,owner_id,name,revision,sheet_data').eq('id',personal).single();if(error||data?.owner_id!==actor)return fail(403,'Ficha indisponível.',headers);row=data}
+   if(personal){const {data,error}=await admin.from('characters').select('id,owner_id,name,revision,sheet_data').eq('id',personal).single();if(error||!data)return fail(403,'Ficha indisponível.',headers)
+    if(campaign){const {data:link,error:linkError}=await admin.from('campaign_characters').select('id').eq('campaign_id',campaign).eq('source_character_id',personal).eq('owner_id',data.owner_id).eq('link_state','live').maybeSingle();if(linkError||!link||(!master&&data.owner_id!==actor))return fail(403,'Ficha indisponível.',headers)}
+    else if(data.owner_id!==actor)return fail(403,'Ficha indisponível.',headers)
+    row=data}
    if(campaignCharacter){if(!campaign)return fail(400,'Informe a campanha.',headers);const {data,error}=await admin.from('campaign_characters').select('id,campaign_id,owner_id,kind,name,revision,sheet_data').eq('id',campaignCharacter).single();if(error||data?.campaign_id!==campaign||(!master&&data.owner_id!==actor))return fail(403,'Ficha indisponível.',headers);row=data}
    if(body.visibility==='master'&&!master||body.visibility==='campaign'&&!campaign||body.visibility==='personal'&&campaign||!['master','campaign','personal'].includes(body.visibility))return fail(403,'Visibilidade inválida.',headers)
    const isCreature=row?.kind==='creature'

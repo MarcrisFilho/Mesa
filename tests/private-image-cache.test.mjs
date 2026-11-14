@@ -42,6 +42,21 @@ test('miniaturas em lote evitam N consultas; retrato pessoal usa o asset selecio
  assert.equal(client.calls.metadata,2)
 })
 
+test('lotes de metadados simultâneos compartilham uma consulta',async()=>{
+ setPrivateImageScope('parallel-batch')
+ const client=fakeClient()
+ const [first,second]=await Promise.all([
+  latestAssets(client,'parallel-batch','campaign_id',['campaign'],'cover'),
+  latestAssets(client,'parallel-batch','campaign_id',['campaign'],'cover')
+ ])
+ assert.equal(first.campaign.id,'cover-new')
+ assert.equal(second.campaign.id,'cover-new')
+ assert.equal(client.calls.metadata,1)
+ const [a,b]=await Promise.all([assetsById(client,'parallel-batch',['portrait']),assetsById(client,'parallel-batch',['portrait'])])
+ assert.equal(a.portrait.id,b.portrait.id)
+ assert.equal(client.calls.metadata,2)
+})
+
 test('expiração, substituição, logout e troca de conta invalidam URLs e listas',async()=>{
  const original=Date.now;let now=1000;Date.now=()=>now
  try{
@@ -85,6 +100,21 @@ test('resposta atrasada de outra conta não repovoa o cache privado',async()=>{
  release({data:{signedUrl:'/old-private-url'},error:null})
  assert.equal(await pending,'')
  assert.equal(peekSignedImage('new-user',rows[0]),'')
+})
+
+test('invalidação durante consulta impede metadados antigos de voltarem ao cache',async()=>{
+ setPrivateImageScope('changed-image')
+ let release
+ const client={from(){const query={select(){return query},in(){return query},then(resolve,reject){return new Promise(done=>{release=done}).then(resolve,reject)}};return query}}
+ const pending=assetsById(client,'changed-image',['portrait'])
+ await Promise.resolve()
+ invalidatePrivateAsset({id:'portrait'})
+ release({data:[rows[2]],error:null})
+ await pending
+ let calls=0
+ const next={from(){calls++;return {select(){return this},in(){return this},then(resolve){return Promise.resolve({data:[],error:null}).then(resolve)}}}}
+ await assetsById(next,'changed-image',['portrait'])
+ assert.equal(calls,1)
 })
 
 test('transformação indisponível volta à URL integral e pré-carregamento é limitado',async()=>{

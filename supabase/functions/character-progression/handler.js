@@ -23,15 +23,22 @@ export function createProgressionHandler({admin,allowedOrigins=[]}){
    const personal=body.character_id??null,campaignCharacter=body.campaign_character_id??null
    if(Boolean(personal)===Boolean(campaignCharacter)||personal&&!uuid.test(personal)||campaignCharacter&&!uuid.test(campaignCharacter))return reply(400,'Ficha inválida.')
    const table=personal?'characters':'campaign_characters',id=personal??campaignCharacter
-   const columns=personal?'id,owner_id,revision,sheet_data,name':'id,owner_id,campaign_id,revision,sheet_data,name'
+   const columns=personal?'id,owner_id,revision,sheet_data,name':'id,owner_id,campaign_id,link_state,revision,sheet_data,name'
    const {data:row,error}=await admin.from(table).select(columns).eq('id',id).single()
    if(error){
     console.error('character-progression: erro ao consultar ficha',error)
     return reply(error.code==='PGRST116'?404:500,error.code==='PGRST116'?'Ficha indisponível.':'Falha ao consultar ficha.')
    }
    if(!row)return reply(404,'Ficha indisponível.')
-   if(personal&&row.owner_id!==actor)return reply(403,'Sem permissão.')
-   if(campaignCharacter){const {data:campaign}=await admin.from('campaigns').select('owner_id').eq('id',row.campaign_id).single();if(campaign?.owner_id!==actor||!['admin','master'].includes(account.role))return reply(403,'Apenas o mestre pode evoluir a ficha da campanha.')}
+   if(personal&&row.owner_id!==actor){
+    if(!['admin','master'].includes(account.role))return reply(403,'Sem permissão.')
+    const {data:links,error:linkError}=await admin.from('campaign_characters').select('campaign_id').eq('source_character_id',personal).eq('owner_id',row.owner_id).eq('link_state','live')
+    if(linkError||!links?.length)return reply(403,'Sem permissão.')
+    const {data:campaigns,error:campaignError}=await admin.from('campaigns').select('id').eq('owner_id',actor).in('id',links.map(link=>link.campaign_id)).limit(1)
+    if(campaignError||!campaigns?.length)return reply(403,'Sem permissão.')
+   }
+   if(campaignCharacter){const {data:campaign}=await admin.from('campaigns').select('owner_id').eq('id',row.campaign_id).single();const master=campaign?.owner_id===actor&&['admin','master'].includes(account.role)
+    if(!master){if(row.link_state!=='legacy'||row.owner_id!==actor)return reply(403,'Ficha indisponível.');const {data:membership}=await admin.from('campaign_members').select('user_id').eq('campaign_id',row.campaign_id).eq('user_id',actor).maybeSingle();if(!membership)return reply(403,'Ficha indisponível.')}}
    const {data:prior}=await admin.from('progression_events').select('*').eq('actor_id',actor).eq('command_id',body.command_id).maybeSingle()
    if(prior)return prior.request_hash===hash?reply(200,null,prior):reply(409,'Comando reutilizado com outro pedido.')
    if(!validateDocument('sheet',row.sheet_data))return reply(422,'Ficha incompatível.')
