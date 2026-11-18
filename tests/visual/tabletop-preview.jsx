@@ -1,0 +1,23 @@
+import React from 'react'
+import {createRoot} from 'react-dom/client'
+import {ArrowLeft,BookOpen,ChevronRight,Layers3,UserRound} from 'lucide-react'
+import DicePanel from '../../src/components/character/DicePanel.jsx'
+import '../../src/styles.css'
+import '../../src/theme.css'
+import '../../src/pages/tabletop.css'
+
+const role=new URLSearchParams(location.search).get('role')==='player'?'player':'master'
+const members=[
+ {name:'Cauã Vilela',pv:24,pvMax:30,pe:10,peMax:16,san:38,sanMax:45,tone:'#5a514c'},
+ {name:'Mammon',pv:16,pvMax:28,pe:12,peMax:14,san:20,sanMax:35,tone:'#474c55'},
+ {name:'Viktor',pv:30,pvMax:30,pe:7,peMax:12,san:29,sanMax:38,tone:'#50504b'},
+ {name:'Wilian',pv:11,pvMax:25,pe:15,peMax:18,san:18,sanMax:40,tone:'#514954'},
+]
+const history=[23,17,21,14,8].map((total,index)=>({id:index,created_at:new Date().toISOString(),result:{name:['Cauã Vilela · Reflexos','Mammon · Força','Viktor · Luta','Wilian · Ocultismo','Cauã Vilela · 2d6'][index],total,dice:[],numbers:[],bonus:0,selection:'all',expression:'1d20',details:{}}}))
+const client={
+ from:()=>{const query={select:()=>query,order:()=>query,limit:()=>query,eq:()=>query,is:()=>query,then:resolve=>resolve({data:history,error:null})};return query},
+ channel:()=>{const channel={on:()=>channel,subscribe:()=>channel};return channel},removeChannel:async()=>{},functions:{invoke:async()=>({data:null,error:new Error('Prévia visual')})}
+}
+function Card({member}){return <article className="tt-member"><div className="tt-member-head"><div className="tt-member-photo" style={{background:`linear-gradient(145deg,${member.tone},#1b1b1e)`}}><UserRound size={38}/></div><div><strong>{member.name}</strong>{member.pv<member.pvMax/2&&<small>Ferido</small>}</div></div><div className="tt-member-stats">{[['pv','PV',member.pv,member.pvMax],['pe','PE',member.pe,member.peMax],['san','SAN',member.san,member.sanMax]].map(([key,label,current,max])=><div className={'tt-stat tt-stat-'+key} key={key}><span>{label}</span><div className="tt-stat-track"><i style={{width:`${100*current/max}%`}}/></div><b>{current}/{max}</b></div>)}</div></article>}
+function Preview(){return <div className="shell shell-tabletop shell-plain"><div className="workspace"><header className="topbar"><a className="brand" href="#"><img src="/assets/branding/mesa-logo.svg" alt="MESA"/></a><nav className="top-nav" aria-label="Navegação principal"><a className="side-link" href="#">Personagens</a>{role==='master'&&<a className="side-link active" href="#">Campanhas</a>}<a className="side-link" href="#">Criações</a></nav><span className="account-name">{role==='master'?'Mestre':'Jogador'}</span></header><aside className="scene-panel"><div className="tt-sidebar-layout"><section className="tt-team"><div className="sidebar-kicker">EQUIPE <span>4</span></div><div className="tt-team-list">{members.map(member=><Card key={member.name} member={member}/>)}</div></section>{role==='player'&&<section className="tt-my-character"><div className="sidebar-kicker">MEU PERSONAGEM</div><div className="tt-my-row"><strong>Cauã Vilela</strong><div className="tt-my-actions"><a href="#"><BookOpen size={15}/> Abrir ficha</a><button><Layers3 size={15}/> Meus tokens</button><button>Selecionar</button><button>Remover</button></div><div className="tt-appearance"><button>Exploração</button><button>Ritual</button></div></div></section>}</div></aside><main className="workspace-main"><div className="tt-page"><header className="tt-header"><a className="back-link" href="#"><ArrowLeft size={17}/> Campanha</a><span className="tt-header-divider"/><span className="tt-campaign-name">O Último Sinal</span><strong className="tt-scene-title">Arquivo Morto</strong></header><div className="tt-main"><div className="tt-stage"><div className="tt-viewport"><div className="tt-world" style={{width:'76%',height:'78%',maxWidth:900,background:'#181818',overflow:'hidden'}}><img className="tt-map" src="/assets/backgrounds/ordem-paranormal-mural.webp" alt="Mapa de exemplo"/></div></div><aside className="tt-right-sidebar"><div className="tt-right-heading"><strong>MESA DE JOGO</strong><button aria-label="Recolher painel"><ChevronRight size={22}/></button></div><nav className="tt-right-nav">{['Ferramentas','Tokens','Rolar dados','Combate',...(role==='master'?['Cenas']:[])].map(label=><button key={label} className={label==='Rolar dados'?'pressed':''} disabled={label==='Combate'}>{label}</button>)}</nav><div className="tt-side-content"><section className="tt-drawer"><DicePanel client={client} campaignId="preview" master={role==='master'} tabletop/></section></div></aside></div></div></div></main></div></div>}
+createRoot(document.getElementById('root')).render(<Preview/>)
