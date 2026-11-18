@@ -9,14 +9,14 @@ export default function CharacterPortrait({client,target,selectedId,committedId,
  const [assets,setAssets]=useState([]),[uploadedAsset,setUploadedAsset]=useState(null),[previewBlob,setPreviewBlob]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const lock=useRef(false),[column,id]=Object.entries(target)[0]
  const load=useCallback(async()=>{
-  const {data,error}=await client.from('media_assets').select('*').eq(column,id).eq('slot','portrait').order('created_at',{ascending:false})
+  const {data,error}=await client.from('media_assets').select('id,object_path,byte_size,created_at,slot').eq(column,id).eq('slot','portrait').order('created_at',{ascending:false})
   if(error)throw error;setAssets(data??[])
  },[client,column,id])
  useEffect(()=>{load().catch(e=>setError(e.message))},[load])
  async function run(action){if(lock.current)return;lock.current=true;setBusy(true);setError('');try{await action();await load()}catch(e){setError(e.message)}finally{lock.current=false;setBusy(false)}}
  const select=(id,immediate=false)=>change(d=>moduleValue(d.sheet_data,'mesa_editor_v1',{portrait_asset_id:id}),{immediate})
- async function uploadPrepared({blob}){if(lock.current)throw new Error('Aguarde a operação atual.');lock.current=true;setBusy(true);setError('')
-  try{const asset=await uploadPortrait(client,target,blob);setUploadedAsset(asset);setPreviewBlob(blob);select(asset.id,true);await load()}catch(e){setError(e.message);throw e}finally{lock.current=false;setBusy(false)}}
+ async function uploadPrepared(prepared){if(lock.current)throw new Error('Aguarde a operação atual.');lock.current=true;setBusy(true);setError('')
+  try{const asset=await uploadPortrait(client,target,prepared);setUploadedAsset(asset);setPreviewBlob(prepared.blob);select(asset.id,true);await load()}catch(e){setError(e.message);throw e}finally{lock.current=false;setBusy(false)}}
  const selected=assets.find(a=>a.id===selectedId)??(uploadedAsset?.id===selectedId?uploadedAsset:null)
  return <section className="character-portrait"><div className="portrait-frame"><PrivateImage asset={selected} pendingBlob={uploadedAsset?.id===selectedId?previewBlob:null} onPreviewLoaded={()=>setPreviewBlob(null)} alt="Retrato do personagem" fallback={<><UserRound size={54} strokeWidth={1}/><span>Sem retrato</span></>}/></div>
   {error&&<p className="notice notice-error" role="alert">{error}</p>}

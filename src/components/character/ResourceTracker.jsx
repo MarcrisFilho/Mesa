@@ -1,13 +1,14 @@
-import { useState } from 'react'
+import { useMemo,useState } from 'react'
 import { Heart,Flame,Brain,Settings2,Plus } from 'lucide-react'
 import { calculateResource } from '../../domain/rules/character-calculations'
 import { resourcePercent } from '../../domain/rules/resource-bar.js'
 import { ATTRIBUTES } from '../../domain/rules/registry'
 import { CheckField,NumberField,SelectField,TextField,moduleValue } from './Fields'
-export default function ResourceTracker({sheet,change,report,instances=[],onAction,displayValues={},actionEnabled=false,configEditable=false}) {
+export default function ResourceTracker({sheet,calculationKey=sheet,change,report,instances=[],onAction,displayValues={},actionEnabled=false,configEditable=false}) {
  const [amounts,setAmounts]=useState({}),[targets,setTargets]=useState({}),[newKey,setNewKey]=useState(''),[reason,setReason]=useState({})
  const submit=(key,delta,why,onConfirmed)=>{if(!actionEnabled||!Number.isFinite(delta)||delta===0)return;try{onAction(key,delta,why);onConfirmed?.()}catch(e){report(e.message)}}
  const keys=[...new Set(['pv','pe','sanidade',...Object.keys(sheet.resources)])]
+ const calculations=useMemo(()=>Object.fromEntries(keys.map(key=>[key,calculateResource(sheet,key,instances)])),[calculationKey])
  const configure=(key,patch)=>change(d=>{
   const resource=d.sheet_data.resources[key]??{current:null,max:null}
   d.sheet_data.resources[key]=resource
@@ -19,7 +20,7 @@ export default function ResourceTracker({sheet,change,report,instances=[],onActi
   if(!/^[a-z][a-z0-9_]{0,39}$/.test(newKey)||['constructor','prototype','__proto__'].includes(newKey)||Object.hasOwn(sheet.resources,newKey))return report('Identificador inválido ou já utilizado.')
   update(newKey,{current:null,max:null});setNewKey('')
  }}><Plus size={14} aria-hidden="true"/> Adicionar recurso</button></div></details></div>{keys.map(key=>{
-  const r=sheet.resources[key]??{},c=sheet.modules[`resource_${key}`]??{},calc=calculateResource(sheet,key,instances),exact=Object.hasOwn(amounts,key)?amounts[key]:1,target=targets[key],current=displayValues[key]??r.current
+  const r=sheet.resources[key]??{},c=sheet.modules[`resource_${key}`]??{},calc=calculations[key],exact=Object.hasOwn(amounts,key)?amounts[key]:1,target=targets[key],current=displayValues[key]??r.current
   return <div className={`resource-tracker resource-${key} ${['pv','pe','sanidade'].includes(key)?'':'resource-extra'}`} key={key}>
    <div className="resource-title"><strong>{key==='pv'?<Heart size={16}/>:key==='pe'?<Flame size={16}/>:key==='sanidade'?<Brain size={16}/>:null} {r.label||({pv:'PV',pe:'PE',sanidade:'SAN'}[key]??key)}</strong><span><b>{current??'—'}</b><small> / {calc.effective??'—'}</small></span></div>
    <div className="resource-bar" role="progressbar" aria-label={r.label||key} aria-valuenow={Number.isFinite(current)?current:undefined} aria-valuemin={0} aria-valuemax={Number.isFinite(calc.effective)?Math.max(0,calc.effective):undefined}><div className="resource-bar-fill" style={{width:`${resourcePercent(current,calc.effective)}%`}}/></div>

@@ -1,3 +1,4 @@
+import {uploadPrivateAsset} from './image-upload.js'
 export const MAX_IMAGE_BYTES=5*1024*1024
 export function validateImageFile(file,bytes,maxBytes=MAX_IMAGE_BYTES) {
  if(!file.size||file.size>maxBytes) throw new Error('A imagem excede o limite de tamanho permitido.')
@@ -19,24 +20,25 @@ export async function preparePortrait(file) {
   return blob
  } finally {bitmap.close()}
 }
-export async function uploadPortrait(client,target,blob) {
+export async function uploadPortrait(client,target,prepared) {
+ const blob=prepared?.blob??prepared
  validateImageFile(blob,new Uint8Array(await blob.slice(0,12).arrayBuffer()))
  const {data:asset,error}=await client.from('media_assets').insert({...target,slot:'portrait',mime_type:blob.type,byte_size:blob.size,visibility:'target'}).select('*').single()
  if(error) throw error
- const result=await client.storage.from('mesa-images').upload(asset.object_path,blob,{contentType:blob.type,upsert:false})
- if(result.error) {
+ let uploaded
+ try{uploaded=await uploadPrivateAsset(client,asset,prepared)}catch {
   // Keep the reservation: the request might have succeeded before a network failure.
   throw new Error('Upload não confirmado. A reserva foi mantida para recuperação; recarregue os retratos antes de tentar novamente.')
  }
- return asset
+ return uploaded
 }
-export async function uploadCharacterToken(client,target,blob) {
+export async function uploadCharacterToken(client,target,prepared) {
+ const blob=prepared?.blob??prepared
  validateImageFile(blob,new Uint8Array(await blob.slice(0,12).arrayBuffer()))
  const {data:asset,error}=await client.from('media_assets').insert({...target,slot:'token',mime_type:blob.type,byte_size:blob.size,visibility:'private'}).select('*').single()
  if(error)throw error
- const result=await client.storage.from('mesa-images').upload(asset.object_path,blob,{contentType:blob.type,upsert:false})
- if(result.error)throw new Error('Upload não confirmado. A reserva foi mantida para conferência; recarregue as imagens antes de tentar novamente.')
- return asset
+ try{return await uploadPrivateAsset(client,asset,prepared)}
+ catch{throw new Error('Upload não confirmado. A reserva foi mantida para conferência; recarregue as imagens antes de tentar novamente.')}
 }
 export async function removePortrait(client,asset) {
  const result=await client.storage.from('mesa-images').remove([asset.object_path])

@@ -7,7 +7,7 @@ const reset={zoom:1,x:0,y:0}
 
 export default function ImageUploadEditor({profile='other',label='Selecionar imagem',disabled=false,onConfirm,onCancel}){
  const settings=imageProfile(profile)
- const [bitmap,setBitmap]=useState(null),[mode,setMode]=useState(settings.mode),[view,setView]=useState(reset)
+ const [bitmap,setBitmap]=useState(null),[source,setSource]=useState(null),[mode,setMode]=useState(settings.mode),[view,setView]=useState(reset)
  const [busy,setBusy]=useState(false),[error,setError]=useState('')
  const dialog=useRef(null),preview=useRef(null),drag=useRef(null)
  const frame=bitmap?imageFrame(bitmap.width,bitmap.height,profile,mode):null
@@ -29,19 +29,19 @@ export default function ImageUploadEditor({profile='other',label='Selecionar ima
  async function choose(file){
   if(!file)return
   setError('');setBusy(true)
-  try{const decoded=await decodeImage(file);try{imageFrame(decoded.width,decoded.height,profile,settings.mode)}catch(cause){decoded.close();throw cause}setMode(settings.mode);setView(reset);setBitmap(decoded)}
+  try{const decoded=await decodeImage(file);try{imageFrame(decoded.width,decoded.height,profile,settings.mode)}catch(cause){decoded.close();throw cause}setSource(file);setMode(settings.mode);setView(reset);setBitmap(decoded)}
   catch(cause){setError(cause.message)}
   finally{setBusy(false)}
  }
- function cancel(){setBitmap(null);setError('');onCancel?.()}
+ function cancel(){setBitmap(null);setSource(null);setError('');onCancel?.()}
  async function confirm(){
   if(!bitmap||busy)return
   setBusy(true);setError('')
   let prepared
-  try{prepared=await exportImage(bitmap,profile,mode,view)}
+  try{prepared=await exportImage(bitmap,profile,mode,view,source)}
   catch(cause){setError(cause.message);setBusy(false);return}
-  try{await onConfirm(prepared);setBitmap(null)}
-  catch(cause){setError(cause.message);setBitmap(null)}
+  try{await onConfirm(prepared);setBitmap(null);setSource(null)}
+  catch(cause){setError(cause.message);setBitmap(null);setSource(null)}
   finally{setBusy(false)}
  }
  function startDrag(event){

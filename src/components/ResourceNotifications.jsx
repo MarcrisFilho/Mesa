@@ -16,10 +16,11 @@ export default function ResourceNotifications(){
    if(seen.current.size>300)seen.current=new Set((data??[]).map(row=>row.id))
    if(fresh.length)setToasts(old=>[...old,...fresh].slice(-5))}
   const changed=()=>{clearTimeout(timer);timer=setTimeout(refresh,250)}
-  void refresh();const channel=supabase.channel(`mesa-resource-notices-${user.id}`)
+  const channel=supabase.channel(`mesa-resource-notices-${user.id}`)
    .on('postgres_changes',{event:'INSERT',schema:'public',table:'game_actions'},changed)
-   .subscribe();const polling=setInterval(changed,10000)
-  return()=>{alive=false;clearTimeout(timer);clearInterval(polling);supabase.removeChannel(channel);ready.current=false;seen.current.clear()}
+   .subscribe(status=>{if(status==='SUBSCRIBED')changed()})
+  window.addEventListener('focus',changed);window.addEventListener('online',changed)
+  return()=>{alive=false;clearTimeout(timer);window.removeEventListener('focus',changed);window.removeEventListener('online',changed);supabase.removeChannel(channel);ready.current=false;seen.current.clear()}
  },[user?.id,account?.active,account?.must_change_password])
  useEffect(()=>{if(!toasts.length)return;const timer=setTimeout(()=>setToasts(rows=>rows.slice(1)),6500);return()=>clearTimeout(timer)},[toasts])
  if(!toasts.length)return null

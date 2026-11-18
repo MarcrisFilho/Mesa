@@ -1,16 +1,17 @@
-import { useRef,useState } from 'react'
+import { useMemo,useRef,useState } from 'react'
 import { ChevronDown,Dices,Settings2,Plus } from 'lucide-react'
 import { basicSkills } from '../../domain/character-sheet'
 import { ATTRIBUTES,TRAINING,RULE_SOURCES } from '../../domain/rules/registry'
 import { skillTotal } from '../../domain/rules/character-calculations'
 import { applicableOriginEffects,originTraining } from '../../domain/rules/origin'
 import { NumberField,SelectField,TextField,moduleValue } from './Fields'
-export default function SkillsTable({sheet,change,editable,instances=[],client,target,campaignId,beforeRoll,onRoll}) {
+export default function SkillsTable({sheet,calculationKey=sheet,change,editable,instances=[],client,target,campaignId,beforeRoll,onRoll}) {
  const [search,setSearch]=useState(''),[expanded,setExpanded]=useState({}),[rolling,setRolling]=useState(''),[contexts,setContexts]=useState({}),[error,setError]=useState('')
  const lock=useRef(false),commands=useRef({})
  const update=(id,patch)=>change(d=>{Object.assign(d.sheet_data.skills.find(s=>s.id===id),patch)})
  async function roll(skill){if(lock.current)return;lock.current=true;const commandId=commands.current[skill.id]??crypto.randomUUID();commands.current[skill.id]=commandId;setRolling(skill.id);setError('');onRoll?.({pending:true,name:skill.name,type:'skill'});try{await beforeRoll?.();const {data,error}=await client.functions.invoke('dice-roll',{body:{command_id:commandId,type:'skill',...target,campaign_id:campaignId??undefined,visibility:campaignId?'campaign':'personal',skill_id:skill.id,contexts:contexts[skill.id]??[]}});if(error)throw error;if(!data?.result)throw Error('Resultado não confirmado.');delete commands.current[skill.id];onRoll?.({roll:data})}catch(e){const message=e.message||'Rolagem indisponível. Consulte o histórico antes de repetir.';setError(message);onRoll?.({error:message})}finally{setRolling('');lock.current=false}}
  const visible=sheet.skills.filter(s=>s.name.toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR')))
+ const calculations=useMemo(()=>Object.fromEntries(sheet.skills.map(skill=>[skill.id,skillTotal(sheet,skill,contexts[skill.id]??[],instances)])),[calculationKey,contexts])
  return <section className="sheet-section skills-panel"><div className="section-heading-inline"><h2>Perícias <small>({sheet.skills.length})</small></h2><details className="skill-settings"><summary aria-label="Configurar lista de perícias"><Settings2 size={16}/></summary><fieldset disabled={!editable}><SelectField label="Bônus de treinamento" value={sheet.modules.mesa_editor_v1?.skill_rules??'manual'} onChange={v=>change(d=>moduleValue(d.sheet_data,'mesa_editor_v1',{skill_rules:v}))}><option value="manual">Manual · usar bônus-base</option><option value="community-training-2026-11">0 / 5 / 10 / 15 · referência comunitária</option></SelectField>
   <div className="btn-row"><button type="button" className="btn btn-outline" onClick={()=>change(d=>{d.sheet_data.skills=basicSkills(d.sheet_data.skills)})}>Adicionar lista básica</button><button type="button" className="btn btn-outline" onClick={()=>change(d=>{d.sheet_data.skills.push({id:`skill_${crypto.randomUUID().replaceAll('-','')}`,name:'Nova perícia',attribute:'intellect',training:'untrained',bonus:0,penalty:0,modifiers:[]})})}><Plus size={13}/> Personalizada</button></div></fieldset>
   <p className="hint">Rolagem: maior d20 por ponto de atributo; atributo 0 usa o menor de 2d20. Efeitos declarativos válidos usam o mesmo cálculo exibido.</p><a className="hint" href={RULE_SOURCES.sheet} target="_blank" rel="noreferrer">Referência da lista básica</a></details></div>
@@ -18,7 +19,7 @@ export default function SkillsTable({sheet,change,editable,instances=[],client,t
   {error&&<p role="alert" className="notice notice-error">{error}</p>}
   <div className="skills-column-head" aria-hidden="true"><span>Perícia</span><span>Atr.</span><span>Bônus</span><span>Grau</span><span/></div>
   {visible.map(skill=>{
-   const calc=skillTotal(sheet,skill,contexts[skill.id]??[],instances),trained=originTraining(sheet,skill)||skill.training!=='untrained',open=Boolean(expanded[skill.id]),conditional=applicableOriginEffects(sheet,skill).filter(e=>e.context)
+   const calc=calculations[skill.id],trained=originTraining(sheet,skill)||skill.training!=='untrained',open=Boolean(expanded[skill.id]),conditional=applicableOriginEffects(sheet,skill).filter(e=>e.context)
    const grade=trained&&skill.training==='untrained'?'trained':skill.training
    const abbr=ATTRIBUTES.find(([key])=>key===skill.attribute)?.[1]??'?'
    return <div className={`skill-item training-${grade}`} key={skill.id}>

@@ -23,15 +23,20 @@ export function createDiceHandler({admin,allowedOrigins=[],die}){
    if(!token)return fail(401,'Autenticação necessária.',headers)
    const {data:auth,error:authError}=await admin.auth.getUser(token)
    if(authError||!auth?.user)return fail(401,'Sessão inválida.',headers)
-   const actor=auth.user.id,{data:account,error:accountError}=await admin.from('managed_accounts').select('active,must_change_password,role').eq('user_id',actor).single()
-   if(accountError||!account?.active||account.must_change_password)return fail(403,'Conta indisponível.',headers)
+   const actor=auth.user.id
    const raw=await req.text();if(raw.length>8192)return fail(400,'Pedido muito grande.',headers)
    const body=JSON.parse(raw),keys=Object.keys(body).sort()
    if(keys.some(k=>!['command_id','type','character_id','campaign_character_id','campaign_id','visibility','skill_id','attack_id','expression','contexts','critical_attack_roll_id','include_damage','expected_revision'].includes(k))||!uuid.test(body.command_id)||!['manual','skill','attack','damage'].includes(body.type)||body.contexts!==undefined&&(!Array.isArray(body.contexts)||body.contexts.length>10||body.contexts.some(x=>typeof x!=='string'||x.length>100)))return fail(400,'Pedido inválido.',headers)
    if(body.critical_attack_roll_id!==undefined&&(body.type!=='damage'||!uuid.test(body.critical_attack_roll_id)))return fail(400,'Crítico inválido.',headers)
    if(body.include_damage!==undefined&&(body.type!=='attack'||body.include_damage!==true))return fail(400,'Ação de ataque inválida.',headers)
-   const hash=await digest(body)
-   const {data:prior,error:priorError}=await admin.from('dice_rolls').select('*').eq('actor_id',actor).eq('command_id',body.command_id).maybeSingle()
+   const [accountResult,hash,priorResult]=await Promise.all([
+    admin.from('managed_accounts').select('active,must_change_password,role').eq('user_id',actor).single(),
+    digest(body),
+    admin.from('dice_rolls').select('*').eq('actor_id',actor).eq('command_id',body.command_id).maybeSingle()
+   ])
+   const {data:account,error:accountError}=accountResult
+   if(accountError||!account?.active||account.must_change_password)return fail(403,'Conta indisponível.',headers)
+   const {data:prior,error:priorError}=priorResult
    if(priorError)return fail(503,'Histórico indisponível. Consulte antes de repetir.',headers)
    if(prior)return prior.request_hash===hash?new Response(JSON.stringify(prior),{status:200,headers}):fail(409,'Comando já usado com outro pedido.',headers)
    const personal=body.character_id??null,campaignCharacter=body.campaign_character_id??null,campaign=body.campaign_id??null

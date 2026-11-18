@@ -1,5 +1,11 @@
 import { changeCurrent } from '../domain/rules/character-calculations.js'
 const sameSheetContent=(a,b)=>a.name===b.name&&a.concept===b.concept&&a.notes===b.notes&&JSON.stringify(a.sheet_data)===JSON.stringify(b.sheet_data)
+const withoutResourceCurrents=row=>{
+ const sheet=structuredClone(row.sheet_data)
+ for(const resource of Object.values(sheet.resources??{}))if(resource)delete resource.current
+ return JSON.stringify([row.name,row.concept,row.notes,sheet])
+}
+const resourceOnlyChange=(a,b)=>withoutResourceCurrents(a)===withoutResourceCurrents(b)
 
 // One writer per open sheet. Field snapshots and resource commands share a queue;
 // each resource retry keeps its command ID so an uncertain response stays idempotent.
@@ -60,9 +66,25 @@ export class SheetWriteCoordinator {
     }
    } else {
     const op=this.queue[0]
-    const result=await this.act(op)
+    let result
+    try{result=await this.act(op)}catch(cause){
+     // A resposta pode ter se perdido após o commit, ou outra sessão pode
+     // ter avançado a revisão. O mesmo ID torna o reenvio seguro.
+     let latest
+     try{latest=await this.load()}catch{throw cause}
+     if(latest.revision<=this.base.revision)throw cause
+     if(!this.rebase(latest))throw new Error(this.error)
+     result=await this.act(op)
+    }
     if(!result?.id)throw new Error('Ação não confirmada. Tente novamente com o mesmo comando.')
-    const saved=await this.load()
+    const current=this.base.sheet_data.resources?.[op.key]?.current
+    const revision=Number(result.resulting_revision)
+    const canPatch=Number.isSafeInteger(revision)&&revision===this.base.revision+1
+     &&Number(result.before_value)===current&&Number.isFinite(Number(result.after_value))
+    const saved=canPatch?{
+     ...this.base,revision,sheet_data:{...this.base.sheet_data,resources:{...this.base.sheet_data.resources,
+      [op.key]:{...this.base.sheet_data.resources[op.key],current:Number(result.after_value)}}}
+    }:await this.load()
     if(!saved)throw new Error('Ação confirmada, mas a ficha não pôde ser recarregada.')
     const prior=this.base
     this.base=saved
@@ -76,7 +98,7 @@ export class SheetWriteCoordinator {
     this.queue.shift()
    }
    if(!this.conflict)this.error=''
-  } catch(cause) { this.fail(cause.message??'Não foi possível salvar.',cause.name==='RevisionConflict') }
+  } catch(cause) { this.fail(cause.message??'Não foi possível salvar.',this.conflict||cause.name==='RevisionConflict') }
   finally {
    this.busy=false;this.emit()
    if(!this.blocked&&!this.conflict&&(this.dirty||this.queue.length))this.schedule(0)
@@ -93,7 +115,15 @@ export class SheetWriteCoordinator {
  rebase(saved) {
   if(saved.revision<=this.base.revision)return true
   if(!sameSheetContent(saved,this.base)) {
-   if(this.dirty||this.queue.length||this.busy){this.fail('A ficha mudou em outra sessão. Exporte o rascunho e recarregue para comparar.',true);return false}
+   if(this.dirty||this.queue.length||this.busy){
+    if(!resourceOnlyChange(saved,this.base)||Object.keys(saved.sheet_data.resources??{}).some(key=>
+     this.draft.sheet_data.resources?.[key]?.current!==this.base.sheet_data.resources?.[key]?.current)){
+     this.fail('A ficha mudou em outra sessão. Exporte o rascunho e recarregue para comparar.',true);return false
+    }
+    for(const [key,resource] of Object.entries(saved.sheet_data.resources??{}))
+     this.draft.sheet_data.resources[key].current=resource.current
+    this.base=saved;this.emit();return true
+   }
    this.base=saved;this.draft=this.adapt(saved);this.emit();return true
   }
   this.base=saved

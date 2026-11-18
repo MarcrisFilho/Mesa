@@ -65,20 +65,48 @@ export function drawImageFrame(canvas,bitmap,frame,view={}){
 }
 
 const toBlob=(canvas,type,quality)=>new Promise(resolve=>canvas.toBlob(resolve,type,quality))
-export async function exportImage(bitmap,profileName,mode,view={}){
+const thumbnailWidth={cover:460,portrait:240,token:320,creation:200,clue:320,other:320}
+async function createThumbnail(canvas,profileName){
+ const limit=thumbnailWidth[profileName]
+ if(!limit)return null
+ const thumb=document.createElement('canvas'),scale=Math.min(1,limit/Math.max(canvas.width,canvas.height))
+ thumb.width=Math.max(1,Math.round(canvas.width*scale));thumb.height=Math.max(1,Math.round(canvas.height*scale))
+ try{
+  const context=thumb.getContext('2d');if(!context)return null
+  context.imageSmoothingEnabled=true;context.imageSmoothingQuality='high'
+  context.drawImage(canvas,0,0,thumb.width,thumb.height)
+  for(const quality of [.78,.65,.5]){
+   const blob=await toBlob(thumb,'image/webp',quality)
+   if(blob?.type==='image/webp'&&blob.size>0&&blob.size<=64*1024)return blob
+  }
+  return null
+ }finally{thumb.width=0;thumb.height=0}
+}
+export async function exportImage(bitmap,profileName,mode,view={},source=null){
  const profile=imageProfile(profileName),frame=imageFrame(bitmap.width,bitmap.height,profileName,mode)
  const canvas=document.createElement('canvas')
  canvas.width=frame.width;canvas.height=frame.height
  try{
   drawImageFrame(canvas,bitmap,frame,view)
-  const formats=profile.transparency
-   ?[['image/png'],['image/webp',.9],['image/webp',.78],['image/webp',.65]]
+  if(profileName==='map'&&source&&source.size<=MAX_IMAGE_BYTES&&frame.width===bitmap.width&&frame.height===bitmap.height)
+   return {blob:source,width:frame.width,height:frame.height,thumbnail:null}
+  const formats=profileName==='map'
+   ?[['image/png'],['image/webp',.92],['image/webp',.85],['image/webp',.78]]
+   :profile.transparency?[['image/png'],['image/webp',.9],['image/webp',.78],['image/webp',.65]]
    :[['image/webp',.9],['image/webp',.78],['image/webp',.65]]
+  const candidates=[]
   for(const [type,quality] of formats){
    const blob=await toBlob(canvas,type,quality)
    if(!blob||blob.size<1||blob.size>MAX_IMAGE_BYTES)continue
-   try{validateImageFile(blob,new Uint8Array(await blob.slice(0,12).arrayBuffer()));return {blob,width:frame.width,height:frame.height}}
+   try{validateImageFile(blob,new Uint8Array(await blob.slice(0,12).arrayBuffer()));candidates.push(blob)}
    catch{/* formato não suportado pelo navegador; tentar outro */ }
+   if(profileName==='map'&&candidates.length)break
+   if(type==='image/webp'&&candidates.some(candidate=>candidate.type==='image/webp'))break
+  }
+  if(candidates.length){
+   const png=candidates.find(blob=>blob.type==='image/png'),webp=candidates.find(blob=>blob.type==='image/webp')
+   const blob=png&&(!webp||png.size<=webp.size*1.1)?png:webp??png
+   return {blob,width:frame.width,height:frame.height,thumbnail:await createThumbnail(canvas,profileName).catch(()=>null)}
   }
   throw new Error('Não foi possível gerar a imagem dentro do limite de 5 MiB.')
  }finally{canvas.width=0;canvas.height=0}

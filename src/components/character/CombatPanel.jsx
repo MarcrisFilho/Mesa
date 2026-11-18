@@ -7,14 +7,14 @@ import { NumberField, SelectField, TextField, moduleValue } from './Fields'
 
 const damageLabel = attack => attack.damage?.map(d => `${d.count}d${d.sides}${d.modifier ? `${d.modifier > 0 ? '+' : ''}${d.modifier}` : ''}`).join(' + ') || 'Dano manual'
 
-export default function CombatPanel({ sheet, change, instances = [], client, target, campaignId, beforeRoll, onRoll }) {
- const attacks = useMemo(()=>[...combatAttacks(sheet, instances), ...(sheet.combat.attacks ?? []).map(attack => findCombatAttack(sheet, instances, attack.id))],[sheet,instances])
- const sources=useMemo(()=>collectEffectSources(sheet,instances),[sheet,instances])
+export default function CombatPanel({ sheet, calculationKey=sheet, change, instances = [], client, target, campaignId, beforeRoll, onRoll }) {
+ const attacks = useMemo(()=>[...combatAttacks(sheet, instances), ...(sheet.combat.attacks ?? []).map(attack => findCombatAttack(sheet, instances, attack.id))],[calculationKey])
+ const sources=useMemo(()=>collectEffectSources(sheet,instances),[calculationKey])
  const modifiers=useMemo(()=>Object.fromEntries(attacks.map(attack=>{
   const attackContext=effectContext(sheet,{tags:attack.kind?[attack.kind]:[],triggers:attack.kind?[attack.kind]:[]})
   return [attack.id,{hit:attack.kind?resolveEffects({base:0,target:{kind:'attack',key:attack.kind},rules:sheet.rules,sources,context:attackContext}).value:0,
    damage:attack.kind?resolveEffects({base:0,target:{kind:'damage',key:attack.kind},rules:sheet.rules,sources,context:attackContext}).value:0}]
- })),[attacks,sheet,sources])
+ })),[attacks,calculationKey,sources])
  const [rolling, setRolling] = useState(''), [error, setError] = useState('')
  const command = useRef({}),rollLock=useRef(false)
  async function roll(type, attack) {

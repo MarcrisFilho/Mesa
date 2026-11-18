@@ -35,7 +35,7 @@ export async function latestAsset(client,userId,column,id,slot){
  if(cached)return cached.promise??cached.value
  const epoch=generation
  const promise=(async()=>{
-  const {data,error}=await client.from('media_assets').select('id,object_path,mime_type,byte_size').eq(column,id).eq('slot',slot).order('created_at',{ascending:false}).limit(1)
+  const {data,error}=await client.from('media_assets').select('id,object_path,mime_type,byte_size,thumbnail_data').eq(column,id).eq('slot',slot).order('created_at',{ascending:false}).limit(1)
   if(error)throw error
   const value=data?.[0]??null
   if(epoch===generation&&metadata.get(key)?.promise===promise)bounded(metadata,key,{value,until:Date.now()+META_TTL},250)
@@ -49,7 +49,7 @@ export async function latestAssets(client,userId,column,ids,slot){
  const unique=[...new Set(ids.filter(Boolean))],missing=unique.filter(id=>peekLatestAsset(userId,column,id,slot)===undefined&&!pendingMetadata.has(metaKey(column,id,slot)))
  if(missing.length){
   const epoch=generation
-  const promise=(async()=>{const {data,error}=await client.from('media_assets').select('id,object_path,mime_type,byte_size,created_at,'+column).eq('slot',slot).in(column,missing).order('created_at',{ascending:false})
+  const promise=(async()=>{const {data,error}=await client.from('media_assets').select('id,object_path,mime_type,byte_size,thumbnail_data,created_at,'+column).eq('slot',slot).in(column,missing).order('created_at',{ascending:false})
    if(error)throw error
    if(epoch===generation){const first=new Map();for(const asset of data??[])if(!first.has(asset[column]))first.set(asset[column],asset)
     for(const id of missing){const key=metaKey(column,id,slot);if(pendingMetadata.get(key)===promise)bounded(metadata,key,{value:first.get(id)??null,until:Date.now()+META_TTL},250)}}
@@ -65,7 +65,7 @@ export async function assetsById(client,userId,ids){
  const unique=[...new Set(ids.filter(Boolean))],missing=unique.filter(id=>peekAssetById(userId,id)===undefined&&!pendingMetadata.has(assetKey(id)))
  if(missing.length){
   const epoch=generation
-  const promise=(async()=>{const {data,error}=await client.from('media_assets').select('id,object_path,mime_type,byte_size').in('id',missing)
+  const promise=(async()=>{const {data,error}=await client.from('media_assets').select('id,object_path,mime_type,byte_size,thumbnail_data').in('id',missing)
    if(error)throw error
    if(epoch===generation){const byId=new Map((data??[]).map(asset=>[asset.id,asset]))
     for(const id of missing){const key=assetKey(id);if(pendingMetadata.get(key)===promise)bounded(metadata,key,{value:byId.get(id)??null,until:Date.now()+META_TTL},250)}}
@@ -76,22 +76,24 @@ export async function assetsById(client,userId,ids){
  await Promise.all(unique.map(id=>pendingMetadata.get(assetKey(id))).filter(Boolean))
  return Object.fromEntries(unique.map(id=>[id,peekAssetById(userId,id)??null]))
 }
-const variants={cover:{width:460,height:259,resize:'cover',quality:72},portrait:{width:180,height:240,resize:'contain',quality:72},token:{width:96,height:96,resize:'contain',quality:72},tokenCard:{width:320,height:320,resize:'contain',quality:78},creation:{width:200,height:200,resize:'contain',quality:72}}
 const signedKey=(asset,variant)=>`${asset.id}:${asset.object_path}:${variant}`
+const thumbnailUrl=asset=>asset?.thumbnail_data&&asset.thumbnail_data.length<=90000&&/^[A-Za-z0-9+/]+={0,2}$/.test(asset.thumbnail_data)
+ ?`data:image/webp;base64,${asset.thumbnail_data}`:''
 export function peekSignedImage(userId,asset,variant='full'){
  if(!ensureScope(userId)||!asset)return ''
  if(variant!=='full'&&valid(failedTransforms,signedKey(asset,variant)))return peekSignedImage(userId,asset,'full')
+ if(variant!=='full'){const thumbnail=thumbnailUrl(asset);if(thumbnail)return thumbnail;return peekSignedImage(userId,asset,'full')}
  return valid(signed,signedKey(asset,variant))?.url??''
 }
 export async function signedImage(client,userId,asset,variant='full'){
  if(!ensureScope(userId)||!asset)return ''
  if(variant!=='full'&&valid(failedTransforms,signedKey(asset,variant)))return signedImage(client,userId,asset,'full')
+ if(variant!=='full'){const thumbnail=thumbnailUrl(asset);if(thumbnail)return thumbnail;return signedImage(client,userId,asset,'full')}
  const key=signedKey(asset,variant),cached=valid(signed,key)
  if(cached)return cached.promise??cached.url
  const epoch=generation
  const promise=(async()=>{
-  const options=variants[variant]?{transform:variants[variant]}:undefined
-  const {data,error}=await client.storage.from('mesa-images').createSignedUrl(asset.object_path,120,options)
+  const {data,error}=await client.storage.from('mesa-images').createSignedUrl(asset.object_path,120)
   if(error)throw error
   if(epoch===generation&&signed.get(key)?.promise===promise)bounded(signed,key,{url:data.signedUrl,until:Date.now()+SIGNED_TTL},120)
   return epoch===generation?data.signedUrl:''
@@ -109,7 +111,7 @@ export function librarySnapshot(userId,mode){if(!ensureScope(userId))return null
 export function saveLibrarySnapshot(userId,mode,value){if(ensureScope(userId))bounded(libraries,mode,{value,until:Date.now()+LIBRARY_TTL},2)}
 export function invalidateLibrarySnapshot(userId,mode){if(ensureScope(userId))libraries.delete(mode)}
 export function preloadPrivateImage(url){
- if(!url||typeof Image==='undefined'||valid(preloaded,url))return
+ if(!url||url.startsWith('data:')||typeof Image==='undefined'||valid(preloaded,url))return
  const image=new Image()
  const entry={image,until:Date.now()+SIGNED_TTL}
  bounded(preloaded,url,entry,24)

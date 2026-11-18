@@ -23,6 +23,7 @@ test('ingresso cria vínculo, edição usa original e remoção preserva ficha',
   const directory=new URL('../supabase/migrations/',import.meta.url)
   for(const name of (await readdir(directory)).filter(name=>name.endsWith('.sql')).sort())
    await db.exec(await readFile(new URL(name,directory),'utf8'))
+  assert.equal((await one("select count(*)::int n from pg_publication_tables where pubname='supabase_realtime' and tablename='characters'")).n,1)
   for(const [n,role] of [[1,'master'],[2,'player'],[3,'player'],[5,'player']]){
    await db.query('insert into auth.users(id,email,raw_app_meta_data) values($1,$2,$3)',[id(n),`links${n}@example.test`,{mesa_username:`links.${n}`}])
    await db.query('insert into public.managed_accounts(user_id,username,display_name,role,active,must_change_password) values($1,$2,$2,$3,true,false)',[id(n),`links.${n}`,role])

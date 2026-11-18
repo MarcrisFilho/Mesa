@@ -80,8 +80,22 @@ test('exportação reduz qualidade, respeita o limite final e falha sem confirma
  globalThis.document={createElement:()=>canvas}
  try{
   const result=await exportImage({width:1800,height:700},'cover','cover')
-  assert.equal(result.blob.type,'image/webp');assert.deepEqual(qualities,[.9,.78])
+  assert.equal(result.blob.type,'image/webp');assert.deepEqual(qualities.slice(0,2),[.9,.78])
   canvas.toBlob=callback=>callback(null)
   await assert.rejects(exportImage({width:1800,height:700},'cover','cover'),/5 MiB/)
  }finally{globalThis.document=old}
+})
+
+test('mapa já válido mantém bytes, resolução e proporção originais',async()=>{
+ const source=new Blob([png,new Uint8Array(1024)],{type:'image/png'})
+ const previous=globalThis.document
+ let encoded=0
+ globalThis.document={createElement:()=>({width:0,height:0,getContext:()=>({clearRect(){},save(){},scale(){},drawImage(){},restore(){}}),toBlob(){encoded++}})}
+ try{
+  const result=await exportImage({width:2400,height:1600},'map','free',{},source)
+  assert.equal(result.blob,source)
+  assert.deepEqual([result.width,result.height],[2400,1600])
+  assert.equal(result.thumbnail,null)
+  assert.equal(encoded,0)
+ }finally{globalThis.document=previous}
 })

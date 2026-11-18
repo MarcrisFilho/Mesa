@@ -5,7 +5,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createServer } from 'vite'
 
-const vite = await createServer({ server: { middlewareMode: true }, appType: 'custom' })
+const vite = await createServer({ server: { middlewareMode: true }, appType: 'custom', optimizeDeps: { noDiscovery: true } })
 const { RollToast, RollDetail, rollDismissDelay } = await vite.ssrLoadModule('/src/components/character/RollFeedback.jsx')
 const markup = (component, props) => renderToStaticMarkup(createElement(component, props))
 

@@ -8,8 +8,8 @@ export default function CreationImage({client,row,editable}){
  const [assets,setAssets]=useState([]),[uploadedAsset,setUploadedAsset]=useState(null),[previewBlob,setPreviewBlob]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false)
  async function load(){try{setAssets(await loadCreationImages(client,row.id))}catch(cause){setError(cause.message)}}
  useEffect(()=>{void load()},[row.id])
- async function upload({blob}){setBusy(true);setError('')
-  try{const uploaded=await uploadCreationImage(client,row.id,blob,{prepared:true});invalidatePrivateAsset(assets[0],{column:'creation_id',id:row.id,slot:'image'});setUploadedAsset(uploaded);setPreviewBlob(blob);setAssets(previous=>[uploaded,...previous.filter(item=>item.id!==uploaded.id)]);await load()}
+ async function upload(prepared){setBusy(true);setError('')
+  try{const uploaded=await uploadCreationImage(client,row.id,prepared,{prepared:true});invalidatePrivateAsset(assets[0],{column:'creation_id',id:row.id,slot:'image'});setUploadedAsset(uploaded);setPreviewBlob(prepared.blob);setAssets(previous=>[uploaded,...previous.filter(item=>item.id!==uploaded.id)]);await load()}
   catch(cause){setError(cause.message);throw cause}finally{setBusy(false)}
  }
  async function remove(asset){if(!window.confirm('Remover esta imagem? A Criação continuará salva.'))return;setBusy(true);setError('')

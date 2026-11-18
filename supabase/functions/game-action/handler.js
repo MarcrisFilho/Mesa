@@ -41,16 +41,6 @@ export function createGameActionHandler({ admin, allowedOrigins = [] }) {
       if (authError || !auth?.user) return reply(401, 'Sessão inválida.')
 
       const actor = auth.user.id
-      const { data: account, error: accountError } = await admin
-        .from('managed_accounts')
-        .select('active,must_change_password,role')
-        .eq('user_id', actor)
-        .single()
-
-      if (accountError || !account?.active || account.must_change_password) {
-        return reply(403, 'Conta indisponível.')
-      }
-
       const raw = await req.text()
       if (raw.length > 2048) return reply(400, 'Pedido muito grande.')
 
@@ -85,8 +75,18 @@ export function createGameActionHandler({ admin, allowedOrigins = [] }) {
       const fields = personal
         ? 'id,owner_id,revision,sheet_data'
         : 'id,owner_id,campaign_id,revision,sheet_data'
-      const { data: row, error } = await admin.from(table).select(fields).eq('id', id).single()
+      const column = personal ? 'character_id' : 'campaign_character_id'
+      const [accountResult, sheetResult, instanceResult] = await Promise.all([
+        admin.from('managed_accounts').select('active,must_change_password,role').eq('user_id', actor).single(),
+        admin.from(table).select(fields).eq('id', id).single(),
+        admin.from('content_instances').select('id,data').eq(column, id).limit(MAX_INSTANCES_PER_SHEET + 1)
+      ])
+      const {data:account,error:accountError}=accountResult
+      if(accountError||!account?.active||account.must_change_password)return reply(403,'Conta indisponível.')
+      const {data:row,error}=sheetResult
       if (error || !row) return reply(404, 'Ficha indisponível.')
+      const {data:instances,error:instanceError}=instanceResult
+      if(instanceError)return reply(503,'Itens indisponíveis.')
 
       if (personal && row.owner_id !== actor) {
         if (!['admin', 'master'].includes(account.role)) return reply(403, 'Sem permissão.')
@@ -121,14 +121,6 @@ export function createGameActionHandler({ admin, allowedOrigins = [] }) {
         return reply(422, 'Ficha incompatível.')
       }
 
-      const column = personal ? 'character_id' : 'campaign_character_id'
-      const { data: instances, error: instanceError } = await admin
-        .from('content_instances')
-        .select('id,data,revision')
-        .eq(column, id)
-        .limit(MAX_INSTANCES_PER_SHEET + 1)
-
-      if (instanceError) return reply(503, 'Itens indisponíveis.')
       // Fail closed: do not compute a maximum from a silently truncated inventory.
       if ((instances?.length ?? 0) > MAX_INSTANCES_PER_SHEET) {
         return reply(422, 'Inventário muito grande para cálculo seguro. Necessária paginação.')

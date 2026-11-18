@@ -38,8 +38,8 @@ export default function CreatureSheet({row,client,editable,campaignId}){
  useEffect(()=>{if(status!=='salvando')return;clearTimeout(timer.current);timer.current=setTimeout(()=>void persist(),650);return()=>clearTimeout(timer.current)},[doc,status])
  useEffect(()=>{const before=event=>{if(status==='salvando'||status==='erro'){event.preventDefault();event.returnValue=''}};window.addEventListener('beforeunload',before);return()=>window.removeEventListener('beforeunload',before)},[status])
  useEffect(()=>{const guard=event=>{if(status==='salvo')return;const link=event.target.closest?.('a[href]');if(link&&new URL(link.href).origin===location.origin&&!window.confirm('A ficha ainda tem alterações pendentes. Sair e manter o rascunho apenas nesta tela?')){event.preventDefault();event.stopPropagation()}};document.addEventListener('click',guard,true);return()=>document.removeEventListener('click',guard,true)},[status])
- async function upload(kind,{blob}){if(!editable)return
-  try{const asset=kind==='portrait'?await uploadPortrait(client,{campaign_character_id:row.id},blob):await uploadCharacterToken(client,{campaign_character_id:row.id},blob)
+ async function upload(kind,prepared){if(!editable)return
+  try{const asset=kind==='portrait'?await uploadPortrait(client,{campaign_character_id:row.id},prepared):await uploadCharacterToken(client,{campaign_character_id:row.id},prepared)
    setImages(old=>({...old,[asset.id]:asset}));change(next=>{next[kind==='portrait'?'portraitId':'tokenId']=asset.id})
   }catch(cause){setError(cause.message);setStatus('erro')}
  }

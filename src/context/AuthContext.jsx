@@ -11,15 +11,16 @@ export function AuthProvider({ children }) {
   const [accountError, setAccountError] = useState('')
   const accountRequest = useRef(0)
   const accountScope = useRef('')
+  const sessionUser = useRef('')
   const userId = session?.user?.id
   useEffect(() => {
     let active = true, changed = false
     supabase.auth.getSession().then(({data}) => {
-      if (active && !changed) { setPrivateImageScope(data?.session?.user?.id??'');setSession(data?.session ?? null); setSessionLoading(false) }
+      if (active && !changed) { const next=data?.session?.user?.id??'';sessionUser.current=next;setPrivateImageScope(next);setSession(data?.session ?? null); setSessionLoading(false) }
     }).catch(() => { if (active && !changed) setSessionLoading(false) })
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, next) => {
       changed = true
-      if (active) { setPrivateImageScope(next?.user?.id??'');setSession(next); setSessionLoading(false) }
+      if (active) { const id=next?.user?.id??'';if(id!==sessionUser.current){sessionUser.current=id;accountScope.current=''}setPrivateImageScope(id);setSession(next); setSessionLoading(false) }
     })
     return () => { active = false; subscription.unsubscribe() }
   }, [])

@@ -75,3 +75,53 @@ test('conflito externo preserva rascunho e bloqueia sobrescrita',()=>{
   assert.equal(writer.snapshot().conflict,true)
  }finally{writer.dispose()}
 })
+
+test('confirmação da RPC aplica somente o recurso alterado sem buscar a ficha inteira',async()=>{
+ let reads=0
+ const row=fixture(),{writer}=make(row,{
+  act:async op=>({id:op.command_id,before_value:20,after_value:15,resulting_revision:2}),
+  load:async()=>{reads++;throw new Error('Leitura redundante')}
+ })
+ try{
+  writer.enqueueResource('pv',-5,'Dano')
+  await waitFor(()=>writer.snapshot().status==='saved')
+  assert.equal(reads,0)
+  assert.equal(writer.base.revision,2)
+  assert.equal(writer.base.sheet_data.resources.pv.current,15)
+ }finally{writer.dispose()}
+})
+
+test('alterações simultâneas de recursos são mescladas com rascunho e comando pendente',async()=>{
+ const {writer}=make(fixture())
+ try{
+  writer.edit(d=>{d.name='Meu rascunho'})
+  writer.enqueueResource('pe',-2,'Gasto')
+  const external=fixture();external.revision=2;external.sheet_data.resources.pv.current=12
+  assert.equal(writer.rebase(external),true)
+  assert.equal(writer.snapshot().conflict,false)
+  assert.equal(writer.snapshot().draft.name,'Meu rascunho')
+  assert.deepEqual(writer.projectResources(),{pv:12,pe:8,sanidade:15})
+ }finally{writer.dispose()}
+})
+
+test('revisão concorrente força releitura e reenvio idempotente do mesmo comando',async()=>{
+ let server=fixture(),reads=0,attempts=0,command
+ const {writer}=make(structuredClone(server),{
+  act:async op=>{
+   attempts++;command??=op.command_id;assert.equal(op.command_id,command)
+   if(attempts===1){server.sheet_data.resources.pe.current=8;server.revision=2;throw new Error('Revisão alterada')}
+   const before=server.sheet_data.resources.pv.current
+   server.sheet_data.resources.pv.current+=op.delta;server.revision++
+   return {id:op.command_id,before_value:before,after_value:server.sheet_data.resources.pv.current,resulting_revision:server.revision}
+  },
+  load:async()=>{reads++;return structuredClone(server)}
+ })
+ try{
+  writer.enqueueResource('pv',-5,'Dano')
+  await waitFor(()=>writer.snapshot().status==='saved'||writer.snapshot().status==='error')
+  assert.equal(writer.snapshot().status,'saved',writer.snapshot().error)
+  assert.equal(attempts,2);assert.equal(reads,1)
+  assert.equal(writer.base.sheet_data.resources.pv.current,15)
+  assert.equal(writer.base.sheet_data.resources.pe.current,8)
+ }finally{writer.dispose()}
+})

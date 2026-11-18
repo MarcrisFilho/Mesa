@@ -1,7 +1,9 @@
-import { useCallback,useEffect,useRef,useState } from 'react'
+import { useCallback,useEffect,useMemo,useRef,useState } from 'react'
 import { ChevronDown,Plus,RotateCcw,Trash2 } from 'lucide-react'
 import { validateDocument } from '../../domain/contracts'
 import { createCharacterRepository } from '../../lib/character-repository'
+import {currentQueryIdentity,fetchCached} from '../../lib/query-cache.js'
+import {catalogQuery,contentModelsQuery} from '../../lib/mesa-queries.js'
 import { CheckField,NumberField,SelectField,TextField } from './Fields'
 import { ElementTag } from '../UI'
 import ContentImage from './ContentImage'
@@ -65,37 +67,41 @@ function InstanceEditor({row,client,editable,onSave,onRemove,busy,models,officia
   <details><summary>Origem e mecânica preservadas</summary><p className="hint">Snapshot independente · {row.source_creation_id?'modelo vinculado':'cadastro manual ou cópia'} · revisão {row.revision}</p><pre>{JSON.stringify(content.mechanics,null,2)}</pre></details>
  </div></details>
 }
-export default function ContentPanel({client,target,campaignId,kind,rules,sheet,change,editable,onChanged,beforeWrite}) {
+export default function ContentPanel({client,target,campaignId,kind,rules,sheet,calculationKey=sheet,change,editable,onChanged,beforeWrite}) {
  const [rows,setRows]=useState([]),[models,setModels]=useState([]),[catalog,setCatalog]=useState([]),[officialMods,setOfficialMods]=useState([]),[abilities,setAbilities]=useState([]),[origins,setOrigins]=useState([]),[rituals,setRituals]=useState([]),[catalogError,setCatalogError]=useState(''),[view,setView]=useState('mine'),[busy,setBusy]=useState(false),[error,setError]=useState(''),[modelId,setModelId]=useState(''),[uncertain,setUncertain]=useState(false),[loading,setLoading]=useState(true)
  const [draft,setDraft]=useState({name:'',type:TYPES[kind][0],description:'',element:'',cost:null,prerequisites:''})
  const lock=useRef(false),[column,id]=Object.entries(target)[0]
- const load=useCallback(async()=>{
-  const repo=createCharacterRepository(client),items=await repo.list('content_instances',column,id)
-  let query=client.from('creations').select('id,document').order('created_at')
-  query=campaignId?query.eq('campaign_id',campaignId):query.is('campaign_id',null)
-  const {data,error}=await query;if(error)throw error
-  setRows(items);setModels(data??[]);setUncertain(false)
+ const load=useCallback(async(fresh=false)=>{
+  const repo=createCharacterRepository(client),scope=currentQueryIdentity()
+  const [items,models]=await Promise.all([
+   repo.list('content_instances',column,id,{fresh}),
+   fetchCached(contentModelsQuery(client,scope,campaignId),{fresh})
+  ])
+  setRows(items);setModels(models??[]);setUncertain(false)
   if(kind==='inventory') {
-   const [result,extras]=await Promise.all([client.from('official_items').select('id,section,subgroup,name,category,slots,data').order('name'),client.from('official_item_supplements').select('id,kind,section,name,data').eq('kind','modification').order('name')])
-   if(result.error||extras.error){setCatalogError('Catálogo oficial indisponível. O inventário existente continua acessível.');setCatalog([]);setOfficialMods([])}
-   else {setCatalog(result.data??[]);setOfficialMods(extras.data??[]);setCatalogError('')}
+   try{const scope=currentQueryIdentity(),[items,extras]=await Promise.all([
+    fetchCached(catalogQuery(client,scope,'official_items')),
+    fetchCached(catalogQuery(client,scope,'official_item_supplements_modification'))
+   ]);setCatalog(items??[]);setOfficialMods(extras??[]);setCatalogError('')}
+   catch{setCatalogError('Catálogo oficial indisponível. O inventário existente continua acessível.');setCatalog([]);setOfficialMods([])}
   }
   if(kind==='abilities') {
-   const [result,originResult]=await Promise.all([client.from('official_abilities').select('id,family,group_name,track,element,nex,name,data').order('name'),client.from('official_origins').select('id,name,description,trained_skills,power_name,power_description').order('name')])
-   if(result.error||originResult.error){setCatalogError('Catálogo de habilidades indisponível. Seus poderes existentes continuam acessíveis.');setAbilities([]);setOrigins([])}
-   else {setAbilities(result.data??[]);setOrigins(originResult.data??[]);setCatalogError('')}
+   try{const scope=currentQueryIdentity(),[abilities,origins]=await Promise.all([
+    fetchCached(catalogQuery(client,scope,'official_abilities')),
+    fetchCached(catalogQuery(client,scope,'official_origins'))
+   ]);setAbilities(abilities??[]);setOrigins(origins??[]);setCatalogError('')}
+   catch{setCatalogError('Catálogo de habilidades indisponível. Seus poderes existentes continuam acessíveis.');setAbilities([]);setOrigins([])}
   }
   if(kind==='rituals') {
-   const {data:result,error:ritualError}=await client.from('official_rituals').select('id,name,circle,element,data').order('name')
-   if(ritualError){setCatalogError('Catálogo de rituais indisponível. Seus rituais existentes continuam acessíveis.');setRituals([])}
-   else {setRituals(result??[]);setCatalogError('')}
+   try{const result=await fetchCached(catalogQuery(client,currentQueryIdentity(),'official_rituals'));setRituals(result??[]);setCatalogError('')}
+   catch{setCatalogError('Catálogo de rituais indisponível. Seus rituais existentes continuam acessíveis.');setRituals([])}
   }
  },[client,column,id,campaignId])
  useEffect(()=>{setLoading(true);load().catch(e=>setError(e.message)).finally(()=>setLoading(false))},[load])
  async function run(action,{insert=false,reload=false}={}) {
   if(lock.current)return false;lock.current=true;setBusy(true);setError('')
   let release
-  try {release=await beforeWrite?.();await action();if(reload)await load();await onChanged?.();return true}catch(e){setError(e.message);if(insert)setUncertain(true);return false}finally{release?.();setBusy(false);lock.current=false}
+  try {release=await beforeWrite?.();await action();if(reload)await load(true);await onChanged?.();return true}catch(e){setError(e.message);if(insert)setUncertain(true);return false}finally{release?.();setBusy(false);lock.current=false}
  }
  async function add(model) {
   let snapshot=model?.document
@@ -134,8 +140,8 @@ export default function ContentPanel({client,target,campaignId,kind,rules,sheet,
   try{data=manualCatalogInstance(row,family,element,rules)}catch(cause){setError(cause.message);return}
   await run(async()=>{const added=await createCharacterRepository(client).insert('content_instances',{...target,data});setRows(current=>[...current,added]);setView('mine')},{insert:true})
  }
- const visible=rows.filter(r=>TYPES[kind].includes(r.data.snapshot.type)||kind==='inventory'&&!['ability','power','ritual'].includes(r.data.snapshot.type))
- const inventory=kind==='inventory'?inventoryOverview(sheet,visible):null
+ const visible=useMemo(()=>rows.filter(r=>TYPES[kind].includes(r.data.snapshot.type)||kind==='inventory'&&!['ability','power','ritual'].includes(r.data.snapshot.type)),[rows,kind])
+ const inventory=useMemo(()=>kind==='inventory'?inventoryOverview(sheet,visible):null,[kind,calculationKey,visible])
  const selectedOfficial=ownedAbilityIds(sheet,rows)
  const ownedOfficial=kind==='abilities'?abilities.filter(row=>selectedOfficial.has(row.id)||(row.family===sheet?.identity.class?.id&&row.nex<=(sheet?.identity.nex??0)&&(row.group_name==='classe'||row.group_name==='trilha'&&row.track===sheet?.identity.path?.label))):[]
  return <section className="sheet-section content-panel"><div className="section-heading-inline"><h2>{kind==='inventory'?'Inventário':kind==='rituals'?'Rituais':'Habilidades e poderes'}</h2>{editable&&kind!=='inventory'&&<button type="button" className="btn btn-outline" onClick={()=>setView(view==='catalog'?'mine':'catalog')}>+ Adicionar</button>}</div>

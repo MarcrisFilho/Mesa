@@ -5,6 +5,7 @@ import PrivateImage from '../PrivateImage'
 import {useAuth} from '../../context/AuthContext'
 import {supabase} from '../../lib/supabase'
 import {assetsById,invalidatePrivateAsset} from '../../lib/private-image-cache'
+import {uploadPrivateAsset} from '../../lib/image-upload.js'
 import './narrative-npcs.css'
 
 const blank={name:'',portrait:null,token:null,usePortrait:false,removePortrait:false,removeToken:false}
@@ -33,9 +34,8 @@ export default function NarrativeNpcPanel({campaignId,open,setOpen,createRequest
  async function upload(slot,prepared){
   const blob=prepared.blob
   const asset=await result(supabase.from('media_assets').insert({campaign_id:campaignId,slot,visibility:'private',mime_type:blob.type,byte_size:blob.size}).select('*').single())
-  const sent=await supabase.storage.from('mesa-images').upload(asset.object_path,blob,{contentType:blob.type,upsert:false})
-  if(sent.error)throw new Error('O envio da imagem não foi confirmado. A reserva foi mantida para conferência.')
-  return asset
+  try{return await uploadPrivateAsset(supabase,asset,prepared)}
+  catch{throw new Error('O envio da imagem não foi confirmado. A reserva foi mantida para conferência.')}
  }
  async function save(event){event.preventDefault();if(lock.current)return
   const name=draft.name.trim()
@@ -91,7 +91,7 @@ export default function NarrativeNpcPanel({campaignId,open,setOpen,createRequest
    <div className="btn-row"><button type="button" className="btn btn-outline" disabled={busy} onClick={cancel}>Cancelar</button><button type="submit" className="btn btn-accent" disabled={busy||!draft.name.trim()}>{busy?'Salvando…':editing?'Salvar NPC':'Criar NPC'}</button></div>
   </form>}
   {rows.length?<div className="entity-list">{rows.map(row=><div className="entity-row narrative-npc-row" key={row.id}>
-   <div className="narrative-npc-thumb"><PrivateImage asset={images[row.portrait_asset_id]} variant="portrait" pendingBlob={previews[row.portrait_asset_id]} onPreviewLoaded={()=>setPreviews(old=>({...old,[row.portrait_asset_id]:null}))} alt="" fallback={<UserRound aria-hidden="true"/>}/></div>
+   <div className="narrative-npc-thumb"><PrivateImage asset={images[row.portrait_asset_id]} variant="portrait" loading="lazy" pendingBlob={previews[row.portrait_asset_id]} onPreviewLoaded={()=>setPreviews(old=>({...old,[row.portrait_asset_id]:null}))} alt="" fallback={<UserRound aria-hidden="true"/>}/></div>
    <div className="entity-info"><strong>{row.name}</strong><div className="entity-sub">NPC narrativo · sem ficha de combate</div></div>
    <button type="button" className="btn btn-outline" disabled={busy} onClick={()=>begin(row)}>Editar</button>
    <button type="button" className="btn btn-danger-outline" disabled={busy} onClick={()=>void remove(row)}>Excluir</button>

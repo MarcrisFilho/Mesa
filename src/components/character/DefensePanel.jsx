@@ -1,11 +1,12 @@
+import {useMemo} from 'react'
 import { Plus, Settings2, Trash2 } from 'lucide-react'
 import { combatIndicators } from './combat-indicators.js'
 import { collectEffectSources, effectContext } from '../../domain/effects/sources.js'
 import { resolveEffects } from '../../domain/effects/engine.js'
 import { CheckField, NumberField, TextField, moduleValue } from './Fields'
 
-export default function DefensePanel({sheet,change,instances=[]}) {
- const values=combatIndicators(sheet,instances),sources=collectEffectSources(sheet,instances),context=effectContext(sheet)
+export default function DefensePanel({sheet,calculationKey=sheet,change,instances=[]}) {
+ const {values,sources,context}=useMemo(()=>({values:combatIndicators(sheet,instances),sources:collectEffectSources(sheet,instances),context:effectContext(sheet)}),[calculationKey])
  const resistanceKeys=[...new Set([...Object.keys(sheet.combat.resistances??{}),...sources.filter(source=>source.effect?.target?.kind==='resistance').map(source=>source.effect.target.key)])]
  const set=(key,value)=>change(d=>{d.sheet_data.combat[key]=value})
  const derived=(kind,key,base)=>typeof base==='number'?resolveEffects({base,target:{kind,key},rules:sheet.rules,sources,context}).value:null

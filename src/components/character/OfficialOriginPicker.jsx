@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
+import {currentQueryIdentity,fetchCached} from '../../lib/query-cache.js'
+import {catalogQuery} from '../../lib/mesa-queries.js'
 import { applyOfficialOrigin, officialOriginId } from '../../domain/rules/official-origin.js'
 import { SelectField, TextField } from './Fields.jsx'
 import OriginEditor from './OriginEditor.jsx'
@@ -17,11 +19,9 @@ export default function OfficialOriginPicker({ sheet, change }) {
    setLoading(true); setError('')
    if (!supabase) { setError('Configure o Supabase para carregar o catálogo oficial.'); setLoading(false); return }
    try {
-    const { data, error: requestError } = await supabase.from('official_origins')
-     .select('id,name,description,trained_skills,power_name,power_description,mechanics').order('name')
+    const data=await fetchCached(catalogQuery(supabase,currentQueryIdentity(),'official_origins'),{fresh:retry>0})
     if (!active) return
-    if (requestError) setError(`Catálogo indisponível: ${requestError.message}`)
-    else setRows(data ?? [])
+    setRows(data ?? [])
    } catch (cause) { if (active) setError(`Catálogo indisponível: ${cause.message}`) }
    finally { if (active) setLoading(false) }
   }

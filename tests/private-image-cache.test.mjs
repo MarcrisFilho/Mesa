@@ -17,14 +17,17 @@ function fakeClient(){
  return client
 }
 
-test('primeira visita consulta metadados; retorno reutiliza asset e URL, pedidos simultâneos são deduplicados',async()=>{
+test('primeira visita consulta metadados; miniatura não pede URL e original é deduplicado',async()=>{
  setPrivateImageScope('user')
  const client=fakeClient()
  const [a,b]=await Promise.all([latestAsset(client,'user','campaign_id','campaign','cover'),latestAsset(client,'user','campaign_id','campaign','cover')])
  assert.equal(a.id,'cover-new');assert.equal(b.id,a.id);assert.equal(client.calls.metadata,1)
+ const thumbnail={...a,thumbnail_data:Buffer.from('RIFF____WEBP').toString('base64')}
+ assert.equal(await signedImage(client,'user',thumbnail,'cover'),`data:image/webp;base64,${thumbnail.thumbnail_data}`)
+ assert.equal(client.calls.sign,0)
  const [first,second]=await Promise.all([signedImage(client,'user',a,'cover'),signedImage(client,'user',a,'cover')])
  assert.equal(first,second);assert.equal(client.calls.sign,1)
- assert.deepEqual(client.calls.options[0].transform,{width:460,height:259,resize:'cover',quality:72})
+ assert.equal(client.calls.options[0],undefined)
  assert.equal(await signedImage(client,'user',a,'cover'),first)
  assert.equal(client.calls.sign,1)
 })
@@ -117,7 +120,7 @@ test('invalidação durante consulta impede metadados antigos de voltarem ao cac
  assert.equal(calls,1)
 })
 
-test('transformação indisponível volta à URL integral e pré-carregamento é limitado',async()=>{
+test('imagem antiga volta à URL integral e pré-carregamento é limitado',async()=>{
  setPrivateImageScope('fallback')
  const client=fakeClient(),asset=rows[0]
  await signedImage(client,'fallback',asset,'cover')
