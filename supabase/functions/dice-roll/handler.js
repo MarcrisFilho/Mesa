@@ -10,7 +10,7 @@ import {creatureDocument,creatureTestProfile,CREATURE_TESTS,validateCreature} fr
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const fail=(status,error,headers)=>new Response(JSON.stringify({error}),{status,headers})
 const digest=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value)))),x=>x.toString(16).padStart(2,'0')).join('')
-export function createDiceHandler({admin,allowedOrigins=[],die}){
+export function createDiceHandler({admin,allowedOrigins=[],die,expiredCommand=async()=>null}){
  return async function handle(req){
   const origin=req.headers.get('origin'),headers={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin'}
   if(origin&&allowedOrigins.includes(origin))headers['Access-Control-Allow-Origin']=origin
@@ -39,6 +39,9 @@ export function createDiceHandler({admin,allowedOrigins=[],die}){
    const {data:prior,error:priorError}=priorResult
    if(priorError)return fail(503,'Histórico indisponível. Consulte antes de repetir.',headers)
    if(prior)return prior.request_hash===hash?new Response(JSON.stringify(prior),{status:200,headers}):fail(409,'Comando já usado com outro pedido.',headers)
+   const expired=await expiredCommand(actor,body.command_id)
+   if(expired?.error)return fail(503,'Histórico indisponível. Consulte antes de repetir.',headers)
+   if(typeof expired?.data==='string'&&/^[0-9a-f]{64}$/.test(expired.data))return fail(expired.data===hash?410:409,expired.data===hash?'Este comando já foi concluído e saiu do histórico.':'Comando já usado com outro pedido.',headers)
    const personal=body.character_id??null,campaignCharacter=body.campaign_character_id??null,campaign=body.campaign_id??null
    if(personal&&campaignCharacter||personal&&!uuid.test(personal)||campaignCharacter&&!uuid.test(campaignCharacter)||campaign&&!uuid.test(campaign))return fail(400,'Identificador inválido.',headers)
    if(body.type!=='manual'&&!personal&&!campaignCharacter)return fail(400,'Selecione uma ficha.',headers)

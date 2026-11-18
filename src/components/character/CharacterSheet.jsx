@@ -63,7 +63,7 @@ export default function CharacterSheet({row,table,client,editable,canAct=editabl
   if(editable){change(d=>{d.sheet_data.modules.token_state_v1={...d.sheet_data.modules.token_state_v1,[field]:value}},{immediate:true});await writer.flush();return}
   if(!campaignId||!canAct||tokenLock.current)throw new Error('Alteração indisponível neste momento.')
   tokenLock.current=true
-  try{const {error:rpcError}=await client.rpc('set_campaign_character_token_setting',{p_character:row.id,p_field:field,p_value:value===null?null:String(value),p_revision:writer.base.revision});if(rpcError)throw rpcError;await onReload()}
+  try{const {error:rpcError}=await client.rpc('set_campaign_character_token_setting',{p_character:row.id,p_field:field,p_value:value===null?null:typeof value==='object'?JSON.stringify(value):String(value),p_revision:writer.base.revision});if(rpcError)throw rpcError;await onReload()}
   finally{tokenLock.current=false}
  }
  useEffect(()=>{refreshInstances().catch(e=>setError(e.message))},[client,row.id,table])

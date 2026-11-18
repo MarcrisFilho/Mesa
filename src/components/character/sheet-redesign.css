@@ -104,7 +104,6 @@
 .sheet-dossier .token-variant-content p{font-size:11px;color:var(--mesa-text-secondary);margin:7px 0 12px;flex:1}
 .sheet-dossier .token-variant .btn-row{display:flex;flex-wrap:wrap;gap:5px;margin-top:auto}
 .sheet-dossier .token-variant .btn-row .btn,.sheet-dossier .token-variant .image-editor-trigger{width:auto;min-height:30px;padding:5px 8px;font-size:10px;display:inline-flex;align-items:center;gap:5px;margin:0}
-.sheet-dossier .token-combat-toggle{margin:8px 0}
 .sheet-dossier .token-feedback{font-size:11px;color:var(--mesa-text-secondary);margin:8px 0}
 .token-preview-backdrop{position:fixed;inset:0;background:#000c;z-index:300;display:grid;place-items:center;padding:20px}
 .token-preview-dialog{position:relative;max-width:min(560px,95vw);max-height:90vh;padding:30px;background:#120e0e;border:1px solid var(--mesa-primary);box-shadow:0 20px 60px #000;display:grid;place-items:center}

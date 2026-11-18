@@ -94,6 +94,13 @@ export function matchesSchema(schema, value) {
 export function validateDocument(kind, value) {
   try {
     const encoded = JSON.stringify(value)
-    return Boolean(contracts[kind]) && new TextEncoder().encode(encoded).length <= 262144 && matchesSchema(contracts[kind], value)
+    let checked=value
+    if(kind==='sheet'&&value?.modules?.token_state_v1&&Object.hasOwn(value.modules.token_state_v1,'gallery')){
+      const gallery=value.modules.token_state_v1.gallery
+      if(!Array.isArray(gallery)||gallery.some(item=>!item||typeof item!=='object'||Array.isArray(item)||Object.keys(item).sort().join(',')!=='asset_id,id,name'||typeof item.id!=='string'||item.id.length<1||item.id.length>80||typeof item.name!=='string'||item.name.trim().length<1||item.name.trim().length>80||typeof item.asset_id!=='string'||!new RegExp(uuid.pattern,'i').test(item.asset_id))||new Set(gallery.map(item=>item.id)).size!==gallery.length)return false
+      checked={...value,modules:{...value.modules,token_state_v1:{...value.modules.token_state_v1}}}
+      delete checked.modules.token_state_v1.gallery
+    }
+    return Boolean(contracts[kind]) && new TextEncoder().encode(encoded).length <= 262144 && matchesSchema(contracts[kind], checked)
   } catch { return false }
 }
