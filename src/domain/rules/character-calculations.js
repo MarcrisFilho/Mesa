@@ -14,15 +14,15 @@ export function parseNumber(text, { nullable=true, min=-LIMIT, max=LIMIT }={}) {
  return value
 }
 export const editorOptions = sheet => sheet.modules?.mesa_editor_v1 ?? {}
-export function attributeBreakdown(sheet,key,instances=[],includeEffects=true) {
+export function attributeBreakdown(sheet,key,instances=[],includeEffects=true,sourceCache=null) {
  const base=sheet.attributes?.[key]?.base
  const adjustment=sheet.modules?.attribute_adjustments?.[key] ?? 0
  if(!finite(base)||!finite(adjustment)||!finite(base+adjustment))return {base,adjustment,effective:null,applied:[]}
  if(!includeEffects)return {base,adjustment,effective:base+adjustment,applied:[]}
- const resolved=resolveEffects({base:base+adjustment,target:{kind:'attribute',key},rules:sheet.rules,sources:collectEffectSources(sheet,instances),context:effectContext(sheet)})
+ const resolved=resolveEffects({base:base+adjustment,target:{kind:'attribute',key},rules:sheet.rules,sources:sourceCache??collectEffectSources(sheet,instances),context:effectContext(sheet)})
  return {base,adjustment,effective:resolved.value,applied:resolved.applied}
 }
-export function effectiveAttribute(sheet,key,instances=[],includeEffects=true) {return attributeBreakdown(sheet,key,instances,includeEffects).effective}
+export function effectiveAttribute(sheet,key,instances=[],includeEffects=true,sourceCache=null) {return attributeBreakdown(sheet,key,instances,includeEffects,sourceCache).effective}
 export function progressionSteps(sheet) {
  const options=editorOptions(sheet)
  if (options.progression_mode === 'level') return Number.isInteger(options.level) && options.level>=1 ? options.level : null
@@ -95,12 +95,12 @@ export function materializeResources(sheet) {
  }
  return result
 }
-export function skillTotal(sheet,skill,contexts=[],instances=[]) {
+export function skillTotal(sheet,skill,contexts=[],instances=[],sourceCache=null) {
  const configured=editorOptions(sheet).skill_rules==='community-training-2026-11' ? TRAINING[skill.training]?.[1] ?? 0 : 0
  const training=originTraining(sheet,skill)?Math.max(5,configured):configured
  const manual=sheet.modules?.skill_adjustments?.[skill.id] ?? 0
  const base=training+skill.bonus+manual-skill.penalty
- const all=collectEffectSources(sheet,instances),context=effectContext(sheet,{tags:contexts})
+ const all=sourceCache??collectEffectSources(sheet,instances),context=effectContext(sheet,{tags:contexts})
  const direct=resolveEffects({base,target:{kind:'skill',key:skill.id},rules:sheet.rules,sources:all,context})
  const tests=resolveEffects({base:direct.value,target:{kind:'skill',key:`test:${skill.attribute}`},rules:sheet.rules,sources:all,context})
  const origin=[...direct.applied,...tests.applied].filter(e=>e.sourceType==='origin').reduce((sum,e)=>sum+(e.operation==='subtract'?-e.value:e.value),0)

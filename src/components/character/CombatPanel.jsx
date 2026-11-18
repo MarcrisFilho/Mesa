@@ -1,9 +1,11 @@
 import { useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Dices, Hand, Sword, Plus, Settings2, Swords, Trash2 } from 'lucide-react'
 import { attackSkillId, combatAttacks, findCombatAttack } from '../../domain/rules/combat-attacks.js'
 import { collectEffectSources, effectContext } from '../../domain/effects/sources.js'
 import { resolveEffects } from '../../domain/effects/engine.js'
 import { NumberField, SelectField, TextField, moduleValue } from './Fields'
+import { beginRollTrace } from '../../lib/roll-latency.js'
 
 const damageLabel = attack => attack.damage?.map(d => `${d.count}d${d.sides}${d.modifier ? `${d.modifier > 0 ? '+' : ''}${d.modifier}` : ''}`).join(' + ') || 'Dano manual'
 
@@ -23,16 +25,20 @@ export default function CombatPanel({ sheet, calculationKey=sheet, change, insta
   const key = attack.id,commandKey=`${type}:${key}`
   const commandId = command.current[commandKey] ?? crypto.randomUUID()
   command.current[commandKey] = commandId
-  setRolling(`${type}:${key}`); setError(''); onRoll?.({ pending: true, name: attack.name, type })
+  const trace=beginRollTrace(commandId)
+  flushSync(()=>{setRolling(`${type}:${key}`);setError('');onRoll?.({ pending: true, name: attack.name, type })})
+  trace.visual()
   try {
    await beforeRoll?.()
    const body = { command_id: commandId, type, ...target, campaign_id: campaignId ?? undefined, visibility: campaignId ? 'campaign' : 'personal', attack_id: key }
    if (type === 'attack') {body.skill_id = attackSkillId(sheet, attack);body.include_damage=true}
-   const { data, error: invokeError } = await client.functions.invoke('dice-roll', { body })
+   trace.request()
+   const { data, error: invokeError, response } = await client.functions.invoke('dice-roll', { body })
+   trace.confirmed(response)
    if (invokeError) throw invokeError
    if (!data?.result) throw Error('Resultado não confirmado. Consulte o histórico antes de repetir.')
    delete command.current[commandKey]
-   onRoll?.({ roll: data })
+   flushSync(()=>onRoll?.({ roll: data }));trace.rendered()
   } catch (cause) {
    const message = cause.message || 'Rolagem não confirmada. Consulte o histórico antes de repetir.'
    setError(message); onRoll?.({ error: message })

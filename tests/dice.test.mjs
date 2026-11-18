@@ -40,6 +40,32 @@ test('servidor registra resultado e devolve apenas confirmação persistida',asy
  const first=await handle(request()),second=await handle(request())
  assert.equal(first.status,200);assert.deepEqual(await first.json(),await second.json());assert.equal(saved.size,1);assert.equal(writes,1)
 })
+test('caminho consolidado lê contexto uma vez, confirma e expõe fases de latência',async()=>{
+ const actor='00000000-0000-4000-8000-000000000001',command=crypto.randomUUID(),calls=[]
+ const admin={auth:{getUser:async()=>({data:{user:{id:actor}}})},from:()=>{throw Error('Leitura REST redundante')},rpc:async(name,params)=>{calls.push(name);assert.equal(name,'record_dice_roll_v2');return {data:{id:crypto.randomUUID(),command_id:command,result:params.p_result}}}}
+ const loadContext=async params=>{calls.push('load_dice_context_v1');assert.equal(params.p_actor,actor);return {data:{account:{active:true,must_change_password:false,role:'player'},prior:null,expired:null,instances:[]}}}
+ const handle=createDiceHandler({admin,loadContext,allowedOrigins:['https://mesa.test']})
+ const response=await handle(new Request('https://mesa.test',{method:'POST',headers:{authorization:'Bearer token',origin:'https://mesa.test'},body:JSON.stringify({command_id:command,type:'manual',visibility:'personal',expression:'2d6+1'})}))
+ assert.equal(response.status,200)
+ assert.deepEqual(calls,['load_dice_context_v1','record_dice_roll_v2'])
+ assert.match(response.headers.get('server-timing'),/auth;dur=.*body;dur=.*read;dur=.*compute;dur=.*write;dur=.*total;dur=/)
+ assert.equal(response.headers.get('access-control-expose-headers'),'Server-Timing')
+})
+test('caminho consolidado mantém posse da ficha e acesso à campanha',async()=>{
+ const actor='00000000-0000-4000-8000-000000000001',character='00000000-0000-4000-8000-000000000002',campaign='00000000-0000-4000-8000-000000000003'
+ const sheet=emptySheet();sheet.attributes.strength={base:2,modifiers:[]};sheet.skills=[{id:'luta',name:'Luta',attribute:'strength',training:'trained',bonus:0,penalty:0,modifiers:[]}]
+ const context={account:{active:true,must_change_password:false,role:'player'},prior:null,expired:null,campaign:{owner_id:'00000000-0000-4000-8000-000000000099'},member:true,personal:{id:character,owner_id:actor,name:'Jogador',revision:1,sheet_data:sheet},link:true,instances:[]}
+ let writes=0
+ const admin={auth:{getUser:async()=>({data:{user:{id:actor}}})},from:()=>{throw Error('Leitura REST redundante')},rpc:async(_name,params)=>{writes++;return {data:{id:crypto.randomUUID(),result:params.p_result}}}}
+ const loadContext=async()=>({data:context})
+ const handle=createDiceHandler({admin,loadContext,die:()=>12})
+ const request=()=>new Request('https://mesa.test',{method:'POST',headers:{authorization:'Bearer token'},body:JSON.stringify({command_id:crypto.randomUUID(),type:'skill',character_id:character,campaign_id:campaign,visibility:'campaign',skill_id:'luta'})})
+ assert.equal((await handle(request())).status,200);assert.equal(writes,1)
+ context.member=null
+ assert.equal((await handle(request())).status,403);assert.equal(writes,1)
+ context.member=true;context.personal.owner_id='00000000-0000-4000-8000-000000000099'
+ assert.equal((await handle(request())).status,403);assert.equal(writes,1)
+})
 test('endpoint de dados recusa inventário truncado antes de rolar',async()=>{
  const actor='00000000-0000-4000-8000-000000000001',sheet=emptySheet()
  const admin={auth:{getUser:async()=>({data:{user:{id:actor}}})},from:table=>{const query={select(){return query},eq(){return query},single:async()=>({data:table==='managed_accounts'?{active:true,must_change_password:false,role:'player'}:{id:actor,owner_id:actor,revision:1,sheet_data:sheet}}),maybeSingle:async()=>({data:null}),limit:async n=>{assert.equal(n,501);return {data:Array.from({length:501},(_,i)=>({id:i}))}}};return query}}

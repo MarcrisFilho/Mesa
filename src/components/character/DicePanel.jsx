@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { parseDiceExpression } from '../../domain/dice/engine.js'
 import { RollDetail } from './RollFeedback.jsx'
 import DiceGlyph from './DiceGlyph.jsx'
+import { beginRollTrace, markRollRealtime } from '../../lib/roll-latency.js'
 
 function NumberStepper({label,value,min,max,onChange}){
  const number=Number(value)
@@ -12,32 +14,36 @@ export default function DicePanel({ client, campaignId, master = false, open, on
  const [sides,setSides]=useState(20),[quantity,setQuantity]=useState(1),[modifier,setModifier]=useState('0'),[advanced,setAdvanced]=useState(false),[advancedExpression,setAdvancedExpression]=useState('1d20'),[visibility, setVisibility] = useState(campaignId ? 'campaign' : 'personal')
  const expression=advanced?advancedExpression:`${quantity}d${sides}${Number(modifier)>0?`+${modifier}`:Number(modifier)<0?String(modifier):''}`
  const [result, setResult] = useState(null), [history, setHistory] = useState([]), [loading, setLoading] = useState(false), [error, setError] = useState('')
- const command=useRef(null)
+ const command=useRef(null),historyRequest=useRef(0)
  const valid = (() => { try { return (advanced||Number.isInteger(Number(quantity))&&Number(quantity)>=1&&Number(quantity)<=100&&Number.isInteger(Number(modifier))&&Math.abs(Number(modifier))<=1_000_000)&&parseDiceExpression(expression).length > 0 } catch { return false } })()
  async function load(next = 0) {
-  setLoading(true); setError('')
+  const request=++historyRequest.current
   try {
    let query = client.from('dice_rolls').select('*').order('created_at', { ascending: false }).limit(5)
    query = campaignId ? query.eq('campaign_id', campaignId) : query.is('campaign_id', null)
    const { data, error: queryError } = await query
    if (queryError) throw queryError
-   setHistory(data ?? [])
-  } catch (cause) { setError(cause.message) } finally { setLoading(false) }
+   if(request===historyRequest.current)setHistory(data ?? [])
+  } catch (cause) { if(request===historyRequest.current)setError(cause.message) }
  }
  useEffect(() => { if (open!==false) void load(0) }, [open, campaignId])
  useEffect(()=>{if(!campaignId||open===false)return
-  const channel=client.channel(`mesa-dice-${campaignId}`).on('postgres_changes',{event:'*',schema:'public',table:'dice_rolls',filter:`campaign_id=eq.${campaignId}`},()=>void load(0)).subscribe()
-  return()=>{void client.removeChannel(channel)}
+  let timer
+  const channel=client.channel(`mesa-dice-${campaignId}`).on('postgres_changes',{event:'*',schema:'public',table:'dice_rolls',filter:`campaign_id=eq.${campaignId}`},event=>{if(event.new?.command_id)markRollRealtime(event.new.command_id);clearTimeout(timer);timer=setTimeout(()=>void load(0),80)}).subscribe()
+  return()=>{clearTimeout(timer);void client.removeChannel(channel)}
  },[client,campaignId,open])
  async function roll() {
   if (!valid || loading) return
-  setLoading(true); setError(''); onRoll?.({ pending: true, name: 'Rolagem manual', type: 'manual' })
+  command.current??=crypto.randomUUID()
+  const trace=beginRollTrace(command.current)
+  flushSync(()=>{setLoading(true);setError('');onRoll?.({ pending: true, name: 'Rolagem manual', type: 'manual' })});trace.visual()
   try {
-   command.current??=crypto.randomUUID()
-   const { data, error: invokeError } = await client.functions.invoke('dice-roll', { body: { command_id: command.current, type: 'manual', expression, visibility, campaign_id: campaignId ?? undefined } })
+   trace.request()
+   const { data, error: invokeError, response } = await client.functions.invoke('dice-roll', { body: { command_id: command.current, type: 'manual', expression, visibility, campaign_id: campaignId ?? undefined } })
+   trace.confirmed(response)
    if (invokeError) throw invokeError
    if (!data?.result) throw Error('Resultado não confirmado. Consulte o histórico antes de repetir.')
-   command.current=null;setResult(data); onRoll?.({ roll: data }); await load(0)
+   command.current=null;flushSync(()=>{setResult(data);setHistory(previous=>[data,...previous.filter(row=>row.id!==data.id)].slice(0,5));onRoll?.({ roll: data })});trace.rendered()
   } catch (cause) { const message = cause.message || 'Resultado não confirmado. Consulte o histórico antes de repetir.'; setError(message); onRoll?.({ error: message }) } finally { setLoading(false) }
  }
  if(tabletop)return <div className="tt-dice-panel"><h2>Rolar dados</h2><div className="tt-dice-grid" role="group" aria-label="Tipo de dado">{[4,6,8,10,12,20,100].map(value=><button type="button" key={value} className={'tt-die-choice'+(sides===value?' is-selected':'')} aria-pressed={sides===value} onClick={()=>{command.current=null;setSides(value)}}><DiceGlyph sides={value}/><span>D{value}</span></button>)}</div><div className="tt-stepper-row"><NumberStepper label="Quantidade" value={quantity} min={1} max={100} onChange={value=>{command.current=null;setQuantity(value)}}/><NumberStepper label="Modificador" value={modifier} min={-1000000} max={1000000} onChange={value=>{command.current=null;setModifier(value)}}/></div><output className="tt-dice-expression">{expression.replace(/([+-])/g,' $1 ')}</output><button type="button" className="tt-roll-button" disabled={!valid||loading} onClick={roll}>ROLAR DADOS</button><details className="tt-advanced" onToggle={event=>{command.current=null;setAdvanced(event.currentTarget.open)}}><summary>Expressão avançada</summary><label>Expressão<input className="form-control" value={advancedExpression} maxLength={120} onChange={event=>{command.current=null;setAdvancedExpression(event.target.value)}} aria-invalid={advanced&&!valid}/></label>{master&&<label className="tt-hidden-roll"><input type="checkbox" checked={visibility==='master'} onChange={event=>{command.current=null;setVisibility(event.target.checked?'master':'campaign')}}/> Rolagem oculta</label>}</details>{error&&<p role="alert" className="notice notice-error">{error}</p>}{result&&!onRoll&&<RollDetail roll={result}/>}<section className="tt-roll-history"><h3>Últimas rolagens</h3>{history.length?history.map(row=><details key={row.id} className="tt-roll-row"><summary><DiceGlyph sides={20} size={22}/><span>{row.result.name}</span><strong>{row.result.details?.damageRoll?`${row.result.total} / ${row.result.details.damageRoll.total}`:row.result.total}</strong></summary><RollDetail roll={row}/></details>):<p>Nenhuma rolagem recente.</p>}</section></div>

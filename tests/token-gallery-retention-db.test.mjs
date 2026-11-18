@@ -32,7 +32,8 @@ test('migração preserva tokens e retém cinco rolagens e eventos com comandos 
    grant select,insert,update,delete on storage.objects to authenticated,anon;create publication supabase_realtime;`)
   const directory=new URL('../supabase/migrations/',import.meta.url)
   const names=(await readdir(directory)).filter(name=>name.endsWith('.sql')).sort()
-  for(const name of names.slice(0,-1))await db.exec(await readFile(new URL(name,directory),'utf8'))
+  const target='20261202120000_token_gallery_and_history_retention.sql'
+  for(const name of names.filter(name=>name<target))await db.exec(await readFile(new URL(name,directory),'utf8'))
   await db.query('insert into auth.users(id,email) values($1,$2)',[id(1),'owner@example.test'])
   await db.query("insert into public.managed_accounts(user_id,username,display_name,role,active,must_change_password) values($1,'owner','Owner','master',true,false)",[id(1)])
   const sheet=emptySheet();sheet.identity.nex=5
@@ -41,7 +42,7 @@ test('migração preserva tokens e retém cinco rolagens e eventos com comandos 
   const asset=(await db.query("insert into public.media_assets(character_id,slot,visibility,mime_type,byte_size) values($1,'token','private','image/png',100) returning id",[character.id])).rows[0]
   sheet.modules.token_state_v1={normal_asset_id:asset.id}
   await db.query('update public.characters set sheet_data=$1 where id=$2',[sheet,character.id])
-  await db.exec(await readFile(new URL(names.at(-1),directory),'utf8'))
+  await db.exec(await readFile(new URL(target,directory),'utf8'))
   const migrated=(await db.query('select sheet_data from public.characters where id=$1',[character.id])).rows[0].sheet_data.modules.token_state_v1
   assert.equal(migrated.gallery[0].asset_id,asset.id)
   assert.equal(migrated.default_id,'normal')
@@ -55,5 +56,16 @@ test('migração preserva tokens e retém cinco rolagens e eventos com comandos 
   for(let i=0;i<7;i++)await db.query("insert into public.tabletop_events(scene_id,actor_id,command_id,event_type) values($1,$2,$3,'token_moved')",[scene.id,id(1),id(200+i)])
   assert.equal((await db.query('select count(*)::int n from public.tabletop_events')).rows[0].n,5)
   assert.equal((await db.query('select count(*)::int n from private.expired_tabletop_commands')).rows[0].n,2)
+  await db.exec(await readFile(new URL('20261203120000_dice_roll_context.sql',directory),'utf8'))
+  const context=(await db.query('select public.load_dice_context_v1($1,$2,$3,null,$4,$5,null) as value',[id(1),id(106),character.id,id(20),'manual'])).rows[0].value
+  assert.equal(context.account.role,'master')
+  assert.equal(context.prior.command_id,id(106))
+  assert.equal(context.personal.id,character.id)
+  assert.equal(context.campaign.owner_id,id(1))
+  assert.deepEqual(context.instances,[])
+  const expired=(await db.query('select public.load_dice_context_v1($1,$2,null,null,null,$3,null) as value',[id(1),id(100),'manual'])).rows[0].value
+  assert.equal(expired.expired,'a'.repeat(64))
+  assert.equal((await db.query("select has_function_privilege('authenticated','public.load_dice_context_v1(uuid,uuid,uuid,uuid,uuid,text,uuid)','EXECUTE') allowed")).rows[0].allowed,false)
+  assert.equal((await db.query("select has_function_privilege('service_role','public.load_dice_context_v1(uuid,uuid,uuid,uuid,uuid,text,uuid)','EXECUTE') allowed")).rows[0].allowed,true)
  }finally{await db.close()}
 })

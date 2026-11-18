@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
+import {flushSync} from 'react-dom'
 import {Link} from 'react-router-dom'
 import ImageUploadEditor from '../ImageUploadEditor'
 import PrivateImage from '../PrivateImage'
@@ -6,6 +7,7 @@ import {RollToast} from '../character/RollFeedback'
 import {useAuth} from '../../context/AuthContext'
 import {assetsById} from '../../lib/private-image-cache'
 import {uploadCharacterToken,uploadPortrait} from '../../lib/portrait-storage'
+import {beginRollTrace} from '../../lib/roll-latency.js'
 import {CREATURE_ATTRIBUTES,CREATURE_RESISTANCES,CREATURE_TESTS,creatureDocument,creatureTestExpression,validateCreature} from '../../domain/rules/creature-sheet'
 import './creature-sheet.css'
 
@@ -44,13 +46,15 @@ export default function CreatureSheet({row,client,editable,campaignId}){
   }catch(cause){setError(cause.message);setStatus('erro')}
  }
  function showRoll(event){setRollNotice({...event,sequence:++rollSequence.current,shownAt:Date.now()})}
- async function throwDice(label,request){setError('');showRoll({pending:true,name:label})
+ async function throwDice(label,request){const commandId=crypto.randomUUID(),trace=beginRollTrace(commandId);flushSync(()=>{setError('');showRoll({pending:true,name:label})});trace.visual()
   try{
    if(saving.current||version.current&&status!=='salvo')throw Error('Aguarde o salvamento da ficha antes de rolar.')
-   const {data,error:rpcError}=await client.functions.invoke('dice-roll',{body:{command_id:crypto.randomUUID(),campaign_id:campaignId,visibility:'master',...request,...(request.campaign_character_id?{expected_revision:Number(base.current.revision)}:{})}})
+   trace.request()
+   const {data,error:rpcError,response}=await client.functions.invoke('dice-roll',{body:{command_id:commandId,campaign_id:campaignId,visibility:'master',...request,...(request.campaign_character_id?{expected_revision:Number(base.current.revision)}:{})}})
+   trace.confirmed(response)
    if(rpcError)throw rpcError
    if(!data?.result)throw Error('Rolagem não confirmada. Consulte o histórico antes de tentar novamente.')
-   showRoll({roll:{...data,result:{...data.result,name:label}}})
+   flushSync(()=>showRoll({roll:{...data,result:{...data.result,name:label}}}));trace.rendered()
   }catch(cause){setError(cause.message);showRoll({error:cause.message})}
  }
  const update=(key,value)=>change(next=>{next[key]=value})

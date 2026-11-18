@@ -10,50 +10,64 @@ import {creatureDocument,creatureTestProfile,CREATURE_TESTS,validateCreature} fr
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const fail=(status,error,headers)=>new Response(JSON.stringify({error}),{status,headers})
 const digest=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value)))),x=>x.toString(16).padStart(2,'0')).join('')
-export function createDiceHandler({admin,allowedOrigins=[],die,expiredCommand=async()=>null}){
+export function createDiceHandler({admin,allowedOrigins=[],die,expiredCommand=async()=>null,loadContext}){
  return async function handle(req){
+  const started=performance.now()
   const origin=req.headers.get('origin'),headers={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin'}
   if(origin&&allowedOrigins.includes(origin))headers['Access-Control-Allow-Origin']=origin
-  headers['Access-Control-Allow-Headers']='authorization, apikey, content-type, x-client-info';headers['Access-Control-Allow-Methods']='POST, OPTIONS'
+  headers['Access-Control-Allow-Headers']='authorization, apikey, content-type, x-client-info';headers['Access-Control-Allow-Methods']='POST, OPTIONS';headers['Access-Control-Expose-Headers']='Server-Timing'
   if(origin&&!allowedOrigins.includes(origin))return fail(403,'Origem não autorizada.',headers)
   if(req.method==='OPTIONS')return new Response(null,{status:204,headers})
   if(req.method!=='POST')return fail(405,'Método não permitido.',headers)
   try{
    const token=req.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1]
    if(!token)return fail(401,'Autenticação necessária.',headers)
-   const {data:auth,error:authError}=await admin.auth.getUser(token)
+   let authMs=0,bodyMs=0
+   const [{data:auth,error:authError},raw]=await Promise.all([
+    admin.auth.getUser(token).then(value=>{authMs=performance.now()-started;return value}),
+    req.text().then(value=>{bodyMs=performance.now()-started;return value})
+   ])
    if(authError||!auth?.user)return fail(401,'Sessão inválida.',headers)
    const actor=auth.user.id
-   const raw=await req.text();if(raw.length>8192)return fail(400,'Pedido muito grande.',headers)
+   const authDone=performance.now()
+   if(raw.length>8192)return fail(400,'Pedido muito grande.',headers)
    const body=JSON.parse(raw),keys=Object.keys(body).sort()
    if(keys.some(k=>!['command_id','type','character_id','campaign_character_id','campaign_id','visibility','skill_id','attack_id','expression','contexts','critical_attack_roll_id','include_damage','expected_revision'].includes(k))||!uuid.test(body.command_id)||!['manual','skill','attack','damage'].includes(body.type)||body.contexts!==undefined&&(!Array.isArray(body.contexts)||body.contexts.length>10||body.contexts.some(x=>typeof x!=='string'||x.length>100)))return fail(400,'Pedido inválido.',headers)
    if(body.critical_attack_roll_id!==undefined&&(body.type!=='damage'||!uuid.test(body.critical_attack_roll_id)))return fail(400,'Crítico inválido.',headers)
    if(body.include_damage!==undefined&&(body.type!=='attack'||body.include_damage!==true))return fail(400,'Ação de ataque inválida.',headers)
-   const [accountResult,hash,priorResult]=await Promise.all([
-    admin.from('managed_accounts').select('active,must_change_password,role').eq('user_id',actor).single(),
-    digest(body),
-    admin.from('dice_rolls').select('*').eq('actor_id',actor).eq('command_id',body.command_id).maybeSingle()
-   ])
-   const {data:account,error:accountError}=accountResult
-   if(accountError||!account?.active||account.must_change_password)return fail(403,'Conta indisponível.',headers)
-   const {data:prior,error:priorError}=priorResult
-   if(priorError)return fail(503,'Histórico indisponível. Consulte antes de repetir.',headers)
-   if(prior)return prior.request_hash===hash?new Response(JSON.stringify(prior),{status:200,headers}):fail(409,'Comando já usado com outro pedido.',headers)
-   const expired=await expiredCommand(actor,body.command_id)
-   if(expired?.error)return fail(503,'Histórico indisponível. Consulte antes de repetir.',headers)
-   if(typeof expired?.data==='string'&&/^[0-9a-f]{64}$/.test(expired.data))return fail(expired.data===hash?410:409,expired.data===hash?'Este comando já foi concluído e saiu do histórico.':'Comando já usado com outro pedido.',headers)
    const personal=body.character_id??null,campaignCharacter=body.campaign_character_id??null,campaign=body.campaign_id??null
    if(personal&&campaignCharacter||personal&&!uuid.test(personal)||campaignCharacter&&!uuid.test(campaignCharacter)||campaign&&!uuid.test(campaign))return fail(400,'Identificador inválido.',headers)
    if(body.type!=='manual'&&!personal&&!campaignCharacter)return fail(400,'Selecione uma ficha.',headers)
-   let sheet=null,row=null,instances=[],master=false
-   if(campaign){const {data:c,error}=await admin.from('campaigns').select('owner_id').eq('id',campaign).single();if(error||!c)return fail(404,'Campanha indisponível.',headers);master=c.owner_id===actor&&['admin','master'].includes(account.role)
-    if(!master){const {data:member}=await admin.from('campaign_members').select('user_id').eq('campaign_id',campaign).eq('user_id',actor).maybeSingle();if(!member)return fail(403,'Sem acesso à campanha.',headers)}
+   let hash,context=null,account,prior,expiredHash
+   if(loadContext){
+    const [computed,loaded]=await Promise.all([digest(body),loadContext({p_actor:actor,p_command:body.command_id,p_personal:personal,p_campaign_character:campaignCharacter,p_campaign:campaign,p_type:body.type,p_critical_source:body.critical_attack_roll_id??null})])
+    hash=computed
+    if(loaded.error||!loaded.data)return fail(503,'Dados da rolagem indisponíveis. Tente novamente.',headers)
+    context=loaded.data;account=context.account;prior=context.prior;expiredHash=context.expired
+   }else{
+    const [accountResult,computed,priorResult]=await Promise.all([
+     admin.from('managed_accounts').select('active,must_change_password,role').eq('user_id',actor).single(),
+     digest(body),
+     admin.from('dice_rolls').select('*').eq('actor_id',actor).eq('command_id',body.command_id).maybeSingle()
+    ])
+    hash=computed;account=accountResult.data;prior=priorResult.data
+    if(accountResult.error||priorResult.error)return fail(503,'Dados da rolagem indisponíveis. Tente novamente.',headers)
+    const expired=await expiredCommand(actor,body.command_id)
+    if(expired?.error)return fail(503,'Histórico indisponível. Consulte antes de repetir.',headers)
+    expiredHash=expired?.data
    }
-   if(personal){const {data,error}=await admin.from('characters').select('id,owner_id,name,revision,sheet_data').eq('id',personal).single();if(error||!data)return fail(403,'Ficha indisponível.',headers)
-    if(campaign){const {data:link,error:linkError}=await admin.from('campaign_characters').select('id').eq('campaign_id',campaign).eq('source_character_id',personal).eq('owner_id',data.owner_id).eq('link_state','live').maybeSingle();if(linkError||!link||(!master&&data.owner_id!==actor))return fail(403,'Ficha indisponível.',headers)}
+   if(!account?.active||account.must_change_password)return fail(403,'Conta indisponível.',headers)
+   if(prior)return prior.request_hash===hash?new Response(JSON.stringify(prior),{status:200,headers}):fail(409,'Comando já usado com outro pedido.',headers)
+   if(typeof expiredHash==='string'&&/^[0-9a-f]{64}$/.test(expiredHash))return fail(expiredHash===hash?410:409,expiredHash===hash?'Este comando já foi concluído e saiu do histórico.':'Comando já usado com outro pedido.',headers)
+   let sheet=null,row=null,instances=[],master=false
+   if(campaign){const {data:c,error}=context?{data:context.campaign,error:null}:await admin.from('campaigns').select('owner_id').eq('id',campaign).single();if(error||!c)return fail(404,'Campanha indisponível.',headers);master=c.owner_id===actor&&['admin','master'].includes(account.role)
+    if(!master){const {data:member}=context?{data:context.member}:await admin.from('campaign_members').select('user_id').eq('campaign_id',campaign).eq('user_id',actor).maybeSingle();if(!member)return fail(403,'Sem acesso à campanha.',headers)}
+   }
+   if(personal){const {data,error}=context?{data:context.personal,error:null}:await admin.from('characters').select('id,owner_id,name,revision,sheet_data').eq('id',personal).single();if(error||!data)return fail(403,'Ficha indisponível.',headers)
+    if(campaign){const {data:link,error:linkError}=context?{data:context.link,error:null}:await admin.from('campaign_characters').select('id').eq('campaign_id',campaign).eq('source_character_id',personal).eq('owner_id',data.owner_id).eq('link_state','live').maybeSingle();if(linkError||!link||(!master&&data.owner_id!==actor))return fail(403,'Ficha indisponível.',headers)}
     else if(data.owner_id!==actor)return fail(403,'Ficha indisponível.',headers)
     row=data}
-   if(campaignCharacter){if(!campaign)return fail(400,'Informe a campanha.',headers);const {data,error}=await admin.from('campaign_characters').select('id,campaign_id,owner_id,kind,name,revision,sheet_data').eq('id',campaignCharacter).single();if(error||data?.campaign_id!==campaign||(!master&&data.owner_id!==actor))return fail(403,'Ficha indisponível.',headers);row=data}
+   if(campaignCharacter){if(!campaign)return fail(400,'Informe a campanha.',headers);const {data,error}=context?{data:context.campaignCharacter,error:null}:await admin.from('campaign_characters').select('id,campaign_id,owner_id,kind,name,revision,sheet_data').eq('id',campaignCharacter).single();if(error||data?.campaign_id!==campaign||(!master&&data.owner_id!==actor))return fail(403,'Ficha indisponível.',headers);row=data}
    if(body.visibility==='master'&&!master||body.visibility==='campaign'&&!campaign||body.visibility==='personal'&&campaign||!['master','campaign','personal'].includes(body.visibility))return fail(403,'Visibilidade inválida.',headers)
    const isCreature=row?.kind==='creature'
    if(isCreature&&(!Number.isSafeInteger(body.expected_revision)||Number(row.revision)!==body.expected_revision))return fail(409,'Ficha da ameaça alterada. Recarregue antes de rolar.',headers)
@@ -61,8 +75,9 @@ export function createDiceHandler({admin,allowedOrigins=[],die,expiredCommand=as
    let creature=null
    if(row){sheet=row.sheet_data
     if(isCreature){if(!master||!sheet?.modules?.creature_v1)return fail(422,'Ameaça não configurada.',headers);creature=creatureDocument(row);try{validateCreature(creature)}catch{return fail(422,'Ficha de ameaça inválida.',headers)}}
-    else{if(!validateDocument('sheet',sheet))return fail(422,'Ficha incompatível.',headers);const column=personal?'character_id':'campaign_character_id';const {data,error}=await admin.from('content_instances').select('id,data').eq(column,row.id).limit(501);if(error)return fail(503,'Conteúdo indisponível.',headers);if((data?.length??0)>500)return fail(422,'Inventário grande demais para cálculo seguro.',headers);instances=data??[]}}
-   let expression,selection='all',bonus=0,name=body.type==='manual'?'Rolagem manual':row.name,details={},sources=sheet&&!isCreature?collectEffectSources(sheet,instances):[]
+    else{if(!validateDocument('sheet',sheet))return fail(422,'Ficha incompatível.',headers);const column=personal?'character_id':'campaign_character_id';const {data,error}=context?{data:context.instances,error:null}:await admin.from('content_instances').select('id,data').eq(column,row.id).limit(501);if(error)return fail(503,'Conteúdo indisponível.',headers);if((data?.length??0)>500)return fail(422,'Inventário grande demais para cálculo seguro.',headers);instances=data??[]}}
+   const readDone=performance.now()
+   let expression,selection='all',bonus=0,name=body.type==='manual'?'Rolagem manual':row.name,details={},sources=sheet&&!isCreature?collectEffectSources(sheet,instances):[],selectedAttack=null
    if(body.type==='manual'){if(typeof body.expression!=='string'||body.skill_id||body.attack_id||personal||campaignCharacter)return fail(400,'Rolagem manual inválida.',headers);expression=parseDiceExpression(body.expression)}
    if(isCreature){
     if(!['skill','attack'].includes(body.type)||body.expression!==undefined||body.contexts!==undefined||body.include_damage!==undefined||body.critical_attack_roll_id!==undefined)return fail(400,'Ação de ameaça inválida.',headers)
@@ -89,12 +104,12 @@ export function createDiceHandler({admin,allowedOrigins=[],die,expiredCommand=as
     if(body.type==='attack'){
      // Tags livres do cliente não podem ativar bônus condicionais em um ataque.
      if(body.contexts!==undefined)return fail(400,'Contexto de ataque não pode ser informado manualmente.',headers)
-     attack=findCombatAttack(sheet,instances,body.attack_id)
+     attack=findCombatAttack(sheet,instances,body.attack_id);selectedAttack=attack
      attackSkill=resolveAttackSkill(sheet,attack,body.skill_id)
      if(!attackSkill.ok)return fail(422,attackSkill.reason,headers)
     }
     const contexts=attackSkill?[attackSkill.kind]:(body.contexts??[])
-    const attribute=effectiveAttribute(sheet,skill.attribute,instances),calc=skillTotal(sheet,skill,contexts,instances)
+    const attribute=effectiveAttribute(sheet,skill.attribute,instances,true,sources),calc=skillTotal(sheet,skill,contexts,instances,sources)
     if(!Number.isInteger(attribute)||attribute<0||attribute>20)return fail(422,'Atributo inválido para a rolagem.',headers)
     expression=[{kind:'dice',sign:1,count:attribute||2,sides:20}];selection=attribute===0?'lowest':'highest';bonus=calc.total;name=skill.name;details={attribute,skill:skill.id,training:calc.training,skillBase:skill.bonus,manual:calc.manual,penalty:skill.penalty,resolution:calc.resolution,revision:row.revision}
     if(attackSkill){
@@ -109,7 +124,7 @@ export function createDiceHandler({admin,allowedOrigins=[],die,expiredCommand=as
     const dice=resolveDiceEffects({expression:attack.damage,target:{kind:'damage',key:kind},rules:sheet.rules,sources,context:effectContext(sheet,{tags:[kind],triggers:[kind]}),policy:'append'})
     let multiplier=1
     if(body.critical_attack_roll_id){
-     const {data:source,error:sourceError}=await admin.from('dice_rolls').select('actor_id,character_id,campaign_character_id,campaign_id,action_type,result').eq('id',body.critical_attack_roll_id).maybeSingle()
+     const {data:source,error:sourceError}=context?{data:context.critical,error:null}:await admin.from('dice_rolls').select('actor_id,character_id,campaign_character_id,campaign_id,action_type,result').eq('id',body.critical_attack_roll_id).maybeSingle()
      if(sourceError||!source||source.actor_id!==actor||source.character_id!==personal||source.campaign_character_id!==campaignCharacter||source.campaign_id!==campaign||source.action_type!=='attack'||source.result?.details?.attack!==attack.id||source.result?.details?.revision!==row.revision||source.result?.details?.critical?.isCritical!==true)return fail(422,'Crítico não confirmado para esta revisão da ficha.',headers)
      multiplier=attack.critical.multiplier
     }
@@ -117,7 +132,7 @@ export function createDiceHandler({admin,allowedOrigins=[],die,expiredCommand=as
    }
    const rolled=evaluateDice(expression,{selection,bonus,die})
    if(!isCreature&&body.type==='attack'){
-    const attack=findCombatAttack(sheet,instances,body.attack_id)
+    const attack=selectedAttack
     const natural=rolled.dice.find(die=>die.selected)?.value??null
     const critical=isCriticalRoll(rolled,attack)
     // Ataque combinado já contém dano. Sem isCritical=true, a RPC legada
@@ -145,8 +160,11 @@ export function createDiceHandler({admin,allowedOrigins=[],die,expiredCommand=as
     for(const diceEffects of [details.diceEffects,details.damageRoll?.details?.diceEffects])if(diceEffects){diceEffects.applied=diceEffects.applied.map(e=>({dice:e.dice,sourceName:'Efeito'}));diceEffects.ignored=[]}
    }
    const snapshot={engine:'mesa-dice-v1',type:body.include_damage?'attack_action':body.type,name,expression:body.type==='manual'?body.expression:expression,selection,...rolled,details,rules:sheet?.rules??{system:'mesa-manual',version:'1'}}
+   const computeDone=performance.now()
    const {data:saved,error:saveError}=await admin.rpc('record_dice_roll_v2',{p_actor:actor,p_command:body.command_id,p_hash:hash,p_personal:personal,p_campaign_character:campaignCharacter,p_campaign:campaign,p_visibility:body.visibility,p_type:body.type,p_name:name,p_result:snapshot,p_revision:row?.revision??null,p_critical_source:body.critical_attack_roll_id??null})
    if(saveError||!saved)return fail(503,'Rolagem não confirmada. Consulte o histórico antes de repetir.',headers)
+   const written=performance.now()
+   headers['Server-Timing']=[['auth',authMs],['body',bodyMs],['read',readDone-authDone],['compute',computeDone-readDone],['write',written-computeDone],['total',written-started]].map(([name,value])=>`${name};dur=${value.toFixed(1)}`).join(', ')
    return new Response(JSON.stringify(saved),{status:200,headers})
   }catch{return fail(400,'Não foi possível executar a rolagem.',headers)}
  }

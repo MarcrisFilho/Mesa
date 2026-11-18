@@ -16,7 +16,7 @@ test('migration de vínculos aplica após todas as anteriores no PostgreSQL loca
    grant select,insert,update,delete on storage.objects to authenticated,anon;create publication supabase_realtime;`)
   const directory=new URL('../supabase/migrations/',import.meta.url)
   const names=(await readdir(directory)).filter(name=>name.endsWith('.sql')).sort()
-  assert.equal(names.at(-1),'20261202120000_token_gallery_and_history_retention.sql')
+  assert.equal(names.at(-1),'20261203120000_dice_roll_context.sql')
   for(const name of names)await db.exec(await readFile(new URL(name,directory),'utf8'))
   assert.equal((await db.query("select count(*)::int n from pg_proc where proname='valid_creature_document'")).rows[0].n,1)
   assert.equal((await db.query("select count(*)::int n from pg_proc where proname='copy_personal_character_as_npc'")).rows[0].n,1)

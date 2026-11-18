@@ -4,7 +4,7 @@
 .mesa-roll-layer[data-affinity=conhecimento]{--roll-accent:#dbc17a}
 .mesa-roll-layer[data-affinity=energia]{--roll-accent:#bf98ef}
 .mesa-roll-layer[data-affinity=medo]{--roll-accent:#f1f1ec}
-.mesa-roll-card{position:absolute;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));width:min(380px,calc(100vw - 32px));max-height:min(82dvh,720px);overflow:hidden;pointer-events:auto;background:#0a0a0c url('/assets/sheet/dossier-marks.svg') center/cover;border:1px solid #a59b89;box-shadow:0 16px 42px #000e,inset 0 0 0 3px #0b0b0d,inset 0 0 0 4px #554e45;animation:mesa-roll-enter .35s ease-out both}
+.mesa-roll-card{position:absolute;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));width:min(380px,calc(100vw - 32px));max-height:min(82dvh,720px);overflow:hidden;pointer-events:auto;background:#0a0a0c url('/assets/sheet/dossier-marks.svg') center/cover;border:1px solid #a59b89;box-shadow:0 16px 42px #000e,inset 0 0 0 3px #0b0b0d,inset 0 0 0 4px #554e45;animation:mesa-roll-enter .18s ease-out both}
 .mesa-roll-card::before,.mesa-roll-card::after{content:"";position:absolute;width:14px;height:14px;border:1px solid var(--roll-accent);pointer-events:none}
 .mesa-roll-card::before{top:3px;left:3px;border-right:0;border-bottom:0}
 .mesa-roll-card::after{bottom:3px;right:3px;border-left:0;border-top:0}
@@ -17,7 +17,7 @@
 .mesa-roll-d20{width:62px;height:66px;flex:none;overflow:visible;color:var(--roll-accent);filter:drop-shadow(0 0 4px #d8c3a149);animation:mesa-roll-d20-in .42s ease-out both}
 .mesa-roll-d20-outline{fill:#131215;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
 .mesa-roll-d20-facets{fill:none;stroke:currentColor;stroke-width:1;opacity:.68}
-.mesa-roll-d20-total{fill:#f7f2e6;font:700 25px Georgia,serif;animation:mesa-roll-number-in .32s .13s ease-out both}
+.mesa-roll-d20-total{fill:#f7f2e6;font:700 25px Georgia,serif}
 .mesa-roll-summary-body{display:flex;flex-direction:column;gap:4px;min-width:0}
 .mesa-roll-title{color:#f1ede5;font-size:17px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mesa-roll-numbers{display:flex;align-items:baseline;gap:16px;white-space:nowrap}
@@ -51,7 +51,7 @@
 .mesa-roll-breakdown dd{margin:0;color:#efe7da}
 .mesa-roll-effect,.mesa-roll-expression,.mesa-roll-formula{font:11px/1.4 Arial,sans-serif;margin:5px 0;color:#c8c0b2;overflow-wrap:anywhere}
 .mesa-roll-formula{color:#efe7da}
-@keyframes mesa-roll-enter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@keyframes mesa-roll-enter{from{opacity:1;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
 @keyframes mesa-roll-exit{to{opacity:0;transform:translateY(8px)}}
 @keyframes mesa-roll-d20-in{from{opacity:.6;transform:rotate(-28deg) scale(.8)}to{opacity:1;transform:rotate(0) scale(1)}}
 @keyframes mesa-roll-number-in{from{opacity:0}to{opacity:1}}
