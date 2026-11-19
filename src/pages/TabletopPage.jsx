@@ -1,8 +1,8 @@
-import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
+import {lazy,Suspense,useCallback,useEffect,useMemo,useRef,useState} from 'react'
 import {Link,useParams} from 'react-router-dom'
-import {ArrowLeft,ChevronLeft,ChevronRight,Focus,Minus,Plus,RotateCcw,Settings2,UserRound,Layers3,UserPlus,Trash2,BookOpen} from 'lucide-react'
+import {ArrowLeft,ChevronLeft,ChevronRight,Focus,Minus,Plus,RotateCcw,Settings2,UserRound,X} from 'lucide-react'
 import Shell from '../components/Shell'
-import {Spinner} from '../components/UI'
+import {Modal,Spinner} from '../components/UI'
 import {useAuth} from '../context/AuthContext'
 import {supabase} from '../lib/supabase'
 import {prepareTabletopMap} from '../lib/tabletop-map'
@@ -21,7 +21,10 @@ import {uploadPrivateAsset} from '../lib/image-upload.js'
 import {tokenGallery,isDown as isSheetDown} from '../domain/rules/character-token.js'
 import DicePanel from '../components/character/DicePanel'
 import {TabletopWorld} from '../components/tabletop/TabletopWorld'
+import MyCharacterPanel from '../components/tabletop/MyCharacterPanel'
 import './tabletop.css'
+
+const FloatingCharacter=lazy(()=>import('./CharacterPage').then(module=>({default:module.CharacterExperience})))
 
 const result=async query=>{const {data,error}=await query;if(error)throw error;return data}
 const number=value=>typeof value==='number'&&Number.isFinite(value)?value:null
@@ -47,6 +50,12 @@ export default function TabletopPage(){
  const [mapAsset,setMapAsset]=useState(null),[mapPreview,setMapPreview]=useState(null),[tokenImages,setTokenImages]=useState({}),[tokenPreview,setTokenPreview]=useState(null),[preview,setPreview]=useState(null),[camera,setCamera]=useState({zoom:1,x:0,y:0}),[viewportSize,setViewportSize]=useState({width:0,height:0})
  const [sizePreview,setSizePreview]=useState(null)
  const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[panel,setPanel]=useState('dice'),[sidebarOpen,setSidebarOpen]=useState(true),[modal,setModal]=useState('')
+ const [sheetWindowId,setSheetWindowId]=useState('')
+ function closeSheetWindow(){
+  const pending=document.querySelector('.tt-sheet-modal .status-saving, .tt-sheet-modal .status-error, .tt-sheet-modal [data-unsaved-content="true"]')
+  if(pending&&!window.confirm('Há alterações pendentes na ficha. Fechar mesmo assim?'))return
+  setSheetWindowId('')
+ }
  const [team,setTeam]=useState([]),[teamPortraits,setTeamPortraits]=useState({})
  const teamRef=useRef(team)
  teamRef.current=team
@@ -410,7 +419,13 @@ export default function TabletopPage(){
    <div className="tt-member-head"><div className="tt-member-photo"><PrivateImage asset={teamPortraits[member.portrait_asset_id]} variant="portrait" alt="" fallback={<UserRound size={30}/>} /></div><div><strong>{member.name}</strong>{(down||Number(member.pv_current)<=Number(member.pv_max)/2||Number(member.pe_current)<=0)&&<small>{down?'Caído':Number(member.pv_current)<=Number(member.pv_max)/2?'Ferido':'Sem PE'}</small>}</div></div>
    <div className="tt-member-stats">{stats.map(([key,label,current,max])=><div className={'tt-stat tt-stat-'+key} key={key}><span>{label}</span><div className="tt-stat-track"><i style={{width:`${Math.max(0,Math.min(100,Number(max)>0?100*Number(current)/Number(max):0))}%`}}/></div><b>{current??'—'}/{max??'—'}</b></div>)}</div>
   </article>})}{!team.length&&<p className="tt-player-scene">Nenhum personagem vinculado.</p>}</div></section>
-  {!master&&<section className="tt-my-character" aria-label="Meu personagem"><div className="sidebar-kicker">MEU PERSONAGEM</div>{myTeam.map(member=>{const token=myTokens.find(item=>item.campaign_character_id===member.link_id);const sheet=entities.find(item=>item.id===member.link_id)?.sheet_data;const gallery=tokenGallery(sheet);const down=isSheetDown(sheet);return <div className="tt-my-row" key={member.link_id}><strong>{member.name}</strong><div className="tt-my-actions"><Link to={'/campanhas/'+id+'/fichas/'+member.link_id}><BookOpen size={15}/> Abrir ficha</Link><button type="button" onClick={()=>{setSelected(token?.id??'');setPanel('tokens');setSidebarOpen(true)}}><Layers3 size={15}/> Meus tokens</button>{scene?.status==='active'&&(token?<><button type="button" onClick={()=>{setSelected(token.id);setPanel('tokens');setSidebarOpen(true)}}>Selecionar</button><button type="button" disabled={busy} onClick={()=>void manageMyToken(member,'remove',token)}><Trash2 size={15}/> Remover</button></>:<button type="button" disabled={busy} onClick={()=>void manageMyToken(member,'add')}><UserPlus size={15}/> Adicionar à cena</button>)}</div>{token&&<div className="tt-appearance" role="group" aria-label={'Aparência de '+member.name}>{gallery.map(item=><button key={item.id} disabled={busy||down||sheet?.modules?.token_state_v1?.active_id===item.id} onClick={()=>void chooseMyToken(token,item.id)}>{item.name}</button>)}{down&&<span>Caído / Morrendo</span>}</div>}</div>})}{!myTeam.length&&<p className="tt-player-scene">Vincule sua ficha à campanha para controlar seu token.</p>}</section>}
+  {!master&&<MyCharacterPanel members={myTeam} tokens={myTokens} entities={entities} scene={scene} busy={busy}
+   onOpenSheet={setSheetWindowId}
+   onOpenTokens={token=>{setSelected(token?.id??'');setPanel('tokens');setSidebarOpen(true)}}
+   onSelectToken={token=>{setSelected(token.id);setPanel('tokens');setSidebarOpen(true)}}
+   onRemoveToken={(member,token)=>void manageMyToken(member,'remove',token)}
+   onAddToken={member=>void manageMyToken(member,'add')}
+   onChooseToken={(token,choice)=>void chooseMyToken(token,choice)}/>}
  </div>
  return <Shell mode={master?'mestre':'jogador'} sceneSidebar={sidebar} tabletop><div className="tt-page">
   <header className="tt-header"><Link to={'/campanhas/'+id} className="back-link"><ArrowLeft size={17}/> Campanha</Link><span className="tt-header-divider"/><span className="tt-campaign-name">{campaign?.name??'TABLETOP'}</span><strong className="tt-scene-title">{scene?.name??'Mesa virtual'}</strong>{scene&&scene.status!=='active'&&<span className="tt-prepared">Em preparação</span>}{!sidebarOpen&&<button type="button" className="tt-open-sidebar" onClick={()=>setSidebarOpen(true)} aria-label="Abrir painel de ferramentas"><ChevronLeft size={18}/> Ferramentas</button>}</header>
@@ -425,7 +440,7 @@ export default function TabletopPage(){
      <p>{currentToken.narrative_npc_id?'NPC narrativo':entity?.kind==='creature'?'Criatura':entity?.kind==='npc'?'NPC':entity?'Personagem':'Token livre'} · {canMove(currentToken)?'Movimento autorizado':'Somente consulta'}</p>
      {canMove(currentToken)&&<div className="tt-size-control"><span>Tamanho</span><button type="button" aria-label="Diminuir token" disabled={busy||Number(currentToken.size)<=.4} onClick={()=>void adjustTokenSize(currentToken,-.1)}>−</button><output>{Number(sizePreview?.id===currentToken.id?sizePreview.size:currentToken.size).toFixed(1)}×</output><button type="button" aria-label="Aumentar token" disabled={busy||Number(currentToken.size)>=3} onClick={()=>void adjustTokenSize(currentToken,.1)}>+</button></div>}
      {currentNpc?.portrait_asset_id&&<PrivateImage asset={npcPhoto?.id===currentNpc.portrait_asset_id?npcPhoto:null} variant="portrait" className="tt-npc-photo" alt={'Foto de '+currentNpc.name}/>}
-     {entity&&<><div className="tt-resources">{[['pv','PV'],['pe','PE'],['sanidade','SAN']].map(([key,label])=><span key={key}>{label} <strong>{number(entity.sheet_data?.resources?.[key]?.current)??'—'}</strong>/{instances?resourceMax(entity.sheet_data,key,instances):'—'}</span>)}</div><Link to={'/campanhas/'+id+'/fichas/'+entity.id}>Abrir ficha</Link><p>Condições: {entity.sheet_data?.conditions?.map(condition=>condition.label??condition.id).join(', ')||'Nenhuma'}</p></>}
+     {entity&&<><div className="tt-resources">{[['pv','PV'],['pe','PE'],['sanidade','SAN']].map(([key,label])=><span key={key}>{label} <strong>{number(entity.sheet_data?.resources?.[key]?.current)??'—'}</strong>/{instances?resourceMax(entity.sheet_data,key,instances):'—'}</span>)}</div><button type="button" className="tt-open-sheet" onClick={()=>setSheetWindowId(entity.id)}>Abrir ficha</button><p>Condições: {entity.sheet_data?.conditions?.map(condition=>condition.label??condition.id).join(', ')||'Nenhuma'}</p></>}
      {master&&<details className="tt-panel"><summary>Configurar token</summary>
       <label>Nome do token<input maxLength={120} value={tokenNameDraft} disabled={!currentToken.name_visible} onChange={event=>setTokenNameDraft(event.target.value)}/></label>
       <button type="button" className="btn btn-outline" disabled={busy||!currentToken.name_visible||!tokenNameDraft.trim()||tokenNameDraft.trim()===currentToken.display_name} onClick={()=>void run(async()=>{await save('tabletop_tokens',currentToken,{display_name:tokenNameDraft.trim()});await refreshScene()})}>Salvar nome</button>
@@ -448,6 +463,7 @@ export default function TabletopPage(){
     </section></div></aside>}
    </div></main>
   </>}
+  {sheetWindowId&&<Modal className="tt-sheet-modal" ariaLabel="Ficha do personagem" onClose={closeSheetWindow}><div className="tt-sheet-window"><div className="tt-sheet-window-bar"><span>FICHA DO PERSONAGEM</span><button type="button" onClick={closeSheetWindow} aria-label="Fechar ficha"><X size={20}/></button></div><div className="tt-sheet-window-body"><Suspense fallback={<Spinner/>}><FloatingCharacter characterId={sheetWindowId} embeddedCampaignId={id} embedded onClose={closeSheetWindow}/></Suspense></div></div></Modal>}
   {modal&&master&&<div className="tt-modal-backdrop" onClick={event=>{if(event.target===event.currentTarget)setModal('')}}><section className="tt-modal" role="dialog" aria-modal="true" aria-label={modal==='create'?'Nova cena':'Configurar cena'}><button type="button" className="tt-close" onClick={()=>setModal('')} aria-label="Fechar">×</button>
    {modal==='create'?<form onSubmit={createScene}><h2>Nova cena</h2><label>Nome<input required maxLength={120} value={newName} onChange={event=>setNewName(event.target.value)}/></label><ImageUploadEditor profile="map" label={newMap?'Trocar mapa selecionado':'Selecionar mapa (opcional)'} disabled={busy} onConfirm={prepared=>setNewMap(prepared)}/>{newMap&&<p className="tt-hint">Mapa enquadrado e pronto para envio.</p>}<button className="btn btn-accent" disabled={busy||!newName.trim()}>Criar cena</button></form>
    :scene&&<><h2>Configurar cena</h2><label>Nome<input maxLength={120} value={draft.name} onChange={event=>setDraft({...draft,name:event.target.value})}/></label><label>Descrição<textarea maxLength={5000} value={draft.description} onChange={event=>setDraft({...draft,description:event.target.value})}/></label><label>Zoom inicial<input type="number" min="0.25" max="3" step="0.05" value={draft.initial_zoom} onChange={event=>setDraft({...draft,initial_zoom:event.target.value})}/></label><button className="btn btn-accent" disabled={busy||!draft.name.trim()} onClick={()=>void run(async()=>{setScene(await save('tabletop_scenes',scene,{name:draft.name.trim(),description:draft.description,initial_zoom:Number(draft.initial_zoom)}));await refreshScene()},'Cena salva.')}>Salvar cena</button><ImageUploadEditor profile="map" label={scene.map_asset_id?'Substituir mapa':'Enviar mapa'} disabled={busy} onConfirm={uploadMap}/>{scene.map_asset_id&&<button className="btn btn-outline" disabled={busy} onClick={()=>void run(async()=>{setScene(await save('tabletop_scenes',scene,{map_asset_id:null}));await refreshScene()},'Mapa desvinculado; arquivo preservado.')}>Remover mapa</button>}<button className="btn btn-outline" disabled={busy} onClick={()=>void run(async()=>{const copy=await result(supabase.from('tabletop_scenes').insert({campaign_id:id,name:scene.name+' (cópia)',description:scene.description,map_asset_id:scene.map_asset_id,width:scene.width,height:scene.height,initial_zoom:scene.initial_zoom}).select('*').single());setSceneId(copy.id);setModal('')},'Cena duplicada sem tokens.')}>Duplicar cena</button><button className="btn btn-danger-outline" disabled={busy||scene.status==='active'} onClick={()=>void removeScene()}>Excluir cena vazia</button>{scene.status==='active'&&<p className="tt-hint">A cena ativa não pode ser excluída.</p>}</>}

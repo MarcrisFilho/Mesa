@@ -244,13 +244,7 @@
 .tt-die-choice:focus-visible{outline:2px solid #eee8dc;outline-offset:-3px}
 .tt-die-choice span{font-size:13px;line-height:1.2;letter-spacing:.02em}
 .tt-die-choice.is-selected span{font-weight:800;color:#fff}
-.tt-die-svg{display:block;max-width:100%;overflow:visible}
-.tt-die-shell{fill:transparent;stroke:currentColor;stroke-width:2.4;stroke-linejoin:round}
-.tt-die-detail{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
-.tt-die-number{fill:currentColor;font:700 15px Georgia,'Times New Roman',serif}
-.tt-die-choice.is-selected .tt-die-shell{fill:#eee8dc;stroke:#eee8dc}
-.tt-die-choice.is-selected .tt-die-detail{stroke:#141416}
-.tt-die-choice.is-selected .tt-die-number{fill:#141416}
+.tt-die-choice .dice-glyph-outline{stroke-width:2.4}
 .tt-stepper-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:10px}
 .tt-stepper-field{min-width:0}
 .tt-stepper-field>label{display:block;margin-bottom:7px;color:#e8e2d8;font-size:12px;font-weight:700}
@@ -281,10 +275,45 @@
 .tt-roll-row summary>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
 .tt-roll-row summary>strong{font:700 15px Georgia,'Times New Roman',serif;color:#eee8dc}
 .tt-roll-row:hover summary{background:#ffffff0c}
-.tt-roll-row .tt-die-shell{stroke-width:3}
+.tt-roll-row .dice-glyph-outline{stroke-width:3}
 .tt-roll-row .roll-detail{margin:8px 0 12px}
 .tt-dice-panel>.roll-detail{margin:12px 0}
 
 @media(max-width:1050px){.shell-tabletop .workspace{grid-template-columns:230px minmax(0,1fr)}.tt-stage{grid-template-columns:minmax(0,1fr) 300px}.tt-member{grid-template-columns:58px minmax(0,1fr)}.tt-member-photo{width:58px;height:70px}}
 @media(max-width:760px){.shell-tabletop .workspace{grid-template-columns:1fr;grid-template-rows:54px minmax(0,1fr)}.shell-tabletop .scene-panel{display:none}.shell-tabletop .workspace-main{grid-column:1;grid-row:2}.tt-stage{grid-template-columns:minmax(0,1fr) 300px}.tt-header{gap:8px}.tt-campaign-name{max-width:130px}}
 @media(max-width:600px){.tt-stage{grid-template-columns:minmax(0,1fr)}.tt-right-sidebar{position:absolute;right:0;top:0;bottom:0;width:min(320px,100%);z-index:8;box-shadow:-12px 0 30px #000b}.tt-header .tt-scene-title{display:none}.tt-header .tt-open-sidebar{margin-left:auto}.tt-viewport{grid-column:1}.tt-stage.is-collapsed .tt-right-sidebar{display:none}}
+
+.tt-my-character{max-height:48%;padding:12px 2px 2px}
+.tt-my-row{padding:12px 4px 14px;border-top:1px solid #ffffff1f}
+.tt-my-identity{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.tt-my-identity strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#f2ede5;font:700 15px Georgia,serif}
+.tt-my-identity span{flex:none;color:#aaa69f;font-size:11px}
+.tt-my-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:11px}
+.tt-my-actions button{justify-content:flex-start;min-width:0;min-height:36px;padding:7px 9px;border:1px solid #ffffff24;border-radius:4px;background:#29282a;color:#e9e5dd;font-size:11px;line-height:1.2;text-align:left;cursor:pointer;transition:background .18s ease,border-color .18s ease}
+.tt-my-actions button:hover:not(:disabled){background:#363539;border-color:#ffffff58}
+.tt-my-actions button:disabled{opacity:.5;cursor:not-allowed}
+.tt-my-actions .tt-my-primary{background:#e9e5dd;border-color:#e9e5dd;color:#171719;font-weight:800}
+.tt-my-actions .tt-my-primary:hover{background:#fff;color:#171719}
+.tt-my-actions .tt-my-danger{color:#e3b5b5}
+.tt-my-variations{margin-top:13px;padding-top:11px;border-top:1px solid #ffffff1d}
+.tt-my-variations-title{margin-bottom:8px;color:#bcb8b1;font-size:10px;font-weight:800;letter-spacing:.13em;text-transform:uppercase}
+.tt-my-variations-list{display:flex;flex-wrap:wrap;gap:6px}
+.tt-my-variations-list button{max-width:100%;padding:6px 9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:1px solid #ffffff34;border-radius:3px;background:#242426;color:#e8e3da;font-size:11px;cursor:pointer;transition:background .18s ease,border-color .18s ease}
+.tt-my-variations-list button:hover:not(:disabled){background:#363638;border-color:#ffffff77}
+.tt-my-variations-list button.is-active{background:#ede8df;border-color:#ede8df;color:#171719;font-weight:800}
+.tt-my-variations-list button:disabled:not(.is-active){opacity:.5;cursor:not-allowed}
+.tt-my-down{display:inline-block;margin-top:10px;padding:5px 8px;border:1px solid #b86e6e77;border-radius:3px;background:#7635352b;color:#e4a9a9;font-size:11px;font-weight:700}
+.tt-open-sheet{padding:4px 0;border:0;background:none;color:#eee8dc;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.tt-open-sheet:hover{color:#fff}
+
+dialog.tt-sheet-modal{padding:16px;overflow:hidden;background:transparent}
+dialog.tt-sheet-modal::backdrop{background:#000d;backdrop-filter:blur(4px)}
+.tt-sheet-window{display:flex;flex-direction:column;width:min(1580px,100%);height:min(950px,calc(100dvh - 32px));min-height:0;margin:auto;border:1px solid #696159;border-radius:8px;background:#111113;box-shadow:0 28px 80px #000d;overflow:hidden}
+.tt-sheet-window-bar{display:flex;align-items:center;justify-content:space-between;flex:none;min-height:45px;padding:0 12px 0 17px;border-bottom:1px solid #ffffff29;background:#1c1b1d;color:#ddd4c8;font-size:11px;font-weight:800;letter-spacing:.15em}
+.tt-sheet-window-bar button{display:grid;place-items:center;width:34px;height:34px;border:0;border-radius:4px;background:transparent;color:#e9e4da;cursor:pointer;transition:background .18s ease}
+.tt-sheet-window-bar button:hover{background:#ffffff1c}
+.tt-sheet-window-body{display:flex;flex:1;min-height:0;min-width:0;overflow:auto;padding:12px}
+.tt-sheet-window-body>.character-sheet-view{flex:1;min-height:0}
+.tt-sheet-window-body>.waiting{margin:auto}
+@media(min-width:1100px){.tt-sheet-window-body:has(.character-sheet-view){overflow:hidden}.tt-sheet-window-body .character-sheet-view form{display:flex;flex:1;min-height:0}.tt-sheet-window-body .character-sheet-view .sheet-regions{flex:1;min-height:0}.tt-sheet-window-body .character-sheet-view .sheet-left,.tt-sheet-window-body .character-sheet-view .sheet-center{height:100%;overflow-y:auto}.tt-sheet-window-body .character-sheet-view .sheet-right{height:100%}}
+@media(max-width:700px){dialog.tt-sheet-modal{padding:8px}.tt-sheet-window{height:calc(100dvh - 16px)}.tt-sheet-window-body{padding:8px}.tt-my-actions{grid-template-columns:repeat(2,minmax(0,1fr))}}

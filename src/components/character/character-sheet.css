@@ -119,16 +119,16 @@
 .character-sheet-view .token-variant .btn-row{margin-top:7px}
 
 @media(min-width:1100px){
- body:has(.character-sheet-view){overflow:hidden}
- .shell:has(.character-sheet-view),.workspace:has(.character-sheet-view){height:100dvh;min-height:0}
- .workspace-main:has(.character-sheet-view){max-width:none;padding:10px 16px;min-height:0;overflow:hidden;display:flex}
+ body:has(.shell:not(.shell-tabletop) .character-sheet-view){overflow:hidden}
+ .shell:not(.shell-tabletop):has(.character-sheet-view),.shell:not(.shell-tabletop) .workspace:has(.character-sheet-view){height:100dvh;min-height:0}
+ .shell:not(.shell-tabletop) .workspace-main:has(.character-sheet-view){max-width:none;padding:10px 16px;min-height:0;overflow:hidden;display:flex}
  .character-sheet-view{display:flex;flex-direction:column;flex:1;min-height:0}
  .character-sheet-view form{display:flex;flex:1;min-height:0}
  .character-sheet-view .sheet-regions{flex:1;min-height:0;width:100%;grid-template-columns:minmax(270px,.85fr) minmax(310px,1.05fr) minmax(330px,1.15fr);align-items:stretch}
  .character-sheet-view .sheet-left,.character-sheet-view .sheet-center{height:100%;overflow-y:auto;overscroll-behavior:contain}
  .character-sheet-view .sheet-right{grid-column:auto;border-top:0;height:100%;display:flex;flex-direction:column;overflow:hidden}
  .character-sheet-view .sheet-right [role=tabpanel]:not([hidden]){flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-right:4px}
- .workspace:has(.character-sheet-view) .workspace-footer{display:none}
+ .shell:not(.shell-tabletop) .workspace:has(.character-sheet-view) .workspace-footer{display:none}
 }
 @media(max-width:1099px){
  .character-sheet-view .sheet-regions{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr)}
@@ -426,9 +426,6 @@
 .character-sheet-view .sheet-dice-popover{position:fixed;z-index:50;right:16px;top:76px;width:min(420px,calc(100vw - 32px));max-height:min(75dvh,700px);overflow:auto;padding:14px;background:#191716;border:1px solid #a57f4b;box-shadow:0 18px 52px #000b;border-radius:8px}
 .character-sheet-view .roll-toast{position:fixed;z-index:55;right:20px;bottom:20px;display:flex;align-items:center;gap:12px;min-width:170px;max-width:min(360px,calc(100vw - 40px));padding:11px 14px;background:#211d19;border:1px solid #ae8a59;border-radius:9px;box-shadow:0 12px 30px #000a;animation:result-in .2s ease-out}
 .character-sheet-view .roll-toast.is-critical{border-color:#e9c052;box-shadow:0 0 22px #e9c05238,0 12px 30px #000a}
-.character-sheet-view .roll-toast-die{position:relative;color:#dbc39a;display:grid;place-items:center;min-width:40px;height:42px}
-.character-sheet-view .roll-toast-die strong{position:absolute;font-size:15px;color:#181310;text-shadow:0 0 2px #f0d9ae}
-.character-sheet-view .roll-toast-die.is-d20{background:#cfb47d;clip-path:polygon(50% 0,85% 15%,100% 50%,82% 86%,50% 100%,18% 86%,0 50%,15% 15%)}
 .character-sheet-view .roll-toast>div:last-child{display:flex;flex-direction:column;font-size:12px}
 .character-sheet-view .roll-toast>div:last-child span{color:#e9c052}
 .character-sheet-view .roll-toast small{color:var(--mesa-text-secondary)}

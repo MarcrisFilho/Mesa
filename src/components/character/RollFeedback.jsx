@@ -1,18 +1,11 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
+import DiceGlyph from './DiceGlyph.jsx'
 import './roll-feedback.css'
 
 const criticalOf = result => result?.details?.critical?.automaticCritical === true
  || result?.details?.critical?.isCritical === true
  || Boolean(result?.details?.critical?.multiplier && result.type === 'damage')
-
-function D20({ total, pending = false }) {
- return <svg className="mesa-roll-d20" viewBox="0 0 72 76" aria-hidden="true" focusable="false">
-  <path className="mesa-roll-d20-outline" d="M36 3 63 18 69 50 36 73 3 50 9 18Z"/>
-  <path className="mesa-roll-d20-facets" d="M36 3 36 24 9 18 M36 24 63 18 M36 24 69 50 36 73 3 50 36 24 M3 50 9 18 M69 50 63 18"/>
-  {!pending && <text className="mesa-roll-d20-total" x="36" y="47" textAnchor="middle">{total}</text>}
- </svg>
-}
 
 function DieValues({ roll, label }) {
  return <div className="mesa-roll-values"><strong>{label}</strong><div className="dice-results" aria-label={label}>{(roll.dice ?? []).map((die, index) => <span className={die.selected ? 'selected-die' : ''} title={die.selected ? 'Considerado' : 'Descartado'} key={index}>{die.sign < 0 ? '−' : ''}{die.value}<small>d{die.sides}{!die.selected && ' · descartado'}</small></span>)}</div></div>
@@ -88,8 +81,8 @@ export function RollToast({ notice, affinity = 'neutral', onDismiss }) {
  const content = <div className="mesa-roll-layer" data-affinity={affinity}>
   <aside className={`mesa-roll-card${critical ? ' is-critical' : ''}${expanded ? ' is-expanded' : ''}${notice.error ? ' is-error' : ''}${leaving ? ' is-leaving' : ''}`} role="status" aria-live="polite">
    <div className="mesa-roll-card-main">
-    {notice.error ? <p className="mesa-roll-error">{notice.error}</p> : notice.pending ? <div className="mesa-roll-pending"><D20 pending/><span>Rolando {name}…</span></div> : <button type="button" className="mesa-roll-summary" aria-expanded={expanded} aria-label={`${name}: ${damage ? `ataque ${result.total}, dano ${damage.total}` : `resultado ${result.total}`}. ${expanded ? 'Ocultar' : 'Mostrar'} detalhes`} onClick={() => setExpanded(value => !value)}>
-     <D20 total={result.total}/>
+    {notice.error ? <p className="mesa-roll-error">{notice.error}</p> : notice.pending ? <div className="mesa-roll-pending"><DiceGlyph sides={20} size={66} className="mesa-roll-d20"/><span>Rolando {name}…</span></div> : <button type="button" className="mesa-roll-summary" aria-expanded={expanded} aria-label={`${name}: ${damage ? `ataque ${result.total}, dano ${damage.total}` : `resultado ${result.total}`}. ${expanded ? 'Ocultar' : 'Mostrar'} detalhes`} onClick={() => setExpanded(value => !value)}>
+     <DiceGlyph sides={20} size={66} value={result.total} className="mesa-roll-d20"/>
      <span className="mesa-roll-summary-body"><span className="mesa-roll-title">{name}</span><span className="mesa-roll-numbers">{damage ? <><span>ATAQUE <b>{result.total}</b></span><span className="mesa-roll-damage">DANO <b>{damage.total}</b></span></> : <span>RESULTADO <b>{result.total}</b></span>}</span>{affinity !== 'neutral' && <small className="mesa-roll-affinity">Afinidade · {affinity}</small>}</span>
     </button>}
     {!notice.pending && <button type="button" className="mesa-roll-close" title="Fechar resultado" aria-label="Fechar resultado" onClick={() => setLeaving(true)}>×</button>}
@@ -98,5 +91,5 @@ export function RollToast({ notice, affinity = 'neutral', onDismiss }) {
    {expanded && notice.roll && <div className="mesa-roll-expanded"><RollDetail roll={notice.roll} expanded/></div>}
   </aside>
  </div>
- return typeof document === 'undefined' ? content : createPortal(content, document.body)
+ return typeof document === 'undefined' ? content : createPortal(content, document.querySelector('dialog.tt-sheet-modal[open]')??document.body)
 }

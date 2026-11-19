@@ -18,7 +18,8 @@ test('perícia confirmada mostra apenas o resultado compacto e detalhes por cliq
  const toast = markup(RollToast, { notice: { roll }, affinity: 'sangue' })
  assert.match(toast, /mesa-roll-layer[^>]*data-affinity="sangue"/)
  assert.match(toast, /mesa-roll-summary[^>]*aria-expanded="false"/)
- assert.match(toast, /mesa-roll-d20-total[^>]*>25<\/text>/)
+ assert.match(toast, /class="dice-glyph-value"[^>]*>25<\/text>/)
+ assert.match(toast, /class="dice-glyph-facets"/)
  assert.match(toast, /Luta/)
  assert.doesNotMatch(toast, /Treinamento|mesa-roll-expanded/)
  const expanded = markup(RollDetail, { roll, expanded: true })
@@ -53,10 +54,10 @@ test('ataque confirmado exibe ataque e dano juntos, com crítico e dados descart
 test('pendente e erro não inventam valores', () => {
  const pending = markup(RollToast, { notice: { pending: true, name: 'Katana', type: 'attack' } })
  assert.match(pending, /Rolando Katana/)
- assert.doesNotMatch(pending, /mesa-roll-d20-total|DANO <b>/)
+ assert.doesNotMatch(pending, /class="dice-glyph-value"|DANO <b>/)
  const error = markup(RollToast, { notice: { error: 'Rolagem não confirmada.' } })
  assert.match(error, /Rolagem não confirmada/)
- assert.doesNotMatch(error, /mesa-roll-d20-total/)
+ assert.doesNotMatch(error, /class="dice-glyph-value"/)
 })
 
 test('prazo de dez segundos preserva o tempo decorrido e popup usa camada fixa', async () => {
@@ -68,7 +69,7 @@ test('prazo de dez segundos preserva o tempo decorrido e popup usa camada fixa',
  assert.match(css, /\.mesa-roll-layer\{[^}]*position:fixed;inset:0;z-index:2000;pointer-events:none/)
  assert.match(css, /\.mesa-roll-card\{[^}]*right:max\(16px,env\(safe-area-inset-right\)\);bottom:/)
  assert.match(css, /prefers-reduced-motion:reduce/)
- assert.match(component, /createPortal\(content, document\.body\)/)
+ assert.match(component, /createPortal\(content, document\.querySelector\('dialog\.tt-sheet-modal\[open\]'\)\?\?document\.body\)/)
 })
 
 test.after(async () => { await vite.close() })
