@@ -4,6 +4,7 @@ import { officialInitialResource, officialResourceBonus } from './official-origi
 import { collectEffectSources,effectContext } from '../effects/sources.js'
 import { resolveEffects } from '../effects/engine.js'
 import { isValidNex,getNexIndex } from './progression.js'
+import { survivorSpecializationBonus } from './survivor-specialization.js'
 export const LIMIT = 1000000000
 export function finite(value) { return typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= LIMIT }
 export function parseNumber(text, { nullable=true, min=-LIMIT, max=LIMIT }={}) {
@@ -39,26 +40,28 @@ export function calculateResource(sheet,key,instances=[],includeEffects=true) {
  let initial=Object.hasOwn(config,'manual_base') ? config.manual_base : resource.max, growth=0, attribute=0, reason='', mode=config.mode ?? 'manual'
  if (mode==='automatic') {
   const rule=CLASS_RESOURCES[sheet.identity?.class?.id]?.[key]
-  if (options.resource_rules!==RESOURCE_RULE.id || !['nex',undefined].includes(options.progression_mode) || sheet.identity?.nex===99 || !rule || steps===null) {
+  const survivor=sheet.identity?.class?.id==='sobrevivente'
+  if (options.resource_rules!==RESOURCE_RULE.id || !['nex',undefined].includes(options.progression_mode) || !survivor&&sheet.identity?.nex===99 || !rule || !survivor&&steps===null) {
    reason='Sem fórmula verificada para esta classe, progressão ou versão. Selecione o modo manual.'; initial=null
   } else {
    const value=rule[2] ? effectiveAttribute(sheet,rule[2],instances,includeEffects) : 0
    if (value===null) { initial=null; reason='Preencha o atributo utilizado no cálculo.' }
-   else { initial=officialInitialResource(sheet,key,mode,rule[0]); growth=(steps-1)*rule[1]; attribute=steps*value }
+   else { initial=officialInitialResource(sheet,key,mode,rule[0]); growth=survivor?0:(steps-1)*rule[1]; attribute=(survivor?1:steps)*value }
   }
  } else if (mode==='custom') {
   const value=config.attribute ? effectiveAttribute(sheet,config.attribute,instances,includeEffects) : 0
   if (steps===null || !finite(config.initial) || !finite(config.gain) || value===null) { initial=null; reason='Configure início, ganho, progressão e atributo da fórmula personalizada.' }
   else { initial=config.initial; growth=(steps-1)*config.gain; attribute=value*(config.attribute_per_step ? steps : 1) }
  }
- const originBonus=officialResourceBonus(sheet,key,mode)
- const calculated=finite(initial) && finite(growth) && finite(attribute) ? initial+growth+attribute+originBonus : null
+ const originBonus=officialResourceBonus(sheet.identity?.class?.id==='sobrevivente'?{...sheet,identity:{...sheet.identity,nex:5}}:sheet,key,mode)
+ const specializationBonus=survivorSpecializationBonus(sheet,key,mode)
+ const calculated=finite(initial) && finite(growth) && finite(attribute) ? initial+growth+attribute+originBonus+specializationBonus : null
  const preliminary=calculated!==null && finite(adjustment) && finite(calculated+adjustment) && calculated+adjustment>=0 ? calculated+adjustment : null
  const resolution=preliminary===null||!includeEffects?null:resolveEffects({base:preliminary,target:{kind:'resource_max',key},rules:sheet.rules,sources:collectEffectSources(sheet,instances),context:effectContext(sheet)})
  const effective=resolution?.value??preliminary
  if(effective!==null && effective<0)reason='Máximo efetivo negativo; revise os efeitos.'
  if(effective===null && !reason) reason='Máximo não configurado ou inválido.'
- return { mode,initial,growth,attribute,originBonus,adjustment,calculated,effective:reason&&effective<0?null:effective,resolution,steps,reason,current:resource.current,temporary:resource.temporary ?? null }
+ return { mode,initial,growth,attribute,originBonus,specializationBonus,adjustment,calculated,effective:reason&&effective<0?null:effective,resolution,steps,reason,current:resource.current,temporary:resource.temporary ?? null }
 }
 export function changeCurrent(sheet,key,amount,{absolute=false,instances=[]}={}) {
  if(!finite(amount)) throw new Error('Quantidade inválida.')

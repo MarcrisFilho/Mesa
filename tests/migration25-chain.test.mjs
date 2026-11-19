@@ -16,11 +16,12 @@ test('migration de vínculos aplica após todas as anteriores no PostgreSQL loca
    grant select,insert,update,delete on storage.objects to authenticated,anon;create publication supabase_realtime;`)
   const directory=new URL('../supabase/migrations/',import.meta.url)
   const names=(await readdir(directory)).filter(name=>name.endsWith('.sql')).sort()
-  assert.equal(names.at(-1),'20261203120000_dice_roll_context.sql')
+  assert.equal(names.at(-1),'20261204120000_survivor_initial_training.sql')
   for(const name of names)await db.exec(await readFile(new URL(name,directory),'utf8'))
   assert.equal((await db.query("select count(*)::int n from pg_proc where proname='valid_creature_document'")).rows[0].n,1)
   assert.equal((await db.query("select count(*)::int n from pg_proc where proname='copy_personal_character_as_npc'")).rows[0].n,1)
   assert.equal((await db.query("select has_column_privilege('authenticated','public.media_assets','thumbnail_data','UPDATE') allowed")).rows[0].allowed,true)
+  assert.equal((await db.query("select count(*)::int n from pg_trigger where tgname='validate_survivor_campaign_sheet' and not tgisinternal")).rows[0].n,1)
   assert.equal((await db.query("select public from storage.buckets where id='mesa-images'")).rows[0].public,false)
  }finally{await db.close()}
 })

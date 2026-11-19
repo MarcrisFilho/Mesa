@@ -28,3 +28,14 @@ label{display:flex;flex-direction:column;gap:7px;font-size:13px;font-weight:500;
 .dice-quick{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
 .dice-face{min-width:52px;min-height:62px;padding:5px;background:#171719;border:1px solid #625e57;color:#e8e2d8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;font-size:11px;font-weight:700;transition:background .18s ease,border-color .18s ease}
 .dice-face:hover,.dice-face.is-selected{background:#29292b;border-color:#e8e2d8;color:#f6f1e9}
+
+.class-cards{grid-template-columns:repeat(4,minmax(0,1fr))}
+.survivor-specializations{margin:0 0 20px;padding:18px;background:var(--mesa-sidebar);border:1px solid var(--mesa-border)}
+.survivor-specializations h3{margin:0 0 12px;font:700 18px Georgia,serif;color:var(--mesa-text)}
+.survivor-specializations>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.survivor-specializations button{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-height:70px;padding:12px;border:1px solid var(--mesa-border);background:var(--mesa-bg);color:var(--mesa-text);text-align:left;cursor:pointer;transition:background .18s ease,border-color .18s ease}
+.survivor-specializations button:hover{background:var(--mesa-surface)}
+.survivor-specializations button[aria-pressed=true]{border-color:#e8e2d8;background:#e8e2d817}
+.survivor-specializations button strong{font-size:14px}.survivor-specializations button span{color:var(--mesa-text-secondary);font-size:12px}
+@media(max-width:1100px){.class-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.class-cards,.survivor-specializations>div{grid-template-columns:1fr}}

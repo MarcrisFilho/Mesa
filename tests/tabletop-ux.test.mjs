@@ -19,6 +19,8 @@ test('D20 facetado é o mesmo no seletor e no resultado confirmado',()=>{
  const die=markup(DiceGlyph,{sides:20,selected:true,value:20})
  const toast=markup(RollToast,{notice:{roll:{result:{name:'Luta',total:20,dice:[],details:{}}}}})
  const facets=die.match(/class="dice-glyph-facets" d="([^"]+)"/)[1]
+ assert.match(die,/class="dice-glyph-outline" d="M32 2 60 18 60 46 32 62 4 46 4 18Z"/)
+ assert.match(facets,/M32 12 12 43 4 18/)
  assert.ok(facets.split(' M').length>=7)
  assert.match(die,/class="dice-glyph is-selected"/)
  assert.match(die,/class="dice-glyph-value"[^>]*>20<\/text>/)

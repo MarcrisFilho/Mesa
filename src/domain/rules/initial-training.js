@@ -34,6 +34,9 @@ export function initialTrainingPlan(sheet) {
   if (config.combat_style || config.combat_resistance) errors.push('Escolhas obrigatórias de outra classe não são válidas.')
   fixed = OCCULTIST_FIXED
   baseFree = 3
+ } else if (classId === 'sobrevivente') {
+  if (config.combat_style || config.combat_resistance) errors.push('Escolhas obrigatórias de outra classe não são válidas.')
+  baseFree = 1
  } else errors.push('Escolha uma classe válida.')
  const overlap = fixed.filter(id => origin.includes(id)).length
  const requiredFree = Number.isInteger(intellect) ? baseFree + intellect + overlap : 0

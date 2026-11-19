@@ -3,6 +3,7 @@ import { contracts, matchesSchema, validateDocument } from './contracts.js'
 import { BASIC_SKILLS } from './rules/registry.js'
 import { materializeResources } from './rules/character-calculations.js'
 import { isValidNex } from './rules/progression.js'
+import {validSurvivorSpecialization,ensureSurvivorProficiency} from './rules/survivor-specialization.js'
 export function emptySheet() {
  return {schema_version:1,rules:{system:'mesa-manual',version:'1',modules:[],options:{}},identity:{},attributes:{},skills:[],resources:{},combat:{},progression:[],effects:[],conditions:[],annotations:[],modules:{},extensions:{}}
 }
@@ -53,6 +54,10 @@ export function prepareSheetSave(draft, previous) {
  if((result.sheet_data.modules?.mesa_editor_v1?.progression_mode??'nex')==='nex'){
   const nex=result.sheet_data.identity?.nex
   if(nex!==null&&nex!==undefined&&!isValidNex(nex))throw new Error('NEX inválido no perfil padrão. Use a sequência de 5% a 99%.')
+ }
+ if(result.sheet_data.identity?.class?.id==='sobrevivente'){
+  if(!validSurvivorSpecialization(result.sheet_data))throw new Error('Escolha a especialização inicial de Sobrevivente.')
+  ensureSurvivorProficiency(result.sheet_data)
  }
  result.name=result.name.trim()
  if(!result.name || result.name.length>90 || result.concept.length>1000) throw new Error('Revise nome (até 90) e conceito (até 1.000 caracteres).')

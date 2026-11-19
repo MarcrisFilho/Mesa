@@ -4,6 +4,7 @@ import { materializeResources } from './rules/character-calculations.js'
 import { originEffects } from './rules/origin.js'
 import { officialOriginId } from './rules/official-origin.js'
 import { INITIAL_TRAINING_PROFILE,initialTrainingPlan,applyInitialTraining } from './rules/initial-training.js'
+import {validSurvivorSpecialization,ensureSurvivorProficiency} from './rules/survivor-specialization.js'
 export function creationDraft(player='') {
  const sheet=emptySheet()
  sheet.attributes=Object.fromEntries(ATTRIBUTES.map(([key])=>[key,{base:1,modifiers:[]}]))
@@ -34,6 +35,7 @@ export function creationErrors(draft,step=5) {
   try{originEffects(s)}catch(e){errors.push(e.message)}
  }
  if(step>=2&&!CLASSES[s.identity.class?.id])errors.push('Escolha uma classe.')
+ if(step>=2&&s.identity.class?.id==='sobrevivente'&&!validSurvivorSpecialization(s))errors.push('Escolha a especialização inicial de Sobrevivente.')
  if(step>=3)errors.push(...initialTrainingPlan(s).errors)
  if(step>=4&&!draft.name.trim())errors.push('Informe o nome do personagem.')
  return errors
@@ -44,6 +46,7 @@ export function finishCreation(draft) {
  if(errors.length)throw new Error(errors.join(' '))
  const prepared=structuredClone(draft)
  applyInitialTraining(prepared.sheet_data)
+ ensureSurvivorProficiency(prepared.sheet_data)
  const result=prepareSheetSave(prepared,{sheet_data:draft.sheet_data})
  result.sheet_data=materializeResources(result.sheet_data)
  for(const resource of Object.values(result.sheet_data.resources))resource.current=resource.max

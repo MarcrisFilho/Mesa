@@ -3,7 +3,7 @@ export const RULE_SOURCES = {
   community: 'https://caixinhaquantica.com/ficha-ordem-paranormal',
 }
 export const RESOURCE_RULE = { id: 'community-base-2026-11', edition: '1ª edição; revisão do livro não identificada pela fonte', status: 'Referência comunitária, não certificação oficial', source: RULE_SOURCES.community }
-export const CLASSES = { combatente: 'Combatente', especialista: 'Especialista', ocultista: 'Ocultista' }
+export const CLASSES = { combatente: 'Combatente', especialista: 'Especialista', ocultista: 'Ocultista', sobrevivente: 'Sobrevivente' }
 export const ATTRIBUTES = [['agility','AGI','Agilidade'],['strength','FOR','Força'],['intellect','INT','Intelecto'],['presence','PRE','Presença'],['vigor','VIG','Vigor']]
 // Nomenclature and attribute mapping: official public agent sheet, July 2023, p.1.
 export const BASIC_SKILLS = [
@@ -14,4 +14,5 @@ export const CLASS_RESOURCES = {
  combatente: { pv:[20,4,'vigor'], pe:[2,2,'presence'], sanidade:[12,3,null] },
  especialista: { pv:[16,3,'vigor'], pe:[3,3,'presence'], sanidade:[16,4,null] },
  ocultista: { pv:[12,2,'vigor'], pe:[4,4,'presence'], sanidade:[20,5,null] },
+ sobrevivente: { pv:[8,0,'vigor'], pe:[2,0,'presence'], sanidade:[8,0,null] },
 }

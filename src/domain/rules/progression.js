@@ -13,6 +13,7 @@ export function nexPath(start,end){
  return step===0?[]:Array.from({length:Math.abs(b-a)},(_,i)=>VALID_NEX[a+(i+1)*step])
 }
 export function previewNexProgression(sheet,target){
+ if(sheet.identity?.class?.id==='sobrevivente')throw Error('Progressão por estágios de Sobrevivente indisponível.')
  if((sheet.modules?.mesa_editor_v1?.progression_mode??'nex')!=='nex')throw Error('Perfil de progressão diferente de NEX.')
  const before=sheet.identity?.nex,path=nexPath(before,target)
  if(!path.length)throw Error('Selecione outro estágio.')
