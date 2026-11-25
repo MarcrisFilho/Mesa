@@ -1,5 +1,6 @@
 import {QueryClient} from '@tanstack/react-query'
 import {clearPrivateImageCache} from './private-image-cache.js'
+import {closeRollHistories,revalidateCampaignRollHistory} from './roll-history.js'
 export {cacheScope} from './cache-identity.js'
 
 export const queryClient=new QueryClient({defaultOptions:{queries:{staleTime:20_000,gcTime:10*60_000,retry:1,refetchOnWindowFocus:false}}})
@@ -11,12 +12,14 @@ export const cacheKey={
  models:(scope,campaignId)=>['mesa',scope,'models',campaignId??'personal'],
  catalog:(scope,name)=>['mesa',scope,'catalog',name],
  library:(scope,mode)=>['mesa',scope,'library',mode],
+ pendingDeletions:scope=>['mesa',scope,'pending-deletions'],
  team:(scope,id)=>['mesa',scope,'team',id],
  campaignPart:(scope,id,name)=>['mesa',scope,'campaign-part',id,name]
 }
 let identity=''
 export function setQueryIdentity(next){
  if(identity===next)return
+ closeRollHistories(identity)
  identity=next
  queryClient.clear()
 }
@@ -45,6 +48,7 @@ export function setRevisionedRow(key,row){
  queryClient.setQueryData(key,current=>current&&Number(current.revision)>Number(row.revision)?current:row)
 }
 export function dropCampaignAccess(scope,campaignId,userId){
+ revalidateCampaignRollHistory(scope,campaignId)
  clearPrivateImageCache()
  void queryClient.cancelQueries({queryKey:['mesa',scope,'campaign-part',campaignId]})
  void queryClient.cancelQueries({queryKey:cacheKey.campaign(scope,campaignId),exact:true})

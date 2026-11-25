@@ -1,3 +1,5 @@
+let subscription=0
+
 export function createSceneRequestGate(){
  let latest=0
  return {next:()=>++latest,isCurrent:request=>request===latest,invalidate:()=>{latest++}}
@@ -9,11 +11,13 @@ export async function readActiveScene(client,campaignId){
  return data
 }
 
-export function subscribeSceneChanges(client,{campaignId,userId,master,onChange,onStatus}){
- const channel=client.channel('mesa-scenes-'+campaignId+'-'+userId,{config:{postgres_changes_options:{wait:true}}})
+export function subscribeSceneChanges(client,{campaignId,userId,master,onChange,onStatus,onLink,onOriginal}){
+ const channel=client.channel('mesa-scenes-'+campaignId+'-'+userId+'-'+ ++subscription,{config:{postgres_changes_options:{wait:true}}})
  channel.on('postgres_changes',{event:'UPDATE',schema:'public',table:'campaigns',filter:'id=eq.'+campaignId},()=>onChange('campaign'))
  channel.on('postgres_changes',{event:'UPDATE',schema:'public',table:'tabletop_scenes',filter:'campaign_id=eq.'+campaignId},()=>onChange('scene'))
  if(master)channel.on('postgres_changes',{event:'INSERT',schema:'public',table:'tabletop_scenes',filter:'campaign_id=eq.'+campaignId},()=>onChange('scene'))
+ if(onLink)channel.on('postgres_changes',{event:'*',schema:'public',table:'campaign_characters',filter:'campaign_id=eq.'+campaignId},onLink)
+ if(onOriginal)channel.on('postgres_changes',{event:'UPDATE',schema:'public',table:'characters',filter:'owner_id=eq.'+userId},onOriginal)
  channel.subscribe(onStatus)
  return ()=>client.removeChannel(channel)
 }

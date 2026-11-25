@@ -3,6 +3,7 @@ import {Link,useNavigate,useParams} from 'react-router-dom'
 import Shell from '../components/Shell'
 import {Spinner} from '../components/UI'
 import {supabase} from '../lib/supabase'
+import {cacheKey,currentQueryIdentity,queryClient} from '../lib/query-cache'
 
 const labels={ready:'Aguardando confirmação',copying:'Preparação: copiando e verificando imagens',aborting:'Removendo cópias da preparação',cleanup:'Fichas preservadas e campanha excluída do banco; limpando arquivos',complete:'Exclusão concluída'}
 async function request(body){
@@ -23,6 +24,7 @@ export default function CampaignDeletionPage(){
  useEffect(()=>{refresh()},[refresh])
  const drive=useCallback(async mode=>{
   if(running.current)return
+  const scope=currentQueryIdentity()
   running.current=true;setBusy(true);setError('')
   try{
    let next=await request({mode,campaign_id:id,...(mode==='start'?{name:typed,revision:state.campaign.revision,command_id:command.current}:{})})
@@ -31,10 +33,16 @@ export default function CampaignDeletionPage(){
     next=await request({mode:'continue',campaign_id:id})
     setState(next)
    }
-   if(next.status==='complete')navigate('/app?modo=mestre',{replace:true})
+   if(next.status==='complete'){
+    if(scope===currentQueryIdentity())void queryClient.invalidateQueries({queryKey:cacheKey.library(scope,'mestre'),exact:true})
+    navigate('/app?modo=mestre',{replace:true})
+   }
    if(next.status==='ready'&&!next.campaign)await refresh()
   }catch(e){await refresh();setError(e.message)}
-  finally{running.current=false;setBusy(false)}
+  finally{
+   if(scope===currentQueryIdentity())void queryClient.invalidateQueries({queryKey:cacheKey.pendingDeletions(scope),exact:true})
+   running.current=false;setBusy(false)
+  }
  },[id,navigate,refresh,state,typed])
  const name=state?.campaign?.name??state?.campaign_name
  return <Shell mode="mestre"><div className="page-heading"><div><p className="eyebrow">CONFIGURAÇÕES DA CAMPANHA</p><h1>Excluir campanha definitivamente</h1></div><Link className="btn btn-outline" to={state?.campaign?`/campanhas/${id}?aba=settings`:'/app?modo=mestre'}>Voltar</Link></div>

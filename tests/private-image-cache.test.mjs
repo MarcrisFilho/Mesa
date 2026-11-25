@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {assetsById,clearPrivateImageCache,invalidateLibrarySnapshot,invalidatePrivateAsset,latestAsset,latestAssets,librarySnapshot,markImageVariantFailed,peekSignedImage,preloadPrivateImage,saveLibrarySnapshot,setPrivateImageScope,signedImage} from '../src/lib/private-image-cache.js'
+import {assetsById,clearPrivateImageCache,invalidateLibrarySnapshot,invalidatePrivateAsset,invalidatePrivateAssetMetadata,latestAsset,latestAssets,librarySnapshot,markImageVariantFailed,peekAssetById,peekSignedImage,renewSignedImage,saveLibrarySnapshot,setPrivateImageScope,signedImage} from '../src/lib/private-image-cache.js'
 
 const rows=[
  {id:'cover-old',campaign_id:'campaign',slot:'cover',object_path:'user/cover-old.webp',created_at:'2026-01-01'},
@@ -9,9 +9,10 @@ const rows=[
 ]
 function fakeClient(){
  const calls={metadata:0,sign:0,options:[]}
- const client={calls,from(table){assert.equal(table,'media_assets');calls.metadata++
+ const client={calls,from(table){assert.ok(['media_assets','campaigns'].includes(table));calls.metadata++
   const filters=[];let limit=Infinity,descending=false
-  const query={select(){return query},eq(column,value){filters.push(row=>row[column]===value);return query},in(column,values){filters.push(row=>values.includes(row[column]));return query},order(_,options){descending=options?.ascending===false;return query},limit(value){limit=value;return query},then(resolve,reject){let found=rows.filter(row=>filters.every(filter=>filter(row)));if(descending)found.sort((a,b)=>b.created_at.localeCompare(a.created_at));return Promise.resolve({data:found.slice(0,limit),error:null}).then(resolve,reject)}}
+  const campaigns=[{id:'campaign',cover:[rows[0],rows[1]]}]
+  const query={select(){return query},eq(column,value){if(column==='cover.slot'){assert.equal(value,'cover');return query}filters.push(row=>row[column]===value);return query},in(column,values){filters.push(row=>values.includes(row[column]));return query},order(_,options){descending=options?.ascending===false;return query},limit(value,options){if(table==='campaigns')assert.equal(options.referencedTable,'cover');limit=value;return query},then(resolve,reject){let found=(table==='campaigns'?campaigns:rows).filter(row=>filters.every(filter=>filter(row)));if(table==='campaigns')found=found.map(row=>({...row,cover:[...row.cover].sort((a,b)=>b.created_at.localeCompare(a.created_at)).slice(0,limit)}));else if(descending)found.sort((a,b)=>b.created_at.localeCompare(a.created_at));return Promise.resolve({data:table==='campaigns'?found:found.slice(0,limit),error:null}).then(resolve,reject)}}
   return query
  },storage:{from(bucket){assert.equal(bucket,'mesa-images');return {async createSignedUrl(path,seconds,options){calls.sign++;calls.options.push(options);assert.equal(seconds,120);return {data:{signedUrl:`/signed/${calls.sign}/${path}`},error:null}}}}}}
  return client
@@ -58,6 +59,49 @@ test('lotes de metadados simultâneos compartilham uma consulta',async()=>{
  const [a,b]=await Promise.all([assetsById(client,'parallel-batch',['portrait']),assetsById(client,'parallel-batch',['portrait'])])
  assert.equal(a.portrait.id,b.portrait.id)
  assert.equal(client.calls.metadata,2)
+})
+
+test('consulta de capa individual e em lote compartilham a requisição em ambas as ordens',async()=>{
+ for(const singleFirst of [true,false]){
+  const user=`mixed-${singleFirst}`
+  setPrivateImageScope(user)
+  const client=fakeClient()
+  const single=()=>latestAsset(client,user,'campaign_id','campaign','cover')
+  const batch=()=>latestAssets(client,user,'campaign_id',['campaign'],'cover')
+  const [first,second]=await Promise.all(singleFirst?[single(),batch()]:[batch(),single()])
+  const individual=singleFirst?first:second,group=singleFirst?second:first
+  assert.equal(individual.id,'cover-new')
+  assert.equal(group.campaign,individual)
+  assert.equal(client.calls.metadata,1)
+ }
+})
+
+test('troca de cena exige metadados atualizados e conserva a assinatura do mesmo arquivo',async()=>{
+ const user='scene-access'
+ setPrivateImageScope(user)
+ const client=fakeClient(),{portrait}=await assetsById(client,user,['portrait'])
+ const url=await signedImage(client,user,portrait)
+ invalidatePrivateAssetMetadata(portrait.id)
+ assert.equal(peekAssetById(user,portrait.id),undefined)
+ const refreshed=await assetsById(client,user,[portrait.id])
+ assert.equal(client.calls.metadata,2)
+ assert.equal(await signedImage(client,user,refreshed.portrait),url)
+ assert.equal(peekSignedImage(user,{...portrait,object_path:'new-path.png'}),'')
+ assert.equal(client.calls.sign,1)
+})
+
+test('falhas simultâneas do arquivo integral compartilham uma assinatura renovada',async()=>{
+ const user='renew-on-error'
+ setPrivateImageScope(user)
+ const client=fakeClient(),asset=rows[2]
+ const failed=await signedImage(client,user,asset,'portrait')
+ const [first,second]=await Promise.all([
+  renewSignedImage(client,user,asset,failed),renewSignedImage(client,user,asset,failed)
+ ])
+ assert.notEqual(first,failed)
+ assert.equal(second,first)
+ assert.equal(await renewSignedImage(client,user,asset,failed),first)
+ assert.equal(client.calls.sign,2)
 })
 
 test('expiração, substituição, logout e troca de conta invalidam URLs e listas',async()=>{
@@ -120,7 +164,7 @@ test('invalidação durante consulta impede metadados antigos de voltarem ao cac
  assert.equal(calls,1)
 })
 
-test('imagem antiga volta à URL integral e pré-carregamento é limitado',async()=>{
+test('imagem sem miniatura volta à URL integral',async()=>{
  setPrivateImageScope('fallback')
  const client=fakeClient(),asset=rows[0]
  await signedImage(client,'fallback',asset,'cover')
@@ -128,7 +172,4 @@ test('imagem antiga volta à URL integral e pré-carregamento é limitado',async
  const original=await signedImage(client,'fallback',asset,'cover')
  assert.equal(original,peekSignedImage('fallback',asset,'full'))
  assert.equal(client.calls.options[1],undefined)
- const prior=globalThis.Image;let loads=0
- globalThis.Image=class {set src(_value){loads++}}
- try{preloadPrivateImage(original);preloadPrivateImage(original);assert.equal(loads,1)}finally{globalThis.Image=prior}
 })

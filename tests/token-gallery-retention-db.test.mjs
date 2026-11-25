@@ -67,5 +67,23 @@ test('migração preserva tokens e retém cinco rolagens e eventos com comandos 
   assert.equal(expired.expired,'a'.repeat(64))
   assert.equal((await db.query("select has_function_privilege('authenticated','public.load_dice_context_v1(uuid,uuid,uuid,uuid,uuid,text,uuid)','EXECUTE') allowed")).rows[0].allowed,false)
   assert.equal((await db.query("select has_function_privilege('service_role','public.load_dice_context_v1(uuid,uuid,uuid,uuid,uuid,text,uuid)','EXECUTE') allowed")).rows[0].allowed,true)
+
+  await db.query('insert into auth.users(id,email) values($1,$2)',[id(2),'player@example.test'])
+  await db.query("insert into public.managed_accounts(user_id,username,display_name,role,active,must_change_password) values($1,'player','Player','player',true,false)",[id(2)])
+  await db.query('insert into public.campaign_members(campaign_id,user_id) values($1,$2)',[id(20),id(2)])
+  for(const [i,visibility] of [[401,'campaign'],[402,'master']])await db.query(`insert into public.dice_rolls
+   (actor_id,command_id,request_hash,campaign_id,visibility,action_type,name,result) values($1,$2,$3,$4,$5,'manual','Dado',$6)`,
+   [id(1),id(i),'b'.repeat(64),id(20),visibility,{total:i}])
+  await db.exec('set role authenticated')
+  const visible=async actor=>{
+   await db.query("select set_config('request.jwt.claim.sub',$1,false)",[actor])
+   return (await db.query('select visibility from public.dice_rolls where campaign_id=$1 order by visibility',[id(20)])).rows.map(row=>row.visibility)
+  }
+  assert.deepEqual(await visible(id(1)),['campaign','master'])
+  assert.deepEqual(await visible(id(2)),['campaign'])
+  await db.exec('reset role')
+  await db.query('delete from public.campaign_members where campaign_id=$1 and user_id=$2',[id(20),id(2)])
+  await db.exec('set role authenticated')
+  assert.deepEqual(await visible(id(2)),[])
  }finally{await db.close()}
 })

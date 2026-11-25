@@ -8,11 +8,14 @@ const reset={zoom:1,x:0,y:0}
 export default function ImageUploadEditor({profile='other',label='Selecionar imagem',disabled=false,onConfirm,onCancel}){
  const settings=imageProfile(profile)
  const [bitmap,setBitmap]=useState(null),[source,setSource]=useState(null),[mode,setMode]=useState(settings.mode),[view,setView]=useState(reset)
- const [busy,setBusy]=useState(false),[error,setError]=useState('')
- const dialog=useRef(null),preview=useRef(null),drag=useRef(null)
+ const [phase,setPhase]=useState(''),[error,setError]=useState('')
+ const busy=Boolean(phase)
+ const dialog=useRef(null),preview=useRef(null),drag=useRef(null),preparedImage=useRef(null),mounted=useRef(false)
  const frame=bitmap?imageFrame(bitmap.width,bitmap.height,profile,mode):null
 
+ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;preparedImage.current=null}},[])
  useEffect(()=>()=>bitmap?.close(),[bitmap])
+ useEffect(()=>{preparedImage.current=null},[bitmap,profile,mode,view])
  useEffect(()=>{
   if(!bitmap||!dialog.current)return
   dialog.current.showModal()
@@ -21,28 +24,40 @@ export default function ImageUploadEditor({profile='other',label='Selecionar ima
  useEffect(()=>{
   if(!bitmap||!frame||!preview.current)return
   const scale=Math.min(900/frame.width,560/frame.height)
-  preview.current.width=Math.max(1,Math.round(frame.width*scale))
-  preview.current.height=Math.max(1,Math.round(frame.height*scale))
+  const width=Math.max(1,Math.round(frame.width*scale)),height=Math.max(1,Math.round(frame.height*scale))
+  if(preview.current.width!==width)preview.current.width=width
+  if(preview.current.height!==height)preview.current.height=height
   try{drawImageFrame(preview.current,bitmap,frame,view)}catch(cause){setError(cause.message)}
  },[bitmap,frame?.width,frame?.height,mode,view.x,view.y,view.zoom])
 
  async function choose(file){
   if(!file)return
-  setError('');setBusy(true)
-  try{const decoded=await decodeImage(file);try{imageFrame(decoded.width,decoded.height,profile,settings.mode)}catch(cause){decoded.close();throw cause}setSource(file);setMode(settings.mode);setView(reset);setBitmap(decoded)}
-  catch(cause){setError(cause.message)}
-  finally{setBusy(false)}
+  setError('');setPhase('opening')
+  try{
+   const decoded=await decodeImage(file)
+   if(!mounted.current){decoded.close();return}
+   try{imageFrame(decoded.width,decoded.height,profile,settings.mode)}catch(cause){decoded.close();throw cause}
+   setSource(file);setMode(settings.mode);setView(reset);setBitmap(decoded)
+  }catch(cause){if(mounted.current)setError(cause.message)}
+  finally{if(mounted.current)setPhase('')}
  }
- function cancel(){setBitmap(null);setSource(null);setError('');onCancel?.()}
+ function discardImage(){preparedImage.current=null;setBitmap(null);setSource(null)}
+ function cancel(){if(!busy){discardImage();setError('');onCancel?.()}}
  async function confirm(){
   if(!bitmap||busy)return
-  setBusy(true);setError('')
-  let prepared
-  try{prepared=await exportImage(bitmap,profile,mode,view,source)}
-  catch(cause){setError(cause.message);setBusy(false);return}
-  try{await onConfirm(prepared);setBitmap(null);setSource(null)}
-  catch(cause){setError(cause.message);setBitmap(null);setSource(null)}
-  finally{setBusy(false)}
+  setPhase('processing');setError('')
+  try{
+   // Give the browser a paint before allocating the full-size canvas.
+   await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)))
+   if(!mounted.current)return
+   const prepared=preparedImage.current??await exportImage(bitmap,profile,mode,view,source)
+   if(!mounted.current)return
+   preparedImage.current=prepared
+   setPhase('confirming')
+   await onConfirm(prepared)
+   if(mounted.current)discardImage()
+  }catch(cause){if(mounted.current)setError(cause.message)}
+  finally{if(mounted.current)setPhase('')}
  }
  function startDrag(event){
   if(!settings.adjustable||mode==='free'||busy)return
@@ -58,7 +73,7 @@ export default function ImageUploadEditor({profile='other',label='Selecionar ima
  function endDrag(event){if(drag.current?.pointer===event.pointerId)drag.current=null}
 
  return <>
-  <label className="btn btn-outline image-editor-trigger">{label}
+  <label className="btn btn-outline image-editor-trigger">{phase==='opening'?'Abrindo imagem…':label}
    <input type="file" accept="image/png,image/jpeg,image/webp" className="visually-hidden" disabled={disabled||busy}
     onChange={event=>{void choose(event.target.files?.[0]);event.target.value=''}}/>
   </label>
@@ -71,10 +86,10 @@ export default function ImageUploadEditor({profile='other',label='Selecionar ima
       style={{touchAction:settings.adjustable?'none':'auto',cursor:settings.adjustable?'grab':'default'}}/>
     </div>
     {settings.adjustable?<div className="image-editor-controls">
-     <label>Enquadramento<select value={mode} onChange={event=>{setMode(event.target.value);setView(reset)}}>
+     <label>Enquadramento<select value={mode} disabled={busy} onChange={event=>{setMode(event.target.value);setView(reset)}}>
       <option value="cover">Preencher e recortar</option><option value="contain">Mostrar imagem inteira</option>
      </select></label>
-     <label>Zoom <input type="range" min="1" max="4" step="0.05" value={view.zoom}
+     <label>Zoom <input type="range" min="1" max="4" step="0.05" value={view.zoom} disabled={busy}
       onChange={event=>setView(value=>({...value,zoom:Number(event.target.value)}))}/></label>
      <p>Arraste a imagem para ajustar a posição. A área exibida corresponde ao arquivo final.</p>
     </div>:<p className="image-editor-note">A imagem inteira será preservada. O tamanho será ajustado automaticamente.</p>}
@@ -82,7 +97,7 @@ export default function ImageUploadEditor({profile='other',label='Selecionar ima
     <footer><button type="button" className="btn btn-outline" disabled={busy} onClick={()=>setView(reset)}>Ajustar automaticamente</button>
      <button type="button" className="btn btn-outline" disabled={busy} onClick={()=>{setMode(settings.mode);setView(reset)}}>Restaurar</button>
      <button type="button" className="btn btn-outline" disabled={busy} onClick={cancel}>Cancelar</button>
-     <button type="button" className="btn btn-accent" disabled={busy} onClick={()=>void confirm()}>{busy?'Preparando…':'Usar imagem'}</button>
+     <button type="button" className="btn btn-accent" disabled={busy} aria-live="polite" onClick={()=>void confirm()}>{phase==='processing'?'Preparando…':phase==='confirming'?'Confirmando…':'Usar imagem'}</button>
     </footer>
    </div>}
   </dialog>

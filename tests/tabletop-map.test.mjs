@@ -15,3 +15,10 @@ test('mapa preserva resolução e recusa dimensões fora do contrato',async()=>{
   assert.equal(closed,2)
  } finally {globalThis.createImageBitmap=previous}
 })
+
+test('mapa já preparado pelo editor valida os bytes e limites sem uma segunda decodificação',async()=>{
+ const blob=new Blob([header],{type:'image/png'})
+ const prepared={blob,width:2400,height:1600,thumbnail:null}
+ assert.deepEqual(await prepareTabletopMap(prepared),{blob,width:2400,height:1600})
+ await assert.rejects(prepareTabletopMap({...prepared,height:16000}),/8192/)
+})

@@ -65,19 +65,81 @@ export function drawImageFrame(canvas,bitmap,frame,view={}){
 }
 
 const toBlob=(canvas,type,quality)=>new Promise(resolve=>canvas.toBlob(resolve,type,quality))
-const thumbnailWidth={cover:460,sceneCover:460,portrait:240,token:320,creation:200,clue:320,other:320}
-async function createThumbnail(canvas,profileName){
- const limit=thumbnailWidth[profileName]
- if(!limit)return null
- const thumb=document.createElement('canvas'),scale=Math.min(1,limit/Math.max(canvas.width,canvas.height))
- thumb.width=Math.max(1,Math.round(canvas.width*scale));thumb.height=Math.max(1,Math.round(canvas.height*scale))
+const yieldToBrowser=()=>new Promise(resolve=>setTimeout(resolve,0))
+
+async function encodeImage(canvas,type,quality,maxBytes=MAX_IMAGE_BYTES){
  try{
-  const context=thumb.getContext('2d');if(!context)return null
-  context.imageSmoothingEnabled=true;context.imageSmoothingQuality='high'
-  context.drawImage(canvas,0,0,thumb.width,thumb.height)
-  for(const quality of [.78,.65,.5]){
-   const blob=await toBlob(thumb,'image/webp',quality)
-   if(blob?.type==='image/webp'&&blob.size>0&&blob.size<=64*1024)return blob
+  const blob=await toBlob(canvas,type,quality)
+  if(!blob||blob.type!==type)return null
+  validateImageFile(blob,new Uint8Array(await blob.slice(0,12).arrayBuffer()),maxBytes)
+  return blob
+ }catch{return null}
+}
+
+function preservesPixels(original,encoded,width,protectDetails){
+ let squareError=0,visible=0,damagedEdges=0
+ const stride=width*4
+ const contrast=(a,b)=>Math.abs(original[a]-original[b])+Math.abs(original[a+1]-original[b+1])+Math.abs(original[a+2]-original[b+2])
+ for(let i=0;i<original.length;i+=4){
+  if(original[i+3]!==encoded[i+3])return false
+  if(!protectDetails||!original[i+3])continue
+  const red=original[i]-encoded[i],green=original[i+1]-encoded[i+1],blue=original[i+2]-encoded[i+2]
+  squareError+=red*red+green*green+blue*blue
+  visible++
+  if(Math.abs(red)+Math.abs(green)+Math.abs(blue)<96)continue
+  const column=i%stride
+  if(column>0&&contrast(i,i-4)>=180||column<stride-4&&contrast(i,i+4)>=180||
+   i>=stride&&contrast(i,i-stride)>=180||i+stride<original.length&&contrast(i,i+stride)>=180)damagedEdges++
+ }
+ // Reject large RGB changes near sharp edges even when their area is small.
+ return !protectDetails||squareError<=visible*3*32&&damagedEdges<=Math.max(2,visible*.001)
+}
+
+async function matchesCanvas(canvas,blob,protectDetails){
+ let decoded,strip
+ try{
+  decoded=await createImageBitmap(blob)
+  const {width,height}=canvas
+  if(decoded.width!==width||decoded.height!==height)return false
+  const rowsPerStrip=Math.max(1,Math.floor(131072/width))
+  strip=document.createElement('canvas')
+  strip.width=width;strip.height=Math.min(height,rowsPerStrip)
+  const original=canvas.getContext('2d'),candidate=strip.getContext('2d',{willReadFrequently:true})
+  if(!original||!candidate)return false
+  let checkpoint=performance.now()
+  for(let y=0;y<height;y+=rowsPerStrip){
+   const rows=Math.min(rowsPerStrip,height-y)
+   candidate.clearRect(0,0,width,rows)
+   candidate.drawImage(decoded,0,y,width,rows,0,0,width,rows)
+   if(!preservesPixels(original.getImageData(0,y,width,rows).data,candidate.getImageData(0,0,width,rows).data,width,protectDetails))return false
+   if(y+rows<height&&performance.now()-checkpoint>=8){await yieldToBrowser();checkpoint=performance.now()}
+  }
+  return true
+ }catch{return false}
+ finally{
+  decoded?.close()
+  if(strip){strip.width=0;strip.height=0}
+ }
+}
+
+async function createThumbnail(canvas,profile){
+ if(!profile.thumbnailSide)return null
+ const thumb=document.createElement('canvas')
+ const scale=Math.min(1,profile.thumbnailSide/Math.max(canvas.width,canvas.height))
+ try{
+  for(const ratio of [scale,scale*.8]){
+   thumb.width=Math.max(1,Math.round(canvas.width*ratio));thumb.height=Math.max(1,Math.round(canvas.height*ratio))
+   const context=thumb.getContext('2d',{willReadFrequently:profile.transparency})
+   if(!context)return null
+   context.imageSmoothingEnabled=true;context.imageSmoothingQuality='high'
+   context.drawImage(canvas,0,0,thumb.width,thumb.height)
+   for(const quality of [.78,.65,.5]){
+    const blob=await encodeImage(thumb,'image/webp',quality,64*1024)
+    if(!blob)continue
+    if(!profile.transparency||await matchesCanvas(thumb,blob,false))return blob
+    // Lower quality cannot correct a failed alpha comparison on this canvas.
+    break
+   }
   }
   return null
  }finally{thumb.width=0;thumb.height=0}
@@ -87,27 +149,67 @@ export async function exportImage(bitmap,profileName,mode,view={},source=null){
  const canvas=document.createElement('canvas')
  canvas.width=frame.width;canvas.height=frame.height
  try{
+  if(profile.transparency)canvas.getContext('2d',{willReadFrequently:true})
   drawImageFrame(canvas,bitmap,frame,view)
-  if(profileName==='map'&&source&&source.size<=MAX_IMAGE_BYTES&&frame.width===bitmap.width&&frame.height===bitmap.height)
-   return {blob:source,width:frame.width,height:frame.height,thumbnail:null}
-  const formats=profileName==='map'
-   ?[['image/png'],['image/webp',.92],['image/webp',.85],['image/webp',.78]]
-   :profile.transparency?[['image/png'],['image/webp',.9],['image/webp',.78],['image/webp',.65]]
-   :[['image/webp',.9],['image/webp',.78],['image/webp',.65]]
-  const candidates=[]
-  for(const [type,quality] of formats){
-   const blob=await toBlob(canvas,type,quality)
-   if(!blob||blob.size<1||blob.size>MAX_IMAGE_BYTES)continue
-   try{validateImageFile(blob,new Uint8Array(await blob.slice(0,12).arrayBuffer()));candidates.push(blob)}
-   catch{/* formato não suportado pelo navegador; tentar outro */ }
-   if(profileName==='map'&&candidates.length)break
-   if(type==='image/webp'&&candidates.some(candidate=>candidate.type==='image/webp'))break
+  const originalFits=profileName==='map'&&source?.size<=MAX_IMAGE_BYTES&&frame.width===bitmap.width&&frame.height===bitmap.height
+  const fallback=originalFits?source:profile.transparency?await encodeImage(canvas,'image/png'):null
+  const minimumSavings=fallback?Math.max(profile.protectDetails?16*1024:1024,fallback.size*(profile.protectDetails ? .15 : .10)):0
+  let optimized=null
+  for(const quality of profile.qualities){
+   const candidate=await encodeImage(canvas,'image/webp',quality)
+   if(fallback&&fallback.size<=minimumSavings)break
+   if(!candidate||fallback&&fallback.size-candidate.size<minimumSavings)continue
+   if(profile.transparency&&!await matchesCanvas(canvas,candidate,profile.protectDetails))break
+   optimized=candidate
+   break
   }
-  if(candidates.length){
-   const png=candidates.find(blob=>blob.type==='image/png'),webp=candidates.find(blob=>blob.type==='image/webp')
-   const blob=png&&(!webp||png.size<=webp.size*1.1)?png:webp??png
-   return {blob,width:frame.width,height:frame.height,thumbnail:await createThumbnail(canvas,profileName).catch(()=>null)}
-  }
-  throw new Error('Não foi possível gerar a imagem dentro do limite de 5 MiB.')
+  const blob=optimized??fallback??(!profile.transparency?await encodeImage(canvas,'image/png'):null)
+  if(!blob)throw new Error('Não foi possível gerar a imagem dentro do limite de 5 MiB com os detalhes originais. Tente uma versão menor.')
+  return {blob,width:frame.width,height:frame.height,thumbnail:await createThumbnail(canvas,profile).catch(()=>null)}
  }finally{canvas.width=0;canvas.height=0}
+}
+
+async function isAnimatedPng(source){
+ if(source.type!=='image/png')return false
+ const bytes=new DataView(await source.arrayBuffer())
+ for(let offset=8;offset+12<=bytes.byteLength;){
+  const chunk=bytes.getUint32(offset+4)
+  if(chunk===0x6163544c)return true // acTL
+  if(chunk===0x49444154)return false // IDAT
+  offset+=12+bytes.getUint32(offset)
+ }
+ return false
+}
+
+// Stored art is already framed and can be referenced by maps and old snapshots.
+// Compare it at its decoded size without applying the upload editor's crop.
+export async function inspectStoredImage(source,profileName,{thumbnailMissing=true}={}){
+ validateImageFile(source,new Uint8Array(await source.slice(0,12).arrayBuffer()))
+ const bitmap=await decodeImage(source),profile=imageProfile(profileName)
+ const canvas=document.createElement('canvas'),attempts=[]
+ const {width,height}=bitmap
+ canvas.width=width;canvas.height=height
+ let replacement=null,reason='economia insuficiente',quality=null
+ try{
+  const context=canvas.getContext('2d',{willReadFrequently:true})
+  if(!context)throw new Error('Canvas indisponível.')
+  context.drawImage(bitmap,0,0)
+  if(await isAnimatedPng(source))return {width,height,replacement:null,thumbnail:null,attempts,reason:'PNG animado preservado',quality}
+  const minimum=Math.max(profileName==='map'?16*1024:8*1024,source.size*.15)
+  if(source.type==='image/webp')reason='WebP existente preservado'
+  else if(source.size>minimum){
+   for(const candidateQuality of profile.qualities){
+    const candidate=await encodeImage(canvas,'image/webp',candidateQuality)
+    if(!candidate||source.size-candidate.size<minimum){attempts.push({quality:candidateQuality,bytes:candidate?.size??null,decision:'economia insuficiente'});continue}
+    if(!await matchesCanvas(canvas,candidate,true)){
+     reason='PNG ou JPEG preservado pelo teste de alpha, cor e bordas'
+     attempts.push({quality:candidateQuality,bytes:candidate.size,decision:reason});break
+    }
+    replacement=candidate;quality=candidateQuality;reason='WebP aprovado automaticamente para inspeção visual'
+    attempts.push({quality,bytes:candidate.size,decision:reason});break
+   }
+  }
+  const thumbnail=thumbnailMissing?await createThumbnail(canvas,{...profile,transparency:true}):null
+  return {width,height,replacement,thumbnail,attempts,reason,quality}
+ }finally{bitmap.close();canvas.width=0;canvas.height=0}
 }

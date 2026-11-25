@@ -20,7 +20,14 @@ export function AuthProvider({ children }) {
     }).catch(() => { if (active && !changed) setSessionLoading(false) })
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, next) => {
       changed = true
-      if (active) { const id=next?.user?.id??'';if(id!==sessionUser.current){sessionUser.current=id;accountScope.current=''}setPrivateImageScope(id);setSession(next); setSessionLoading(false) }
+      if (active) {
+        const id=next?.user?.id??''
+        if(id!==sessionUser.current){
+          if(sessionUser.current)void supabase.realtime.disconnect()
+          sessionUser.current=id;accountScope.current=''
+        }
+        setPrivateImageScope(id);setSession(next);setSessionLoading(false)
+      }
     })
     return () => { active = false; subscription.unsubscribe() }
   }, [])

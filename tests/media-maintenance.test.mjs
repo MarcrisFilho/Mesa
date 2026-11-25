@@ -1,0 +1,93 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtemp,readFile,writeFile,rm} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {describeInventory} from '../scripts/lib/media-inventory.mjs'
+import {checkPlan,coverageSql,executeMaintenance,sha256,thumbnailRollbackSql} from '../scripts/lib/media-operation.mjs'
+
+const id=number=>`00000000-0000-4000-8000-${String(number).padStart(12,'0')}`
+const path=(number,ext='png')=>`${id(1)}/${id(number)}.${ext}`
+const date='2026-09-01T00:00:00Z'
+const asset={id:id(2),uploaded_by:id(1),character_id:null,campaign_character_id:null,campaign_id:id(9),creation_id:null,
+ slot:'image',visibility:'private',object_path:path(2),mime_type:'image/png',byte_size:90000,created_at:date}
+
+test('inventário distingue JSON ativo, capa histórica, fila, ausência de catálogo e grupos de ETag sem hash',()=>{
+ const portrait={...asset,id:id(7),object_path:path(7),slot:'portrait',campaign_id:null,character_id:id(8)}
+ const cover=(number,created_at=date)=>({...asset,id:id(number),object_path:path(number),slot:'cover',created_at})
+ const assets=[asset,portrait,cover(10),cover(11,'2026-09-02T00:00:00Z')]
+ const objects=[2,7,10,11,12,13].map(number=>({path:path(number),bytes:90000,mime:'image/png',etag:number===2||number===7?'coincidencia':null,createdAt:date}))
+ const rows={tabletop_scenes:[{id:id(3),map_asset_id:asset.id,status:'active',width:1600,height:900}],
+  characters:[{id:id(8),sheet_data:{modules:{mesa_editor_v1:{portrait_asset_id:portrait.id}}}}]}
+ const result=describeInventory({assets,objects,thumbs:[],rows,queuedPaths:[path(12)],observedAt:'2026-11-25T00:00:00Z'})
+ const find=number=>result.inventory.find(row=>row.path===path(number))
+ assert.deepEqual(find(2).mapDimensions,[{scene:id(3),width:1600,height:900,status:'active'}])
+ assert.equal(find(7).references[0].field,'sheet_data.modules.mesa_editor_v1.portrait_asset_id')
+ assert.equal(find(10).classification,'histórico legítimo')
+ assert.equal(find(11).classification,'ativo')
+ assert.equal(find(12).classification,'pendente de limpeza')
+ assert.equal(find(13).classification,'possível órfão')
+ assert.equal(result.summary.personalWithoutThumbnail,1)
+ assert.equal(result.duplicates[0].sameContext,false)
+ assert.equal(result.duplicates[0].strongHashConfirmed,false)
+})
+
+async function fixture(t){
+ const folder=await mkdtemp(join(tmpdir(),'mesa-maintenance-tests-'))
+ t.after(()=>rm(folder,{recursive:true,force:true}))
+ const original=Buffer.alloc(90000,0x7a),optimized=Buffer.alloc(16000,0x45),thumb=Buffer.alloc(4000,0x54)
+ const file=(name,bytes)=>({file:name,bytes:bytes.length,sha256:sha256(bytes)})
+ const plan={version:1,origin:'http://127.0.0.1:54321',category:'map',asset,hasThumbnail:false,decoded:{width:1600,height:900},
+  original:file('original.png',original),replacement:{...file('optimized.webp',optimized),path:path(2,'webp')},thumbnail:file('thumbnail.webp',thumb)}
+ await Promise.all([writeFile(join(folder,'original.png'),original),writeFile(join(folder,'optimized.webp'),optimized),writeFile(join(folder,'thumbnail.webp'),thumb)])
+ const storage=new Map([[asset.object_path,original]])
+ let row={...asset,thumbnail_data:null},writes=0,uploads=0,uploadFault=false,catalogFault=false
+ const adapter={async assertPrivate(){},async getAsset(){return {...row}},async read(key){return storage.get(key)??null},
+  async upload(key,bytes){assert(!storage.has(key));uploads++;storage.set(key,bytes);if(uploadFault)throw Error('resposta do upload perdida')},
+  async compareAndSet(before,patch){for(const [key,value] of Object.entries(before))assert.equal(row[key],value)
+   writes++;row={...row,...patch,object_path:path(2,(patch.mime_type??row.mime_type)==='image/webp'?'webp':'png')}
+   if(catalogFault)throw Error('resposta do catálogo perdida')
+   return {...row}
+  }}
+ return {plan,folder,storage,original,optimized,thumb,adapter,run:opts=>executeMaintenance({adapter,plan,folder,
+  verifyReferences:async()=>{},change:'full',...opts}),faults:(upload,catalog)=>{uploadFault=upload;catalogFault=catalog},reads:()=>({row,uploads,writes})}
+}
+
+test('retoma upload e update incertos, preserva a identidade e volta ao PNG com ambos os objetos intactos',async t=>{
+ const f=await fixture(t),{plan,storage}=f
+ f.faults(true,false)
+ await assert.rejects(f.run(),/resposta do upload perdida/)
+ assert.equal(f.reads().row.object_path,plan.asset.object_path)
+ f.faults(false,true)
+ await assert.rejects(f.run(),/resposta do catálogo perdida/)
+ assert.equal(f.reads().uploads,1)
+ assert.equal(f.reads().row.object_path,plan.replacement.path)
+ f.faults(false,false);assert.equal((await f.run()).status,'WebP ativo')
+ assert.equal(f.reads().writes,1)
+ assert.equal(f.reads().row.id,asset.id);assert.equal(f.reads().row.campaign_id,asset.campaign_id);assert.equal(f.reads().row.visibility,asset.visibility)
+ assert.equal((await f.run({rollback:true})).path,asset.object_path)
+ assert.equal((await f.run({rollback:true})).status,'original ativo')
+ assert.deepEqual(storage.get(asset.object_path),f.original)
+ assert.deepEqual(storage.get(plan.replacement.path),f.optimized)
+ const journal=await readFile(join(f.folder,'journal.jsonl'),'utf8')
+ assert.match(journal,/backup-verificado/);assert.match(journal,/rollback-confirmado/)
+})
+
+test('destino preexistente e conflito de referências deixam o catálogo e o original intactos',async t=>{
+ const f=await fixture(t)
+ f.storage.set(f.plan.replacement.path,f.optimized)
+ await assert.rejects(f.run({verifyReferences:async()=>{throw Error('referência literal')}}),/referência literal/)
+ await assert.rejects(f.run(),/destino já existe fora deste plano/)
+ assert.deepEqual([f.reads().uploads,f.reads().writes,f.reads().row.object_path],[0,0,asset.object_path])
+ assert.throws(()=>checkPlan({...f.plan,replacement:{...f.plan.replacement,path:asset.object_path}}),/caminho novo/)
+})
+
+test('miniatura é CAS de nulo, não envia imagem e oferece SQL de reversão vinculado ao hash',async t=>{
+ const f=await fixture(t)
+ assert.equal((await f.run({change:'thumbnail'})).status,'miniatura aplicada')
+ assert.equal((await f.run({change:'thumbnail'})).status,'miniatura presente')
+ assert.deepEqual([f.reads().uploads,f.reads().writes,f.reads().row.object_path],[0,1,asset.object_path])
+ assert.equal(f.reads().row.thumbnail_data,f.thumb.toString('base64'))
+ assert.match(await thumbnailRollbackSql(f.plan,f.folder),new RegExp(sha256(f.thumb.toString('base64'))))
+ assert.match(coverageSql(f.plan),/begin read only/)
+})

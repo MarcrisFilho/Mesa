@@ -8,7 +8,7 @@ test('upload grava miniatura autorizada após confirmar o original',async()=>{
  const calls=[]
  const asset={id:'asset',object_path:'owner/asset.webp'}
  const client={storage:{from:()=>({upload:async(path,blob)=>{calls.push(['upload',path,blob.size]);return {error:null}}})},
-  from:()=>({update(patch){calls.push(['update',patch]);return {eq(){return {select(){return {single:async()=>({data:{...asset,...patch},error:null})}}}}}}})}
+  from:()=>({update(patch){calls.push(['update',patch]);return {eq(){return {select(columns){assert.equal(columns,'id');return {single:async()=>({data:{id:asset.id},error:null})}}}}}}})}
  const result=await uploadPrivateAsset(client,asset,{blob:webp,thumbnail:webp})
  assert.equal(result.thumbnail_data,await thumbnailBase64(webp))
  assert.deepEqual(calls.map(item=>item[0]),['upload','update'])

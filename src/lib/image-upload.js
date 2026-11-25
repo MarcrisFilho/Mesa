@@ -16,7 +16,7 @@ export async function uploadPrivateAsset(client,asset,prepared){
  try{
   const thumbnail_data=await thumbnailBase64(prepared.thumbnail)
   if(!thumbnail_data)return asset
-  const {data,error}=await client.from('media_assets').update({thumbnail_data}).eq('id',asset.id).select('*').single()
-  return error||!data?asset:data
+  const {data,error}=await client.from('media_assets').update({thumbnail_data}).eq('id',asset.id).select('id').single()
+  return !error&&data?.id===asset.id?{...asset,thumbnail_data}:asset
  }catch{return asset}
 }

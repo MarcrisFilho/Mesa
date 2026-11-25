@@ -1,12 +1,14 @@
-import {MAX_IMAGE_BYTES,validateImageFile} from './portrait-storage.js'
+import {validateImageFile} from './portrait-storage.js'
 
-export async function prepareTabletopMap(file) {
+export async function prepareTabletopMap(input) {
+ const file=input.blob??input
  validateImageFile(file,new Uint8Array(await file.slice(0,12).arrayBuffer()))
- const bitmap=await createImageBitmap(file)
+ // The editor has already decoded and validated these exported dimensions.
+ const image=input.blob?input:await createImageBitmap(file)
  try {
-  if(bitmap.width<100||bitmap.height<100||bitmap.width>8192||bitmap.height>8192||bitmap.width*bitmap.height>16000000)
+  const {width,height}=image
+  if(!Number.isInteger(width)||!Number.isInteger(height)||width<100||height<100||width>8192||height>8192||width*height>16000000)
    throw new Error('O mapa precisa ter entre 100 e 8192 pixels por lado e até 16 megapixels.')
-  if(file.size>MAX_IMAGE_BYTES)throw new Error('O mapa deve ter até 5 MiB.')
-  return {blob:file,width:bitmap.width,height:bitmap.height}
- } finally {bitmap.close()}
+  return {blob:file,width,height}
+ } finally {if(!input.blob)image.close()}
 }

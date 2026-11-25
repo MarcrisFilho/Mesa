@@ -25,7 +25,7 @@ import './character-sheet.css'
 import './sheet-redesign.css'
 const TABS=[['combat','Combate'],['abilities','Habilidades'],['rituals','Rituais'],['inventory','Inventário'],['conditions','Condições'],['description','Descrição'],['progression','Evolução'],['tokens','Tokens']]
 function makeDraft(row) {const adapted=adaptSheet(row.sheet_data);return {...adapted,draft:adapted.sheet?{name:row.name,concept:row.concept??row.notes??'',sheet_data:adapted.sheet}:null}}
-export default function CharacterSheet({row,table,client,editable,canAct=editable,onReload,onDeleted,backTo,onBack,campaignId}) {
+export default function CharacterSheet({row,table,client,editable,canAct=editable,onReload,onDeleted,backTo,onBack,campaignId,campaignMaster=false}) {
  const initial=makeDraft(row),[view,setView]=useState({base:row,draft:initial.draft,dirty:false,queue:[],busy:false,error:'',conflict:false,status:'saved'}),[error,setError]=useState(''),[message,setMessage]=useState(''),[tab,setTab]=useState('combat'),[diceOpen,setDiceOpen]=useState(false),[rollNotice,setRollNotice]=useState(null)
  const [instances,setInstances]=useState([])
  const calculationKey=useMemo(()=>calculationSignature(view.draft?.sheet_data,instances),[view.draft?.sheet_data,instances])
@@ -170,7 +170,7 @@ export default function CharacterSheet({row,table,client,editable,canAct=editabl
     </div>)}
    </div>
   </div></form>
-  <DicePanel client={client} campaignId={campaignId} master={Boolean(campaignId&&editable)} open={diceOpen} onClose={()=>setDiceOpen(false)} onRoll={handleRoll}/>
+  <DicePanel client={client} campaignId={campaignId} master={campaignMaster} open={diceOpen} onClose={()=>setDiceOpen(false)} onRoll={handleRoll}/>
   {editable&&compatibilityOpen&&compatibilityIssues.length>0&&<PassiveCompatibilityModal issues={compatibilityIssues} onResolve={resolveCompatibility} onLater={()=>setCompatibilityOpen(false)}/>}
   <RollToast key={rollNotice?.sequence} notice={rollNotice} affinity={sheetAffinityTheme(s)} onDismiss={()=>setRollNotice(current=>current?.sequence===rollNotice?.sequence?null:current)}/>
  </div>

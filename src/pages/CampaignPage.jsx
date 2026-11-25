@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import {useQuery} from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, ClipboardCopy, Plus, Shield } from 'lucide-react'
 import Shell from '../components/Shell'
@@ -10,11 +11,13 @@ import ImageUploadEditor from '../components/ImageUploadEditor'
 import PrivateImage from '../components/PrivateImage'
 import NarrativeNpcPanel from '../components/npcs/NarrativeNpcPanel'
 import FullNpcPanel from '../components/npcs/FullNpcPanel'
-import {assetsById,invalidatePrivateAsset,latestAsset} from '../lib/private-image-cache'
+import {assetsById,invalidatePrivateAsset,latestAsset,peekLatestAsset} from '../lib/private-image-cache'
 import { calculateResource } from '../domain/rules/character-calculations'
-import { hydrateCampaignCharacters,mergeCampaignEntityRows,patchCampaignTeamVitals } from '../lib/campaign-character-links'
+import {patchCampaignTeamVitals} from '../lib/campaign-character-links'
 import {cacheKey,cacheScope,cacheTime,dropCampaignAccess,fetchCached,guardedQuery,queryClient} from '../lib/query-cache'
-import {campaignQuery} from '../lib/mesa-queries'
+import {campaignEntitiesQuery,campaignLinksQuery,campaignQuery,campaignRosterSummaryQuery,pendingCampaignDeletionsQuery} from '../lib/mesa-queries'
+import {useRollHistory} from '../lib/use-roll-history'
+import {listenResourceActions} from '../lib/resource-events'
 import {uploadPrivateAsset} from '../lib/image-upload.js'
 import './campaign-center.css'
 
@@ -27,8 +30,14 @@ const field = (label,value,onChange,extra={}) => <label>{label}<input className=
 const textArea = (label,value,onChange,extra={}) => <label>{label}<textarea className="form-control" value={value} onChange={e=>onChange(e.target.value)} {...extra}/></label>
 const section = (title,children,action) => <section className="panel-section"><div className="section-toolbar"><h2>{title}</h2>{action}</div>{children}</section>
 
+function useCampaignPart(scope,id,name,read,enabled){
+ return useQuery({queryKey:cacheKey.campaignPart(scope,id,name),enabled,staleTime:cacheTime.campaign,
+  queryFn:guardedQuery(scope,({signal})=>{const query=read();return result(typeof query.abortSignal==='function'?query.abortSignal(signal):query)})
+ })
+}
+
 function Cover({campaignId,campaign,master}) {
- const {user}=useAuth(),[asset,setAsset]=useState(null),[previewBlob,setPreviewBlob]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false)
+ const {user}=useAuth(),[asset,setAsset]=useState(()=>peekLatestAsset(user.id,'campaign_id',campaignId,'cover')??null),[previewBlob,setPreviewBlob]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false)
  const load=useCallback(async()=>{try{setAsset(await latestAsset(supabase,user.id,'campaign_id',campaignId,'cover'))}catch(e){setError(errorMessage(e))}},[campaignId,user.id])
  useEffect(()=>{void load()},[load])
  async function upload(prepared){const {blob}=prepared;setBusy(true);setError('');try{const row=await result(supabase.from('media_assets').insert({campaign_id:campaignId,slot:'cover',mime_type:blob.type,byte_size:blob.size,visibility:'target'}).select('*').single());let uploaded;try{uploaded=await uploadPrivateAsset(supabase,row,prepared)}catch{throw new Error('Envio não confirmado. A reserva da imagem foi preservada para conferência.')}invalidatePrivateAsset(asset,{column:'campaign_id',id:campaignId,slot:'cover'});setAsset(uploaded);setPreviewBlob(blob);await load()}catch(err){setError(errorMessage(err));throw err}finally{setBusy(false)}}
@@ -37,84 +46,153 @@ function Cover({campaignId,campaign,master}) {
 
 export default function CampaignPage(){
  const {id}=useParams(),navigate=useNavigate(),{user,account}=useAuth()
- const sessionCommand=useRef(crypto.randomUUID())
- const loadGeneration=useRef(0)
- const operationLock=useRef(false)
- const [campaign,setCampaign]=useState(null),[entities,setEntities]=useState([]),[members,setMembers]=useState([]),[invites,setInvites]=useState([]),[sessions,setSessions]=useState([]),[clues,setClues]=useState([]),[revelations,setRevelations]=useState([]),[encounters,setEncounters]=useState([]),[participants,setParticipants]=useState([]),[events,setEvents]=useState([]),[actions,setActions]=useState([]),[rolls,setRolls]=useState([]),[creations,setCreations]=useState([]),[secrets,setSecrets]=useState([]),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[tab,setTab]=useState('overview')
- const [edit,setEdit]=useState(null),[search,setSearch]=useState(''),[matches,setMatches]=useState([]),[recipient,setRecipient]=useState(''),[entityName,setEntityName]=useState(''),[entityKind,setEntityKind]=useState('creature'),[source,setSource]=useState(''),[sessionDraft,setSessionDraft]=useState({title:'',description:'',scheduled_at:'',shared_summary:'',shared:false}),[clueDraft,setClueDraft]=useState({title:'',description:'',source_note:'',session_id:''}),[encounterDraft,setEncounterDraft]=useState({title:'',visibility:'master',session_id:''}),[participantDraft,setParticipantDraft]=useState({display_name:'',campaign_character_id:'',kind:'temporary',visibility:'master'}),[selectedEncounter,setSelectedEncounter]=useState(''),[note,setNote]=useState(''),[noteRevision,setNoteRevision]=useState(null)
+ const loadGeneration=useRef(0),operationLock=useRef(false)
+ const [campaign,setCampaign]=useState(null),[links,setLinks]=useState([]),[members,setMembers]=useState([])
+ const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[tab,setTab]=useState('overview')
+ const [edit,setEdit]=useState(null),[search,setSearch]=useState(''),[matches,setMatches]=useState([]),[recipient,setRecipient]=useState('')
+ const [entityName,setEntityName]=useState(''),[entityKind,setEntityKind]=useState('creature'),[source,setSource]=useState('')
+ const [note,setNote]=useState(''),[noteRevision,setNoteRevision]=useState(null)
  const [npcOpen,setNpcOpen]=useState(false),[createNpcRequest,setCreateNpcRequest]=useState(0)
  const isMaster=campaign?.owner_id===user.id&&['master','admin'].includes(account?.role)
  const scope=cacheScope(user,account)
- const load=useCallback(async(quiet=false)=>{const generation=++loadGeneration.current;if(!quiet)setLoading(true);setError('');try{
-  const c=await fetchCached(campaignQuery(supabase,scope,id),{fresh:true});const master=c.owner_id===user.id&&['master','admin'].includes(account?.role)
-  const requests=[['entities',supabase.from('campaign_characters').select('*').eq('campaign_id',id).order('created_at')],['members',supabase.rpc('list_campaign_participants',{p_campaign:id})],['events',supabase.from('campaign_events').select('*').eq('campaign_id',id).order('created_at',{ascending:false}).limit(100)],['actions',supabase.from('game_actions').select('*').eq('campaign_id',id).order('created_at',{ascending:false}).limit(100)],['rolls',supabase.from('dice_rolls').select('id,actor_id,campaign_character_id,visibility,action_type,name,result,created_at').eq('campaign_id',id).order('created_at',{ascending:false}).limit(100)]]
-  if(master)requests.push(['invites',supabase.from('campaign_invites').select('*').eq('campaign_id',id).order('created_at',{ascending:false})],['creations',supabase.from('creations').select('id,document,revision').eq('campaign_id',id).order('updated_at',{ascending:false})],['secrets',supabase.from('entity_secrets').select('*').eq('campaign_id',id)])
-  const values=await Promise.all(requests.map(async([name,query])=>[name,await fetchCached({
-   queryKey:cacheKey.campaignPart(scope,id,name),staleTime:name==='entities'?cacheTime.sheet:cacheTime.campaign,
-   queryFn:guardedQuery(scope,async({signal})=>{
-    const rows=await result(typeof query.abortSignal==='function'?query.abortSignal(signal):query)
-    if(name==='entities'){
-     const hydrated=await hydrateCampaignCharacters(supabase,rows??[])
-     return mergeCampaignEntityRows(hydrated,queryClient.getQueryData(cacheKey.campaignPart(scope,id,'entities'))??[])
-    }
-    if(name==='events'){
-     const cached=queryClient.getQueryData(cacheKey.campaignPart(scope,id,'events'))??[]
-     return [...new Map([...(rows??[]),...cached].map(row=>[row.id,row])).values()]
-      .sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))).slice(0,100)
-    }
-    return rows
-   })
-  },{fresh:quiet})]));const data=Object.fromEntries(values)
-  if(generation!==loadGeneration.current)return
-  setCampaign(c);setEntities(data.entities??[]);setMembers(data.members??[]);setEvents(data.events??[]);setActions(data.actions??[]);setRolls(data.rolls??[])
-  if(master){setInvites(data.invites??[]);setClues(data.clues??[]);setCreations(data.creations??[]);setSecrets(data.secrets??[]);if(!quiet){const campaignNote=data.secrets?.find(s=>s.campaign_id===id);setNote(campaignNote?.notes??'');setNoteRevision(campaignNote?.revision??null);setEdit({name:c.name,description:c.description,rule_pack:c.rule_pack,status:c.status,revision:c.revision})}}else{setInvites([]);setClues([]);setCreations([]);setSecrets([])}
- }catch(e){if(generation!==loadGeneration.current)return;dropCampaignAccess(scope,id,user.id);setError(errorMessage(e));setCampaign(null);setEntities([]);setMembers([]);setSessions([]);setRevelations([]);setEncounters([]);setParticipants([]);setEvents([]);setActions([]);setRolls([]);setClues([]);setSecrets([])}finally{if(generation===loadGeneration.current)setLoading(false)}},[id,user.id,account?.role,scope])
- useEffect(()=>{load();return()=>{loadGeneration.current++}},[load])
- useEffect(()=>{if(!isMaster)return;let active=true;supabase.functions.invoke('campaign-deletion',{body:{mode:'status',campaign_id:id}}).then(({data,error})=>{if(active&&!error&&['copying','aborting','cleanup'].includes(data?.status))navigate(`/campanhas/${id}/excluir`,{replace:true})});return()=>{active=false}},[id,isMaster,navigate])
- useEffect(()=>{if(!campaign)return;let timer,subscribed=false;const refresh=()=>{clearTimeout(timer);timer=setTimeout(()=>load(true),300)};const channel=supabase.channel(`mesa-campaign-${id}-${user.id}`)
-  .on('postgres_changes',{event:'*',schema:'public',table:'campaign_events',filter:`campaign_id=eq.${id}`},event=>{
-   if(event.eventType==='INSERT'&&event.new?.id){
-    const key=cacheKey.campaignPart(scope,id,'events')
-    queryClient.setQueryData(key,old=>old?[event.new,...old.filter(row=>row.id!==event.new.id)].slice(0,100):undefined)
-    setEvents(old=>[event.new,...old.filter(row=>row.id!==event.new.id)].slice(0,100))
+ const campaignReady=campaign?.id===id,historyOpen=campaignReady&&tab==='history'
+ const lastRead=useRef(0),noteSeeded=useRef(null)
+ const entitiesQuery=useQuery({...campaignEntitiesQuery(supabase,scope,id),enabled:campaignReady&&tab==='characters'})
+ const creaturesQuery=useQuery({...campaignLinksQuery(supabase,scope,id),enabled:campaignReady&&isMaster&&tab==='entities'})
+ const entities=tab==='characters'?entitiesQuery.data??[]:tab==='entities'?creaturesQuery.data??[]:links
+ const invites=useCampaignPart(scope,id,'invites',()=>supabase.from('campaign_invites').select('id,recipient_id,invite_code,expires_at,max_uses,uses,is_active').eq('campaign_id',id).order('created_at'),campaignReady&&isMaster&&tab==='overview')
+ const models=useCampaignPart(scope,id,'creation-cards',()=>supabase.from('creations').select('id,name:document->>name,type:document->>type').eq('campaign_id',id).order('updated_at',{ascending:false}),campaignReady&&isMaster&&['entities','creations'].includes(tab))
+ const secret=useCampaignPart(scope,id,'campaign-note',()=>supabase.from('entity_secrets').select('id,campaign_id,revision,notes').eq('campaign_id',id).maybeSingle(),campaignReady&&isMaster&&tab==='settings')
+ const events=useCampaignPart(scope,id,'events',()=>supabase.from('campaign_events').select('id,event_type,payload,created_at').eq('campaign_id',id).order('created_at',{ascending:false}).limit(100),historyOpen)
+ const actions=useCampaignPart(scope,id,'actions',()=>supabase.from('game_actions').select('id,campaign_character_id,resource_key,before_value,after_value,reason,created_at').eq('campaign_id',id).order('created_at',{ascending:false}).limit(100),historyOpen)
+ const {rows:rolls,error:rollHistoryError}=useRollHistory(supabase,{campaignId:id,master:isMaster,enabled:historyOpen,limit:100})
+ const partError=tab==='overview'?invites.error:tab==='characters'?entitiesQuery.error:tab==='entities'?creaturesQuery.error??models.error
+  :tab==='creations'?models.error:tab==='settings'?secret.error:events.error??actions.error
+ const currentError=error||rollHistoryError||partError?.message
+
+ useEffect(()=>{
+  if(!secret.isSuccess||!campaignReady||!isMaster||tab!=='settings'||noteSeeded.current===id)return
+  noteSeeded.current=id;setNote(secret.data?.notes??'');setNoteRevision(secret.data?.revision??null)
+ },[id,secret.isSuccess,secret.data,campaignReady,isMaster,tab])
+
+ const load=useCallback(async(quiet=false)=>{
+  const generation=++loadGeneration.current
+  if(!quiet)setLoading(true)
+  setError('')
+  try{
+   const c=await fetchCached(campaignQuery(supabase,scope,id),{fresh:true})
+   const master=c.owner_id===user.id&&['master','admin'].includes(account?.role)
+   const [rows,people]=await Promise.all([
+    fetchCached(campaignRosterSummaryQuery(supabase,scope,id),{fresh:quiet}),
+    fetchCached({queryKey:cacheKey.campaignPart(scope,id,'members'),staleTime:cacheTime.campaign,
+     queryFn:guardedQuery(scope,({signal})=>result(supabase.rpc('list_campaign_participants',{p_campaign:id}).abortSignal(signal)))
+    },{fresh:quiet})
+   ])
+   if(generation!==loadGeneration.current)return false
+   setCampaign(c);setLinks(rows??[]);setMembers(people??[]);lastRead.current=Date.now()
+   if(master&&!quiet)setEdit({name:c.name,description:c.description,rule_pack:c.rule_pack,status:c.status,revision:c.revision})
+   if(quiet){
+    void queryClient.invalidateQueries({queryKey:cacheKey.campaignPart(scope,id,'links'),exact:true})
+    void queryClient.invalidateQueries({queryKey:cacheKey.campaignPart(scope,id,'entities'),exact:true})
    }
-   refresh()
+   return true
+  }catch(cause){
+   if(generation===loadGeneration.current){dropCampaignAccess(scope,id,user.id);setCampaign(null);setLinks([]);setMembers([]);setError(errorMessage(cause))}
+   return false
+  }finally{if(generation===loadGeneration.current)setLoading(false)}
+ },[id,user.id,account?.role,scope])
+ useEffect(()=>{noteSeeded.current=null;void load();return()=>{loadGeneration.current++}},[load])
+ useEffect(()=>{
+  if(!isMaster||!campaignReady)return
+  let active=true
+  const pending=queryClient.getQueryState(pendingCampaignDeletionsQuery(supabase,scope).queryKey)
+  if(pending?.status==='success'&&!pending.isInvalidated&&Date.now()-pending.dataUpdatedAt<20_000&&!pending.data.some(row=>row.campaign_id===id))return
+  void supabase.functions.invoke('campaign-deletion',{body:{mode:'status',campaign_id:id}}).then(({data,error})=>{
+   if(active&&!error&&['copying','aborting','cleanup'].includes(data?.status))navigate('/campanhas/'+id+'/excluir',{replace:true})
   })
-  .on('postgres_changes',{event:'UPDATE',schema:'public',table:'tabletop_team_status',filter:`campaign_id=eq.${id}`},event=>{
-   const status=event.new
-   if(!status?.link_id){refresh();return}
-   const patch=rows=>patchCampaignTeamVitals(rows,status)
-   const key=cacheKey.campaignPart(scope,id,'entities')
-   queryClient.setQueryData(key,patch);setEntities(patch)
+  return()=>{active=false}
+ },[id,isMaster,campaignReady,navigate,scope])
+
+ useEffect(()=>{
+  if(!campaignReady)return
+  let timer,subscribed=false,alive=true
+  const historyTimers=new Map()
+  const activePart=(name)=>queryClient.invalidateQueries({queryKey:cacheKey.campaignPart(scope,id,name),exact:true})
+  const reconcileHistory=name=>{
+   clearTimeout(historyTimers.get(name))
+   historyTimers.set(name,setTimeout(async()=>{
+    historyTimers.delete(name)
+    const key=cacheKey.campaignPart(scope,id,name)
+    await queryClient.cancelQueries({queryKey:key,exact:true})
+    if(alive)void activePart(name)
+   },100))
+  }
+  const refresh=()=>{clearTimeout(timer);timer=setTimeout(()=>{
+   void load(true).then(ok=>{if(alive&&ok){void activePart('events');void activePart('actions');void activePart('invites');void activePart('creation-cards')}})
+  },200)}
+  const channel=supabase.channel('mesa-campaign-'+id+'-'+user.id,{config:{postgres_changes_options:{wait:true}}})
+   .on('postgres_changes',{event:'*',schema:'public',table:'campaign_events',filter:'campaign_id=eq.'+id},event=>{
+    if(!alive)return
+    const row=event.new
+    if(event.eventType==='INSERT'&&row?.id&&row.campaign_id===id&&row.event_type&&row.created_at&&!event.errors?.length){
+     mergeHistory('events',row)
+     if(/member|link/.test(row.event_type))refresh()
+    }else if(event.eventType!=='DELETE'||queryClient.getQueryData(cacheKey.campaignPart(scope,id,'events'))?.some(item=>item.id===event.old?.id))reconcileHistory('events')
+   })
+   .on('postgres_changes',{event:'UPDATE',schema:'public',table:'tabletop_team_status',filter:'campaign_id=eq.'+id},event=>{
+    if(!alive)return
+    if(event.new?.link_id&&event.new.campaign_id===id&&event.new.updated_at&&!event.errors?.length){
+     queryClient.setQueryData(cacheKey.campaignPart(scope,id,'entities'),rows=>patchCampaignTeamVitals(rows,event.new))
+    }else void activePart('entities')
+   })
+   .subscribe(status=>{if(alive&&status==='SUBSCRIBED'){if(subscribed)refresh();subscribed=true}})
+  function mergeHistory(name,row){
+   const key=cacheKey.campaignPart(scope,id,name),state=queryClient.getQueryState(key)
+   if(!state)return
+   if(state.fetchStatus==='fetching'){reconcileHistory(name);return}
+   queryClient.setQueryData(key,old=>old?[row,...old.filter(item=>item.id!==row.id)]
+    .sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)||b.id.localeCompare(a.id)).slice(0,100):undefined)
+  }
+  const stopActions=listenResourceActions(scope,row=>{
+   if(row?.campaign_id===id&&row.campaign_character_id&&row.before_value!=null)mergeHistory('actions',row)
+   else if(!row||row.campaign_id===id)reconcileHistory('actions')
   })
-  .subscribe(status=>{if(status==='SUBSCRIBED'){
-   const updated=queryClient.getQueryState(cacheKey.campaignPart(scope,id,'entities'))?.dataUpdatedAt??0
-   if(subscribed||Date.now()-updated>2000)refresh()
-   subscribed=true
-  }});const focus=()=>refresh();window.addEventListener('focus',focus)
-  return()=>{clearTimeout(timer);window.removeEventListener('focus',focus);supabase.removeChannel(channel)}},[campaign?.id,id,user.id,load,scope])
- const run=async(fn,message)=>{if(operationLock.current)return false;operationLock.current=true;setBusy(true);setError('');setNotice('');try{await fn();await load(true);setNotice(message);return true}catch(e){setError(errorMessage(e));return false}finally{setBusy(false);operationLock.current=false}}
+  const focus=()=>{if(Date.now()-lastRead.current>=20_000)refresh()}
+  window.addEventListener('focus',focus);window.addEventListener('online',refresh)
+  return()=>{alive=false;clearTimeout(timer);for(const pending of historyTimers.values())clearTimeout(pending);stopActions();window.removeEventListener('focus',focus);window.removeEventListener('online',refresh);void supabase.removeChannel(channel)}
+ },[campaignReady,id,user.id,load,scope])
+
+ const run=async(fn,message,refresh='base')=>{
+  if(operationLock.current)return false
+  operationLock.current=true;setBusy(true);setError('');setNotice('')
+  try{
+   await fn()
+   if(refresh==='base'&&!await load(true))return false
+   if(refresh==='invites')await invites.refetch({throwOnError:true})
+   if(refresh==='note')await secret.refetch({throwOnError:true})
+   setNotice(message);return true
+  }catch(e){setError(errorMessage(e));return false}finally{setBusy(false);operationLock.current=false}
+ }
  const save=async(table,row,payload)=>{const updated=await result(supabase.from(table).update(payload).eq('id',row.id).eq('revision',row.revision).select('id').maybeSingle());if(!updated)throw new Error('O registro foi alterado por outra sessão. Recarregue e compare antes de salvar.')}
- const saveSecret=async(target,notes,expectedRevision)=>{const existing=secrets.find(s=>s[target.key]===target.id);if(expectedRevision!==undefined&&(existing?.revision??null)!==expectedRevision)throw new Error('Nota alterada por outra sessão. Recarregue antes de salvar.');if(existing)await save('entity_secrets',existing,{notes});else await result(supabase.from('entity_secrets').insert({[target.key]:target.id,notes}))}
- const invite=()=>run(async()=>{await result(supabase.from('campaign_invites').insert({campaign_id:id,created_by:user.id,...(recipient?{recipient_id:recipient}:{})}))},'Convite criado. Copie o link para enviar ao jogador.').then(ok=>{if(ok)setRecipient('')})
+ const saveSecret=async(target,notes,expectedRevision)=>{const existing=secret.data?.[target.key]===target.id?secret.data:null;if(expectedRevision!==undefined&&(existing?.revision??null)!==expectedRevision)throw new Error('Nota alterada por outra sessão. Recarregue antes de salvar.');if(existing)await save('entity_secrets',existing,{notes});else await result(supabase.from('entity_secrets').insert({[target.key]:target.id,notes}))}
+ const invite=()=>run(async()=>{await result(supabase.from('campaign_invites').insert({campaign_id:id,created_by:user.id,...(recipient?{recipient_id:recipient}:{})}))},'Convite criado. Copie o link para enviar ao jogador.','invites').then(ok=>{if(ok)setRecipient('')})
  const playerEntities=entities.filter(e=>e.kind==='player_character'&&members.some(m=>m.user_id===e.owner_id)),orphanEntities=entities.filter(e=>e.kind==='player_character'&&!members.some(m=>m.user_id===e.owner_id)),otherEntities=entities.filter(e=>e.kind==='creature'||e.kind==='other')
- const current=encounters.find(e=>e.id===selectedEncounter)??encounters[0],currentParts=participants.filter(p=>p.encounter_id===current?.id).sort((a,b)=>(a.turn_order??999)-(b.turn_order??999))
  const tabs=isMaster?masterTabs:playerTabs
  return <Shell mode={isMaster?'mestre':'jogador'}><Link className="back-link" to={`/app?modo=${isMaster?'mestre':'jogador'}`}><ArrowLeft size={16}/> Voltar ao painel</Link>{loading?<Spinner/>:!campaign?<div className="notice notice-error" role="alert">{error||'Campanha indisponível.'}<button className="btn btn-outline" onClick={()=>load()}>Tentar novamente</button></div>:<>
-  <div className="center-hero"><SectionHeading eyebrow={isMaster?'CENTRAL DO MESTRE':'CAMPANHA'} title={campaign.name} description={campaign.description||'Sem sinopse.'}/><Cover campaignId={id} campaign={campaign} master={isMaster}/></div>
-  {error&&<p className="notice notice-error" role="alert">{error}</p>}{notice&&<p className="notice notice-success" role="status">{notice}</p>}
+  <div className="center-hero"><SectionHeading eyebrow={isMaster?'CENTRAL DO MESTRE':'CAMPANHA'} title={campaign.name} description={campaign.description||'Sem sinopse.'}/><Cover key={id} campaignId={id} campaign={campaign} master={isMaster}/></div>
+  {currentError&&<p className="notice notice-error" role="alert">{currentError}</p>}{notice&&<p className="notice notice-success" role="status">{notice}</p>}
   <nav className="center-tabs" aria-label="Áreas da campanha">{tabs.map(([key,label])=><button className={tab===key?'active':''} key={key} type="button" aria-current={tab===key?'page':undefined} onClick={()=>setTab(key)}>{label}</button>)}</nav>
-  {tab==='overview'&&<><div className="campaign-summary"><span>{members.length} participantes</span><span>{playerEntities.length} fichas</span><span>{otherEntities.filter(e=>e.kind==='creature').length} criaturas</span></div>{section('Participantes',members.length?<div className="entity-list">{members.map(m=><div className="entity-row" key={m.user_id}><div className="entity-info"><strong>{m.display_name}</strong><div className="entity-sub">Desde {shortDate(m.joined_at)}</div></div>{isMaster&&<button className="btn btn-outline" disabled={busy} onClick={()=>{if(window.confirm(`Remover a conta de ${m.display_name} da campanha? Esta ação é separada da remoção da ficha.`))run(()=>result(supabase.rpc('remove_campaign_member',{p_campaign:id,p_member:m.user_id,p_command:crypto.randomUUID()})),'Participante removido. A ficha pessoal foi preservada.')}}>Remover participante</button>}</div>)}</div>:<p className="panel-placeholder">Nenhum participante.</p>)}{isMaster&&section('Convites',<><div className="form-grid">{field('Buscar conta existente',search,setSearch,{minLength:2,placeholder:'Nome ou usuário'})}<label>Destinatário<select className="form-select" value={recipient} onChange={e=>setRecipient(e.target.value)}><option value="">Link geral</option>{matches.map(m=><option key={m.user_id} value={m.user_id}>{m.display_name} ({m.username})</option>)}</select></label></div><button className="btn btn-outline" disabled={search.trim().length<2||busy} onClick={()=>run(async()=>setMatches(await result(supabase.rpc('search_invitable_accounts',{p_campaign:id,p_prefix:search.trim()}))),'Busca concluída.')}>Buscar conta</button><div className="invites-list">{invites.map(v=><div className="invite-line" key={v.id}><div className="invite-line-body"><input className="form-control" aria-label="Link do convite" readOnly onFocus={e=>e.target.select()} value={inviteUrl(v.invite_code)}/><small>{v.recipient_id?'Direcionado':'Geral'} · {v.is_active?'Ativo':'Revogado'} · {v.uses}/{v.max_uses} usos · até {shortDate(v.expires_at)}</small></div><div className="btn-row"><button className="btn btn-outline" onClick={()=>navigator.clipboard.writeText(inviteUrl(v.invite_code)).then(()=>setNotice('Link copiado.')).catch(()=>setError('Selecione e copie o link manualmente.'))}><ClipboardCopy size={15}/> Copiar</button><button className="btn btn-outline" disabled={busy} onClick={()=>run(()=>result(supabase.from('campaign_invites').update({is_active:!v.is_active}).eq('id',v.id).select('id').single()),v.is_active?'Convite revogado.':'Convite reativado.')}>{v.is_active?'Revogar':'Reativar'}</button></div></div>)}</div></>,<button className="btn btn-accent" disabled={busy||campaign.status==='archived'} onClick={invite}><Plus size={15}/> Gerar convite</button>)}</>}
+  {tab==='overview'&&<><div className="campaign-summary"><span>{members.length} participantes</span><span>{playerEntities.length} fichas</span><span>{otherEntities.filter(e=>e.kind==='creature').length} criaturas</span></div>{section('Participantes',members.length?<div className="entity-list">{members.map(m=><div className="entity-row" key={m.user_id}><div className="entity-info"><strong>{m.display_name}</strong><div className="entity-sub">Desde {shortDate(m.joined_at)}</div></div>{isMaster&&<button className="btn btn-outline" disabled={busy} onClick={()=>{if(window.confirm(`Remover a conta de ${m.display_name} da campanha? Esta ação é separada da remoção da ficha.`))run(()=>result(supabase.rpc('remove_campaign_member',{p_campaign:id,p_member:m.user_id,p_command:crypto.randomUUID()})),'Participante removido. A ficha pessoal foi preservada.')}}>Remover participante</button>}</div>)}</div>:<p className="panel-placeholder">Nenhum participante.</p>)}{isMaster&&section('Convites',<><div className="form-grid">{field('Buscar conta existente',search,setSearch,{minLength:2,placeholder:'Nome ou usuário'})}<label>Destinatário<select className="form-select" value={recipient} onChange={e=>setRecipient(e.target.value)}><option value="">Link geral</option>{matches.map(m=><option key={m.user_id} value={m.user_id}>{m.display_name} ({m.username})</option>)}</select></label></div><button className="btn btn-outline" disabled={search.trim().length<2||busy} onClick={()=>run(async()=>setMatches(await result(supabase.rpc('search_invitable_accounts',{p_campaign:id,p_prefix:search.trim()}))),'Busca concluída.','none')}>Buscar conta</button><div className="invites-list">{(invites.data??[]).map(v=><div className="invite-line" key={v.id}><div className="invite-line-body"><input className="form-control" aria-label="Link do convite" readOnly onFocus={e=>e.target.select()} value={inviteUrl(v.invite_code)}/><small>{v.recipient_id?'Direcionado':'Geral'} · {v.is_active?'Ativo':'Revogado'} · {v.uses}/{v.max_uses} usos · até {shortDate(v.expires_at)}</small></div><div className="btn-row"><button className="btn btn-outline" onClick={()=>navigator.clipboard.writeText(inviteUrl(v.invite_code)).then(()=>setNotice('Link copiado.')).catch(()=>setError('Selecione e copie o link manualmente.'))}><ClipboardCopy size={15}/> Copiar</button><button className="btn btn-outline" disabled={busy} onClick={()=>run(()=>result(supabase.from('campaign_invites').update({is_active:!v.is_active}).eq('id',v.id).select('id').single()),v.is_active?'Convite revogado.':'Convite reativado.','invites')}>{v.is_active?'Revogar':'Reativar'}</button></div></div>)}</div></>,<button className="btn btn-accent" disabled={busy||campaign.status==='archived'} onClick={invite}><Plus size={15}/> Gerar convite</button>)}</>}
   {tab==='characters'&&<>{section(isMaster?'Personagens dos jogadores':'Minha ficha',playerEntities.length?<div className="entity-list">{playerEntities.map(e=><div className="entity-row" key={e.id}><div className="entity-info"><strong>{e.name}</strong><div className="entity-sub">{e.link_error??members.find(m=>m.user_id===e.owner_id)?.display_name} · {e.link_state==='legacy'?'Cópia antiga · reconciliação pendente':e.sheet_data?.identity?.class?.label??'Classe não informada'} · NEX {e.sheet_data?.identity?.nex??'—'}</div><div className="center-resources">{[['pv','PV'],['pe','PE'],['sanidade','SAN']].map(([k,label])=><span key={k} className={`resource-${k}`}>{label} {manualResource(e.sheet_data?.resources?.[k]?.current)??'—'}/{manualResource(resourceMax(e.sheet_data,k))??'—'}</span>)}</div></div><Link className="btn btn-outline" to={`/campanhas/${id}/fichas/${e.id}`}>Abrir ficha</Link>{isMaster&&<button className="btn btn-outline" disabled={busy||e.link_state!=='live'} title={e.link_state!=='live'?'Reconcilie a cópia antes de remover':''} onClick={()=>{if(window.confirm(`Remover ${e.name} desta campanha? A ficha pessoal e as imagens serão preservadas.`))run(()=>result(supabase.rpc('unlink_campaign_character',{p_link:e.id})),'Ficha desvinculada da campanha.')}}>Remover da campanha</button>}</div>)}</div>:<p className="panel-placeholder">Nenhuma ficha vinculada. O jogador escolhe uma ficha pessoal ao aceitar o convite.</p>)}{isMaster&&orphanEntities.length>0&&section('Cópias preservadas para revisão',<div className="entity-list">{orphanEntities.map(e=><div className="entity-row" key={e.id}><div className="entity-info"><strong>{e.name}</strong><div className="entity-sub">Participante removido ou vínculo inconsistente · dados preservados</div></div><Link className="btn btn-outline" to={`/campanhas/${id}/fichas/${e.id}`}>Analisar cópia</Link></div>)}</div>)}</>}
   {tab==='characters'&&isMaster&&<><div className="btn-row center-actions"><button type="button" className="btn btn-accent" onClick={()=>{setNpcOpen(true);setCreateNpcRequest(value=>value+1)}}>Criar NPC simples</button></div><NarrativeNpcPanel campaignId={id} open={npcOpen} setOpen={setNpcOpen} createRequest={createNpcRequest}/><FullNpcPanel campaignId={id} rows={entities.filter(e=>e.kind==='npc')} onChanged={()=>load(true)}/></>}
-  {tab==='entities'&&isMaster&&<>{section('Criaturas',<><form className="center-form" onSubmit={e=>{e.preventDefault();run(async()=>{await result(supabase.from('campaign_characters').insert({campaign_id:id,kind:entityKind,name:entityName.trim(),notes:'',sheet_data:{},...(source?{source_creation_id:source}:{})}));setEntityName('');setSource('')},'Entidade criada na campanha.')}}><div className="form-grid">{field('Nome',entityName,setEntityName,{required:true,maxLength:90})}<label>Tipo<select className="form-select" value={entityKind} onChange={e=>{setEntityKind(e.target.value);setSource('')}}><option value="creature">Criatura</option></select></label></div><label>Modelo da campanha (opcional)<select className="form-select" value={source} onChange={e=>setSource(e.target.value)}><option value="">Criar sem modelo</option>{creations.filter(c=>c.document?.type===entityKind).map(c=><option key={c.id} value={c.id}>{c.document.name}</option>)}</select></label><button className="btn btn-accent" disabled={busy}>Criar instância</button></form><p className="hint">Cada instância recebe estado independente. Use a ficha para mecânicas e recursos.</p>{otherEntities.length?<div className="entity-list">{otherEntities.map(e=><div className="entity-row" key={e.id}><div className="entity-info"><strong>{e.name}</strong><div className="entity-sub">{e.kind==='creature'?'Criatura':'Outra entidade'}{e.source_creation_id?' · Importada de Criações':''}</div></div><Link className="btn btn-outline" to={`/campanhas/${id}/fichas/${e.id}`}>Ficha</Link><button className="btn btn-outline" disabled={busy} onClick={()=>run(()=>result(supabase.from('campaign_characters').insert({campaign_id:id,kind:e.kind,name:`${e.name} (cópia)`.slice(0,90),notes:e.notes,sheet_data:e.sheet_data})),'Instância duplicada.')}>Duplicar</button><EntitySecret entityId={e.id}/></div>)}</div>:<p className="panel-placeholder">Nenhuma criatura.</p>}</>)}<p className="hint-box"><Shield size={16}/> Entidades da campanha são privadas até que o mestre compartilhe conteúdo por meio das Criações ou pistas.</p></>}
-  {tab==='creations'&&isMaster&&section('Criações da campanha',<><p className="hint">Modelos, pedidos de compartilhamento e conteúdo autorizado são administrados na biblioteca de Criações.</p><Link className="btn btn-accent" to="/criacoes">Abrir Criações</Link>{creations.length?<div className="entity-list">{creations.map(c=><div className="entity-row" key={c.id}><div className="entity-info"><strong>{c.document?.name??'Criação'}</strong><div className="entity-sub">{c.document?.type} · revisão {c.revision}</div></div><Link className="btn btn-outline" to={`/criacoes/${c.id}`}>Abrir</Link></div>)}</div>:<p className="panel-placeholder">Nenhuma Criação nesta campanha.</p>}</>)}
-  {tab==='history'&&section('Histórico da campanha',<CampaignHistory events={events} actions={actions} rolls={rolls} entities={entities}/>)}
-  {tab==='settings'&&isMaster&&<>{section('Dados da campanha',edit&&<form className="center-form" onSubmit={e=>{e.preventDefault();run(async()=>{const saved=await result(supabase.from('campaigns').update({name:edit.name.trim(),description:edit.description,rule_pack:edit.rule_pack,status:edit.status}).eq('id',id).eq('revision',edit.revision).select('id').maybeSingle());if(!saved)throw new Error('Campanha alterada por outra sessão. Recarregue antes de salvar.')},'Campanha salva.').then(ok=>{if(ok)setEdit(d=>({...d,revision:d.revision+1}))})}}>{field('Nome',edit.name,v=>setEdit({...edit,name:v}),{required:true,maxLength:90})}{textArea('Descrição',edit.description,v=>setEdit({...edit,description:v}),{rows:3,maxLength:1000})}<div className="form-grid"><label>Regras<select className="form-select" value={edit.rule_pack} onChange={e=>setEdit({...edit,rule_pack:e.target.value})}><option value="base">Ordem Paranormal (base)</option><option value="base_survival">Base + Sobrevivendo ao Horror</option></select></label><label>Estado<select className="form-select" value={edit.status} onChange={e=>setEdit({...edit,status:e.target.value})}><option value="preparing">Em preparação</option><option value="active">Em andamento</option><option value="archived">Arquivada</option></select></label></div><button className="btn btn-accent" disabled={busy}>Salvar</button></form>)}{section('Anotações privadas',<><textarea className="form-control" rows={8} maxLength={20000} value={note} onChange={e=>setNote(e.target.value)} aria-label="Anotações privadas"/><button className="btn btn-outline" disabled={busy} onClick={()=>run(()=>saveSecret({key:'campaign_id',id},note,noteRevision),'Anotações salvas.').then(ok=>{if(ok)setNoteRevision(r=>r==null?1:r+1)})}>Salvar anotações</button></>)}{section('Exclusão',<><p className="hint">Os personagens dos jogadores serão preservados como novas fichas pessoais no estado atual. Todos os dados exclusivos da campanha serão removidos.</p><Link className="btn btn-danger-outline" to={`/campanhas/${id}/excluir`}>Excluir campanha definitivamente</Link></>)}</>}
+  {tab==='entities'&&isMaster&&<>{section('Criaturas',<><form className="center-form" onSubmit={e=>{e.preventDefault();run(async()=>{await result(supabase.from('campaign_characters').insert({campaign_id:id,kind:entityKind,name:entityName.trim(),notes:'',sheet_data:{},...(source?{source_creation_id:source}:{})}));setEntityName('');setSource('')},'Entidade criada na campanha.')}}><div className="form-grid">{field('Nome',entityName,setEntityName,{required:true,maxLength:90})}<label>Tipo<select className="form-select" value={entityKind} onChange={e=>{setEntityKind(e.target.value);setSource('')}}><option value="creature">Criatura</option></select></label></div><label>Modelo da campanha (opcional)<select className="form-select" value={source} onChange={e=>setSource(e.target.value)}><option value="">Criar sem modelo</option>{(models.data??[]).filter(c=>c.type===entityKind).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label><button className="btn btn-accent" disabled={busy}>Criar instância</button></form><p className="hint">Cada instância recebe estado independente. Use a ficha para mecânicas e recursos.</p>{otherEntities.length?<div className="entity-list">{otherEntities.map(e=><div className="entity-row" key={e.id}><div className="entity-info"><strong>{e.name}</strong><div className="entity-sub">{e.kind==='creature'?'Criatura':'Outra entidade'}{e.source_creation_id?' · Importada de Criações':''}</div></div><Link className="btn btn-outline" to={`/campanhas/${id}/fichas/${e.id}`}>Ficha</Link><button className="btn btn-outline" disabled={busy} onClick={()=>run(()=>result(supabase.from('campaign_characters').insert({campaign_id:id,kind:e.kind,name:`${e.name} (cópia)`.slice(0,90),notes:e.notes,sheet_data:e.sheet_data})),'Instância duplicada.')}>Duplicar</button><EntitySecret entityId={e.id}/></div>)}</div>:<p className="panel-placeholder">Nenhuma criatura.</p>}</>)}<p className="hint-box"><Shield size={16}/> Entidades da campanha são privadas até que o mestre compartilhe conteúdo por meio das Criações ou pistas.</p></>}
+  {tab==='creations'&&isMaster&&section('Criações da campanha',<><p className="hint">Modelos, pedidos de compartilhamento e conteúdo autorizado são administrados na biblioteca de Criações.</p><Link className="btn btn-accent" to="/criacoes">Abrir Criações</Link>{models.data?.length?<div className="entity-list">{models.data.map(c=><div className="entity-row" key={c.id}><div className="entity-info"><strong>{c.document?.name??'Criação'}</strong><div className="entity-sub">{c.document?.type} · revisão {c.revision}</div></div><Link className="btn btn-outline" to={`/criacoes/${c.id}`}>Abrir</Link></div>)}</div>:<p className="panel-placeholder">Nenhuma Criação nesta campanha.</p>}</>)}
+  {tab==='history'&&section('Histórico da campanha',<CampaignHistory events={events.data??[]} actions={actions.data??[]} rolls={rolls} entities={entities}/>)}
+  {tab==='settings'&&isMaster&&<>{section('Dados da campanha',edit&&<form className="center-form" onSubmit={e=>{e.preventDefault();run(async()=>{const saved=await result(supabase.from('campaigns').update({name:edit.name.trim(),description:edit.description,rule_pack:edit.rule_pack,status:edit.status}).eq('id',id).eq('revision',edit.revision).select('id').maybeSingle());if(!saved)throw new Error('Campanha alterada por outra sessão. Recarregue antes de salvar.')},'Campanha salva.').then(ok=>{if(ok)setEdit(d=>({...d,revision:d.revision+1}))})}}>{field('Nome',edit.name,v=>setEdit({...edit,name:v}),{required:true,maxLength:90})}{textArea('Descrição',edit.description,v=>setEdit({...edit,description:v}),{rows:3,maxLength:1000})}<div className="form-grid"><label>Regras<select className="form-select" value={edit.rule_pack} onChange={e=>setEdit({...edit,rule_pack:e.target.value})}><option value="base">Ordem Paranormal (base)</option><option value="base_survival">Base + Sobrevivendo ao Horror</option></select></label><label>Estado<select className="form-select" value={edit.status} onChange={e=>setEdit({...edit,status:e.target.value})}><option value="preparing">Em preparação</option><option value="active">Em andamento</option><option value="archived">Arquivada</option></select></label></div><button className="btn btn-accent" disabled={busy}>Salvar</button></form>)}{section('Anotações privadas',<><textarea className="form-control" rows={8} maxLength={20000} value={note} onChange={e=>setNote(e.target.value)} aria-label="Anotações privadas"/><button className="btn btn-outline" disabled={busy||!secret.isSuccess} onClick={()=>run(()=>saveSecret({key:'campaign_id',id},note,noteRevision),'Anotações salvas.','note').then(ok=>{if(ok)setNoteRevision(r=>r==null?1:r+1)})}>Salvar anotações</button></>)}{section('Exclusão',<><p className="hint">Os personagens dos jogadores serão preservados como novas fichas pessoais no estado atual. Todos os dados exclusivos da campanha serão removidos.</p><Link className="btn btn-danger-outline" to={`/campanhas/${id}/excluir`}>Excluir campanha definitivamente</Link></>)}</>}
  </>}</Shell>
 }
 
-function SessionRow({row,master,busy,run,save,saveSecret,secret}){const [draft,setDraft]=useState(row),[privateNote,setPrivateNote]=useState(secret?.notes??''),[noteRevision,setNoteRevision]=useState(secret?.revision??null);return <details className="center-detail"><summary>{row.session_number}. {row.title} · {statusLabel[row.status]}</summary>{master?<><div className="center-form">{field('Título',draft.title,v=>setDraft({...draft,title:v}),{maxLength:120})}{textArea('Resumo compartilhável',draft.shared_summary,v=>setDraft({...draft,shared_summary:v}),{rows:3,maxLength:10000})}<label className="center-check"><input type="checkbox" checked={draft.shared} onChange={e=>setDraft({...draft,shared:e.target.checked})}/> Compartilhar quando concluída</label><button className="btn btn-outline" disabled={busy} onClick={()=>run(()=>save('campaign_sessions',draft,{title:draft.title.trim(),shared_summary:draft.shared_summary,shared:draft.shared}),'Sessão salva.').then(ok=>{if(ok)setDraft(d=>({...d,revision:d.revision+1}))})}>Salvar sessão</button>{textArea('Notas privadas',privateNote,setPrivateNote,{rows:3,maxLength:20000})}<button className="btn btn-outline" disabled={busy} onClick={()=>run(()=>saveSecret({key:'session_id',id:row.id},privateNote,noteRevision),'Nota privada salva.').then(ok=>{if(ok)setNoteRevision(r=>r==null?1:r+1)})}>Salvar nota</button></div><div className="btn-row center-actions">{row.status==='planned'&&<button className="btn btn-accent" disabled={busy} onClick={()=>run(()=>result(supabase.rpc('set_campaign_session_status',{p_session:row.id,p_status:'active',p_revision:row.revision,p_command:crypto.randomUUID()})),'Sessão iniciada.')}>Iniciar</button>}{row.status==='active'&&<button className="btn btn-accent" disabled={busy} onClick={()=>run(()=>result(supabase.rpc('set_campaign_session_status',{p_session:row.id,p_status:'completed',p_revision:row.revision,p_command:crypto.randomUUID()})),'Sessão concluída.')}>Concluir</button>}</div></>:<p>{row.shared_summary||'Sem resumo publicado.'}</p>}</details>}
+function SessionRow({row,master,busy,run,save,saveSecret,secret}){const [draft,setDraft]=useState(row),[privateNote,setPrivateNote]=useState(secret?.notes??''),[noteRevision,setNoteRevision]=useState(secret?.revision??null);return <details className="center-detail"><summary>{row.session_number}. {row.title} · {statusLabel[row.status]}</summary>{master?<><div className="center-form">{field('Título',draft.title,v=>setDraft({...draft,title:v}),{maxLength:120})}{textArea('Resumo compartilhável',draft.shared_summary,v=>setDraft({...draft,shared_summary:v}),{rows:3,maxLength:10000})}<label className="center-check"><input type="checkbox" checked={draft.shared} onChange={e=>setDraft({...draft,shared:e.target.checked})}/> Compartilhar quando concluída</label><button className="btn btn-outline" disabled={busy} onClick={()=>run(()=>save('campaign_sessions',draft,{title:draft.title.trim(),shared_summary:draft.shared_summary,shared:draft.shared}),'Sessão salva.').then(ok=>{if(ok)setDraft(d=>({...d,revision:d.revision+1}))})}>Salvar sessão</button>{textArea('Notas privadas',privateNote,setPrivateNote,{rows:3,maxLength:20000})}<button className="btn btn-outline" disabled={busy||!secret.isSuccess} onClick={()=>run(()=>saveSecret({key:'session_id',id:row.id},privateNote,noteRevision),'Nota privada salva.').then(ok=>{if(ok)setNoteRevision(r=>r==null?1:r+1)})}>Salvar nota</button></div><div className="btn-row center-actions">{row.status==='planned'&&<button className="btn btn-accent" disabled={busy} onClick={()=>run(()=>result(supabase.rpc('set_campaign_session_status',{p_session:row.id,p_status:'active',p_revision:row.revision,p_command:crypto.randomUUID()})),'Sessão iniciada.')}>Iniciar</button>}{row.status==='active'&&<button className="btn btn-accent" disabled={busy} onClick={()=>run(()=>result(supabase.rpc('set_campaign_session_status',{p_session:row.id,p_status:'completed',p_revision:row.revision,p_command:crypto.randomUUID()})),'Sessão concluída.')}>Concluir</button>}</div></>:<p>{row.shared_summary||'Sem resumo publicado.'}</p>}</details>}
 function ClueRow({row,members,busy,run,save,reveal}){const commandRef=useRef(crypto.randomUUID()),[draft,setDraft]=useState(row),[recipient,setRecipient]=useState('');return <details className="center-detail"><summary>{row.title} · {statusLabel[row.status]}</summary><div className="center-form">{field('Título',draft.title,v=>setDraft({...draft,title:v}),{maxLength:120})}{textArea('Texto revelado',draft.description,v=>setDraft({...draft,description:v}),{rows:3,maxLength:10000})}{field('Origem reservada',draft.source_note,v=>setDraft({...draft,source_note:v}),{maxLength:2000})}<button className="btn btn-outline" disabled={busy} onClick={()=>run(()=>save('campaign_clues',draft,{title:draft.title.trim(),description:draft.description,source_note:draft.source_note}),'Pista salva.').then(ok=>{if(ok)setDraft(d=>({...d,revision:d.revision+1}))})}>Salvar pista</button><ClueAttachment row={row} busy={busy} run={run} save={save}/><label>Revelar para<select className="form-select" value={recipient} onChange={e=>setRecipient(e.target.value)}><option value="">Toda a campanha</option>{members.map(m=><option key={m.user_id} value={m.user_id}>{m.display_name}</option>)}</select></label><button className="btn btn-accent" disabled={busy||row.status==='archived'} onClick={()=>{if(window.confirm(`Revelar a pista “${row.title}” ${recipient?'ao participante escolhido':'a toda a campanha'}?`))run(()=>reveal(recipient,commandRef.current),'Pista revelada com snapshot registrado.').then(ok=>{if(ok)commandRef.current=crypto.randomUUID()})}}>Revelar pista</button></div></details>}
 function ClueAttachment({row,busy,run,save}){
  async function upload(prepared){const {blob}=prepared

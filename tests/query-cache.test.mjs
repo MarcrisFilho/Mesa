@@ -1,7 +1,7 @@
 import test,{after} from 'node:test'
 import assert from 'node:assert/strict'
 import {cacheKey,dropCampaignAccess,fetchCached,guardedQuery,queryClient,revisionedQuery,setQueryIdentity,setRevisionedRow} from '../src/lib/query-cache.js'
-import {contentModelsQuery,sheetQuery} from '../src/lib/mesa-queries.js'
+import {contentModelsQuery,libraryQuery,sheetQuery} from '../src/lib/mesa-queries.js'
 
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 queryClient.setDefaultOptions({queries:{gcTime:0,retry:false}})
@@ -50,6 +50,25 @@ test('carregamento de ficha usa o cache sem cancelar a própria consulta',async(
  assert.deepEqual(await fetchCached(sheetQuery(client,scope,'characters',row.id)),row)
  assert.deepEqual(await fetchCached(sheetQuery(client,scope,'characters',row.id)),row)
  assert.equal(requests,1)
+})
+
+test('projeção da biblioteca preserva o retrato e nunca preenche o cache de edição',async()=>{
+ const scope='cache-cards';setQueryIdentity(scope)
+ const card={id:'a',name:'Agente',revision:3,portrait_asset_id:'portrait'}
+ const full={...card,owner_id:'player',sheet_data:{identity:{nex:5},resources:{pv:{current:12}}}}
+ let fullReads=0
+ const client={from(table){
+  const query={select(fields){if(table==='characters'&&fields!=='*')assert.match(fields,/portrait_asset_id:sheet_data/);return query},
+   eq(){return query},order(){return query},abortSignal(){return query},
+   single(){fullReads++;return Promise.resolve({data:full,error:null})},
+   then(resolve){return Promise.resolve({data:table==='characters'?[card]:[],error:null}).then(resolve)}}
+  return query
+ }}
+ const library=await fetchCached(libraryQuery(client,scope,'player','jogador'))
+ assert.equal(library.characters[0].portrait_asset_id,'portrait');assert.equal(library.characters[0].sheet_data,undefined)
+ assert.equal(queryClient.getQueryData(cacheKey.sheet(scope,'characters','a')),undefined)
+ assert.deepEqual(await fetchCached(sheetQuery(client,scope,'characters','a')),full)
+ assert.equal(fullReads,1)
 })
 
 test('três painéis compartilham modelos de conteúdo e recarga explícita consulta o servidor',async()=>{

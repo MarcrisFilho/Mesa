@@ -23,7 +23,9 @@ test('capas horizontais, verticais e quadradas mantêm proporção e recorte con
 test('retratos, tokens, contain e free aplicam perfis sem distorção',()=>{
  assert.deepEqual(imageFrame(1800,2400,'portrait'),{width:900,height:1200,mode:'cover'})
  assert.deepEqual(imageFrame(1200,800,'portrait'),{width:600,height:800,mode:'cover'})
- assert.deepEqual(imageFrame(1024,1024,'token'),{width:512,height:512,mode:'cover'})
+ assert.deepEqual(imageFrame(1024,1024,'token'),{width:512,height:512,mode:'contain'})
+ const tallToken=imagePlacement(600,1200,imageFrame(600,1200,'token'))
+ assert.deepEqual([tallToken.x,tallToken.y,tallToken.width,tallToken.height],[128,0,256,512])
  const contain=imageFrame(600,300,'creation')
  assert.deepEqual(contain,{width:600,height:600,mode:'contain'})
  const placed=imagePlacement(600,300,contain)
@@ -86,16 +88,78 @@ test('exportação reduz qualidade, respeita o limite final e falha sem confirma
  }finally{globalThis.document=old}
 })
 
-test('mapa já válido mantém bytes, resolução e proporção originais',async()=>{
+test('mapa já válido compara WebP, mas mantém o original sem economia relevante',async()=>{
  const source=new Blob([png,new Uint8Array(1024)],{type:'image/png'})
  const previous=globalThis.document
- let encoded=0
- globalThis.document={createElement:()=>({width:0,height:0,getContext:()=>({clearRect(){},save(){},scale(){},drawImage(){},restore(){}}),toBlob(){encoded++}})}
+ const qualities=[]
+ globalThis.document={createElement:()=>({width:0,height:0,getContext:()=>({clearRect(){},save(){},scale(){},drawImage(){},restore(){}}),
+  toBlob(callback,type,quality){qualities.push(quality);callback(new Blob([webp],{type}))}})}
  try{
   const result=await exportImage({width:2400,height:1600},'map','free',{},source)
   assert.equal(result.blob,source)
   assert.deepEqual([result.width,result.height],[2400,1600])
   assert.equal(result.thumbnail,null)
-  assert.equal(encoded,0)
+  assert.deepEqual(qualities,[.92])
  }finally{globalThis.document=previous}
+})
+
+function mockCanvasEncoding(t,{mapSizes={},changedAlpha=false,changedEdges=false}={}){
+ const calls=[],encoded=new WeakMap()
+ const oldDocument=globalThis.document,oldDecode=globalThis.createImageBitmap
+ t.after(()=>{globalThis.document=oldDocument;globalThis.createImageBitmap=oldDecode})
+ globalThis.createImageBitmap=async blob=>({...encoded.get(blob),encoded:true,close(){}})
+ globalThis.document={createElement:()=>{
+  let readingEncoded=false
+  const context={clearRect(){},save(){},scale(){},restore(){},
+   drawImage(bitmap){readingEncoded=Boolean(bitmap.encoded)},
+   getImageData(_x,_y,width,height){
+    const data=new Uint8ClampedArray(width*height*4)
+    for(let i=0;i<data.length;i+=4){
+     const shade=changedEdges?(i/4)%2?255:0:130
+     data.set([readingEncoded&&changedEdges?128:shade,shade,shade,readingEncoded&&changedAlpha?126:127],i)
+    }
+    return {data}
+   }}
+  return {width:0,height:0,getContext:()=>context,toBlob(callback,type,quality){
+   calls.push({type,quality,width:this.width})
+   const size=type==='image/png'?70000:mapSizes[quality]??8000
+   const blob=new Blob([type==='image/png'?png:webp,new Uint8Array(size)],{type})
+   encoded.set(blob,{width:this.width,height:this.height})
+   callback(blob)
+  }}
+ }}
+ return calls
+}
+
+test('mapa dentro do limite pode ganhar WebP sem mudar geometria e só reduz qualidade se necessário',async t=>{
+ const calls=mockCanvasEncoding(t,{mapSizes:{.92:62000,.87:28000}})
+ const source=new Blob([png,new Uint8Array(70000)],{type:'image/png'})
+ const result=await exportImage({width:250,height:180},'map','free',{},source)
+ assert.equal(result.blob.type,'image/webp')
+ assert.deepEqual([result.width,result.height],[250,180])
+ assert.deepEqual(calls.map(call=>call.quality),[.92,.87])
+})
+
+test('mapa mantém o PNG original se a versão menor degradar linhas contrastantes',async t=>{
+ const calls=mockCanvasEncoding(t,{changedEdges:true})
+ const source=new Blob([png,new Uint8Array(70000)],{type:'image/png'})
+ assert.equal((await exportImage({width:250,height:180},'map','free',{},source)).blob,source)
+ assert.deepEqual(calls.map(call=>call.quality),[.92])
+})
+
+test('token favorece WebP com alpha idêntico e miniatura existente',async t=>{
+ const calls=mockCanvasEncoding(t)
+ const result=await exportImage({width:240,height:480},'token')
+ assert.equal(result.blob.type,'image/webp')
+ assert.equal(result.thumbnail.type,'image/webp')
+ assert.deepEqual([result.width,result.height],[480,480])
+ assert.deepEqual(calls.map(call=>call.quality),[undefined,.94,.78])
+})
+
+test('token conserva o PNG se o WebP alterar qualquer byte de alpha',async t=>{
+ const calls=mockCanvasEncoding(t,{changedAlpha:true})
+ const result=await exportImage({width:240,height:480},'token')
+ assert.equal(result.blob.type,'image/png')
+ assert.equal(result.thumbnail,null)
+ assert.deepEqual(calls.map(call=>call.quality),[undefined,.94,.78,.78])
 })
