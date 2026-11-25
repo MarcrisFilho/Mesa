@@ -65,7 +65,7 @@ export function drawImageFrame(canvas,bitmap,frame,view={}){
 }
 
 const toBlob=(canvas,type,quality)=>new Promise(resolve=>canvas.toBlob(resolve,type,quality))
-const thumbnailWidth={cover:460,portrait:240,token:320,creation:200,clue:320,other:320}
+const thumbnailWidth={cover:460,sceneCover:460,portrait:240,token:320,creation:200,clue:320,other:320}
 async function createThumbnail(canvas,profileName){
  const limit=thumbnailWidth[profileName]
  if(!limit)return null

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createSceneRequestGate,readActiveSceneId,subscribeSceneChanges} from '../src/lib/tabletop-scene-sync.js'
+import {cleanupSceneImages,createSceneRequestGate,readActiveScene,subscribeSceneChanges} from '../src/lib/tabletop-scene-sync.js'
 
 function channelClient(){
  const registrations=[];let callback,removed=0,channelOptions
@@ -28,16 +28,17 @@ test('mestre mantém evento de criação; troca de campanha cria filtro correto'
  assert.ok(second.registrations.every(row=>row.filter.filter.endsWith('eq.b')))
 })
 
-test('consulta mínima retorna só ID ativo autorizado e propaga erro de RLS/rede',async()=>{
+test('consulta retorna capa e dados da cena ativa autorizada, mesmo quando o ID não muda',async()=>{
  const calls=[]
- const query={select(column){calls.push(['select',column]);return query},eq(column,value){calls.push(['eq',column,value]);return query},async maybeSingle(){return {data:{id:'laboratorio'},error:null}}}
+ const active={id:'laboratorio',cover_asset_id:'new-cover',revision:2}
+ const query={select(column){calls.push(['select',column]);return query},eq(column,value){calls.push(['eq',column,value]);return query},async maybeSingle(){return {data:active,error:null}}}
  const client={from(table){calls.push(['from',table]);return query}}
- assert.equal(await readActiveSceneId(client,'campanha'),'laboratorio')
- assert.deepEqual(calls,[['from','tabletop_scenes'],['select','id'],['eq','campaign_id','campanha'],['eq','status','active']])
+ assert.deepEqual(await readActiveScene(client,'campanha'),active)
+ assert.deepEqual(calls,[['from','tabletop_scenes'],['select','*'],['eq','campaign_id','campanha'],['eq','status','active']])
  query.maybeSingle=async()=>({data:null,error:null})
- assert.equal(await readActiveSceneId(client,'campanha'),'')
+ assert.equal(await readActiveScene(client,'campanha'),null)
  query.maybeSingle=async()=>({data:null,error:new Error('RLS denied')})
- await assert.rejects(readActiveSceneId(client,'campanha'),/RLS denied/)
+ await assert.rejects(readActiveScene(client,'campanha'),/RLS denied/)
 })
 
 test('respostas fora de ordem, duplicadas e de campanha desmontada não voltam à cena antiga',async()=>{
@@ -50,4 +51,18 @@ test('respostas fora de ordem, duplicadas e de campanha desmontada não voltam �
  finishOld('Floresta');await first
  assert.deepEqual(applied,['Laboratório'])
  const duplicate=gate.next();gate.invalidate();assert.equal(gate.isCurrent(duplicate),false)
+})
+
+test('a limpeza só confirma arquivos após o Storage responder com sucesso',async()=>{
+ const paths=['owner/scene.png'],finished=[]
+ let failure=new Error('Storage offline')
+ const client={rpc(name,args){
+  if(name==='pending_tabletop_images')return {limit:async()=>({data:paths.map(object_path=>({object_path})),error:null})}
+  assert.equal(name,'finish_tabletop_image_cleanup');finished.push(args.p_paths);return {error:null}
+ },storage:{from(bucket){assert.equal(bucket,'mesa-images');return {remove:async value=>{assert.deepEqual(value,paths);return {error:failure}}}}}}
+ await assert.rejects(cleanupSceneImages(client),/Storage offline/)
+ assert.deepEqual(finished,[])
+ failure=null
+ await cleanupSceneImages(client)
+ assert.deepEqual(finished,[paths])
 })

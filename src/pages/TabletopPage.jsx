@@ -9,18 +9,20 @@ import {prepareTabletopMap} from '../lib/tabletop-map'
 import ImageUploadEditor from '../components/ImageUploadEditor'
 import PrivateImage from '../components/PrivateImage'
 import {assetsById,invalidatePrivateAsset,peekAssetById} from '../lib/private-image-cache'
-import {createSceneRequestGate,readActiveSceneId,subscribeSceneChanges} from '../lib/tabletop-scene-sync'
+import {cleanupSceneImages,createSceneRequestGate,readActiveScene,subscribeSceneChanges} from '../lib/tabletop-scene-sync'
 import {errorMessage} from '../lib/utils'
 import {calculateResource} from '../domain/rules/character-calculations'
 import {hydrateCampaignCharacters,mergeCampaignEntityRows,mergeTeamStatusRows,patchCampaignTeamVitals,patchTeamStatusRow} from '../lib/campaign-character-links'
-import {clampZoom,mapPoint,wheelCamera,zoomCameraAt} from '../lib/tabletop-camera'
-import {persistTokenMove} from '../lib/tabletop-token-motion'
+import {clampZoom,wheelCamera,zoomCameraAt} from '../lib/tabletop-camera'
+import {applyTokenChange,clampTokenSize,mergeTokenSnapshot,tokenTransform} from '../lib/tabletop-token-motion'
 import {cacheKey,cacheScope,dropCampaignAccess,fetchCached,guardedQuery,queryClient} from '../lib/query-cache'
 import {campaignQuery} from '../lib/mesa-queries'
 import {uploadPrivateAsset} from '../lib/image-upload.js'
 import {tokenGallery,isDown as isSheetDown} from '../domain/rules/character-token.js'
 import DicePanel from '../components/character/DicePanel'
 import {TabletopWorld} from '../components/tabletop/TabletopWorld'
+import {SceneCover,SceneList} from '../components/tabletop/SceneCards'
+import useTokenGestures from '../components/tabletop/useTokenGestures'
 import MyCharacterPanel from '../components/tabletop/MyCharacterPanel'
 import './tabletop.css'
 
@@ -28,14 +30,12 @@ const FloatingCharacter=lazy(()=>import('./CharacterPage').then(module=>({defaul
 
 const result=async query=>{const {data,error}=await query;if(error)throw error;return data}
 const number=value=>typeof value==='number'&&Number.isFinite(value)?value:null
-const percent=value=>String(Number(value)*100)+'%'
 const isDown=member=>Boolean(member&&(member.pv_current!=null&&Number(member.pv_current)<=0||member.san_current!=null&&Number(member.san_current)<=0||(member.conditions??[]).some(condition=>/ca[ií]do|morrendo/i.test(`${condition.id??''} ${condition.label??''}`))))
 const tokenAssetId=(token,team=new Map())=>{
  const fallen=team.get(token.campaign_character_id)?.down
  return team.has(token.campaign_character_id)?token.automatic_image_asset_id??token.image_asset_id:fallen?token.automatic_image_asset_id??token.image_asset_id:token.image_asset_id??token.automatic_image_asset_id
 }
 const resourceMax=(sheet,key,instances)=>{try{return calculateResource(sheet,key,instances).effective??'—'}catch{return '—'}}
-const point=(event,world)=>mapPoint(event.clientX,event.clientY,world.getBoundingClientRect())
 const ordered=rows=>[...rows].sort((a,b)=>a.sort_order-b.sort_order||new Date(b.created_at)-new Date(a.created_at))
 
 export default function TabletopPage(){
@@ -44,12 +44,12 @@ export default function TabletopPage(){
  const [campaign,setCampaign]=useState(null),[scenes,setScenes]=useState([]),[sceneId,setSceneId]=useState(''),[scene,setScene]=useState(null)
  const [tokens,setTokens]=useState([]),[entities,setEntities]=useState([]),[npcs,setNpcs]=useState([]),[npcPhoto,setNpcPhoto]=useState(null),[instances,setInstances]=useState(null)
  const [selected,setSelected]=useState('')
- const [draft,setDraft]=useState({name:'',description:'',initial_zoom:1}),[newName,setNewName]=useState(''),[newMap,setNewMap]=useState(null),[newToken,setNewToken]=useState('')
+ const [draft,setDraft]=useState(null),[newName,setNewName]=useState(''),[newMap,setNewMap]=useState(null),[newCover,setNewCover]=useState(null),[newToken,setNewToken]=useState('')
  const [freeTokenName,setFreeTokenName]=useState(''),[freeImageId,setFreeImageId]=useState(''),[freeBlob,setFreeBlob]=useState(null)
  const [availableImages,setAvailableImages]=useState([]),[chosenImage,setChosenImage]=useState(null),[tokenNameDraft,setTokenNameDraft]=useState('')
- const [mapAsset,setMapAsset]=useState(null),[mapPreview,setMapPreview]=useState(null),[tokenImages,setTokenImages]=useState({}),[tokenPreview,setTokenPreview]=useState(null),[preview,setPreview]=useState(null),[camera,setCamera]=useState({zoom:1,x:0,y:0}),[viewportSize,setViewportSize]=useState({width:0,height:0})
- const [sizePreview,setSizePreview]=useState(null)
+ const [mapAsset,setMapAsset]=useState(null),[mapPreview,setMapPreview]=useState(null),[tokenImages,setTokenImages]=useState({}),[tokenPreview,setTokenPreview]=useState(null),[sceneCovers,setSceneCovers]=useState({}),[camera,setCamera]=useState({zoom:1,x:0,y:0}),[viewportSize,setViewportSize]=useState({width:0,height:0})
  const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[panel,setPanel]=useState('dice'),[sidebarOpen,setSidebarOpen]=useState(true),[modal,setModal]=useState('')
+ const [sceneToDelete,setSceneToDelete]=useState(null)
  const [sheetWindowId,setSheetWindowId]=useState('')
  function closeSheetWindow(){
   const pending=document.querySelector('.tt-sheet-modal .status-saving, .tt-sheet-modal .status-error, .tt-sheet-modal [data-unsaved-content="true"]')
@@ -61,17 +61,22 @@ export default function TabletopPage(){
  teamRef.current=team
  const world=useRef(null),viewport=useRef(null),sideContent=useRef(null),drag=useRef(null),pan=useRef(null),lock=useRef(false),generation=useRef(0),sceneGeneration=useRef(createSceneRequestGate()),activeCheck=useRef(createSceneRequestGate()),activeSceneRef=useRef(''),currentSceneRef=useRef(sceneId)
  const cameraRef=useRef(camera),wheelFrame=useRef(0),wheelNext=useRef(null)
+ const sceneSnapshot=useRef(null),deletedTokens=useRef(new Set()),refreshSceneRef=useRef(null)
  const renderHandlers=useRef(null)
  const clearMapPreview=useCallback(()=>setMapPreview(null),[])
  const clearTokenPreview=useCallback(()=>setTokenPreview(null),[])
  const clearSelection=useCallback(()=>setSelected(''),[])
  useEffect(()=>{cameraRef.current=camera},[camera])
  useEffect(()=>{if(sidebarOpen&&sideContent.current)sideContent.current.scrollTop=0},[panel,selected,sidebarOpen])
- useEffect(()=>()=>{if(drag.current?.frame)cancelAnimationFrame(drag.current.frame);if(pan.current?.frame)cancelAnimationFrame(pan.current.frame);drag.current=null;pan.current=null},[sceneId])
+ useEffect(()=>()=>{
+  const gesture=pan.current;pan.current=null
+  if(gesture?.frame)cancelAnimationFrame(gesture.frame)
+  if(gesture?.element.hasPointerCapture(gesture.pointer))gesture.element.releasePointerCapture(gesture.pointer)
+ },[sceneId])
  useEffect(()=>{if(!error)return;const timer=setTimeout(()=>setError(''),4500);return()=>clearTimeout(timer)},[error])
  const sceneAssetsRef=useRef([])
  currentSceneRef.current=sceneId
- sceneAssetsRef.current=[mapAsset,...Object.values(tokenImages)].filter(Boolean)
+ sceneAssetsRef.current=[mapAsset,...Object.values(tokenImages),...Object.values(sceneCovers)].filter(Boolean)
  const master=campaign?.owner_id===user.id&&['admin','master'].includes(account?.role)
  const activeScene=scenes.find(item=>item.status==='active')
  const currentToken=tokens.find(item=>item.id===selected),entity=entities.find(item=>item.id===currentToken?.campaign_character_id),currentNpc=npcs.find(item=>item.id===currentToken?.narrative_npc_id)
@@ -89,7 +94,8 @@ export default function TabletopPage(){
  const myTeam=team.filter(item=>item.owner_id===user.id)
  const visualKey=team.map(item=>`${item.link_id}:${item.owner_id}:${isDown(item)}`).join('|')
  const visualTeam=useMemo(()=>new Map(team.map(item=>[item.link_id,{owner_id:item.owner_id,down:isDown(item)}])),[visualKey])
- const canMove=token=>master||(scene?.status==='active'&&token.visibility==='campaign'&&myTeam.some(item=>item.link_id===token.campaign_character_id))
+ const canMove=useCallback(token=>master||scene?.status==='active'&&token.visibility==='campaign'&&visualTeam.get(token.campaign_character_id)?.owner_id===user.id,
+  [master,scene?.status,visualTeam,user.id])
  const myTokens=tokens.filter(token=>myTeam.some(item=>item.link_id===token.campaign_character_id))
  const teamRequest=useRef(0)
  const loadTeam=useCallback(async(fresh=false)=>{
@@ -146,8 +152,11 @@ export default function TabletopPage(){
    const list=ordered(sceneRows??[]),active=list.find(item=>item.status==='active')
    const priorActive=activeSceneRef.current
    setCampaign(current);setScenes(list);setEntities(hydrated)
-   setSceneId(previous=>owns&&previous&&previous!==priorActive&&list.some(item=>item.id===previous)
-    ?previous:active?.id??(owns?list[0]?.id:'')??'')
+   setSceneId(previous=>{
+    if(priorActive&&!active)return ''
+    if(owns&&previous&&previous!==priorActive&&list.some(item=>item.id===previous))return previous
+    return active?.id??''
+   })
    activeSceneRef.current=active?.id??''
    setError('')
    return true
@@ -157,21 +166,34 @@ export default function TabletopPage(){
  },[id,user.id,account?.role,scope])
  useEffect(()=>{void load();return()=>{generation.current++}},[load])
 
- const checkActive=useCallback(async()=>{
+ const checkActive=useCallback(async(refreshTokens)=>{
   const serial=activeCheck.current.next(),request=generation.current
   try{
-   const next=await readActiveSceneId(supabase,id)
+   const active=await readActiveScene(supabase,id),next=active?.id??''
    if(!activeCheck.current.isCurrent(serial)||request!==generation.current)return
-   if(next!==currentSceneRef.current){generation.current++;for(const asset of sceneAssetsRef.current)invalidatePrivateAsset(asset);setScene(null);setTokens([]);setSceneId(next);void load()}
-  }catch{/* A consulta periódica volta a conferir a cena. */}
- },[id,load])
+   if(next!==currentSceneRef.current){
+    for(const asset of sceneAssetsRef.current)invalidatePrivateAsset(asset)
+    sceneGeneration.current.invalidate();setScene(null);setTokens([]);setSceneId(next)
+   }else if(active){
+    setScene(current=>current?.id===next&&Number(current.revision)<Number(active.revision)?active:current)
+    if(refreshTokens)void refreshSceneRef.current().catch(()=>{})
+   }
+   activeSceneRef.current=next
+   setScenes(current=>active?(current[0]?.id===next&&Number(current[0].revision)>=Number(active.revision)?current:[active]):[])
+  }catch{/* Os próximos avisos de Realtime ou de reconexão conferem a cena. */}
+ },[id])
 
  // Eventos são somente avisos; cada cliente consulta novamente as linhas autorizadas.
  useEffect(()=>{
   if(loading)return
-  let timer,alive=true
-  const changed=()=>{if(!alive)return;clearTimeout(timer);timer=setTimeout(()=>{if(master)void load();else void checkActive()},100)}
-  const unsubscribe=subscribeSceneChanges(supabase,{campaignId:id,userId:user.id,master,onChange:changed,onStatus:status=>{if(alive&&status==='SUBSCRIBED')changed()}})
+  let timer,alive=true,refreshTokens=false
+  const changed=source=>{
+   if(!alive)return
+   refreshTokens||=source==='campaign'||source==='reconnect'
+   clearTimeout(timer)
+   timer=setTimeout(()=>{const includeTokens=refreshTokens;refreshTokens=false;if(master)void load();else void checkActive(includeTokens)},100)
+  }
+  const unsubscribe=subscribeSceneChanges(supabase,{campaignId:id,userId:user.id,master,onChange:changed,onStatus:status=>{if(alive&&status==='SUBSCRIBED')changed('reconnect')}})
   window.addEventListener('focus',changed);window.addEventListener('online',changed)
   return()=>{alive=false;activeCheck.current.invalidate();clearTimeout(timer);window.removeEventListener('focus',changed);window.removeEventListener('online',changed);void unsubscribe()}
  },[id,user.id,load,checkActive,master,loading])
@@ -179,6 +201,8 @@ export default function TabletopPage(){
  const refreshScene=useCallback(async()=>{
   if(!sceneId)return
   const request=sceneGeneration.current.next()
+  const changes=new Map()
+  sceneSnapshot.current=changes
   try{
   const [current,sceneTokens,characters,narrativeNpcs]=await Promise.all([
    result(supabase.from('tabletop_scenes').select('*').eq('id',sceneId).maybeSingle()),
@@ -186,33 +210,40 @@ export default function TabletopPage(){
    result(supabase.from('campaign_characters').select('id,campaign_id,owner_id,kind,name,sheet_data,revision,link_state,source_character_id').eq('campaign_id',id)),
    result(supabase.from('narrative_npcs').select('id,campaign_id,name,portrait_asset_id,token_asset_id,revision').eq('campaign_id',id))
   ])
-  if(!current)throw new Error('Cena indisponível.')
+  if(!current||!sceneGeneration.current.isCurrent(request)||currentSceneRef.current!==sceneId)return
   const hydrated=await hydrateCampaignCharacters(supabase,characters??[])
-  if(!sceneGeneration.current.isCurrent(request)||drag.current||currentSceneRef.current!==sceneId)return
-  setScene(current);setTokens(sceneTokens??[]);setEntities(hydrated);setNpcs(narrativeNpcs??[])
-  setSelected(old=>sceneTokens?.some(item=>item.id===old)?old:'')
+  if(!sceneGeneration.current.isCurrent(request)||currentSceneRef.current!==sceneId)return
+  setScene(previous=>previous?.id===current.id&&Number(previous.revision)>=Number(current.revision)?previous:current)
+  setTokens(previous=>mergeTokenSnapshot(sceneTokens??[],previous,changes))
+  setSelected(previous=>previous&&(changes.has(previous)?changes.get(previous):sceneTokens?.some(row=>row.id===previous))?previous:'')
+  setEntities(hydrated);setNpcs(narrativeNpcs??[])
   }catch(cause){if(sceneGeneration.current.isCurrent(request))throw cause}
+  finally{if(sceneSnapshot.current===changes)sceneSnapshot.current=null}
  },[sceneId,id])
+ refreshSceneRef.current=refreshScene
+ const recordTokenChange=useCallback((tokenId,row,allowInsert=true)=>{
+  if(row&&deletedTokens.current.has(tokenId))return
+  const changes=sceneSnapshot.current
+  const previous=changes?.get(tokenId)
+  if(changes&&(!row||previous===undefined||previous&&Number(previous.revision)<Number(row.revision)||previous===null&&allowInsert))changes.set(tokenId,row)
+  setTokens(previous=>row&&!allowInsert&&!previous.some(token=>token.id===tokenId)?previous:applyTokenChange(previous,tokenId,row))
+  if(!row)setSelected(previous=>previous===tokenId?'':previous)
+ },[])
  useEffect(()=>{
-  sceneGeneration.current.invalidate();setScene(null);setTokens([]);setNpcs([]);setMapAsset(null);setMapPreview(null);setTokenPreview(null);setSelected('');setSizePreview(null)
+  sceneGeneration.current.invalidate();setScene(null);setTokens([]);setNpcs([]);setMapAsset(null);setMapPreview(null);setTokenPreview(null);setSelected('')
+  deletedTokens.current=new Set()
   if(!sceneId)return
   let alive=true,timer
   const changed=()=>{clearTimeout(timer);timer=setTimeout(()=>{void refreshScene().catch(()=>{if(alive)setError('A cena será sincronizada novamente em instantes.')})},150)}
   changed()
   const channel=supabase.channel('mesa-tabletop-'+sceneId+'-'+user.id,{config:{postgres_changes_options:{wait:true}}})
   channel.on('postgres_changes',{event:'*',schema:'public',table:'tabletop_tokens',filter:'scene_id=eq.'+sceneId},event=>{
+   if(!alive||currentSceneRef.current!==sceneId)return
    const row=event.new?.id?event.new:event.old
    if(!row?.id){changed();return}
    if(event.eventType!=='DELETE'&&!event.new?.scene_id){changed();return}
-   setTokens(current=>{
-    if(event.eventType==='DELETE'||!master&&event.new?.visibility!=='campaign'){
-     return current.some(item=>item.id===row.id)?current.filter(item=>item.id!==row.id):current
-    }
-    const index=current.findIndex(item=>item.id===row.id)
-    if(index<0)return [...current,event.new]
-    if(Number(current[index].revision)>=Number(event.new.revision))return current
-    const next=[...current];next[index]=event.new;return next
-   })
+   if(event.eventType==='DELETE')deletedTokens.current.add(row.id)
+   recordTokenChange(row.id,event.eventType==='DELETE'||row.scene_id!==sceneId||!master&&row.visibility!=='campaign'?null:row)
   })
   channel.on('postgres_changes',{event:'UPDATE',schema:'public',table:'tabletop_scenes',filter:'id=eq.'+sceneId},changed)
   channel.on('postgres_changes',{event:'*',schema:'public',table:'campaign_characters',filter:'campaign_id=eq.'+id},event=>{
@@ -234,16 +265,15 @@ export default function TabletopPage(){
   channel.subscribe(status=>{if(alive&&status==='SUBSCRIBED')changed()})
   window.addEventListener('focus',changed);window.addEventListener('online',changed)
   return()=>{alive=false;sceneGeneration.current.invalidate();clearTimeout(timer);window.removeEventListener('focus',changed);window.removeEventListener('online',changed);void supabase.removeChannel(channel)}
- },[sceneId,id,user.id,refreshScene,load,master])
- useEffect(()=>{setDraft({name:scene?.name??'',description:scene?.description??'',initial_zoom:clampZoom(Number(scene?.initial_zoom??1))})},[scene?.id,scene?.revision])
+ },[sceneId,id,user.id,refreshScene,recordTokenChange,master])
  useEffect(()=>{setCamera({zoom:clampZoom(Number(scene?.initial_zoom??1)),x:0,y:0})},[scene?.id])
  useEffect(()=>{const element=viewport.current;if(!element||!scene?.id)return
   const onWheel=event=>{event.preventDefault();if(drag.current||pan.current)return
    const bounds=element.getBoundingClientRect(),next=wheelCamera(wheelNext.current??cameraRef.current,event,bounds)
    wheelNext.current=next
-   if(!wheelFrame.current)wheelFrame.current=requestAnimationFrame(()=>{wheelFrame.current=0;const latest=wheelNext.current;if(!latest)return
-    if(world.current)world.current.style.transform=`translate(${latest.x}px,${latest.y}px) scale(${latest.zoom})`
-    cameraRef.current=latest;setCamera(latest);wheelNext.current=null})
+   if(!wheelFrame.current)wheelFrame.current=requestAnimationFrame(()=>{wheelFrame.current=0;const latest=wheelNext.current;wheelNext.current=null;if(!latest||drag.current||pan.current)return
+    if(world.current){world.current.style.transform=`translate(${latest.x}px,${latest.y}px) scale(${latest.zoom})`;world.current.style.setProperty('--tt-inverse-zoom',1/latest.zoom)}
+    cameraRef.current=latest;setCamera(latest)})
   }
   element.addEventListener('wheel',onWheel,{passive:false})
   return()=>{element.removeEventListener('wheel',onWheel);if(wheelFrame.current)cancelAnimationFrame(wheelFrame.current);wheelFrame.current=0;wheelNext.current=null}
@@ -266,6 +296,19 @@ export default function TabletopPage(){
   void assetsById(supabase,user.id,[scene.map_asset_id]).then(rows=>{if(alive)setMapAsset(rows[scene.map_asset_id])}).catch(cause=>{if(alive){setMapAsset(null);setError(errorMessage(cause))}})
   return()=>{alive=false}
  },[scene?.map_asset_id,user.id])
+ const coverIds=[...new Set(scenes.map(item=>item.cover_asset_id).filter(Boolean))].sort().join(',')
+ useEffect(()=>{
+  if(!coverIds){setSceneCovers({});return}
+  let alive=true
+  const ids=coverIds.split(',')
+  setSceneCovers(Object.fromEntries(ids.map(assetId=>[assetId,peekAssetById(user.id,assetId)])))
+  for(let offset=0;offset<ids.length;offset+=60){
+   void assetsById(supabase,user.id,ids.slice(offset,offset+60)).then(rows=>{
+    if(alive)setSceneCovers(current=>({...current,...rows}))
+   }).catch(()=>{})
+  }
+  return()=>{alive=false}
+ },[coverIds,user.id])
  const imageIds=tokens.map(token=>tokenAssetId(token,visualTeam)).filter(Boolean).sort().join(',')
  useEffect(()=>{if(!imageIds){setTokenImages({});return}let alive=true
   const ids=imageIds.split(',')
@@ -274,7 +317,7 @@ export default function TabletopPage(){
   return()=>{alive=false}
  },[imageIds,user.id])
  useEffect(()=>{if(!viewport.current)return;const observer=new ResizeObserver(entries=>{const box=entries[0]?.contentRect;if(box)setViewportSize({width:box.width,height:box.height})});observer.observe(viewport.current);return()=>observer.disconnect()},[loading])
- const fit=scene&&viewportSize.width&&viewportSize.height?Math.min((viewportSize.width-24)/scene.width,(viewportSize.height-24)/scene.height):0
+ const fit=scene?Math.max(0,Math.min((viewportSize.width-24)/scene.width,(viewportSize.height-24)/scene.height)):0
  const tokenBase=scene&&fit?Math.max(30,Math.min(scene.width,scene.height)*fit*.09):52
 
  async function run(operation){if(lock.current)return false;lock.current=true;setBusy(true);setError('')
@@ -283,21 +326,10 @@ export default function TabletopPage(){
   finally{lock.current=false;setBusy(false)}
  }
  const save=async(table,row,patch)=>{const updated=await result(supabase.from(table).update(patch).eq('id',row.id).eq('revision',row.revision).select('*').maybeSingle());if(!updated)throw new Error('O registro mudou em outra sessão. Recarregue e tente novamente.');return updated}
- async function adjustTokenSize(token,step){if(lock.current)return
-  const size=Math.max(.4,Math.min(3,Math.round((Number(token.size)+step)*100)/100))
-  if(size===Number(token.size))return
-  lock.current=true;setSizePreview({id:token.id,size});setError('')
-  try{const updated=await result(supabase.rpc('resize_tabletop_token',{p_token:token.id,p_size:size,p_revision:token.revision}))
-   sceneGeneration.current.invalidate();setTokens(rows=>rows.map(row=>row.id===updated.id?updated:row));setSizePreview(null)
-  }catch(cause){setSizePreview(null)
-   if(/Token revision changed/i.test(cause.message??'')){
-    const {data:latest}=await supabase.from('tabletop_tokens').select('*').eq('id',token.id).maybeSingle()
-    if(latest){setTokens(rows=>rows.map(row=>row.id===latest.id?latest:row));if(Number(latest.size)===Number(token.size)){
-      try{const updated=await result(supabase.rpc('resize_tabletop_token',{p_token:token.id,p_size:size,p_revision:latest.revision}));setTokens(rows=>rows.map(row=>row.id===updated.id?updated:row));return}catch{/* outra edição venceu */}
-    }}
-   }setError('O tamanho mudou em outra sessão. Confira o valor atual.')
-  }finally{lock.current=false}
- }
+ const selectToken=token=>{setSelected(token.id);setPanel('tokens')}
+ const gestures=useTokenGestures({client:supabase,sceneId,currentScene:currentSceneRef,world,drag,pan,camera:cameraRef,canMove,busy,
+  onSelect:selectToken,onClear:clearSelection,onRow:(tokenId,row)=>recordTokenChange(tokenId,row,false),onError:setError,onRefresh:refreshScene})
+ const adjustTokenSize=(token,step)=>gestures.transformToken(token,origin=>({size:clampTokenSize(Math.round((origin.size+step)*100)/100)}))
  async function addToken(){if(!master||!scene||!newToken)return
   if(newToken==='free'){
    if(!freeTokenName.trim()){setError('Informe um nome para o token.');return}
@@ -316,7 +348,13 @@ export default function TabletopPage(){
   if(ok){setNewToken('');setPanel('tokens');setSidebarOpen(true)}
  }
  async function removeToken(token){if(!master)return
-  await run(async()=>{const deleted=await result(supabase.from('tabletop_tokens').delete().eq('id',token.id).eq('revision',token.revision).select('id').maybeSingle());if(!deleted)throw new Error('O token mudou em outra sessão. Recarregue antes de remover.');if(selected===token.id)setSelected('');await refreshScene()},'Token removido; a entidade de origem foi preservada.')
+  await run(async()=>{const deleted=await result(supabase.from('tabletop_tokens').delete().eq('id',token.id).eq('revision',token.revision).select('id').maybeSingle());if(!deleted)throw new Error('O token mudou em outra sessão. Recarregue antes de remover.');deletedTokens.current.add(token.id);recordTokenChange(token.id,null);await refreshScene()},'Token removido; a entidade de origem foi preservada.')
+ }
+ async function toggleTokenVisibility(token){
+  await run(async()=>{
+   const row=await result(supabase.rpc('set_tabletop_token_visibility',{p_token:token.id,p_visibility:token.visibility==='campaign'?'master':'campaign',p_revision:token.revision}))
+   if(currentSceneRef.current===row.scene_id)recordTokenChange(row.id,row,false)
+  })
  }
  async function manageMyToken(link,action,token=null){if(!scene||scene.status!=='active')return
   await run(async()=>{const tokenId=await result(supabase.rpc('manage_my_tabletop_token',{
@@ -325,32 +363,78 @@ export default function TabletopPage(){
  }
  async function chooseMyToken(token,choice){await run(async()=>{
   const updated=await result(supabase.rpc('choose_my_tabletop_token',{p_token:token.id,p_choice:choice,p_revision:token.revision}))
-  setTokens(rows=>rows.map(row=>row.id===updated.id?updated:row));await refreshScene();await loadTeam()
+  recordTokenChange(updated.id,updated,false);await refreshScene();await loadTeam()
  },'Aparência atualizada na ficha e no mapa.')}
- async function storeMap(prepared,target){const {blob,width,height}=await prepareTabletopMap(prepared.blob)
+ function cleanupImages(report=false){
+  void cleanupSceneImages(supabase).catch(()=>{if(report)setError('A limpeza de arquivos ficou pendente. O Tabletop tentará novamente.')})
+ }
+ useEffect(()=>{if(!master)return
+  const retry=()=>cleanupImages()
+  retry();window.addEventListener('online',retry)
+  return()=>window.removeEventListener('online',retry)
+ },[master,id])
+ async function withSceneUploads(operation){
+  const staged=[]
+  try{return await operation(staged)}
+  catch(cause){
+   await Promise.allSettled(staged.map(assetId=>result(supabase.rpc('discard_tabletop_upload',{p_campaign:id,p_asset:assetId}))))
+   cleanupImages()
+   throw cause
+  }
+ }
+ async function storeSceneImage(prepared,slot,staged){
+  const {blob}=prepared
+  const asset=await result(supabase.from('media_assets').insert({campaign_id:id,slot,visibility:'private',mime_type:blob.type,byte_size:blob.size}).select('*').single())
+  staged.push(asset.id)
+  return uploadPrivateAsset(supabase,asset,prepared)
+ }
+ async function mapFields(prepared,staged){
+  const {blob,width,height}=await prepareTabletopMap(prepared.blob)
   if(width!==prepared.width||height!==prepared.height)throw new Error('As dimensões do mapa processado não foram confirmadas.')
-  const asset=await result(supabase.from('media_assets').insert({campaign_id:id,slot:'image',visibility:'private',mime_type:blob.type,byte_size:blob.size}).select('*').single())
-  const uploaded=await supabase.storage.from('mesa-images').upload(asset.object_path,blob,{contentType:blob.type,upsert:false})
-  if(uploaded.error)throw new Error('Envio não confirmado; a reserva da imagem foi preservada para conferência.')
-  const updated=await save('tabletop_scenes',target,{map_asset_id:asset.id,width,height})
-  invalidatePrivateAsset(mapAsset)
-  setMapAsset(asset);setMapPreview({assetId:asset.id,blob})
-  return updated
+  const asset=await storeSceneImage({blob},'image',staged)
+  return {map_asset_id:asset.id,width,height}
+ }
+ function updateScene(updated){
+  setScenes(rows=>rows.map(row=>row.id===updated.id&&Number(row.revision)<Number(updated.revision)?updated:row))
+  setScene(current=>current?.id===updated.id&&Number(current.revision)<Number(updated.revision)?updated:current)
+ }
+ function openSceneEditor(item){
+  setError('')
+  setDraft({item,name:item.name,description:item.description,initial_zoom:clampZoom(Number(item.initial_zoom))})
+  setModal('edit')
+ }
+ function closeSceneEditor(){if(!busy){setModal('');setDraft(null)}}
+ async function editScene(event){event.preventDefault()
+  const {item,name,description,initial_zoom,cover,map}=draft
+  const ok=await run(()=>withSceneUploads(async staged=>{
+   const coverPatch=cover===undefined?{}:{cover_asset_id:cover?(await storeSceneImage(cover,'scene_cover',staged)).id:null}
+   const mapPatch=map===undefined?{}:map?await mapFields(map,staged):{map_asset_id:null}
+   const updated=await save('tabletop_scenes',item,{name:name.trim(),description,initial_zoom:Number(initial_zoom),...coverPatch,...mapPatch})
+   updateScene(updated)
+   if(map&&currentSceneRef.current===item.id)setMapPreview({assetId:updated.map_asset_id,blob:map.blob})
+  }))
+  if(ok){setModal('');setDraft(null);cleanupImages(true)}
  }
  async function createScene(event){event.preventDefault();let created
-  const ok=await run(async()=>{created=await result(supabase.from('tabletop_scenes').insert({campaign_id:id,name:newName.trim()}).select('*').single());setSceneId(created.id);if(newMap)await storeMap(newMap,created)},'Cena preparada.')
-  if(created){setNewName('');setNewMap(null);setModal('');if(!ok)void load()}
+  await run(()=>withSceneUploads(async staged=>{
+   const cover=newCover?await storeSceneImage(newCover,'scene_cover',staged):null
+   const map=newMap?await mapFields(newMap,staged):{}
+   created=await result(supabase.from('tabletop_scenes').insert({campaign_id:id,name:newName.trim(),cover_asset_id:cover?.id??null,...map}).select('*').single())
+   setSceneId(created.id)
+  }))
+  if(created){setNewName('');setNewMap(null);setNewCover(null);setModal('')}
  }
  async function activate(item){if(item.status==='active')return;const ok=await run(async()=>{await result(supabase.rpc('activate_tabletop_scene',{p_scene:item.id,p_revision:item.revision}));setSceneId(item.id)},'Cena ativa para todos os participantes.')
-  if(ok)setModal('')
+  if(ok){setModal('');setDraft(null)}
  }
  async function reorder(item,neighbor){await run(async()=>{await result(supabase.rpc('order_tabletop_scene',{p_scene:item.id,p_neighbor:neighbor.id}))},'Ordem das cenas atualizada.')}
- async function uploadMap(prepared){if(!scene)throw new Error('A cena não está disponível. Recarregue antes de enviar o mapa.')
-  if(tokens.length&&Math.abs(prepared.width/prepared.height-scene.width/scene.height)>0.001
-   &&!window.confirm('A proporção do novo mapa é diferente. Os tokens manterão suas coordenadas relativas e poderão aparecer em outros pontos do cenário. Substituir mesmo assim?'))
-   throw new Error('Substituição do mapa cancelada; o mapa anterior foi preservado.')
-  const ok=await run(async()=>{setScene(await storeMap(prepared,scene))},'Mapa privado enviado.')
-  if(ok)setModal('');else throw new Error('O mapa não foi atualizado. Confira o erro na página.')
+ async function selectMap(prepared){
+  const target=draft.item
+  if(Math.abs(prepared.width/prepared.height-target.width/target.height)>0.001){
+   const hasTokens=target.id===scene?.id?tokens.length:(await result(supabase.from('tabletop_tokens').select('id').eq('scene_id',target.id).limit(1))).length
+   if(hasTokens&&!window.confirm('A proporção do mapa mudou. Os tokens manterão suas coordenadas relativas e poderão aparecer em outros pontos. Substituir mapa?'))return
+  }
+  setDraft(previous=>({...previous,map:prepared}))
  }
  async function uploadTokenImage(prepared){const token=currentToken;if(!token)return
   const ok=await run(async()=>{await saveTokenImage(token,prepared)})
@@ -363,61 +447,70 @@ export default function TabletopPage(){
   invalidatePrivateAsset(tokenImages[token.image_asset_id]);setTokenImages(previous=>({...previous,[asset.id]:uploaded}));setTokenPreview({assetId:asset.id,blob})
   await loadAvailableImages();await refreshScene()
  }
- async function removeScene(){if(!scene||scene.status==='active')return
-  if(!window.confirm('Excluir a cena vazia “'+scene.name+'”? O servidor bloqueará se houver mapa, tokens, vínculos ou histórico.'))return
-  const ok=await run(async()=>{await result(supabase.rpc('delete_empty_tabletop_scene',{p_scene:scene.id,p_revision:scene.revision}));setSceneId('');setScene(null)},'Cena vazia excluída.')
-  if(ok)setModal('')
+ async function removeScene(){
+  const target=sceneToDelete
+  if(!target||!master)return
+  const ok=await run(async()=>{
+   await result(supabase.rpc('delete_tabletop_scene',{p_scene:target.id,p_revision:target.revision}))
+   setSceneToDelete(null)
+   setScenes(rows=>rows.filter(row=>row.id!==target.id))
+   if(target.status==='active'||currentSceneRef.current===target.id){sceneGeneration.current.invalidate();setSceneId('');setScene(null);setTokens([])}
+  })
+  if(ok)cleanupImages(true)
  }
- async function move(token,origin,position){setPreview({id:token.id,...position})
-  try{const {row,conflict}=await persistTokenMove(supabase,token,origin,position,crypto.randomUUID())
-   sceneGeneration.current.invalidate();setTokens(rows=>rows.map(item=>item.id===row.id?row:item));setPreview(null)
-   if(conflict)setError('Outro participante moveu este token. A posição mais recente foi mantida.')
-  }catch{setPreview(null);setError('Não foi possível salvar o movimento. Confira a posição atual.');await refreshScene().catch(()=>{})}
+ async function duplicateScene(item){
+  const ok=await run(async()=>{
+   const {description,map_asset_id,cover_asset_id,width,height,initial_zoom}=item
+   const copy=await result(supabase.from('tabletop_scenes').insert({campaign_id:id,name:item.name.slice(0,112)+' (cópia)',
+    description,map_asset_id,cover_asset_id,width,height,initial_zoom}).select('id').single())
+   setSceneId(copy.id)
+  })
+  if(ok){setModal('');setDraft(null)}
  }
- function startToken(event,token){event.stopPropagation();setSelected(token.id);setPanel('tokens');setSidebarOpen(true);if(!canMove(token)||busy||drag.current)return
-  event.currentTarget.setPointerCapture(event.pointerId);drag.current={token,pointer:event.pointerId,origin:{x:Number(token.x),y:Number(token.y)},element:event.currentTarget,next:null,frame:0}
+ function startPan(event){
+  if(event.button!==0||!event.isPrimary||event.target.closest('.tt-token,button')||pan.current||drag.current)return
+  clearSelection()
+  if(!world.current)return
+  event.preventDefault()
+  event.currentTarget.setPointerCapture(event.pointerId)
+  pan.current={element:event.currentTarget,pointer:event.pointerId,x:event.clientX,y:event.clientY,start:cameraRef.current,next:cameraRef.current,frame:0}
  }
- function tokenMove(event){const current=drag.current;if(current?.pointer!==event.pointerId||!world.current)return
-  current.next=point(event,world.current)
-  if(!current.frame)current.frame=requestAnimationFrame(()=>{current.frame=0;if(drag.current!==current||!current.next||!world.current)return
-   const dx=(current.next.x-current.origin.x)*world.current.clientWidth,dy=(current.next.y-current.origin.y)*world.current.clientHeight
-   current.element.style.transform=`translate3d(${dx}px,${dy}px,0) translate(-50%,-50%)`})
- }
- function endToken(event){const current=drag.current;if(current?.pointer!==event.pointerId)return
-  if(current.frame)cancelAnimationFrame(current.frame)
-  const next=point(event,world.current),{token,origin}=current;drag.current=null
-  current.element.style.left=percent(next.x);current.element.style.top=percent(next.y);current.element.style.transform=''
-  if(Math.hypot(next.x-origin.x,next.y-origin.y)>0.002)void move(token,origin,next)
-  else{current.element.style.left=percent(origin.x);current.element.style.top=percent(origin.y)}
- }
- function cancelToken(event){const current=drag.current;if(current?.pointer!==event.pointerId)return
-  if(current.frame)cancelAnimationFrame(current.frame);drag.current=null
-  current.element.style.left=percent(current.origin.x);current.element.style.top=percent(current.origin.y);current.element.style.transform=''
- }
- function startPan(event){if(event.target.closest('button')||pan.current)return;event.currentTarget.setPointerCapture(event.pointerId);pan.current={pointer:event.pointerId,x:event.clientX,y:event.clientY,start:cameraRef.current,next:cameraRef.current,frame:0}}
  function movePan(event){const current=pan.current;if(current?.pointer!==event.pointerId)return
   current.next={...current.start,x:current.start.x+event.clientX-current.x,y:current.start.y+event.clientY-current.y}
   if(!current.frame)current.frame=requestAnimationFrame(()=>{current.frame=0;if(pan.current!==current||!world.current)return
    const next=current.next;world.current.style.transform=`translate(${next.x}px,${next.y}px) scale(${next.zoom})`})
  }
  function endPan(event){const current=pan.current;if(current?.pointer!==event.pointerId)return
-  if(current.frame)cancelAnimationFrame(current.frame);pan.current=null;cameraRef.current=current.next;setCamera(current.next)
+  if(event.type==='pointerup')movePan(event)
+  if(current.frame)cancelAnimationFrame(current.frame)
+  pan.current=null
+  if(current.element.hasPointerCapture(current.pointer))current.element.releasePointerCapture(current.pointer)
+  cameraRef.current=current.next;setCamera(current.next)
  }
- function zoomBy(step){const bounds=viewport.current?.getBoundingClientRect();if(!bounds)return
+ function zoomBy(step){const bounds=viewport.current?.getBoundingClientRect();if(!bounds||drag.current||pan.current)return
   setCamera(value=>zoomCameraAt(value,value.zoom+step,bounds.left+bounds.width/2,bounds.top+bounds.height/2,bounds))
  }
  const tokenItems=useMemo(()=>tokens.map(token=>{
-  const position=preview?.id===token.id?preview:token,assetId=tokenAssetId(token,visualTeam)
-  return {token,x:position.x,y:position.y,size:sizePreview?.id===token.id?sizePreview.size:Number(token.size),
+  const assetId=tokenAssetId(token,visualTeam)
+  return {token,...tokenTransform(token),...gestures.pending[token.id],
    asset:tokenImages[assetId],selected:selected===token.id,
-   canMove:master||scene?.status==='active'&&token.visibility==='campaign'&&visualTeam.get(token.campaign_character_id)?.owner_id===user.id,
+   canMove:canMove(token),
    tokenBase,pendingBlob:tokenPreview?.assetId===assetId?tokenPreview.blob:null}
- }),[tokens,preview,visualTeam,sizePreview,tokenImages,selected,master,scene?.status,user.id,tokenBase,tokenPreview])
- renderHandlers.current={startToken,tokenMove,endToken,cancelToken,clearMapPreview,clearTokenPreview,clearSelection}
- const sidebar=<div className="tt-sidebar-layout"><section className="tt-team" aria-label="Equipe"><div className="sidebar-kicker">EQUIPE <span>{team.length}</span></div>
-  <div className="tt-team-list">{team.map(member=>{const stats=[['pv','PV',member.pv_current,member.pv_max],['pe','PE',member.pe_current,member.pe_max],['san','SAN',member.san_current,member.san_max]];const down=(member.pv_current!=null&&Number(member.pv_current)<=0)||(member.san_current!=null&&Number(member.san_current)<=0)||(member.conditions??[]).some(condition=>/ca[ií]do|morrendo/i.test(`${condition.id??''} ${condition.label??''}`));return <article key={member.link_id} className={'tt-member '+(down?'is-down':'')}>
-   <div className="tt-member-head"><div className="tt-member-photo"><PrivateImage asset={teamPortraits[member.portrait_asset_id]} variant="portrait" alt="" fallback={<UserRound size={30}/>} /></div><div><strong>{member.name}</strong>{(down||Number(member.pv_current)<=Number(member.pv_max)/2||Number(member.pe_current)<=0)&&<small>{down?'Caído':Number(member.pv_current)<=Number(member.pv_max)/2?'Ferido':'Sem PE'}</small>}</div></div>
-   <div className="tt-member-stats">{stats.map(([key,label,current,max])=><div className={'tt-stat tt-stat-'+key} key={key}><span>{label}</span><div className="tt-stat-track"><i style={{width:`${Math.max(0,Math.min(100,Number(max)>0?100*Number(current)/Number(max):0))}%`}}/></div><b>{current??'—'}/{max??'—'}</b></div>)}</div>
+ }),[tokens,gestures.pending,visualTeam,tokenImages,selected,canMove,tokenBase,tokenPreview])
+ renderHandlers.current={...gestures,selectToken,clearMapPreview,clearTokenPreview}
+ const sidebar=<div className="tt-sidebar-layout"><section className="tt-current-scene" aria-label="Cena atual">
+  <h2 className="sidebar-kicker">CENA ATUAL</h2><SceneCover scene={activeScene} asset={sceneCovers[activeScene?.cover_asset_id]}/>
+ </section><section className="tt-team" aria-label="Equipe"><div className="sidebar-kicker">EQUIPE <span>{team.length}</span></div>
+  <div className="tt-team-list">{team.map(member=>{
+   const stats=[['pv','PV',member.pv_current,member.pv_max],['pe','PE',member.pe_current,member.pe_max],['san','SAN',member.san_current,member.san_max]]
+   const down=isDown(member),wounded=member.pv_current!=null&&Number(member.pv_current)<=Number(member.pv_max)/2
+   const status=down?'Caído':wounded?'Ferido':member.pe_current!=null&&Number(member.pe_current)<=0?'Sem PE':''
+   return <article key={member.link_id} className={'tt-member'+(down?' is-down':'')}>
+    <div className="tt-member-head"><div className="tt-member-photo"><PrivateImage asset={teamPortraits[member.portrait_asset_id]} variant="portrait" alt="" fallback={<UserRound size={26} aria-hidden="true"/>}/></div><div><strong>{member.name}</strong>{status&&<small>{status}</small>}</div></div>
+    <div className="tt-member-stats">{stats.map(([key,label,current,max])=>{
+     const fill=Number(max)>0?Math.max(0,Math.min(100,100*Number(current)/Number(max))):0
+     return <div className={'tt-stat tt-stat-'+key} key={key}><span>{label}</span><div className="tt-stat-track" aria-hidden="true"><i style={{width:fill+'%'}}/></div><b>{current??'—'}<em>/</em>{max??'—'}</b></div>
+    })}</div>
   </article>})}{!team.length&&<p className="tt-player-scene">Nenhum personagem vinculado.</p>}</div></section>
   {!master&&<MyCharacterPanel members={myTeam} tokens={myTokens} entities={entities} scene={scene} busy={busy}
    onOpenSheet={setSheetWindowId}
@@ -427,24 +520,29 @@ export default function TabletopPage(){
    onAddToken={member=>void manageMyToken(member,'add')}
    onChooseToken={(token,choice)=>void chooseMyToken(token,choice)}/>}
  </div>
+ const selectedSize=currentToken?gestures.pending[currentToken.id]?.size??Number(currentToken.size):0
+ const draftHasCover=draft?.cover===undefined?Boolean(draft?.item.cover_asset_id):Boolean(draft.cover)
+ const draftHasMap=draft?.map===undefined?Boolean(draft?.item.map_asset_id):Boolean(draft.map)
+ const toast=/^(Outro participante alterou|Não foi possível salvar a transformação|A cena será sincronizada|A limpeza de arquivos)/.test(error)?error:'Não foi possível concluir. Confira a cena e tente novamente.'
  return <Shell mode={master?'mestre':'jogador'} sceneSidebar={sidebar} tabletop><div className="tt-page">
   <header className="tt-header"><Link to={'/campanhas/'+id} className="back-link"><ArrowLeft size={17}/> Campanha</Link><span className="tt-header-divider"/><span className="tt-campaign-name">{campaign?.name??'TABLETOP'}</span><strong className="tt-scene-title">{scene?.name??'Mesa virtual'}</strong>{scene&&scene.status!=='active'&&<span className="tt-prepared">Em preparação</span>}{!sidebarOpen&&<button type="button" className="tt-open-sidebar" onClick={()=>setSidebarOpen(true)} aria-label="Abrir painel de ferramentas"><ChevronLeft size={18}/> Ferramentas</button>}</header>
-  {loading?<Spinner/>:<>{error&&<p role="alert" className="tt-toast">{/^(Outro participante moveu|O tamanho mudou|A cena será sincronizada)/.test(error)?error:'Não foi possível concluir. Confira a cena e tente novamente.'}</p>}
-   <main className="tt-main"><div className={'tt-stage'+(sidebarOpen?'':' is-collapsed')}><div className="tt-viewport" ref={viewport} onPointerDown={startPan} onPointerMove={movePan} onPointerUp={endPan} onPointerCancel={endPan}>
+  {loading?<Spinner/>:<>{error&&!modal&&!sceneToDelete&&<p role="alert" className="tt-toast">{toast}</p>}
+   <main className="tt-main"><div className={'tt-stage'+(sidebarOpen?'':' is-collapsed')}><div className="tt-viewport" ref={viewport}
+     onDragStart={event=>event.preventDefault()} onPointerDown={startPan} onPointerMove={movePan} onPointerUp={endPan} onPointerCancel={endPan} onLostPointerCapture={endPan}>
      {scene?<TabletopWorld scene={scene} fit={fit} camera={camera} mapAsset={mapAsset} mapPreview={mapPreview}
       tokenItems={tokenItems} handlers={renderHandlers} world={world}/>
-      :<div className="tt-empty">{master?'Crie uma cena em Cenas para começar.':'O mestre ainda não iniciou uma cena.'}</div>}
+      :<div className="tt-empty">{master?(scenes.length?'Selecione uma cena na aba Cenas.':'Crie uma cena na aba Cenas para começar.'):'O mestre ainda não iniciou uma cena.'}</div>}
     </div>
     {sidebarOpen&&<aside className="tt-right-sidebar" aria-label="Painel do tabletop"><div className="tt-right-heading"><strong>MESA DE JOGO</strong><button type="button" onClick={()=>setSidebarOpen(false)} aria-label="Recolher painel"><ChevronRight size={22}/></button></div><nav className="tt-right-nav" aria-label="Opções do tabletop">{[['tools','Ferramentas'],['tokens','Tokens'],['dice','Rolar dados'],['combat','Combate'],...(master?[['scenes','Cenas']]:[])].map(([key,label])=><button type="button" key={key} className={panel===key?'pressed':''} aria-current={panel===key?'page':undefined} disabled={key==='combat'&&!master&&!scene?.combat_enabled} onClick={()=>setPanel(key)}>{label}</button>)}</nav><div className="tt-side-content" ref={sideContent}>
     {currentToken&&panel==='tokens'&&<section className="tt-context" aria-label="Ações do token"><button className="tt-close" type="button" onClick={()=>setSelected('')} aria-label="Fechar ações do token">×</button><h2>{currentToken.name_visible?currentToken.display_name:'Token desconhecido'}</h2>
      <p>{currentToken.narrative_npc_id?'NPC narrativo':entity?.kind==='creature'?'Criatura':entity?.kind==='npc'?'NPC':entity?'Personagem':'Token livre'} · {canMove(currentToken)?'Movimento autorizado':'Somente consulta'}</p>
-     {canMove(currentToken)&&<div className="tt-size-control"><span>Tamanho</span><button type="button" aria-label="Diminuir token" disabled={busy||Number(currentToken.size)<=.4} onClick={()=>void adjustTokenSize(currentToken,-.1)}>−</button><output>{Number(sizePreview?.id===currentToken.id?sizePreview.size:currentToken.size).toFixed(1)}×</output><button type="button" aria-label="Aumentar token" disabled={busy||Number(currentToken.size)>=3} onClick={()=>void adjustTokenSize(currentToken,.1)}>+</button></div>}
+     {canMove(currentToken)&&<div className="tt-size-control"><span>Tamanho</span><button type="button" aria-label="Diminuir token" disabled={busy||selectedSize<=.4} onClick={()=>adjustTokenSize(currentToken,-.1)}>−</button><output>{Math.round(selectedSize*100)}%</output><button type="button" aria-label="Aumentar token" disabled={busy||selectedSize>=3} onClick={()=>adjustTokenSize(currentToken,.1)}>+</button></div>}
      {currentNpc?.portrait_asset_id&&<PrivateImage asset={npcPhoto?.id===currentNpc.portrait_asset_id?npcPhoto:null} variant="portrait" className="tt-npc-photo" alt={'Foto de '+currentNpc.name}/>}
      {entity&&<><div className="tt-resources">{[['pv','PV'],['pe','PE'],['sanidade','SAN']].map(([key,label])=><span key={key}>{label} <strong>{number(entity.sheet_data?.resources?.[key]?.current)??'—'}</strong>/{instances?resourceMax(entity.sheet_data,key,instances):'—'}</span>)}</div><button type="button" className="tt-open-sheet" onClick={()=>setSheetWindowId(entity.id)}>Abrir ficha</button><p>Condições: {entity.sheet_data?.conditions?.map(condition=>condition.label??condition.id).join(', ')||'Nenhuma'}</p></>}
      {master&&<details className="tt-panel"><summary>Configurar token</summary>
       <label>Nome do token<input maxLength={120} value={tokenNameDraft} disabled={!currentToken.name_visible} onChange={event=>setTokenNameDraft(event.target.value)}/></label>
       <button type="button" className="btn btn-outline" disabled={busy||!currentToken.name_visible||!tokenNameDraft.trim()||tokenNameDraft.trim()===currentToken.display_name} onClick={()=>void run(async()=>{await save('tabletop_tokens',currentToken,{display_name:tokenNameDraft.trim()});await refreshScene()})}>Salvar nome</button>
-      <label className="tt-check"><input type="checkbox" checked={currentToken.visibility==='campaign'} onChange={()=>void run(async()=>{await save('tabletop_tokens',currentToken,{visibility:currentToken.visibility==='campaign'?'master':'campaign'});await refreshScene()})}/>Visível aos jogadores</label>
+      <label className="tt-check"><input type="checkbox" disabled={busy} checked={currentToken.visibility==='campaign'} onChange={()=>void toggleTokenVisibility(currentToken)}/>Visível aos jogadores</label>
       {(entity||currentNpc)&&<label className="tt-check"><input type="checkbox" checked={currentToken.name_visible} onChange={()=>void run(async()=>{await save('tabletop_tokens',currentToken,{name_visible:!currentToken.name_visible,display_name:currentToken.name_visible?'Desconhecido':currentNpc?.name??entity?.name??currentToken.display_name});await refreshScene()})}/>Mostrar nome</label>}
       <label>Estado visual<select value={currentToken.visual_state} onChange={event=>void run(async()=>{await save('tabletop_tokens',currentToken,{visual_state:event.target.value});await refreshScene()})}><option value="normal">Normal</option><option value="wounded">Ferido</option><option value="down">Caído</option><option value="marked">Marcado</option></select></label>
       {entity?.kind!=='player_character'&&<><label>Imagem existente<select value={currentToken.image_asset_id??''} onChange={event=>void run(async()=>{await save('tabletop_tokens',currentToken,{image_asset_id:event.target.value||null});await refreshScene()})}><option value="">Sem imagem personalizada</option>{availableImages.filter(asset=>!currentToken.campaign_character_id||asset.slot==='token').map(asset=><option value={asset.id} key={asset.id}>{asset.slot==='portrait'?'Retrato':'Token'} · {new Date(asset.created_at).toLocaleDateString('pt-BR')} · {asset.id.slice(0,8)}</option>)}</select></label><ImageUploadEditor profile="token" label="Enviar imagem do computador" disabled={busy} onConfirm={uploadTokenImage}/></>}
@@ -452,21 +550,54 @@ export default function TabletopPage(){
      </details>}
     </section>}
     <section className="tt-drawer" aria-label={panel==='tokens'?'Tokens':panel==='dice'?'Rolar dados':panel==='scenes'?'Cenas':panel==='combat'?'Combate':'Ferramentas'}>
-     {panel==='tools'&&<><h2>Ferramentas</h2><div className="tt-tool-list"><button type="button" onClick={()=>zoomBy(-.2)}><Minus size={16}/> Reduzir zoom</button><span>{Math.round(camera.zoom*100)}%</span><button type="button" onClick={()=>zoomBy(.2)}><Plus size={16}/> Aumentar zoom</button><button type="button" onClick={()=>setCamera({zoom:1,x:0,y:0})}><Focus size={16}/> Ajustar mapa à tela</button><button type="button" onClick={()=>{void load();void refreshScene().catch(cause=>setError(errorMessage(cause)))}}><RotateCcw size={16}/> Atualizar cena</button>{master&&<button type="button" onClick={()=>setModal('edit')}><Settings2 size={16}/> Configurar cena</button>}</div></>}
+     {panel==='tools'&&<><h2>Ferramentas</h2><div className="tt-tool-list"><button type="button" onClick={()=>zoomBy(-.2)}><Minus size={16}/> Reduzir zoom</button><span>{Math.round(camera.zoom*100)}%</span><button type="button" onClick={()=>zoomBy(.2)}><Plus size={16}/> Aumentar zoom</button><button type="button" onClick={()=>{if(!drag.current&&!pan.current)setCamera({zoom:1,x:0,y:0})}}><Focus size={16}/> Ajustar mapa à tela</button><button type="button" onClick={()=>{void load();void refreshScene().catch(cause=>setError(errorMessage(cause)))}}><RotateCcw size={16}/> Atualizar cena</button>{master&&scene&&<button type="button" onClick={()=>openSceneEditor(scene)}><Settings2 size={16}/> Configurar cena</button>}</div></>}
      {panel==='tokens'&&<><h2>Tokens da cena</h2>{master&&<div className="tt-token-add"><label>Adicionar token<select value={newToken} onChange={event=>setNewToken(event.target.value)}><option value="">Escolha uma opção</option><option value="free">Token livre, sem ficha</option>{entities.filter(item=>!tokens.some(token=>token.campaign_character_id===item.id)).map(item=><option key={item.id} value={'character:'+item.id}>{item.name} · Ficha</option>)}{npcs.filter(item=>!tokens.some(token=>token.narrative_npc_id===item.id)).map(item=><option key={item.id} value={'npc:'+item.id}>{item.name} · NPC narrativo</option>)}</select></label>
       {newToken==='free'&&<><label>Nome<input maxLength={120} value={freeTokenName} onChange={event=>setFreeTokenName(event.target.value)} placeholder="Nome do token"/></label><label>Imagem existente<select value={freeImageId} onChange={event=>{setFreeImageId(event.target.value);setFreeBlob(null)}}><option value="">Sem imagem</option>{availableImages.map(asset=><option value={asset.id} key={asset.id}>{asset.slot==='portrait'?'Retrato':'Token'} · {new Date(asset.created_at).toLocaleDateString('pt-BR')} · {asset.id.slice(0,8)}</option>)}</select></label>{freeImageId&&<PrivateImage asset={chosenImage} variant="token" className="tt-image-choice" alt="Prévia da imagem escolhida" fallback={<UserRound aria-hidden="true"/>}/>}<ImageUploadEditor profile="token" label="Escolher imagem do computador" disabled={busy} onConfirm={prepared=>{setFreeBlob(prepared);setFreeImageId('')}}/>{freeBlob&&<small>Imagem pronta para enviar.</small>}</>}
       <button type="button" className="btn btn-accent" disabled={busy||!newToken||(newToken==='free'&&!freeTokenName.trim())} onClick={()=>void addToken()}>Adicionar token</button></div>}
       {tokens.length?<ul className="tt-token-list">{tokens.map(token=>{const assetId=tokenAssetId(token,visualTeam),own=myTeam.some(member=>member.link_id===token.campaign_character_id),sheet=entities.find(item=>item.id===token.campaign_character_id)?.sheet_data;return <li key={token.id}><span className="tt-token-thumb">{tokenImages[assetId]?<PrivateImage asset={tokenImages[assetId]} variant="token" alt="" fallback={<UserRound aria-hidden="true"/>}/>:<UserRound aria-hidden="true"/>}</span><span className="tt-token-list-name">{master||token.name_visible?token.display_name:'Token desconhecido'}</span><button type="button" className="btn btn-outline" onClick={()=>{setSelected(token.id);setPanel('tokens')}}>Selecionar</button>{master&&<button type="button" className="btn btn-outline" disabled={busy} onClick={()=>void removeToken(token)} aria-label={'Remover token '+token.display_name}>Remover</button>}{own&&<div className="tt-appearance" role="group" aria-label={'Aparência de '+token.display_name}>{tokenGallery(sheet).map(item=><button type="button" key={item.id} disabled={busy||isSheetDown(sheet)||sheet?.modules?.token_state_v1?.active_id===item.id} onClick={()=>void chooseMyToken(token,item.id)}>{item.name}</button>)}{isSheetDown(sheet)&&<span>Caído / Morrendo</span>}</div>}</li>})}</ul>:<p>Nenhum token nesta cena.</p>}</>}
      {panel==='dice'&&<DicePanel client={supabase} campaignId={id} master={master} tabletop/>}
      {panel==='combat'&&<><h2>Combate</h2><p>{scene?.combat_enabled?'Combate ativado para esta cena.':'Aguardando ativação pelo mestre.'}</p>{master&&scene&&<button type="button" className="btn btn-outline" disabled={busy} onClick={()=>void run(async()=>{setScene(await save('tabletop_scenes',scene,{combat_enabled:!scene.combat_enabled}));await refreshScene()})}>{scene.combat_enabled?'Desativar combate':'Ativar combate'}</button>}</>}
-     {panel==='scenes'&&master&&<><h2>Cenas</h2><div className="tt-scene-list">{scenes.map((item,index)=><div key={item.id} className={'tt-scene-row '+(item.id===sceneId?'viewing':'')}><button type="button" className="tt-scene-name" onClick={()=>setSceneId(item.id)}>{item.status==='active'&&<span className="tt-live-dot"/>}{item.name}</button>{item.status==='active'?<small>Ativa</small>:<button type="button" className="tt-activate" disabled={busy} onClick={()=>void activate(item)}>Ativar cena</button>}<div className="tt-order"><button type="button" aria-label={'Subir '+item.name} disabled={busy||index===0} onClick={()=>void reorder(item,scenes[index-1])}>↑</button><button type="button" aria-label={'Descer '+item.name} disabled={busy||index===scenes.length-1} onClick={()=>void reorder(item,scenes[index+1])}>↓</button></div></div>)}</div><button type="button" className="tt-new-scene" disabled={busy} onClick={()=>setModal('create')}>+ Nova cena</button></>}
+     {panel==='scenes'&&master&&<SceneList scenes={scenes} sceneId={sceneId} assets={sceneCovers} busy={busy}
+      onView={setSceneId} onActivate={activate} onEdit={openSceneEditor}
+      onDelete={item=>{setError('');setSceneToDelete(item)}} onReorder={reorder}
+      onCreate={()=>{setError('');setModal('create')}}/>}
     </section></div></aside>}
    </div></main>
   </>}
   {sheetWindowId&&<Modal className="tt-sheet-modal" ariaLabel="Ficha do personagem" onClose={closeSheetWindow}><div className="tt-sheet-window"><div className="tt-sheet-window-bar"><span>FICHA DO PERSONAGEM</span><button type="button" onClick={closeSheetWindow} aria-label="Fechar ficha"><X size={20}/></button></div><div className="tt-sheet-window-body"><Suspense fallback={<Spinner/>}><FloatingCharacter characterId={sheetWindowId} embeddedCampaignId={id} embedded onClose={closeSheetWindow}/></Suspense></div></div></Modal>}
-  {modal&&master&&<div className="tt-modal-backdrop" onClick={event=>{if(event.target===event.currentTarget)setModal('')}}><section className="tt-modal" role="dialog" aria-modal="true" aria-label={modal==='create'?'Nova cena':'Configurar cena'}><button type="button" className="tt-close" onClick={()=>setModal('')} aria-label="Fechar">×</button>
-   {modal==='create'?<form onSubmit={createScene}><h2>Nova cena</h2><label>Nome<input required maxLength={120} value={newName} onChange={event=>setNewName(event.target.value)}/></label><ImageUploadEditor profile="map" label={newMap?'Trocar mapa selecionado':'Selecionar mapa (opcional)'} disabled={busy} onConfirm={prepared=>setNewMap(prepared)}/>{newMap&&<p className="tt-hint">Mapa enquadrado e pronto para envio.</p>}<button className="btn btn-accent" disabled={busy||!newName.trim()}>Criar cena</button></form>
-   :scene&&<><h2>Configurar cena</h2><label>Nome<input maxLength={120} value={draft.name} onChange={event=>setDraft({...draft,name:event.target.value})}/></label><label>Descrição<textarea maxLength={5000} value={draft.description} onChange={event=>setDraft({...draft,description:event.target.value})}/></label><label>Zoom inicial<input type="number" min="0.25" max="3" step="0.05" value={draft.initial_zoom} onChange={event=>setDraft({...draft,initial_zoom:event.target.value})}/></label><button className="btn btn-accent" disabled={busy||!draft.name.trim()} onClick={()=>void run(async()=>{setScene(await save('tabletop_scenes',scene,{name:draft.name.trim(),description:draft.description,initial_zoom:Number(draft.initial_zoom)}));await refreshScene()},'Cena salva.')}>Salvar cena</button><ImageUploadEditor profile="map" label={scene.map_asset_id?'Substituir mapa':'Enviar mapa'} disabled={busy} onConfirm={uploadMap}/>{scene.map_asset_id&&<button className="btn btn-outline" disabled={busy} onClick={()=>void run(async()=>{setScene(await save('tabletop_scenes',scene,{map_asset_id:null}));await refreshScene()},'Mapa desvinculado; arquivo preservado.')}>Remover mapa</button>}<button className="btn btn-outline" disabled={busy} onClick={()=>void run(async()=>{const copy=await result(supabase.from('tabletop_scenes').insert({campaign_id:id,name:scene.name+' (cópia)',description:scene.description,map_asset_id:scene.map_asset_id,width:scene.width,height:scene.height,initial_zoom:scene.initial_zoom}).select('*').single());setSceneId(copy.id);setModal('')},'Cena duplicada sem tokens.')}>Duplicar cena</button><button className="btn btn-danger-outline" disabled={busy||scene.status==='active'} onClick={()=>void removeScene()}>Excluir cena vazia</button>{scene.status==='active'&&<p className="tt-hint">A cena ativa não pode ser excluída.</p>}</>}
-  </section></div>}
+  {modal&&master&&<Modal className="tt-modal" ariaLabel={modal==='create'?'Nova cena':'Configurar cena'} onClose={closeSceneEditor}>
+   <button type="button" className="tt-close" disabled={busy} onClick={closeSceneEditor} aria-label="Fechar">×</button>
+   {modal==='create'?<form onSubmit={createScene}>
+    <h2>Nova cena</h2><label>Nome<input required maxLength={120} value={newName} onChange={event=>setNewName(event.target.value)}/></label>
+    <div className="tt-scene-field"><ImageUploadEditor profile="sceneCover" label={newCover?'Trocar capa selecionada':'Selecionar capa (opcional)'} disabled={busy} onConfirm={setNewCover}/>
+     {newCover&&<button type="button" className="btn btn-outline" disabled={busy} onClick={()=>setNewCover(null)}>Remover capa</button>}</div>
+    <div className="tt-scene-field"><ImageUploadEditor profile="map" label={newMap?'Trocar mapa selecionado':'Selecionar mapa (opcional)'} disabled={busy} onConfirm={setNewMap}/>
+     {newMap&&<button type="button" className="btn btn-outline" disabled={busy} onClick={()=>setNewMap(null)}>Remover mapa</button>}</div>
+    <div className="tt-modal-actions"><button className="btn btn-accent" disabled={busy||!newName.trim()}>Criar cena</button></div>
+   </form>:draft&&<form onSubmit={editScene}>
+    <h2>Configurar cena</h2>
+    <label>Nome<input required maxLength={120} value={draft.name} onChange={event=>setDraft({...draft,name:event.target.value})}/></label>
+    <label>Descrição<textarea maxLength={5000} value={draft.description} onChange={event=>setDraft({...draft,description:event.target.value})}/></label>
+    <label>Zoom inicial<input type="number" required min="0.25" max="3" step="any" value={draft.initial_zoom} onChange={event=>setDraft({...draft,initial_zoom:event.target.value})}/></label>
+    <div className="tt-scene-field"><ImageUploadEditor profile="sceneCover" label={draftHasCover?'Substituir capa':'Adicionar capa'} disabled={busy} onConfirm={prepared=>setDraft(previous=>({...previous,cover:prepared}))}/>
+     {draftHasCover&&<button type="button" className="btn btn-outline" disabled={busy} onClick={()=>setDraft({...draft,cover:null})}>Remover capa</button>}
+     {draft.cover&&<small>Capa enquadrada e pronta para envio.</small>}
+    </div>
+    <div className="tt-scene-field"><ImageUploadEditor profile="map" label={draftHasMap?'Substituir mapa':'Enviar mapa'} disabled={busy} onConfirm={selectMap}/>
+     {draftHasMap&&<button type="button" className="btn btn-outline" disabled={busy} onClick={()=>setDraft({...draft,map:null})}>Remover mapa</button>}
+     {draft.map&&<small>Mapa enquadrado e pronto para envio.</small>}
+    </div>
+    <div className="tt-modal-actions"><button className="btn btn-accent" disabled={busy||!draft.name.trim()}>Salvar cena</button>
+     <button type="button" className="btn btn-outline" disabled={busy} onClick={()=>void duplicateScene(draft.item)}>Duplicar cena</button></div>
+   </form>}
+   {error&&<p className="tt-modal-error" role="alert">{toast}</p>}
+  </Modal>}
+  {sceneToDelete&&master&&<Modal className="tt-modal" ariaLabel="Excluir cena" onClose={()=>{if(!busy)setSceneToDelete(null)}}>
+   <h2>Excluir cena?</h2><p>“{sceneToDelete.name}” será excluída com o mapa, os tokens posicionados e as configurações da cena.</p>
+   {sceneToDelete.status==='active'&&<p>A mesa ficará sem cena ativa até a próxima seleção.</p>}
+   {error&&<p className="tt-modal-error" role="alert">{toast}</p>}
+   <div className="tt-modal-actions"><button type="button" className="btn btn-outline" autoFocus disabled={busy} onClick={()=>setSceneToDelete(null)}>Cancelar</button>
+    <button type="button" className="btn btn-danger-outline" disabled={busy} onClick={()=>void removeScene()}>{busy?'Excluindo…':'Excluir cena'}</button></div>
+  </Modal>}
  </div></Shell>
 }
