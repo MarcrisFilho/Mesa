@@ -17,7 +17,7 @@ export function IdentityPanel({draft,change}) {
   {s.identity.class?.id==='sobrevivente'&&<SelectField label="Especialização inicial" required value={s.modules.survivor_specialization_v1?.id??''} onChange={id=>change(d=>moduleValue(d.sheet_data,'survivor_specialization_v1',{id}))}><option value="">Escolha uma especialização</option>{Object.entries(SURVIVOR_SPECIALIZATIONS).map(([id,label])=><option key={id} value={id}>{label}</option>)}</SelectField>}
   {s.identity.class?.id==='sobrevivente'?<div className="identity-reference"><span>Especialização</span><strong>{SURVIVOR_SPECIALIZATIONS[s.modules.survivor_specialization_v1?.id]??'—'}</strong></div>:<div className="identity-reference"><span>Trilha</span><strong>{s.identity.path?.label??s.identity.path?.id??'—'}</strong></div>}<div className="identity-reference"><span>Origem</span><strong>{s.identity.origin?.label??s.identity.origin?.id??'—'}</strong></div><div className="identity-nex">NEX <strong>{s.identity.nex??'—'}%</strong></div><div className="identity-nex-track" aria-hidden="true"><span style={{width:`${Math.max(0,Math.min(100,Number(s.identity.nex)||0))}%`}}/></div></section>
 }
-export function AttributePanel({sheet,change,instances=[],editable=true}) {
+export function AttributePanel({sheet,change,instances=[],editable=true,onRoll,rolling,secret,setSecret}) {
  const settings=useRef(null)
  useEffect(()=>{
   const outside=e=>{if(settings.current?.open&&!settings.current.contains(e.target))settings.current.open=false}
@@ -28,13 +28,17 @@ export function AttributePanel({sheet,change,instances=[],editable=true}) {
  const setBase=(key,value)=>change(d=>{d.sheet_data.attributes[key]={...d.sheet_data.attributes[key],base:value,modifiers:d.sheet_data.attributes[key]?.modifiers??[]}})
  const setAdjustment=(key,value)=>change(d=>moduleValue(d.sheet_data,'attribute_adjustments',{[key]:value??0}))
  return <section className="sheet-section attributes-panel"><h2>Atributos</h2><div className="attribute-wheel-shell">
-  <div className="attribute-wheel" role="img" aria-label={attributes.map(({name,effective})=>`${name}: ${effective??'não definido'}`).join('; ')}>
+  <div className="attribute-wheel" role="group" aria-label="Testes puros de atributos">
    <img src="/assets/sheet/attributes-wheel.png" alt="" draggable="false"/>
-   {attributes.map(({key,effective})=><span key={key} className={`attribute-wheel-value attribute-wheel-${key}`} aria-hidden="true">{effective??'—'}</span>)}
+   {attributes.map(({key,name,effective})=><button type="button" key={key} className={`attribute-wheel-value attribute-wheel-${key}`}
+    title={`Rolar teste puro de ${name}`} aria-label={`Rolar teste puro de ${name} (${effective??'não definido'})`}
+    aria-busy={rolling===key} disabled={!onRoll||effective==null} onClick={()=>onRoll(key,name)}>{effective??'—'}</button>)}
   </div>
   <details className="attribute-wheel-settings" ref={settings} onKeyDown={e=>{if(e.key==='Escape'){settings.current.open=false;settings.current.querySelector('summary')?.focus();e.stopPropagation()}}}>
    <summary aria-label={editable?'Editar atributos':'Ver detalhes dos atributos'} title={editable?'Editar atributos':'Ver detalhes dos atributos'}><Settings2 size={16} aria-hidden="true"/></summary>
-   <div className="attribute-wheel-editor"><strong>{editable?'Editar atributos':'Detalhes dos atributos'}</strong><p className="hint">A base armazenada pode incluir ganhos permanentes anteriores. A ficha não separa esses ganhos da base. Ajustes manuais e efeitos aplicados permanecem distintos.</p>
+   <div className="attribute-wheel-editor"><strong>{editable?'Editar atributos':'Detalhes dos atributos'}</strong>
+    {setSecret&&<label className="sheet-check"><input type="checkbox" checked={secret} onChange={event=>setSecret(event.target.checked)}/> Testes puros ocultos</label>}
+    <p className="hint">A base armazenada pode incluir ganhos permanentes anteriores. A ficha não separa esses ganhos da base. Ajustes manuais e efeitos aplicados permanecem distintos.</p>
     {attributes.map(({key,name,base,adjustment,effective,applied})=><div className="attribute-wheel-row" key={key}><strong>{name}</strong>{editable?<div className="sheet-pair"><NumberField label={`Base de ${name}`} value={base} step={1} onChange={v=>setBase(key,v)}/><NumberField label={`Ajuste manual de ${name}`} value={adjustment} onChange={v=>setAdjustment(key,v)}/></div>:<p>Base: {base??'—'} · ajuste manual: {adjustment}</p>}<p>Valor efetivo: <strong>{effective??'—'}</strong></p>{applied.map((effect,i)=><p className="hint" key={`${effect.sourceId}:${effect.effectId}:${i}`}>{effect.sourceName}: {effect.operation} {effect.value}</p>)}</div>)}
    </div>
   </details>

@@ -1,4 +1,5 @@
 import { useEffect,useMemo,useRef,useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Link } from 'react-router-dom'
 import DiceGlyph from './DiceGlyph.jsx'
 import { adaptSheet,prepareSheetSave } from '../../domain/character-sheet'
@@ -21,6 +22,7 @@ import { passiveCompatibilityIssues,setCompatibilityDecision } from '../../domai
 import {cacheKey,currentQueryIdentity,dropCampaignAccess,queryClient,setRevisionedRow} from '../../lib/query-cache.js'
 import {SheetWriteCoordinator} from '../../lib/sheet-write-coordinator.js'
 import {calculationSignature} from '../../domain/rules/calculation-signature.js'
+import {beginRollTrace} from '../../lib/roll-latency.js'
 import './character-sheet.css'
 import './sheet-redesign.css'
 const TABS=[['combat','Combate'],['abilities','Habilidades'],['rituals','Rituais'],['inventory','Inventário'],['conditions','Condições'],['description','Descrição'],['progression','Evolução'],['tokens','Tokens']]
@@ -28,6 +30,8 @@ function makeDraft(row) {const adapted=adaptSheet(row.sheet_data);return {...ada
 export default function CharacterSheet({row,table,client,editable,canAct=editable,onReload,onDeleted,backTo,onBack,campaignId,campaignMaster=false}) {
  const initial=makeDraft(row),[view,setView]=useState({base:row,draft:initial.draft,dirty:false,queue:[],busy:false,error:'',conflict:false,status:'saved'}),[error,setError]=useState(''),[message,setMessage]=useState(''),[tab,setTab]=useState('combat'),[diceOpen,setDiceOpen]=useState(false),[rollNotice,setRollNotice]=useState(null)
  const [instances,setInstances]=useState([])
+ const [attributeRolling,setAttributeRolling]=useState(''),[attributeSecret,setAttributeSecret]=useState(false)
+ const attributeLock=useRef(false),attributeCommands=useRef(new Map())
  const calculationKey=useMemo(()=>calculationSignature(view.draft?.sheet_data,instances),[view.draft?.sheet_data,instances])
  const [instancesLoaded,setInstancesLoaded]=useState(false),[compatibilityOpen,setCompatibilityOpen]=useState(true),[inventoryRefresh,setInventoryRefresh]=useState(0)
  const current=useRef(initial.draft),lock=useRef(false),form=useRef(null),writerRef=useRef(null),tokenLock=useRef(false),legacyConfirmed=useRef(false),rollSequence=useRef(0)
@@ -57,6 +61,29 @@ export default function CharacterSheet({row,table,client,editable,canAct=editabl
  })
  const writer=writerRef.current
  function handleRoll(event){setRollNotice({...event,sequence:++rollSequence.current,shownAt:Date.now()})}
+ async function rollAttribute(key,name){
+  if(attributeLock.current||!canAct)return
+  attributeLock.current=true
+  const visibility=campaignId?(attributeSecret?'master':'campaign'):'personal'
+  const requestKey=`${key}:${visibility}`,commandId=attributeCommands.current.get(requestKey)??crypto.randomUUID()
+  const trace=beginRollTrace(commandId)
+  attributeCommands.current.set(requestKey,commandId)
+  try{
+   flushSync(()=>{setAttributeRolling(key);handleRoll({pending:true,name:`teste puro de ${name}`})})
+   trace.visual()
+   if(writer.dirty)await writer.flush()
+   trace.request()
+   const {data,error,response}=await client.functions.invoke('dice-roll',{body:{
+    command_id:commandId,type:'attribute',attribute_id:key,...target,campaign_id:campaignId??undefined,visibility
+   }})
+   trace.confirmed(response)
+   if(error)throw error
+   if(!data?.result)throw Error('Resultado não confirmado.')
+   attributeCommands.current.delete(requestKey)
+   flushSync(()=>handleRoll({roll:data}));trace.rendered()
+  }catch(cause){handleRoll({error:cause.message})}
+  finally{attributeLock.current=false;setAttributeRolling('')}
+ }
  async function refreshInstances(fresh=false){const [column,id]=Object.entries(target)[0];setInstances(await createCharacterRepository(client).list('content_instances',column,id,{fresh}));setInstancesLoaded(true);if(fresh)setInventoryRefresh(value=>value+1)}
  function commitResource(key,delta,reason){writer.enqueueResource(key,delta,reason,instances)}
  async function setTokenSetting(field,value){
@@ -162,7 +189,7 @@ export default function CharacterSheet({row,table,client,editable,canAct=editabl
   {(error||view.error)&&<div className="notice notice-error" role="alert">{view.error||error}{conflict&&<p>Exporte o rascunho e recarregue para comparar antes de editar novamente.</p>}</div>}{message&&<div className="notice notice-success" role="status">{message}</div>}
   <nav className="sheet-region-nav" aria-label="Regiões da ficha">{[['identity','Personagem'],['skills','Perícias'],['content','Conteúdo']].map(([key,label])=><button type="button" key={key} onClick={()=>{const region=document.getElementById(`region-${key}`);region?.scrollIntoView({block:'start'});region?.focus({preventScroll:true})}}>{label}</button>)}</nav>
   <form id="character-sheet-form" ref={form} onSubmit={save}><div className="sheet-regions">
-   <div className="sheet-left" id="region-identity" tabIndex={-1}><div className="sheet-identity-top"><CharacterPortrait client={client} target={target} editable={editable} selectedId={s.modules.mesa_editor_v1?.portrait_asset_id} committedId={base.sheet_data.modules?.mesa_editor_v1?.portrait_asset_id} change={change}/><fieldset disabled={!editable}><IdentityPanel draft={draft} change={change} instances={instances}/></fieldset></div><fieldset disabled={!editable}><AttributePanel sheet={s} change={change} instances={instances} editable={editable}/></fieldset><ResourceTracker sheet={s} calculationKey={calculationKey} change={change} report={setError} instances={instances} onAction={commitResource} displayValues={optimistic} actionEnabled={canAct&&!view.error} configEditable={editable}/><fieldset disabled={!editable}><DefensePanel sheet={s} calculationKey={calculationKey} change={change} instances={instances}/></fieldset></div>
+   <div className="sheet-left" id="region-identity" tabIndex={-1}><div className="sheet-identity-top"><CharacterPortrait client={client} target={target} editable={editable} selectedId={s.modules.mesa_editor_v1?.portrait_asset_id} committedId={base.sheet_data.modules?.mesa_editor_v1?.portrait_asset_id} change={change}/><fieldset disabled={!editable}><IdentityPanel draft={draft} change={change} instances={instances}/></fieldset></div><AttributePanel sheet={s} change={change} instances={instances} editable={editable} onRoll={canAct?rollAttribute:undefined} rolling={attributeRolling} secret={attributeSecret} setSecret={campaignMaster?setAttributeSecret:undefined}/><ResourceTracker sheet={s} calculationKey={calculationKey} change={change} report={setError} instances={instances} onAction={commitResource} displayValues={optimistic} actionEnabled={canAct&&!view.error} configEditable={editable}/><fieldset disabled={!editable}><DefensePanel sheet={s} calculationKey={calculationKey} change={change} instances={instances}/></fieldset></div>
    <div className="sheet-center" id="region-skills" tabIndex={-1}><SkillsTable sheet={s} calculationKey={calculationKey} change={change} editable={editable} instances={instances} client={client} target={target} campaignId={campaignId} beforeRoll={()=>writer.dirty?writer.flush():undefined} onRoll={handleRoll}/></div>
    <div className="sheet-right" id="region-content" tabIndex={-1}><div className="sheet-tabs" role="tablist" aria-label="Conteúdo da ficha">{TABS.map(([key,label],i)=><button type="button" role="tab" id={`tab-${key}`} aria-controls={`panel-${key}`} aria-selected={tab===key} tabIndex={tab===key?0:-1} key={key} onClick={()=>setTab(key)} onKeyDown={e=>{let next;if(e.key==='ArrowRight')next=(i+1)%TABS.length;if(e.key==='ArrowLeft')next=(i+TABS.length-1)%TABS.length;if(e.key==='Home')next=0;if(e.key==='End')next=TABS.length-1;if(next!==undefined){e.preventDefault();setTab(TABS[next][0]);document.getElementById(`tab-${TABS[next][0]}`).focus()}}}>{label}</button>)}</div>
     {TABS.map(([key])=><div key={key} role="tabpanel" id={`panel-${key}`} aria-labelledby={`tab-${key}`} hidden={tab!==key}>

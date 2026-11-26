@@ -1,11 +1,14 @@
 import { parseDiceExpression,evaluateDice } from '../../../src/domain/dice/engine.js'
-import { effectiveAttribute,skillTotal } from '../../../src/domain/rules/character-calculations.js'
+import { effectiveAttribute } from '../../../src/domain/rules/character-calculations.js'
+import { attributeTestProfile,creatureSkillProfile,sheetSkillProfile } from '../../../src/domain/rules/test-profile.js'
+import { ATTRIBUTES } from '../../../src/domain/rules/registry.js'
 import { resolveAttackSkill } from '../../../src/domain/rules/attack-skills.js'
 import { resolveEffects,resolveDiceEffects } from '../../../src/domain/effects/engine.js'
 import { collectEffectSources,effectContext } from '../../../src/domain/effects/sources.js'
 import { validateDocument } from '../../../src/domain/contracts.js'
 import { findCombatAttack,isCriticalRoll,criticalDamageTerms } from '../../../src/domain/rules/combat-attacks.js'
-import {creatureDocument,creatureTestProfile,CREATURE_TESTS,validateCreature} from '../../../src/domain/rules/creature-sheet.js'
+import {creatureDocument,CREATURE_ATTRIBUTES,CREATURE_TESTS,validateCreature} from '../../../src/domain/rules/creature-sheet.js'
+import {startEncounter} from './start-encounter.js'
 
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const fail=(status,error,headers)=>new Response(JSON.stringify({error}),{status,headers})
@@ -31,8 +34,14 @@ export function createDiceHandler({admin,allowedOrigins=[],die,expiredCommand=as
    const actor=auth.user.id
    const authDone=performance.now()
    if(raw.length>8192)return fail(400,'Pedido muito grande.',headers)
-   const body=JSON.parse(raw),keys=Object.keys(body).sort()
-   if(keys.some(k=>!['command_id','type','character_id','campaign_character_id','campaign_id','visibility','skill_id','attack_id','expression','contexts','critical_attack_roll_id','include_damage','expected_revision'].includes(k))||!uuid.test(body.command_id)||!['manual','skill','attack','damage'].includes(body.type)||body.contexts!==undefined&&(!Array.isArray(body.contexts)||body.contexts.length>10||body.contexts.some(x=>typeof x!=='string'||x.length>100)))return fail(400,'Pedido inválido.',headers)
+   const body=JSON.parse(raw),keys=Object.keys(body)
+   if(body.type==='encounter_start'){
+    if(keys.some(key=>!['type','encounter_id','expected_revision'].includes(key))||!uuid.test(body.encounter_id)||!Number.isSafeInteger(body.expected_revision)||body.expected_revision<1)return fail(400,'Pedido inválido.',headers)
+    const outcome=await startEncounter({admin,actor,body,die})
+    return new Response(JSON.stringify(outcome.data??{error:outcome.error}),{status:outcome.status,headers})
+   }
+   if(keys.some(k=>!['command_id','type','character_id','campaign_character_id','campaign_id','visibility','skill_id','attack_id','attribute_id','expression','contexts','critical_attack_roll_id','include_damage','expected_revision'].includes(k))||!uuid.test(body.command_id)||!['manual','skill','attack','damage','attribute'].includes(body.type)||body.contexts!==undefined&&(!Array.isArray(body.contexts)||body.contexts.length>10||body.contexts.some(x=>typeof x!=='string'||x.length>100)))return fail(400,'Pedido inválido.',headers)
+   if(body.type==='attribute'?[body.expression,body.contexts,body.skill_id,body.attack_id].some(value=>value!==undefined)||typeof body.attribute_id!=='string':body.attribute_id!==undefined)return fail(400,'Teste de atributo inválido.',headers)
    if(body.critical_attack_roll_id!==undefined&&(body.type!=='damage'||!uuid.test(body.critical_attack_roll_id)))return fail(400,'Crítico inválido.',headers)
    if(body.include_damage!==undefined&&(body.type!=='attack'||body.include_damage!==true))return fail(400,'Ação de ataque inválida.',headers)
    const personal=body.character_id??null,campaignCharacter=body.campaign_character_id??null,campaign=body.campaign_id??null
@@ -79,7 +88,16 @@ export function createDiceHandler({admin,allowedOrigins=[],die,expiredCommand=as
    const readDone=performance.now()
    let expression,selection='all',bonus=0,name=body.type==='manual'?'Rolagem manual':row.name,details={},sources=sheet&&!isCreature?collectEffectSources(sheet,instances):[],selectedAttack=null
    if(body.type==='manual'){if(typeof body.expression!=='string'||body.skill_id||body.attack_id||personal||campaignCharacter)return fail(400,'Rolagem manual inválida.',headers);expression=parseDiceExpression(body.expression)}
-   if(isCreature){
+   if(body.type==='attribute'){
+    const key=body.attribute_id
+    const entry=ATTRIBUTES.find(([id,short])=>isCreature?short.toLowerCase()===key:id===key)
+    if(!entry||isCreature&&!CREATURE_ATTRIBUTES.includes(key))return fail(422,'Atributo indisponível.',headers)
+    const attribute=isCreature?creature.attributes[key]:effectiveAttribute(sheet,key,instances,true,sources)
+    try{({expression,selection}=attributeTestProfile(attribute,isCreature?100:20))}catch(cause){return fail(422,cause.message,headers)}
+    name=`${row.name} · Teste puro de ${entry[2]}`
+    details={attribute,attributeKey:key,revision:row.revision}
+   }
+   if(isCreature&&body.type!=='attribute'){
     if(!['skill','attack'].includes(body.type)||body.expression!==undefined||body.contexts!==undefined||body.include_damage!==undefined||body.critical_attack_roll_id!==undefined)return fail(400,'Ação de ameaça inválida.',headers)
     let config
     if(body.type==='skill'){
@@ -92,10 +110,9 @@ export function createDiceHandler({admin,allowedOrigins=[],die,expiredCommand=as
      name=config?.name
     }
     if(!config)return fail(422,'Teste de ameaça indisponível.',headers)
-    let profile;try{profile=creatureTestProfile(config,creature.attributes)}catch{return fail(422,'Configure os dados da ameaça antes de rolar.',headers)}
-    expression=[{kind:'dice',sign:1,count:profile.count,sides:profile.sides}]
-    selection=profile.selection;bonus=profile.bonus+profile.modifier
-    details={creature:true,attribute:profile.attribute?creature.attributes[profile.attribute]:null,attributeKey:profile.attribute||null,extraDice:profile.extraDice,fixedDice:config.dice,skill:body.type==='skill'?body.skill_id:null,attack:body.type==='attack'?(config.id??body.attack_id):null,skillBase:profile.bonus,manual:profile.modifier,revision:row.revision}
+    let profile;try{profile=creatureSkillProfile(creature,config)}catch{return fail(422,'Configure os dados da ameaça antes de rolar.',headers)}
+    ;({expression,selection,bonus}=profile)
+    details={creature:true,attribute:profile.attribute?creature.attributes[profile.attribute]:null,attributeKey:profile.attribute||null,extraDice:profile.extraDice,fixedDice:config.dice,skill:body.type==='skill'?body.skill_id:null,attack:body.type==='attack'?(config.id??body.attack_id):null,skillBase:profile.skillBase,manual:profile.modifier,revision:row.revision}
    }
    if(!isCreature&&(body.type==='skill'||body.type==='attack')){
     const skill=sheet.skills.find(x=>x.id===body.skill_id)
@@ -109,9 +126,9 @@ export function createDiceHandler({admin,allowedOrigins=[],die,expiredCommand=as
      if(!attackSkill.ok)return fail(422,attackSkill.reason,headers)
     }
     const contexts=attackSkill?[attackSkill.kind]:(body.contexts??[])
-    const attribute=effectiveAttribute(sheet,skill.attribute,instances,true,sources),calc=skillTotal(sheet,skill,contexts,instances,sources)
-    if(!Number.isInteger(attribute)||attribute<0||attribute>20)return fail(422,'Atributo inválido para a rolagem.',headers)
-    expression=[{kind:'dice',sign:1,count:attribute||2,sides:20}];selection=attribute===0?'lowest':'highest';bonus=calc.total;name=skill.name;details={attribute,skill:skill.id,training:calc.training,skillBase:skill.bonus,manual:calc.manual,penalty:skill.penalty,resolution:calc.resolution,revision:row.revision}
+    let profile;try{profile=sheetSkillProfile(sheet,skill,contexts,instances,sources)}catch(cause){return fail(422,cause.message,headers)}
+    const {attribute,calculation:calc}=profile
+    expression=profile.expression;selection=profile.selection;bonus=profile.bonus;name=skill.name;details={attribute,skill:skill.id,training:calc.training,skillBase:skill.bonus,manual:calc.manual,penalty:skill.penalty,resolution:calc.resolution,revision:row.revision}
     if(attackSkill){
      const kind=attackSkill.kind
      const attackCalc=resolveEffects({base:bonus,target:{kind:'attack',key:kind},rules:sheet.rules,sources,context:effectContext(sheet,{tags:[kind],triggers:[kind]})})

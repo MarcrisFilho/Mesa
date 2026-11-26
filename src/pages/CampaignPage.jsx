@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {useQuery} from '@tanstack/react-query'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams,useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ClipboardCopy, Plus, Shield } from 'lucide-react'
 import Shell from '../components/Shell'
 import { SectionHeading, Spinner, Tag } from '../components/UI'
@@ -11,6 +11,7 @@ import ImageUploadEditor from '../components/ImageUploadEditor'
 import PrivateImage from '../components/PrivateImage'
 import NarrativeNpcPanel from '../components/npcs/NarrativeNpcPanel'
 import FullNpcPanel from '../components/npcs/FullNpcPanel'
+import EncounterPlanner from '../components/encounters/EncounterPlanner'
 import {assetsById,invalidatePrivateAsset,latestAsset,peekLatestAsset} from '../lib/private-image-cache'
 import { calculateResource } from '../domain/rules/character-calculations'
 import {patchCampaignTeamVitals} from '../lib/campaign-character-links'
@@ -21,7 +22,7 @@ import {listenResourceActions} from '../lib/resource-events'
 import {uploadPrivateAsset} from '../lib/image-upload.js'
 import './campaign-center.css'
 
-const masterTabs = [['overview','Visão geral'],['characters','Personagens'],['entities','Criaturas'],['creations','Criações'],['history','Histórico'],['settings','Configurações']]
+const masterTabs = [['overview','Visão geral'],['combat','Combate'],['characters','Personagens'],['entities','Criaturas'],['creations','Criações'],['history','Histórico'],['settings','Configurações']]
 const playerTabs = [['overview','Visão geral'],['characters','Minha ficha'],['history','Histórico']]
 const statusLabel = { preparing:'Em preparação', active:'Em andamento', archived:'Arquivada', planned:'Planejada', completed:'Concluída', prepared:'Preparado', discovered:'Descoberta', revealed:'Revelada' }
 const result = async promise => { const {data,error}=await promise; if(error) throw error; return data }
@@ -48,7 +49,8 @@ export default function CampaignPage(){
  const {id}=useParams(),navigate=useNavigate(),{user,account}=useAuth()
  const loadGeneration=useRef(0),operationLock=useRef(false)
  const [campaign,setCampaign]=useState(null),[links,setLinks]=useState([]),[members,setMembers]=useState([])
- const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[tab,setTab]=useState('overview')
+ const [params]=useSearchParams()
+ const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[tab,setTab]=useState(params.get('aba')==='combate'&&['master','admin'].includes(account?.role)?'combat':'overview')
  const [edit,setEdit]=useState(null),[search,setSearch]=useState(''),[matches,setMatches]=useState([]),[recipient,setRecipient]=useState('')
  const [entityName,setEntityName]=useState(''),[entityKind,setEntityKind]=useState('creature'),[source,setSource]=useState('')
  const [note,setNote]=useState(''),[noteRevision,setNoteRevision]=useState(null)
@@ -56,6 +58,7 @@ export default function CampaignPage(){
  const isMaster=campaign?.owner_id===user.id&&['master','admin'].includes(account?.role)
  const scope=cacheScope(user,account)
  const campaignReady=campaign?.id===id,historyOpen=campaignReady&&tab==='history'
+ useEffect(()=>{if(campaignReady&&!isMaster&&tab==='combat')setTab('overview')},[campaignReady,isMaster,tab])
  const lastRead=useRef(0),noteSeeded=useRef(null)
  const entitiesQuery=useQuery({...campaignEntitiesQuery(supabase,scope,id),enabled:campaignReady&&tab==='characters'})
  const creaturesQuery=useQuery({...campaignLinksQuery(supabase,scope,id),enabled:campaignReady&&isMaster&&tab==='entities'})
@@ -67,7 +70,7 @@ export default function CampaignPage(){
  const actions=useCampaignPart(scope,id,'actions',()=>supabase.from('game_actions').select('id,campaign_character_id,resource_key,before_value,after_value,reason,created_at').eq('campaign_id',id).order('created_at',{ascending:false}).limit(100),historyOpen)
  const {rows:rolls,error:rollHistoryError}=useRollHistory(supabase,{campaignId:id,master:isMaster,enabled:historyOpen,limit:100})
  const partError=tab==='overview'?invites.error:tab==='characters'?entitiesQuery.error:tab==='entities'?creaturesQuery.error??models.error
-  :tab==='creations'?models.error:tab==='settings'?secret.error:events.error??actions.error
+  :tab==='creations'?models.error:tab==='settings'?secret.error:tab==='history'?events.error??actions.error:null
  const currentError=error||rollHistoryError||partError?.message
 
  useEffect(()=>{
@@ -128,7 +131,7 @@ export default function CampaignPage(){
    },100))
   }
   const refresh=()=>{clearTimeout(timer);timer=setTimeout(()=>{
-   void load(true).then(ok=>{if(alive&&ok){void activePart('events');void activePart('actions');void activePart('invites');void activePart('creation-cards')}})
+   void load(true).then(ok=>{if(alive&&ok){void activePart('events');void activePart('actions');void activePart('invites');void activePart('creation-cards');if(isMaster)void activePart('encounters')}})
   },200)}
   const channel=supabase.channel('mesa-campaign-'+id+'-'+user.id,{config:{postgres_changes_options:{wait:true}}})
    .on('postgres_changes',{event:'*',schema:'public',table:'campaign_events',filter:'campaign_id=eq.'+id},event=>{
@@ -145,7 +148,20 @@ export default function CampaignPage(){
      queryClient.setQueryData(cacheKey.campaignPart(scope,id,'entities'),rows=>patchCampaignTeamVitals(rows,event.new))
     }else void activePart('entities')
    })
-   .subscribe(status=>{if(alive&&status==='SUBSCRIBED'){if(subscribed)refresh();subscribed=true}})
+  if(isMaster)channel.on('postgres_changes',{event:'*',schema:'public',table:'campaign_encounters',filter:'campaign_id=eq.'+id},event=>{
+   if(!alive)return
+   const key=cacheKey.campaignPart(scope,id,'encounters'),status=queryClient.getQueryState(key),row=event.new
+   if(!status)return
+   if(status.fetchStatus==='fetching'||event.eventType==='INSERT'||row?.status==='prepared'){reconcileHistory('encounters');return}
+   queryClient.setQueryData(key,previous=>previous?.flatMap(item=>{
+    if(event.eventType==='DELETE'&&item.id===event.old?.id)return []
+    if(event.eventType==='UPDATE'&&item.id===row?.id&&Number(row.revision)>Number(item.revision)){
+     return [{...item,status:row.status,revision:row.revision,started_at:row.started_at,ended_at:row.ended_at}]
+    }
+    return [item]
+   }))
+  })
+  channel.subscribe(status=>{if(alive&&status==='SUBSCRIBED'){if(subscribed)refresh();subscribed=true}})
   function mergeHistory(name,row){
    const key=cacheKey.campaignPart(scope,id,name),state=queryClient.getQueryState(key)
    if(!state)return
@@ -160,7 +176,7 @@ export default function CampaignPage(){
   const focus=()=>{if(Date.now()-lastRead.current>=20_000)refresh()}
   window.addEventListener('focus',focus);window.addEventListener('online',refresh)
   return()=>{alive=false;clearTimeout(timer);for(const pending of historyTimers.values())clearTimeout(pending);stopActions();window.removeEventListener('focus',focus);window.removeEventListener('online',refresh);void supabase.removeChannel(channel)}
- },[campaignReady,id,user.id,load,scope])
+ },[campaignReady,id,user.id,isMaster,load,scope])
 
  const run=async(fn,message,refresh='base')=>{
   if(operationLock.current)return false
@@ -179,9 +195,12 @@ export default function CampaignPage(){
  const playerEntities=entities.filter(e=>e.kind==='player_character'&&members.some(m=>m.user_id===e.owner_id)),orphanEntities=entities.filter(e=>e.kind==='player_character'&&!members.some(m=>m.user_id===e.owner_id)),otherEntities=entities.filter(e=>e.kind==='creature'||e.kind==='other')
  const tabs=isMaster?masterTabs:playerTabs
  return <Shell mode={isMaster?'mestre':'jogador'}><Link className="back-link" to={`/app?modo=${isMaster?'mestre':'jogador'}`}><ArrowLeft size={16}/> Voltar ao painel</Link>{loading?<Spinner/>:!campaign?<div className="notice notice-error" role="alert">{error||'Campanha indisponível.'}<button className="btn btn-outline" onClick={()=>load()}>Tentar novamente</button></div>:<>
-  <div className="center-hero"><SectionHeading eyebrow={isMaster?'CENTRAL DO MESTRE':'CAMPANHA'} title={campaign.name} description={campaign.description||'Sem sinopse.'}/><Cover key={id} campaignId={id} campaign={campaign} master={isMaster}/></div>
+  {tab==='combat'&&isMaster?<div className="center-combat-hero"><SectionHeading eyebrow="CENTRAL DO MESTRE" title={campaign.name}/>
+   <Link className="btn btn-outline" to={`/campanhas/${id}/tabletop?aba=combate`}>Abrir Tabletop</Link></div>:
+   <div className="center-hero"><SectionHeading eyebrow={isMaster?'CENTRAL DO MESTRE':'CAMPANHA'} title={campaign.name} description={campaign.description||'Sem sinopse.'}/><Cover key={id} campaignId={id} campaign={campaign} master={isMaster}/></div>}
   {currentError&&<p className="notice notice-error" role="alert">{currentError}</p>}{notice&&<p className="notice notice-success" role="status">{notice}</p>}
   <nav className="center-tabs" aria-label="Áreas da campanha">{tabs.map(([key,label])=><button className={tab===key?'active':''} key={key} type="button" aria-current={tab===key?'page':undefined} onClick={()=>setTab(key)}>{label}</button>)}</nav>
+  {tab==='combat'&&isMaster&&<EncounterPlanner key={id} client={supabase} scope={scope} campaignId={id} userId={user.id} archived={campaign.status==='archived'}/>}
   {tab==='overview'&&<><div className="campaign-summary"><span>{members.length} participantes</span><span>{playerEntities.length} fichas</span><span>{otherEntities.filter(e=>e.kind==='creature').length} criaturas</span></div>{section('Participantes',members.length?<div className="entity-list">{members.map(m=><div className="entity-row" key={m.user_id}><div className="entity-info"><strong>{m.display_name}</strong><div className="entity-sub">Desde {shortDate(m.joined_at)}</div></div>{isMaster&&<button className="btn btn-outline" disabled={busy} onClick={()=>{if(window.confirm(`Remover a conta de ${m.display_name} da campanha? Esta ação é separada da remoção da ficha.`))run(()=>result(supabase.rpc('remove_campaign_member',{p_campaign:id,p_member:m.user_id,p_command:crypto.randomUUID()})),'Participante removido. A ficha pessoal foi preservada.')}}>Remover participante</button>}</div>)}</div>:<p className="panel-placeholder">Nenhum participante.</p>)}{isMaster&&section('Convites',<><div className="form-grid">{field('Buscar conta existente',search,setSearch,{minLength:2,placeholder:'Nome ou usuário'})}<label>Destinatário<select className="form-select" value={recipient} onChange={e=>setRecipient(e.target.value)}><option value="">Link geral</option>{matches.map(m=><option key={m.user_id} value={m.user_id}>{m.display_name} ({m.username})</option>)}</select></label></div><button className="btn btn-outline" disabled={search.trim().length<2||busy} onClick={()=>run(async()=>setMatches(await result(supabase.rpc('search_invitable_accounts',{p_campaign:id,p_prefix:search.trim()}))),'Busca concluída.','none')}>Buscar conta</button><div className="invites-list">{(invites.data??[]).map(v=><div className="invite-line" key={v.id}><div className="invite-line-body"><input className="form-control" aria-label="Link do convite" readOnly onFocus={e=>e.target.select()} value={inviteUrl(v.invite_code)}/><small>{v.recipient_id?'Direcionado':'Geral'} · {v.is_active?'Ativo':'Revogado'} · {v.uses}/{v.max_uses} usos · até {shortDate(v.expires_at)}</small></div><div className="btn-row"><button className="btn btn-outline" onClick={()=>navigator.clipboard.writeText(inviteUrl(v.invite_code)).then(()=>setNotice('Link copiado.')).catch(()=>setError('Selecione e copie o link manualmente.'))}><ClipboardCopy size={15}/> Copiar</button><button className="btn btn-outline" disabled={busy} onClick={()=>run(()=>result(supabase.from('campaign_invites').update({is_active:!v.is_active}).eq('id',v.id).select('id').single()),v.is_active?'Convite revogado.':'Convite reativado.','invites')}>{v.is_active?'Revogar':'Reativar'}</button></div></div>)}</div></>,<button className="btn btn-accent" disabled={busy||campaign.status==='archived'} onClick={invite}><Plus size={15}/> Gerar convite</button>)}</>}
   {tab==='characters'&&<>{section(isMaster?'Personagens dos jogadores':'Minha ficha',playerEntities.length?<div className="entity-list">{playerEntities.map(e=><div className="entity-row" key={e.id}><div className="entity-info"><strong>{e.name}</strong><div className="entity-sub">{e.link_error??members.find(m=>m.user_id===e.owner_id)?.display_name} · {e.link_state==='legacy'?'Cópia antiga · reconciliação pendente':e.sheet_data?.identity?.class?.label??'Classe não informada'} · NEX {e.sheet_data?.identity?.nex??'—'}</div><div className="center-resources">{[['pv','PV'],['pe','PE'],['sanidade','SAN']].map(([k,label])=><span key={k} className={`resource-${k}`}>{label} {manualResource(e.sheet_data?.resources?.[k]?.current)??'—'}/{manualResource(resourceMax(e.sheet_data,k))??'—'}</span>)}</div></div><Link className="btn btn-outline" to={`/campanhas/${id}/fichas/${e.id}`}>Abrir ficha</Link>{isMaster&&<button className="btn btn-outline" disabled={busy||e.link_state!=='live'} title={e.link_state!=='live'?'Reconcilie a cópia antes de remover':''} onClick={()=>{if(window.confirm(`Remover ${e.name} desta campanha? A ficha pessoal e as imagens serão preservadas.`))run(()=>result(supabase.rpc('unlink_campaign_character',{p_link:e.id})),'Ficha desvinculada da campanha.')}}>Remover da campanha</button>}</div>)}</div>:<p className="panel-placeholder">Nenhuma ficha vinculada. O jogador escolhe uma ficha pessoal ao aceitar o convite.</p>)}{isMaster&&orphanEntities.length>0&&section('Cópias preservadas para revisão',<div className="entity-list">{orphanEntities.map(e=><div className="entity-row" key={e.id}><div className="entity-info"><strong>{e.name}</strong><div className="entity-sub">Participante removido ou vínculo inconsistente · dados preservados</div></div><Link className="btn btn-outline" to={`/campanhas/${id}/fichas/${e.id}`}>Analisar cópia</Link></div>)}</div>)}</>}
   {tab==='characters'&&isMaster&&<><div className="btn-row center-actions"><button type="button" className="btn btn-accent" onClick={()=>{setNpcOpen(true);setCreateNpcRequest(value=>value+1)}}>Criar NPC simples</button></div><NarrativeNpcPanel campaignId={id} open={npcOpen} setOpen={setNpcOpen} createRequest={createNpcRequest}/><FullNpcPanel campaignId={id} rows={entities.filter(e=>e.kind==='npc')} onChanged={()=>load(true)}/></>}
@@ -208,6 +227,5 @@ function ClueAttachment({row,busy,run,save}){
  </div>
 }
 function ClueImage({assetId}){const {user}=useAuth(),[asset,setAsset]=useState(null);useEffect(()=>{let alive=true;void assetsById(supabase,user.id,[assetId]).then(rows=>{if(alive)setAsset(rows[assetId])}).catch(()=>{if(alive)setAsset(null)});return()=>{alive=false}},[assetId,user.id]);return <PrivateImage asset={asset?.id===assetId?asset:null} className="center-clue-image" loading="lazy" alt="Imagem da pista revelada"/>}
-function InitiativeRoll({row,rolls,busy,run}){const [selected,setSelected]=useState(''),available=rolls.filter(r=>r.campaign_character_id===row.campaign_character_id&&r.action_type==='skill'&&r.result?.details?.skill==='iniciativa');if(!row.campaign_character_id||!available.length)return null;return <div className="center-roll"><select aria-label={`Rolagem de iniciativa de ${row.display_name}`} value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Selecionar rolagem de Iniciativa</option>{available.map(r=><option key={r.id} value={r.id}>{shortDate(r.created_at)} · {r.result.total}</option>)}</select><button className="btn btn-outline" disabled={busy||!selected} onClick={()=>run(()=>result(supabase.rpc('set_encounter_initiative',{p_participant:row.id,p_roll:selected,p_manual:null,p_revision:row.revision,p_command:crypto.randomUUID()})),'Rolagem vinculada à iniciativa.')}>Usar rolagem</button></div>}
 function EntitySecret({entityId}){const [row,setRow]=useState(null),[notes,setNotes]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState('');useEffect(()=>{let alive=true;result(supabase.from('entity_secrets').select('*').eq('campaign_character_id',entityId).maybeSingle()).then(data=>{if(alive){setRow(data);setNotes(data?.notes??'');setLoading(false)}}).catch(e=>{if(alive){setError(errorMessage(e));setLoading(false)}});return()=>{alive=false}},[entityId]);async function save(){setBusy(true);setError('');setNotice('');try{let saved;if(row){saved=await result(supabase.from('entity_secrets').update({notes}).eq('id',row.id).eq('revision',row.revision).select('*').maybeSingle());if(!saved)throw new Error('Segredo alterado em outra sessão. Recarregue antes de salvar.')}else saved=await result(supabase.from('entity_secrets').insert({campaign_character_id:entityId,notes}).select('*').single());setRow(saved);setNotice('Segredo confirmado pelo banco.')}catch(e){setError(errorMessage(e))}finally{setBusy(false)}}return <details className="center-entity-secret"><summary>Segredo do mestre</summary><textarea className="form-control" rows={3} maxLength={20000} value={notes} onChange={e=>setNotes(e.target.value)} aria-label="Informação privada da entidade"/><button className="btn btn-outline" disabled={busy||loading||Boolean(error)} onClick={save}>Salvar segredo</button>{error&&<small role="alert">{error}</small>}{notice&&<small role="status">{notice}</small>}</details>}
 function CampaignHistory({events,actions,rolls,entities}){const [filter,setFilter]=useState('all'),[page,setPage]=useState(0),all=[...events.map(e=>({id:`event-${e.id}`,type:'event',at:e.created_at,title:e.event_type.replaceAll('_',' '),detail:e.payload?.title??e.payload?.value??''})),...actions.map(a=>({id:`action-${a.id}`,type:'action',at:a.created_at,title:`${entities.find(e=>e.id===a.campaign_character_id)?.name??'Ficha'} · ${a.resource_key.toUpperCase()}`,detail:`${a.before_value} → ${a.after_value}${a.reason?` · ${a.reason}`:''}`})),...rolls.map(r=>({id:`roll-${r.id}`,type:'roll',at:r.created_at,title:`Rolagem · ${r.name}`,detail:`Total ${r.result?.total??'—'}${r.visibility==='master'?' · oculta':''}`}))].filter(x=>filter==='all'||x.type===filter).sort((a,b)=>new Date(b.at)-new Date(a.at));return <><label>Filtrar<select className="form-select center-select" value={filter} onChange={e=>{setFilter(e.target.value);setPage(0)}}><option value="all">Todos</option><option value="event">Eventos</option><option value="action">Recursos</option><option value="roll">Rolagens</option></select></label>{all.length?<><div className="entity-list">{all.slice(page*20,page*20+20).map(e=><div className="entity-row" key={e.id}><div className="entity-info"><strong>{e.title}</strong><div className="entity-sub">{shortDate(e.at)} · {e.detail}</div></div></div>)}</div><div className="btn-row center-actions"><button className="btn btn-outline" disabled={page===0} onClick={()=>setPage(p=>p-1)}>Anterior</button><span>Página {page+1}</span><button className="btn btn-outline" disabled={(page+1)*20>=all.length} onClick={()=>setPage(p=>p+1)}>Próxima</button></div></>:<p className="panel-placeholder">Nenhum registro disponível.</p>}</>}

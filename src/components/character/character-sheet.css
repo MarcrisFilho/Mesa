@@ -30,6 +30,11 @@
 .attribute-wheel{position:relative;width:100%;aspect-ratio:1/1}
 .attribute-wheel img{display:block;width:100%;height:100%;object-fit:contain;user-select:none}
 .attribute-wheel-value{position:absolute;transform:translate(-50%,-50%);color:#fff;font-family:Inter,Arial,sans-serif;font-size:clamp(16px,7cqw,28px);font-weight:700;line-height:1;font-variant-numeric:tabular-nums;text-align:center;min-width:1.5em;text-shadow:0 1px 3px #000}
+button.attribute-wheel-value{padding:.12em .16em;border:0;border-radius:50%;background:transparent;cursor:pointer;transition:background .15s,box-shadow .15s}
+button.attribute-wheel-value:disabled{cursor:default}
+button.attribute-wheel-value:hover:not(:disabled),button.attribute-wheel-value[aria-busy=true]{background:#bc9e6840;box-shadow:0 0 12px #d9bc7659}
+button.attribute-wheel-value:active:not(:disabled){background:#bc9e6870}
+button.attribute-wheel-value:focus-visible{outline:1px solid #e2bf82;outline-offset:2px}
 .attribute-wheel-agility{left:50%;top:18%}.attribute-wheel-strength{left:19%;top:40%}.attribute-wheel-intellect{left:81.5%;top:40%}.attribute-wheel-presence{left:27%;top:76%}.attribute-wheel-vigor{left:72%;top:76%}
 .attributes-panel .attribute-wheel-settings{position:absolute;top:2%;right:2%;z-index:3;border:0;margin:0;padding:0}
 .attribute-wheel-settings>summary{list-style:none;display:grid;place-items:center;width:38px;height:38px;padding:0;color:#aeb4bd99;background:transparent;border:0;border-radius:5px;cursor:pointer}

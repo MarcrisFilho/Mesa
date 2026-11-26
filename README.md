@@ -70,3 +70,13 @@ A Central reúne participantes, fichas vinculadas, NPCs, criaturas, sessões, pi
 ## Exclusão definitiva de campanhas
 
 Após a Etapa 11, a exclusão de campanhas com dados preserva cada ficha de jogador como nova ficha pessoal e remove os registros e arquivos exclusivos em fases retomáveis. Veja [EXCLUSAO_CAMPANHAS.md](docs/EXCLUSAO_CAMPANHAS.md) para o plano, limites e implantação manual. O proprietário informou posteriormente que as migrações 1–11 e as Edge Functions anteriores já foram aplicadas; esta correção incremental permanece apenas local até implantação e homologação próprias.
+
+## Combate V2
+
+Planeje encontros em **Central do Mestre → Combate** e execute-os em **Tabletop → Combate**. O encontro aceita 2 a 4 equipes. Preencha todas antes de iniciar. Personagens com vínculos legados precisam ser reconciliados para entrar no catálogo. NPCs e criaturas têm compartilhamento individual no editor. A ocultação do token vinculado também protege o participante durante a sessão.
+
+- `campaign_encounters` guarda o encontro, estado, revisão e datas. `encounter_teams` guarda as equipes. `encounter_participants` referencia as fichas originais, guarda as iniciativas e pode vincular um token existente. As criaturas guardam PV e condições por ocorrência, sem copiar a ficha ou o retrato. Os registros anteriores continuam disponíveis para consulta pela Central.
+- As gravações passam por RPCs restritas ao mestre. O índice parcial e a reserva temporária de início impedem encontros e rolagens concorrentes. A Edge Function usa a regra da ficha e persiste os dados rolados em lote. As iniciativas digitadas pelo mestre são salvas enquanto ele preenche a ordem.
+- Jogadores acompanham uma projeção com participantes autorizados. Retratos seguem as políticas de Storage do MESA. O Tabletop recebe atualizações de ciclo de vida e de cartões em um canal por campanha. PV, PE e SAN de personagens vinculados vêm de `tabletop_team_status`. Os valores recebidos atualizam os cartões diretamente. Uma reconexão confere o estado no servidor.
+
+Para publicar manualmente, confirme que as migrações anteriores, até `20261206120000_media_maintenance_rpc.sql`, estão aplicadas no projeto de destino. Execute [20261207120000_encounter_combat_v2.sql](supabase/migrations/20261207120000_encounter_combat_v2.sql) no SQL Editor do Supabase. Depois publique `dice-roll` com `supabase functions deploy dice-roll --project-ref <ref-do-projeto>`. Publique o frontend por último.
