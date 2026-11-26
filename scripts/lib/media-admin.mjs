@@ -64,7 +64,16 @@ export function supabaseMediaAdapter(client){
    const {error}=await storage.upload(safePath(path),bytes,{contentType:'image/webp',upsert:false,cacheControl:'3600'})
    if(error)throw Error('Envio não confirmado. Retome para verificar se o destino já existe.')
   },
-  async compareAndSet(before,patch){
+  async compareAndSet(before,patch,destination){
+   if(destination){
+    const {data,error}=await client.rpc('replace_media_asset_file_v1',{
+     p_expected:before,p_destination:safePath(destination),p_mime:patch.mime_type,p_bytes:patch.byte_size
+    }).single()
+    if(error?.code==='PGRST202')throw Error('RPC de manutenção indisponível. Verifique a migração 20261206120000.')
+    if(error||!data)throw Error('RPC não confirmou a atualização do catálogo'+
+     (/^[A-Z0-9]{5,8}$/.test(error?.code??'')?` (${error.code})`:'')+'. Consulte status antes de retomar.')
+    return data
+   }
    let request=client.from('media_assets').update(patch)
    for(const key of Object.keys(before))request=before[key]===null?request.is(key,null):request.eq(key,before[key])
    const {data,error}=await request.select(assetColumns).maybeSingle()

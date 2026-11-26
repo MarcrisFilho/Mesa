@@ -21,7 +21,7 @@ test('capas, transformações e exclusão completa mantêm permissões e recurso
    create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
    grant usage on schema auth to authenticated;grant execute on function auth.uid() to authenticated;
    create schema storage;create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
-   create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text references storage.buckets(id),name text,unique(bucket_id,name));
+   create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text references storage.buckets(id),name text,metadata jsonb,unique(bucket_id,name));
    alter table storage.objects enable row level security;grant usage on schema storage to authenticated,anon;
    grant select,insert,update,delete on storage.objects to authenticated,anon;create publication supabase_realtime;`)
   for(const name of (await readdir(migrations)).filter(name=>name.endsWith('.sql')&&name<target).sort())await migrate(name)
@@ -44,15 +44,16 @@ test('capas, transformações e exclusão completa mantêm permissões e recurso
   const legacy=await one('select * from public.tabletop_tokens where id=$1',[free.id])
   assert.deepEqual([Number(legacy.x),Number(legacy.y),Number(legacy.size),Number(legacy.rotation),legacy.flipped],[.2,.7,1.25,0,false])
 
-  const asset=async(campaign,slot)=>{
-   const row=await one("insert into public.media_assets(campaign_id,slot,visibility,mime_type,byte_size) values($1,$2,'private','image/png',12) returning *",[campaign,slot])
-   await query("insert into storage.objects(bucket_id,name) values('mesa-images',$1)",[row.object_path])
+  const storeImage=(path,mimetype,size)=>query("insert into storage.objects(bucket_id,name,metadata) values('mesa-images',$1,$2)",[path,{mimetype,size}])
+  const asset=async(campaign,slot,bytes=12)=>{
+   const row=await one("insert into public.media_assets(campaign_id,slot,visibility,mime_type,byte_size) values($1,$2,'private','image/png',$3) returning *",[campaign,slot,bytes])
+   await storeImage(row.object_path,row.mime_type,row.byte_size)
    return row
   }
   await as(4)
   const foreignCover=await asset(otherMesa,'scene_cover')
   await as(1)
-  const firstCover=await asset(mesa,'scene_cover'),cover=await asset(mesa,'scene_cover'),map=await asset(mesa,'image')
+  const firstCover=await asset(mesa,'scene_cover'),cover=await asset(mesa,'scene_cover'),map=await asset(mesa,'image',90000)
   const sharedMap=await asset(mesa,'image'),libraryToken=await asset(mesa,'token')
   await assert.rejects(query('update public.tabletop_scenes set cover_asset_id=$1 where id=$2',[foreignCover.id,active.id]),/Cover asset/)
   await assert.rejects(query('update public.tabletop_scenes set cover_asset_id=$1 where id=$2',[map.id,active.id]),/Cover asset/)
@@ -100,23 +101,68 @@ test('capas, transformações e exclusão completa mantêm permissões e recurso
   // Manutenção de acervo: o caminho gerado muda com o MIME e conserva a mesma linha e as FKs.
   const nextPath=map.object_path.replace(/\.png$/,'.webp')
   await reset()
+  await migrate('20261206120000_media_maintenance_rpc.sql')
   const sceneBefore=await one('select id,map_asset_id,width,height,revision from public.tabletop_scenes where id=$1',[active.id])
-  await query("insert into storage.objects(bucket_id,name) values('mesa-images',$1)",[nextPath])
+  const tokensBefore=(await query('select * from public.tabletop_tokens where scene_id=$1 order by id',[active.id])).rows
+  // PostgREST sends the full timestamp as text, whereas JS Date truncates microseconds.
+  const {created_at}=await one("select to_jsonb(a)->>'created_at' as created_at from public.media_assets a where id=$1",[map.id])
+  const expected=({bucket_id,thumbnail_data,...row})=>({...row,created_at})
+  const replace=(from,destination=nextPath,mime='image/webp',size=16000)=>
+   one('select a.* from public.replace_media_asset_file_v1($1,$2,$3,$4) a',[expected(from),destination,mime,size])
+  const denied={code:'42501'}
+  for(const actor of [1,2]){
+   await as(actor)
+   await assert.rejects(replace(map),denied)
+  }
+  await db.exec('reset role;set role anon')
+  await assert.rejects(replace(map),denied)
+  await db.exec('reset role;set role service_role')
+  await assert.rejects(query("update public.media_assets set mime_type='image/webp',byte_size=16000 where id=$1",[map.id]),denied)
+  await assert.rejects(replace(map),/Media object missing/)
+  await reset()
+  await storeImage(nextPath,'image/webp',16000)
+  await query('insert into private.tabletop_image_cleanup(object_path,campaign_id,owner_id) values($1,$2,$3)',[nextPath,mesa,id(1)])
+  await db.exec('set role service_role')
+  await assert.rejects(replace(map),/referenced or queued/)
+  await reset()
+  await query('delete from private.tabletop_image_cleanup where object_path=$1',[nextPath])
+  await query(`insert into public.legacy_character_backups
+   (link_id,campaign_id,owner_id,original_id,original_row,copied_row,original_instances,copied_instances,
+    original_claims,copied_claims,original_assets,copied_assets,original_progression,copied_progression,decision,confirmed_by)
+   values($1,$2,$3,$4,'{}','{}','[]','[]','[]','[]',$5,'[]','[]','[]','preserve_original',$3)`,
+  [id(21),mesa,id(2),id(20),JSON.stringify([{object_path:map.object_path}])])
+  await db.exec('set role service_role')
+  await assert.rejects(replace(map),/referenced or queued/)
+  await reset()
+  await query('delete from public.legacy_character_backups where link_id=$1',[id(21)])
   await as(2)
   assert.equal((await one('select name from storage.objects where name=$1',[map.object_path])).name,map.object_path)
   assert.equal(await one('select name from storage.objects where name=$1',[nextPath]),undefined)
   await assert.rejects(query("update public.media_assets set mime_type='image/webp' where id=$1",[map.id]),/permission denied/)
-  await reset()
-  const promoted=await one("update public.media_assets set mime_type='image/webp',byte_size=9 where id=$1 and object_path=$2 returning *",[map.id,map.object_path])
+  await db.exec('reset role;set role service_role')
+  await assert.rejects(replace({...map,byte_size:89999}),/catalog state changed/)
+  await assert.rejects(replace({...map,object_path:nextPath}),/catalog state changed/)
+  await assert.rejects(replace({...map,id:id(999)}),/catalog state changed/)
+  await assert.rejects(replace(map,map.object_path),/Invalid media maintenance transition/)
+  await assert.rejects(replace(map,nextPath,'image/jpeg'),/Invalid media maintenance transition/)
+  await assert.rejects(replace(map,nextPath,'image/webp',16001),/Media object missing or metadata changed/)
+  const promoted=await replace(map)
   assert.deepEqual([promoted.id,promoted.object_path,promoted.uploaded_by,promoted.visibility,promoted.campaign_id],[map.id,nextPath,map.uploaded_by,map.visibility,map.campaign_id])
+  assert.deepEqual([promoted.mime_type,promoted.byte_size],['image/webp',16000])
+  await assert.rejects(replace(map),/catalog state changed/)
+  await reset()
   assert.deepEqual(await one('select id,map_asset_id,width,height,revision from public.tabletop_scenes where id=$1',[active.id]),sceneBefore)
+  assert.deepEqual((await query('select * from public.tabletop_tokens where scene_id=$1 order by id',[active.id])).rows,tokensBefore)
+  await as(1)
+  assert.equal((await one('select name from storage.objects where name=$1',[nextPath])).name,nextPath)
   await as(2)
   assert.equal((await one('select name from storage.objects where name=$1',[nextPath])).name,nextPath)
   assert.equal(await one('select name from storage.objects where name=$1',[map.object_path]),undefined)
   await as(4)
   assert.equal(await one('select name from storage.objects where name=$1',[nextPath]),undefined)
+  await db.exec('reset role;set role service_role')
+  assert.deepEqual(await replace(promoted,map.object_path,map.mime_type,map.byte_size),map)
   await reset()
-  assert.equal((await one("update public.media_assets set mime_type='image/png',byte_size=12 where id=$1 and object_path=$2 returning object_path",[map.id,nextPath])).object_path,map.object_path)
   assert.equal((await one('select count(*)::int n from storage.objects where name=any($1)',[[map.object_path,nextPath]])).n,2)
   await as(2)
   assert.equal((await one('select name from storage.objects where name=$1',[map.object_path])).name,map.object_path)

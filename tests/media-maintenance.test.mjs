@@ -4,6 +4,7 @@ import {mkdtemp,readFile,writeFile,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {describeInventory} from '../scripts/lib/media-inventory.mjs'
+import {supabaseMediaAdapter} from '../scripts/lib/media-admin.mjs'
 import {checkPlan,coverageSql,executeMaintenance,sha256,thumbnailRollbackSql} from '../scripts/lib/media-operation.mjs'
 
 const id=number=>`00000000-0000-4000-8000-${String(number).padStart(12,'0')}`
@@ -44,8 +45,9 @@ async function fixture(t){
  let row={...asset,thumbnail_data:null},writes=0,uploads=0,uploadFault=false,catalogFault=false
  const adapter={async assertPrivate(){},async getAsset(){return {...row}},async read(key){return storage.get(key)??null},
   async upload(key,bytes){assert(!storage.has(key));uploads++;storage.set(key,bytes);if(uploadFault)throw Error('resposta do upload perdida')},
-  async compareAndSet(before,patch){for(const [key,value] of Object.entries(before))assert.equal(row[key],value)
+  async compareAndSet(before,patch,destination){for(const [key,value] of Object.entries(before))assert.equal(row[key],value)
    writes++;row={...row,...patch,object_path:path(2,(patch.mime_type??row.mime_type)==='image/webp'?'webp':'png')}
+   if(patch.mime_type)assert.equal(destination,row.object_path)
    if(catalogFault)throw Error('resposta do catálogo perdida')
    return {...row}
   }}
@@ -80,6 +82,19 @@ test('destino preexistente e conflito de referências deixam o catálogo e o ori
  await assert.rejects(f.run(),/destino já existe fora deste plano/)
  assert.deepEqual([f.reads().uploads,f.reads().writes,f.reads().row.object_path],[0,0,asset.object_path])
  assert.throws(()=>checkPlan({...f.plan,replacement:{...f.plan.replacement,path:asset.object_path}}),/caminho novo/)
+})
+
+test('adaptador usa somente RPC para a troca de arquivo e envia o estado e o destino aprovados',async()=>{
+ const destination=path(2,'webp'),promoted={...asset,object_path:destination,mime_type:'image/webp',byte_size:16000}
+ const responses=[{data:promoted,error:null},{data:null,error:{code:'PGRST202'}}]
+ const adapter=supabaseMediaAdapter({storage:{from:()=>({})},rpc(name,params){
+  assert.equal(name,'replace_media_asset_file_v1')
+  assert.deepEqual(params,{p_expected:asset,p_destination:destination,p_mime:'image/webp',p_bytes:16000})
+  return {single:async()=>responses.shift()}
+ }})
+ const patch={mime_type:'image/webp',byte_size:16000}
+ assert.deepEqual(await adapter.compareAndSet(asset,patch,destination),promoted)
+ await assert.rejects(adapter.compareAndSet(asset,patch,destination),/20261206120000/)
 })
 
 test('miniatura é CAS de nulo, não envia imagem e oferece SQL de reversão vinculado ao hash',async t=>{

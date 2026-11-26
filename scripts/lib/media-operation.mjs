@@ -84,7 +84,7 @@ export async function executeMaintenance({adapter,plan,folder,change,rollback=fa
    const references=await verifyReferences(current,plan.asset.object_path)
    await verifyBackup(folder,plan,history,digest)
    await note('rollback-iniciado',{references})
-   const restored=await adapter.compareAndSet(view(current),{mime_type:plan.asset.mime_type,byte_size:plan.asset.byte_size})
+   const restored=await adapter.compareAndSet(view(current),{mime_type:plan.asset.mime_type,byte_size:plan.asset.byte_size},plan.asset.object_path)
    if(!same(plan.asset,restored))throw Error('Restauro não confirmado. Execute status ou retome o rollback.')
    await note('rollback-confirmado');return {status:'original restaurado',path:restored.object_path}
   }
@@ -106,7 +106,7 @@ export async function executeMaintenance({adapter,plan,folder,change,rollback=fa
   }
   if(!matchesProof(staged,plan.replacement))throw Error('Hash do WebP no Storage diverge. O ponteiro permanece no original.')
   await note('objeto-verificado');await note('catalogo-iniciado')
-  const updated=await adapter.compareAndSet(view(current),{mime_type:'image/webp',byte_size:plan.replacement.bytes})
+  const updated=await adapter.compareAndSet(view(current),{mime_type:'image/webp',byte_size:plan.replacement.bytes},plan.replacement.path)
   if(!same(shapeAfter(plan),updated))throw Error('Substituição não confirmada. Retome o mesmo plano.')
   await note('substituicao-confirmada');return {status:'WebP ativo',path:updated.object_path}
  }
