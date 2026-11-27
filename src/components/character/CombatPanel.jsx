@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import DiceGlyph from './DiceGlyph.jsx'
-import { Hand, Sword, Plus, Settings2, Swords, Trash2 } from 'lucide-react'
+import WeaponIcon from './WeaponIcon.jsx'
+import { Plus, Settings2, Swords, Trash2 } from 'lucide-react'
 import { attackSkillId, combatAttacks, findCombatAttack } from '../../domain/rules/combat-attacks.js'
 import { collectEffectSources, effectContext } from '../../domain/effects/sources.js'
 import { resolveEffects } from '../../domain/effects/engine.js'
@@ -12,6 +13,8 @@ const damageLabel = attack => attack.damage?.map(d => `${d.count}d${d.sides}${d.
 
 export default function CombatPanel({ sheet, calculationKey=sheet, change, instances = [], client, target, campaignId, beforeRoll, onRoll }) {
  const attacks = useMemo(()=>[...combatAttacks(sheet, instances), ...(sheet.combat.attacks ?? []).map(attack => findCombatAttack(sheet, instances, attack.id))],[calculationKey])
+ const snapshots=useMemo(()=>new Map(instances.filter(row=>row?.data?.snapshot?.type==='weapon')
+  .map(row=>[row.id,row.data.snapshot])),[instances])
  const sources=useMemo(()=>collectEffectSources(sheet,instances),[calculationKey])
  const modifiers=useMemo(()=>Object.fromEntries(attacks.map(attack=>{
   const attackContext=effectContext(sheet,{tags:attack.kind?[attack.kind]:[],triggers:attack.kind?[attack.kind]:[]})
@@ -50,7 +53,7 @@ export default function CombatPanel({ sheet, calculationKey=sheet, change, insta
   <div className="section-heading-inline"><h3>Ataques</h3><button type="button" className="icon-action" title="Adicionar ataque personalizado" aria-label="Adicionar ataque personalizado" onClick={()=>change(d=>{(d.sheet_data.combat.attacks??=[]).push({id:`attack_${crypto.randomUUID().replaceAll('-','')}`,name:'Novo ataque'})})}><Plus size={17}/></button></div>{attacks.map(attack => {
    const skillId = attackSkillId(sheet, attack), legacyIndex = attack.source === 'legacy' ? sheet.combat.attacks.findIndex(value => value.id === attack.id) : -1
    const hit=modifiers[attack.id]?.hit??0,damageBonus=modifiers[attack.id]?.damage??0
-   return <div className="sheet-entry attack-entry" key={attack.id}><div className="attack-row"><div className="attack-emblem" aria-hidden="true">{attack.source==='unarmed'?<Hand size={36}/>:<Sword size={36}/>}</div><div className="attack-identity"><strong>{attack.source==='unarmed'?'Ataque Desarmado':attack.name}</strong><small>{attack.kind==='melee'?'Corpo a corpo':attack.kind==='ranged'?'À distância':'Personalizado'}{attack.damage_type&&` · ${attack.damage_type}`}{attack.range&&` · ${attack.range}`}</small></div><div className="attack-stat"><small>Dano</small><strong>{damageLabel(attack)}</strong></div><div className="attack-stat"><small>Crítico</small><strong>{attack.critical?`${attack.critical.threshold} / ×${attack.critical.multiplier}`:'—'}</strong></div>
+   return <div className="sheet-entry attack-entry" key={attack.id}><div className="attack-row"><div className="attack-emblem" aria-hidden="true"><WeaponIcon attack={attack} snapshot={snapshots.get(attack.instanceId)}/></div><div className="attack-identity"><strong>{attack.source==='unarmed'?'Ataque Desarmado':attack.name}</strong><small>{attack.kind==='melee'?'Corpo a corpo':attack.kind==='ranged'?'À distância':'Personalizado'}{attack.damage_type&&` · ${attack.damage_type}`}{attack.range&&` · ${attack.range}`}</small></div><div className="attack-stat"><small>Dano</small><strong>{damageLabel(attack)}</strong></div><div className="attack-stat"><small>Crítico</small><strong>{attack.critical?`${attack.critical.threshold} / ×${attack.critical.multiplier}`:'—'}</strong></div>
     <button type="button" className={`attack-button attack-hit dice-action ${rolling === `attack:${attack.id}` ? 'is-rolling' : ''}`} title="Rolar ataque e dano" aria-label={`Rolar ataque e dano de ${attack.name}`} disabled={Boolean(rolling) || !attack.kind || !skillId || !attack.damage?.length} onClick={() => roll('attack', attack)}><DiceGlyph sides={20} size={17}/> Atacar</button>
     <button type="button" className={`attack-button attack-damage ${rolling === `damage:${attack.id}` ? 'is-rolling' : ''}`} title="Rolar dano avulso" aria-label={`Rolar dano avulso de ${attack.name}`} disabled={Boolean(rolling) || !attack.kind || !attack.damage?.length} onClick={() => roll('damage', attack)}><Swords size={17}/> Dano</button></div>
     {(hit!==0||damageBonus!==0)&&<p className="hint">Acerto {hit>=0?'+':''}{hit} · Dano {damageBonus>=0?'+':''}{damageBonus}</p>}

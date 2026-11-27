@@ -5,8 +5,8 @@ import { officialOriginId } from './official-origin.js'
 const dicePattern = /^(\d{1,3})d(\d{1,4})([+-]\d+)?$/i
 const DISPARO_IDS=new Set(['arco','besta','arco_composto','balestra'])
 const FOGO_IDS=new Set(['pistola','revolver','fuzil_de_caca','submetralhadora','espingarda','fuzil_de_assalto','fuzil_de_precisao','metralhadora'])
-const catalogOf = snapshot => {
- try { return JSON.parse(snapshot.mechanics?.extensions?.catalog_json ?? 'null') }
+export const catalogOf = snapshot => {
+ try { return JSON.parse(snapshot?.mechanics?.extensions?.catalog_json ?? 'null') }
  catch { return null }
 }
 const diceFrom = value => {
