@@ -196,6 +196,32 @@
 .encounter-card-conditions li{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;padding:1px 3px;
  border-radius:3px;background:#34261c;color:#edd1aa;font:clamp(9px,5.3cqi,10px)/1.2 var(--mesa-font)}
 .encounter-card[data-state=down] .encounter-card-conditions li{background:#512e29;color:#f5c8b9}
+.encounter-teams[data-fit]> .encounter-team>ul{display:flex;flex-wrap:wrap;justify-content:center;--card-gap:7px;gap:var(--card-gap)}
+.encounter-teams[data-fit] .encounter-card{
+ flex:1 1 calc((100% + var(--card-gap))/var(--card-columns) - var(--card-gap) - .01px);
+ max-width:var(--card-limit)
+}
+.encounter-teams[data-fit] .encounter-card-content{
+ --card-photo:min(clamp(40px,24cqi,122px),max(40px,calc(var(--card-height)*.49)));
+ --card-action:min(clamp(19px,9cqi,33px),calc((var(--card-photo) - 2px)/2));
+ --card-padding:min(clamp(6px,3.7cqi,20px),clamp(6px,calc(var(--card-height)*.064),20px));
+ align-items:center;align-content:center;gap:clamp(4px,calc(var(--card-height)*.035),9px) clamp(5px,4cqi,22px);
+ min-height:var(--card-height);height:100%;padding:var(--card-padding)
+}
+.encounter-teams[data-fit] .encounter-card-name{font-size:min(clamp(13px,7.4cqi,29px),clamp(13px,calc(var(--card-height)*.145),29px))}
+.encounter-teams[data-fit] .encounter-vitals{max-width:clamp(104px,56cqi,198px);gap:clamp(3px,calc(var(--card-height)*.025),7px)}
+.encounter-teams[data-fit] .encounter-vital{font-size:min(clamp(10px,5cqi,15px),clamp(10px,calc(var(--card-height)*.115),15px))}
+.encounter-teams[data-fit] .encounter-vital-track{height:clamp(4px,calc(var(--card-height)*.035),7px)}
+.encounter-teams[data-fit] .encounter-status-hidden{font-size:clamp(11px,5.6cqi,17px)}
+.encounter-teams[data-fit] .encounter-card-conditions li{font-size:min(clamp(9px,4.2cqi,13px),clamp(9px,calc(var(--card-height)*.105),13px))}
+.encounter-teams[data-fit] .encounter-team[data-compact] .encounter-card-content{padding-block:5px;row-gap:3px}
+.encounter-teams[data-fit] .encounter-team[data-compact] .encounter-card-identity{padding-top:0;gap:3px}
+@container (min-width:285px){
+ .encounter-team[data-compact] .encounter-card-content:has(.encounter-card-conditions){
+  grid-template-columns:var(--card-photo) minmax(0,1fr) clamp(66px,23cqi,92px)
+ }
+ .encounter-team[data-compact] .encounter-card-conditions{grid-column:3}
+}
 .encounter-conditions{display:flex;flex-wrap:wrap;gap:3px;margin-top:3px}
 .encounter-conditions li{color:#e4ceb1;border:1px solid #96765066;background:#452e213d;border-radius:3px;padding:1px 4px;
  font:10px/1.35 var(--mesa-font);overflow-wrap:anywhere;max-width:100%}

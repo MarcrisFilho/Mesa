@@ -1,8 +1,9 @@
-import {memo,useLayoutEffect,useRef,useState} from 'react'
+import {memo,useLayoutEffect,useMemo,useRef,useState} from 'react'
 import {Box,ContactRound,Eye,EyeOff,FileText,Hourglass,Layers3,LockKeyhole,LockKeyholeOpen,Play,Swords,UserRound,Users,X} from 'lucide-react'
 import {usePrivateAssets} from '../usePrivateAssets.js'
 import PrivateImage from '../PrivateImage'
 import {isDown} from '../../domain/rules/character-token.js'
+import {encounterGridColumns,fitEncounterTeams} from './encounter-layout.js'
 import './encounters.css'
 
 export const encounterKinds={player_character:'Personagem de jogador',npc:'NPC com ficha',creature:'Criatura',temporary:'Participante avulso'}
@@ -105,47 +106,70 @@ function allocateTeamColumns(groups,columns){
  return spans
 }
 
+function compactTeams(width,groups){
+ const preferredWidth=Math.max(155,Math.min(204,width*.158))
+ const columns=Math.max(1,Math.floor((width+8)/(preferredWidth+8)))
+ const perRow=columns<=2?1:columns>=groups.length*2?groups.length:2
+ const positions=[]
+ for(let index=0;index<groups.length;index+=perRow){
+  const row=groups.slice(index,index+perRow).map(group=>({weight:group.collapsed?1:group.count}))
+  const spans=allocateTeamColumns(row,columns)
+  let start=1
+  for(const span of spans){
+   positions.push({row:Math.floor(index/perRow)+1,start,span,columns:span})
+   start+=span
+  }
+ }
+ return {columns,positions}
+}
+
 export function EncounterTeams({
- teams,participants,images,onOpenSheet,onStatusVisibility,onIdentityVisibility,pendingStatuses,pendingIdentities,master
+ teams,participants,images,onOpenSheet,onStatusVisibility,onIdentityVisibility,pendingStatuses,pendingIdentities,master,fitAvailable=false
 }){
  const grid=useRef(null)
- const [columns,setColumns]=useState(1),[collapsed,setCollapsed]=useState({})
+ const [{width,height},setSpace]=useState({width:0,height:0}),[collapsed,setCollapsed]=useState({})
  const hasGroups=Boolean(teams.length||participants.length)
  useLayoutEffect(()=>{
   const element=grid.current
   if(!element)return
-  const measure=width=>{
-   const gap=8
-   const preferredWidth=Math.max(155,Math.min(204,width*.158))
-   setColumns(Math.max(1,Math.floor((width+gap)/(preferredWidth+gap))))
+  const container=element.parentElement
+  const measure=()=>{
+   const width=element.clientWidth
+   const offset=fitAvailable?element.getBoundingClientRect().top-container.getBoundingClientRect().top+container.scrollTop:0
+   const height=fitAvailable?Math.max(0,Math.floor(container.clientHeight-offset-
+    parseFloat(getComputedStyle(container).paddingBottom))):0
+   setSpace(previous=>previous.width===width&&previous.height===height?previous:{width,height})
   }
-  measure(element.clientWidth)
-  const observer=new ResizeObserver(([entry])=>measure(entry.contentRect.width))
+  measure()
+  const observer=new ResizeObserver(measure)
   observer.observe(element)
+  if(fitAvailable)observer.observe(container)
   return()=>observer.disconnect()
- },[hasGroups])
- const groups=teams.length?teams:[{id:null,name:'Participantes',color:teamColors[0]}]
- if(!teams.length&&!participants.length)return <p className="encounter-empty">Nenhum participante visível.</p>
- const perRow=columns<=2?1:columns>=groups.length*2?groups.length:2
- const rows=[]
- for(let index=0;index<groups.length;index+=perRow){
-  rows.push(groups.slice(index,index+perRow).map(team=>{
-   const members=participants.filter(item=>item.team_id===team.id)
-   return {team,members,weight:collapsed[team.id]?1:members.length}
-  }))
- }
- return <div className="encounter-teams" ref={grid} style={{'--team-columns':columns}}>{rows.flatMap(row=>{
-  const spans=allocateTeamColumns(row,columns)
-  return row.map(({team,members},index)=><details className="encounter-team" key={team.id??'legacy'} open={!collapsed[team.id]}
+ },[fitAvailable,hasGroups])
+ const groups=(teams.length?teams:[{id:null,name:'Participantes',color:teamColors[0]}]).map(team=>
+  ({team,members:participants.filter(item=>item.team_id===team.id)}))
+ const teamSizes=JSON.stringify(groups.map(({team,members})=>({count:members.length,collapsed:Boolean(collapsed[team.id])})))
+ const fit=fitAvailable&&width>0
+ const {columns,positions}=useMemo(()=>{
+  const sizes=JSON.parse(teamSizes)
+  return fit?{columns:encounterGridColumns,positions:fitEncounterTeams(width,height,sizes)}:compactTeams(width,sizes)
+ },[fit,width,height,teamSizes])
+ if(!hasGroups)return <p className="encounter-empty">Nenhum participante visível.</p>
+ return <div className="encounter-teams" ref={grid} data-fit={fit||undefined} style={{'--team-columns':columns}}>{groups.map(({team,members},index)=>{
+  const {row,start,span,columns,cardHeight,cardLimit}=positions[index]
+  return <details className="encounter-team" key={team.id??'legacy'} open={!collapsed[team.id]}
+   data-compact={cardHeight<105||undefined}
    onToggle={event=>{const closed=!event.currentTarget.open;setCollapsed(current=>Boolean(current[team.id])===closed?current:{...current,[team.id]:closed})}}
-   style={{'--team-color':team.color,'--team-span':spans[index],gridColumnStart:index===0?1:undefined}}>
+   style={{'--team-color':team.color,'--team-span':span,'--card-columns':columns,
+    '--card-height':cardHeight===undefined?undefined:`${Math.floor(cardHeight)}px`,
+    '--card-limit':cardLimit===undefined?undefined:`${cardLimit}px`,gridRow:row,gridColumnStart:start}}>
    <summary><Users size={16} aria-hidden="true"/><strong title={team.name}>{team.name}</strong>
     <span aria-label={`${members.length} participantes`} title={`${members.length} participantes`}>{members.length}</span></summary>
    {members.length?<ul>{members.map(participant=><ParticipantCard key={participant.id} participant={participant}
     asset={images[participant.card.portrait_asset_id]} onOpenSheet={onOpenSheet} onStatusVisibility={onStatusVisibility}
     onIdentityVisibility={onIdentityVisibility} pendingIdentity={pendingIdentities?.has(participant.id)}
     pendingStatus={pendingStatuses?.has(participant.id)} master={master}/>)}</ul>:<p className="encounter-empty">Equipe sem participantes.</p>}
-  </details>)
+  </details>
  })}</div>
 }
 

@@ -167,7 +167,7 @@ export default function TabletopEncounter({client,scope,campaignId,userId,master
    front={front==='track'} onFocus={()=>setFront('track')} onClose={()=>setTrack(false)} className="encounter-track-window">
    <div className="encounter-track-body">
     {cardError&&<p className="notice notice-error" role="alert">{cardError}</p>}
-    <EncounterTeams teams={encounter.teams} participants={visible} images={images}
+    <EncounterTeams fitAvailable teams={encounter.teams} participants={visible} images={images}
      master={master} onOpenSheet={master?openParticipantSheet:undefined}
      onStatusVisibility={master&&!archived?toggleStatus:undefined} pendingStatuses={pendingStatuses}
      onIdentityVisibility={master&&!archived?toggleIdentity:undefined} pendingIdentities={pendingIdentities}/>
