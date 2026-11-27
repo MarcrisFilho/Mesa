@@ -21,7 +21,8 @@ export default function TabletopEncounter({client,scope,campaignId,userId,master
  const startLock=useRef(false)
  const [busy,setBusy]=useState(''),[problem,setProblem]=useState(''),[confirm,setConfirm]=useState(false),[sheet,setSheet]=useState(null)
  const [pendingCreature,setPendingCreature]=useState(null)
- const [pendingStatuses,setPendingStatuses]=useState(new Map()),[statusError,setStatusError]=useState('')
+ const [pendingStatuses,setPendingStatuses]=useState(new Map()),[cardError,setCardError]=useState('')
+ const [pendingIdentities,setPendingIdentities]=useState(new Set())
  const statusLocks=useRef(new Set())
  const openParticipantSheet=useCallback(item=>setSheet(item.id),[])
  const showOrder=()=>{setOrder(true);setFront('order')}
@@ -105,20 +106,32 @@ export default function TabletopEncounter({client,scope,campaignId,userId,master
   if(statusLocks.current.has(id))return
   const value=!participant.card.statuses_visible
   statusLocks.current.add(id)
-  setStatusError('')
+  setCardError('')
   setPendingStatuses(current=>new Map(current).set(id,value))
   try{
    patchCard(await encounterRpc(client,'set_encounter_status_visibility_v21',{
     p_campaign:campaignId,p_participant:id,p_visible:value
    }))
   }catch(cause){
-   setStatusError(errorMessage(cause))
+   setCardError(errorMessage(cause))
    void refresh()
   }finally{
    statusLocks.current.delete(id)
    setPendingStatuses(current=>{const next=new Map(current);next.delete(id);return next})
   }
  },[client,campaignId,patchCard,refresh])
+ const toggleIdentity=useCallback(async participant=>{
+  const {id,visibility}=participant
+  setCardError('')
+  setPendingIdentities(current=>new Set(current).add(id))
+  try{
+   await encounterRpc(client,'set_encounter_identity_visibility_v21',{
+    p_campaign:campaignId,p_participant:id,p_visibility:visibility==='campaign'?'master':'campaign'
+   })
+   await refresh()
+  }catch(cause){setCardError(errorMessage(cause))}
+  finally{setPendingIdentities(current=>{const next=new Set(current);next.delete(id);return next})}
+ },[client,campaignId,refresh])
  const issue=problem||readError||(master&&list.error&&errorMessage(list.error))
  const sidebar=<section className="tt-encounter-sidebar" aria-label="Combate">
   <h2><Swords size={20} aria-hidden="true"/> Combate</h2>
@@ -153,10 +166,11 @@ export default function TabletopEncounter({client,scope,campaignId,userId,master
     onClick={showOrder}><ListOrdered size={17} aria-hidden="true"/></button>}
    front={front==='track'} onFocus={()=>setFront('track')} onClose={()=>setTrack(false)} className="encounter-track-window">
    <div className="encounter-track-body">
-    {statusError&&<p className="notice notice-error" role="alert">{statusError}</p>}
+    {cardError&&<p className="notice notice-error" role="alert">{cardError}</p>}
     <EncounterTeams teams={encounter.teams} participants={visible} images={images}
      master={master} onOpenSheet={master?openParticipantSheet:undefined}
-     onStatusVisibility={master&&!archived?toggleStatus:undefined} pendingStatuses={pendingStatuses}/>
+     onStatusVisibility={master&&!archived?toggleStatus:undefined} pendingStatuses={pendingStatuses}
+     onIdentityVisibility={master&&!archived?toggleIdentity:undefined} pendingIdentities={pendingIdentities}/>
    </div>
   </EncounterWindow>}
   {encounter&&master&&order&&<EncounterInitiatives key={encounter.id} encounter={encounter} participants={visible} images={images}

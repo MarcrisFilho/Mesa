@@ -1,5 +1,5 @@
 import {memo,useLayoutEffect,useRef,useState} from 'react'
-import {Box,ContactRound,Eye,EyeOff,FileText,Hourglass,Layers3,LockKeyhole,Play,Swords,UserRound,Users,X} from 'lucide-react'
+import {Box,ContactRound,Eye,EyeOff,FileText,Hourglass,Layers3,LockKeyhole,LockKeyholeOpen,Play,Swords,UserRound,Users,X} from 'lucide-react'
 import {usePrivateAssets} from '../usePrivateAssets.js'
 import PrivateImage from '../PrivateImage'
 import {isDown} from '../../domain/rules/character-token.js'
@@ -33,7 +33,9 @@ export function ConditionMarks({conditions=[]}){
 }
 
 const resources=[['pv','PV'],['pe','PE'],['san','SAN']]
-const ParticipantCard=memo(function ParticipantCard({participant,asset,onOpenSheet,onStatusVisibility,master,pending}){
+const ParticipantCard=memo(function ParticipantCard({
+ participant,asset,onOpenSheet,onStatusVisibility,onIdentityVisibility,master,pendingStatus,pendingIdentity
+}){
  const {card}=participant
  const privateKind=participant.kind==='npc'||participant.kind==='creature'
  const hidden=!master&&privateKind&&!card.statuses_visible
@@ -43,32 +45,44 @@ const ParticipantCard=memo(function ParticipantCard({participant,asset,onOpenShe
  const KindIcon=participant.kind==='creature'?Box:participant.kind==='npc'?ContactRound:UserRound
  const StatusIcon=card.statuses_visible?Eye:EyeOff
  const statusLabel=card.statuses_visible?'Ocultar status dos jogadores':'Revelar status aos jogadores'
+ const sharing=participant.visibility==='campaign'
+ const identityVisible=participant.identity_shared??sharing
+ const IdentityIcon=identityVisible?LockKeyholeOpen:LockKeyhole
+ const identityLabel=sharing?'Ocultar identidade no combate':'Compartilhar identidade no combate'
+ const identityTitle=sharing&&!identityVisible?`${identityLabel} · Identidade bloqueada pelo token ou vínculo`:identityLabel
  return <li className="encounter-card" data-state={state?'down':undefined}>
-  <div className="encounter-card-identity">
-   <div className="encounter-card-photo">
-    <EncounterPortrait asset={asset} kind={card.portrait_kind}/>
-    <span className="encounter-card-type" title={encounterKinds[participant.kind]} aria-label={encounterKinds[participant.kind]} role="img"><KindIcon size={11} aria-hidden="true"/></span>
-    {master&&(participant.identity_shared===false||participant.visibility==='master')&&<span className="encounter-card-secret" title="Identidade visível apenas ao mestre" aria-label="Identidade visível apenas ao mestre" role="img"><LockKeyhole size={11} aria-hidden="true"/></span>}
-   </div>
-   {master&&<div className="encounter-card-actions">
-    {onOpenSheet&&participant.campaign_character_id&&<button className="encounter-icon" type="button" title="Abrir ficha"
-     aria-label={`Abrir ficha de ${card.name}`} onClick={()=>onOpenSheet(participant)}><FileText size={14} aria-hidden="true"/></button>}
-    {onStatusVisibility&&privateKind&&participant.campaign_character_id&&<button className="encounter-icon" type="button" title={statusLabel}
-     aria-label={`${statusLabel} · ${card.name}`} aria-pressed={Boolean(card.statuses_visible)} disabled={pending}
-     onClick={()=>onStatusVisibility(participant)}><StatusIcon size={14} aria-hidden="true"/></button>}
-   </div>}
-  </div>
-  <div className="encounter-card-info">
-   <strong className="encounter-card-name" title={card.name}>{card.name}</strong>
-   {hidden?<span className="encounter-status-hidden"><EyeOff size={16} aria-hidden="true"/>Status ocultos</span>:
-   <div className="encounter-vitals">{resources.map(([key,label])=>{
-    const current=card[`${key}_current`],max=card[`${key}_max`]
-    if(current==null&&max==null)return null
-    return <div className="encounter-vital" data-resource={key} key={key}>
-     <span>{label}</span><span className="encounter-vital-track" aria-hidden="true"><i style={{width:`${max>0?Math.min(100,Math.max(0,100*current/max)):0}%`}}/></span>
-     <span>{current??'—'}/{max??'—'}</span>
+  <div className="encounter-card-content">
+   <div className="encounter-card-identity">
+    <div className="encounter-card-photo">
+     <EncounterPortrait asset={asset} kind={card.portrait_kind}/>
+     <span className="encounter-card-type" title={encounterKinds[participant.kind]} aria-label={encounterKinds[participant.kind]} role="img"><KindIcon size={11} aria-hidden="true"/></span>
+     {onIdentityVisibility&&participant.campaign_character_id?
+      <button className="encounter-icon encounter-card-secret" type="button" title={identityTitle}
+       aria-label={`${identityTitle} · ${card.name}`} aria-pressed={sharing} disabled={pendingIdentity}
+       onClick={()=>onIdentityVisibility(participant)}><IdentityIcon size={11} aria-hidden="true"/></button>:
+      master&&!identityVisible&&<span className="encounter-card-secret" title="Identidade visível apenas ao mestre"
+       aria-label="Identidade visível apenas ao mestre" role="img"><LockKeyhole size={11} aria-hidden="true"/></span>}
     </div>
-   })}</div>}
+    {master&&<div className="encounter-card-actions">
+     {onOpenSheet&&participant.campaign_character_id&&<button className="encounter-icon" type="button" title="Abrir ficha"
+      aria-label={`Abrir ficha de ${card.name}`} onClick={()=>onOpenSheet(participant)}><FileText size={14} aria-hidden="true"/></button>}
+     {onStatusVisibility&&privateKind&&participant.campaign_character_id&&<button className="encounter-icon" type="button" title={statusLabel}
+      aria-label={`${statusLabel} · ${card.name}`} aria-pressed={Boolean(card.statuses_visible)} disabled={pendingStatus}
+      onClick={()=>onStatusVisibility(participant)}><StatusIcon size={14} aria-hidden="true"/></button>}
+    </div>}
+   </div>
+   <div className="encounter-card-info">
+    <strong className="encounter-card-name" title={card.name}>{card.name}</strong>
+    {hidden?<span className="encounter-status-hidden"><EyeOff size={16} aria-hidden="true"/>Status ocultos</span>:
+    <div className="encounter-vitals">{resources.map(([key,label])=>{
+     const current=card[`${key}_current`],max=card[`${key}_max`]
+     if(current==null&&max==null)return null
+     return <div className="encounter-vital" data-resource={key} key={key}>
+      <span>{label}</span><span className="encounter-vital-track" aria-hidden="true"><i style={{width:`${max>0?Math.min(100,Math.max(0,100*current/max)):0}%`}}/></span>
+      <span>{current??'—'}/{max??'—'}</span>
+     </div>
+    })}</div>}
+   </div>
    {!hidden&&(Boolean(card.conditions?.length)||state)&&<ul className="encounter-card-conditions" aria-label="Condições ativas">
     {state&&!marked&&<li title={state}>{state}</li>}
     {card.conditions?.map(({id,label},index)=><li key={`${id}:${index}`} title={label??id}>{label??id}</li>)}
@@ -91,14 +105,20 @@ function allocateTeamColumns(groups,columns){
  return spans
 }
 
-export function EncounterTeams({teams,participants,images,onOpenSheet,onStatusVisibility,pendingStatuses,master}){
+export function EncounterTeams({
+ teams,participants,images,onOpenSheet,onStatusVisibility,onIdentityVisibility,pendingStatuses,pendingIdentities,master
+}){
  const grid=useRef(null)
  const [columns,setColumns]=useState(1),[collapsed,setCollapsed]=useState({})
  const hasGroups=Boolean(teams.length||participants.length)
  useLayoutEffect(()=>{
   const element=grid.current
   if(!element)return
-  const measure=width=>setColumns(Math.max(1,Math.min(6,Math.floor((width+8)/177))))
+  const measure=width=>{
+   const gap=8
+   const preferredWidth=Math.max(155,Math.min(204,width*.158))
+   setColumns(Math.max(1,Math.floor((width+gap)/(preferredWidth+gap))))
+  }
   measure(element.clientWidth)
   const observer=new ResizeObserver(([entry])=>measure(entry.contentRect.width))
   observer.observe(element)
@@ -123,7 +143,8 @@ export function EncounterTeams({teams,participants,images,onOpenSheet,onStatusVi
     <span aria-label={`${members.length} participantes`} title={`${members.length} participantes`}>{members.length}</span></summary>
    {members.length?<ul>{members.map(participant=><ParticipantCard key={participant.id} participant={participant}
     asset={images[participant.card.portrait_asset_id]} onOpenSheet={onOpenSheet} onStatusVisibility={onStatusVisibility}
-    pending={pendingStatuses?.has(participant.id)} master={master}/>)}</ul>:<p className="encounter-empty">Equipe sem participantes.</p>}
+    onIdentityVisibility={onIdentityVisibility} pendingIdentity={pendingIdentities?.has(participant.id)}
+    pendingStatus={pendingStatuses?.has(participant.id)} master={master}/>)}</ul>:<p className="encounter-empty">Equipe sem participantes.</p>}
   </details>)
  })}</div>
 }
