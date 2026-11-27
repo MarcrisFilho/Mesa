@@ -1,6 +1,7 @@
-import { useCallback,useEffect,useMemo,useRef,useState } from 'react'
+import { useCallback,useEffect,useId,useMemo,useRef,useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Link } from 'react-router-dom'
+import { Backpack,BookOpen,HeartPulse,ScanFace,ScrollText,Sparkles,Swords,TrendingUp } from 'lucide-react'
 import DiceGlyph from './DiceGlyph.jsx'
 import { adaptSheet,prepareSheetSave } from '../../domain/character-sheet'
 import { createCharacterRepository } from '../../lib/character-repository'
@@ -27,9 +28,32 @@ import EquipmentCustomization from './EquipmentCustomization.jsx'
 import {catalogQuery} from '../../lib/mesa-queries.js'
 import './character-sheet.css'
 import './sheet-redesign.css'
-const TABS=[['combat','Combate'],['abilities','Habilidades'],['rituals','Rituais'],['inventory','Inventário'],['conditions','Condições'],['description','Descrição'],['progression','Evolução'],['tokens','Tokens']]
+import './sheet-navigation.css'
+const TABS=[
+ ['combat','Combate',Swords],['abilities','Habilidades',Sparkles],['rituals','Rituais',BookOpen],['inventory','Inventário',Backpack],
+ ['conditions','Condições',HeartPulse],['description','Descrição',ScrollText],['progression','Evolução',TrendingUp],['tokens','Tokens',ScanFace],
+]
+
+function SheetTabs({id,active,onChange}) {
+ function navigate(event,index){
+  const last=TABS.length-1
+  const moves={ArrowRight:(index+1)%TABS.length,ArrowLeft:(index+last)%TABS.length,Home:0,End:last}
+  if(!Object.hasOwn(moves,event.key))return
+  event.preventDefault()
+  const next=moves[event.key]
+  onChange(TABS[next][0])
+  event.currentTarget.parentElement.children[next].focus()
+ }
+ return <div className="sheet-tabs" role="tablist" aria-label="Conteúdo da ficha">
+  {TABS.map(([key,label,Icon],index)=><button type="button" role="tab" id={`${id}-tab-${key}`} aria-controls={`${id}-panel-${key}`}
+   aria-selected={active===key} tabIndex={active===key?0:-1} key={key} onClick={()=>onChange(key)} onKeyDown={event=>navigate(event,index)}>
+   <Icon size={16} strokeWidth={1.7} aria-hidden="true"/><span>{label}</span>
+  </button>)}
+ </div>
+}
 function makeDraft(row) {const adapted=adaptSheet(row.sheet_data);return {...adapted,draft:adapted.sheet?{name:row.name,concept:row.concept??row.notes??'',sheet_data:adapted.sheet}:null}}
 export default function CharacterSheet({row,table,client,editable,canAct=editable,onReload,onDeleted,backTo,onBack,campaignId,campaignMaster=false,equipmentMaster=campaignMaster}) {
+ const tabsId=useId()
  const initial=makeDraft(row),[view,setView]=useState({base:row,draft:initial.draft,dirty:false,queue:[],busy:false,error:'',conflict:false,status:'saved'}),[error,setError]=useState(''),[message,setMessage]=useState(''),[tab,setTab]=useState('combat'),[diceOpen,setDiceOpen]=useState(false),[rollNotice,setRollNotice]=useState(null)
  const [instances,setInstances]=useState([])
  const [equipmentId,setEquipmentId]=useState(null),[equipmentRituals,setEquipmentRituals]=useState([]),[equipmentCost,setEquipmentCost]=useState(0),[equipmentAttack,setEquipmentAttack]=useState(null)
@@ -283,8 +307,8 @@ export default function CharacterSheet({row,table,client,editable,canAct=editabl
   <form id="character-sheet-form" ref={form} onSubmit={save}><div className="sheet-regions">
    <div className="sheet-left" id="region-identity" tabIndex={-1}><div className="sheet-identity-top"><CharacterPortrait client={client} target={target} editable={editable} selectedId={s.modules.mesa_editor_v1?.portrait_asset_id} committedId={base.sheet_data.modules?.mesa_editor_v1?.portrait_asset_id} change={change}/><fieldset disabled={!editable}><IdentityPanel draft={draft} change={change} instances={instances}/></fieldset></div><AttributePanel sheet={s} change={change} instances={instances} editable={editable} onRoll={canAct?rollAttribute:undefined} rolling={attributeRolling} secret={attributeSecret} setSecret={campaignMaster?setAttributeSecret:undefined}/><ResourceTracker sheet={s} calculationKey={calculationKey} change={change} report={setError} instances={instances} onAction={commitResource} displayValues={optimistic} actionEnabled={canAct&&!view.error} configEditable={editable}/><fieldset disabled={!editable}><DefensePanel sheet={s} calculationKey={calculationKey} change={change} instances={instances}/></fieldset></div>
    <div className="sheet-center" id="region-skills" tabIndex={-1}><SkillsTable sheet={s} calculationKey={calculationKey} change={change} editable={editable} instances={instances} client={client} target={target} campaignId={campaignId} beforeRoll={()=>writer.dirty?writer.flush():undefined} onRoll={handleRoll}/></div>
-   <div className="sheet-right" id="region-content" tabIndex={-1}><div className="sheet-tabs" role="tablist" aria-label="Conteúdo da ficha">{TABS.map(([key,label],i)=><button type="button" role="tab" id={`tab-${key}`} aria-controls={`panel-${key}`} aria-selected={tab===key} tabIndex={tab===key?0:-1} key={key} onClick={()=>setTab(key)} onKeyDown={e=>{let next;if(e.key==='ArrowRight')next=(i+1)%TABS.length;if(e.key==='ArrowLeft')next=(i+TABS.length-1)%TABS.length;if(e.key==='Home')next=0;if(e.key==='End')next=TABS.length-1;if(next!==undefined){e.preventDefault();setTab(TABS[next][0]);document.getElementById(`tab-${TABS[next][0]}`).focus()}}}>{label}</button>)}</div>
-    {TABS.map(([key])=><div key={key} role="tabpanel" id={`panel-${key}`} aria-labelledby={`tab-${key}`} hidden={tab!==key}>
+   <div className="sheet-right" id="region-content" tabIndex={-1}><SheetTabs id={tabsId} active={tab} onChange={setTab}/>
+    {TABS.map(([key])=><div key={key} className="sheet-tab-panel" role="tabpanel" id={`${tabsId}-panel-${key}`} aria-labelledby={`${tabsId}-tab-${key}`} hidden={tab!==key}>
      {['inventory','abilities','rituals'].includes(key)?<ContentPanel key={`${key}:${inventoryRefresh}`} client={client} target={target} campaignId={campaignId} kind={key} onEquipment={openEquipment} sharedInstances={instances} rules={s.rules} sheet={s} calculationKey={calculationKey} change={change} editable={editable} beforeWrite={async()=>{await writer.flush();return writer.pause()}} onChanged={async()=>{await refreshInstances();const saved=await createCharacterRepository(client).load(table,row.id);writer.rebase(saved)}}/>:key==='tokens'?<TokenPanel client={client} target={target} sheet={s} canEdit={editable||Boolean(campaignId&&canAct)} onSetting={setTokenSetting}/>:key===tab&&<fieldset disabled={!editable}><Panel sheet={s} calculationKey={calculationKey} change={change} instances={instances} client={client} target={target} campaignId={campaignId} beforeRoll={()=>writer.dirty?writer.flush():undefined} onRoll={handleRoll} onEquipment={openEquipment} onPaidRoll={paidEquipmentRoll} onEquipmentDice={rollEquipmentDice} equipmentAttack={equipmentAttack} clearEquipmentAttack={()=>setEquipmentAttack(null)} onProgressed={onReload} canProgress={!dirty&&!occupied}/></fieldset>}
     </div>)}
    </div>
