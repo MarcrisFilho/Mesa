@@ -1,4 +1,4 @@
-import { useEffect,useMemo,useRef,useState } from 'react'
+import { useCallback,useEffect,useMemo,useRef,useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Link } from 'react-router-dom'
 import DiceGlyph from './DiceGlyph.jsx'
@@ -19,17 +19,21 @@ import DicePanel from './DicePanel.jsx'
 import { RollToast } from './RollFeedback.jsx'
 import PassiveCompatibilityModal from './PassiveCompatibilityModal.jsx'
 import { passiveCompatibilityIssues,setCompatibilityDecision } from '../../domain/rules/passive-compatibility.js'
-import {cacheKey,currentQueryIdentity,dropCampaignAccess,queryClient,setRevisionedRow} from '../../lib/query-cache.js'
+import {cacheKey,currentQueryIdentity,dropCampaignAccess,fetchCached,queryClient,setRevisionedRow} from '../../lib/query-cache.js'
 import {SheetWriteCoordinator} from '../../lib/sheet-write-coordinator.js'
 import {calculationSignature} from '../../domain/rules/calculation-signature.js'
 import {beginRollTrace} from '../../lib/roll-latency.js'
+import EquipmentCustomization from './EquipmentCustomization.jsx'
+import {catalogQuery} from '../../lib/mesa-queries.js'
 import './character-sheet.css'
 import './sheet-redesign.css'
 const TABS=[['combat','Combate'],['abilities','Habilidades'],['rituals','Rituais'],['inventory','Inventário'],['conditions','Condições'],['description','Descrição'],['progression','Evolução'],['tokens','Tokens']]
 function makeDraft(row) {const adapted=adaptSheet(row.sheet_data);return {...adapted,draft:adapted.sheet?{name:row.name,concept:row.concept??row.notes??'',sheet_data:adapted.sheet}:null}}
-export default function CharacterSheet({row,table,client,editable,canAct=editable,onReload,onDeleted,backTo,onBack,campaignId,campaignMaster=false}) {
+export default function CharacterSheet({row,table,client,editable,canAct=editable,onReload,onDeleted,backTo,onBack,campaignId,campaignMaster=false,equipmentMaster=campaignMaster}) {
  const initial=makeDraft(row),[view,setView]=useState({base:row,draft:initial.draft,dirty:false,queue:[],busy:false,error:'',conflict:false,status:'saved'}),[error,setError]=useState(''),[message,setMessage]=useState(''),[tab,setTab]=useState('combat'),[diceOpen,setDiceOpen]=useState(false),[rollNotice,setRollNotice]=useState(null)
  const [instances,setInstances]=useState([])
+ const [equipmentId,setEquipmentId]=useState(null),[equipmentRituals,setEquipmentRituals]=useState([]),[equipmentCost,setEquipmentCost]=useState(0),[equipmentAttack,setEquipmentAttack]=useState(null)
+ const equipmentLock=useRef(false),equipmentCommands=useRef(new Map())
  const [attributeRolling,setAttributeRolling]=useState(''),[attributeSecret,setAttributeSecret]=useState(false)
  const attributeLock=useRef(false),attributeCommands=useRef(new Map())
  const calculationKey=useMemo(()=>calculationSignature(view.draft?.sheet_data,instances),[view.draft?.sheet_data,instances])
@@ -60,6 +64,93 @@ export default function CharacterSheet({row,table,client,editable,canAct=editabl
   }
  })
  const writer=writerRef.current
+ const equipment=instances.find(instance=>instance.id===equipmentId)
+ const sheetTarget={...target,campaign_id:campaignId??undefined}
+ async function invokeEquipment(name,body) {
+  const {data,error,response}=await client.functions.invoke(name,{body})
+  if(error){
+   const payload=await (response??error.context)?.json?.().catch(()=>null)
+   const failure=new Error(payload?.error??error.message)
+   failure.status=(response??error.context)?.status
+   throw failure
+  }
+  return data
+ }
+ async function equipmentWrite(work,cost=0) {
+  if(equipmentLock.current)throw Error('Já há uma ação de equipamento em andamento.')
+  equipmentLock.current=true
+  let release
+  try{
+   await writer.flush();release=writer.pause();setEquipmentCost(cost)
+   return await work()
+  }finally{setEquipmentCost(0);release?.();equipmentLock.current=false}
+ }
+ function openEquipment(instanceId) {
+  const instance=instances.find(candidate=>candidate.id===instanceId)
+  if(!instance||!editable)return
+  setEquipmentId(instanceId)
+ }
+ const loadEquipmentRituals=useCallback(()=>fetchCached(catalogQuery(client,currentQueryIdentity(),'official_rituals'))
+  .then(rituals=>setEquipmentRituals(rituals??[])),[client])
+ async function patchEquipment(result) {
+  const saved=result?.instance
+  if(!saved||!Number.isSafeInteger(Number(result.revision)))throw Error('Alteração de equipamento não confirmada.')
+  createCharacterRepository(client).acceptInstance(saved)
+  setInstances(current=>current.map(instance=>instance.id===saved.id&&Number(instance.revision)<=Number(saved.revision)?saved:instance))
+  const revision=Number(result.revision)
+  if(revision===Number(writer.base.revision)+1)writer.rebase({...writer.base,revision})
+  else if(revision>Number(writer.base.revision))writer.rebase(await writer.load())
+ }
+ async function saveEquipment(instance,configuration,revision) {
+  return equipmentWrite(async()=>patchEquipment(await invokeEquipment('game-action',{type:'equipment_save',...sheetTarget,instance_id:instance.id,revision,configuration})))
+ }
+ async function activateEquipment(instance,effect,extra={}) {
+  const request={type:'equipment_action',...sheetTarget,instance_id:instance.id,action:effect.id,...extra}
+  const key=JSON.stringify(request)
+  const command=equipmentCommands.current.get(key)??crypto.randomUUID()
+  equipmentCommands.current.set(key,command)
+  const selectedRitual=equipmentRituals.find(ritual=>ritual.id===(extra.ritual_id??effect.application?.ritual))
+  const cost=effect.id.endsWith(':end')?0:effect.id.endsWith(':maintain')?effect.maintenancePE:typeof effect.pe==='number'?effect.pe:extra.ritual_cost??selectedRitual?.data?.custo_pe_base??0
+  try {
+   return await equipmentWrite(async()=>{
+    const data=await invokeEquipment('game-action',{...request,command_id:command})
+    equipmentCommands.current.delete(key)
+    if(data?.instance){
+     if(data.cost>0)writer.rebase(await writer.load())
+     await patchEquipment(data)
+    }else if(data?.pe) {
+     const operations=[data.pe,data.pv].filter(Boolean)
+     const last=operations.at(-1),previous=writer.base
+     const revision=Number(last.resulting_revision)
+     if(revision>Number(previous.revision)){
+      const resources={...previous.sheet_data.resources}
+      if(operations.every((operation,index)=>Number(operation.resulting_revision)===Number(previous.revision)+index+1&&Number(operation.before_value)===resources[operation.resource_key]?.current)){
+       for(const operation of operations)resources[operation.resource_key]={...resources[operation.resource_key],current:Number(operation.after_value)}
+       writer.rebase({...previous,revision,sheet_data:{...previous.sheet_data,resources}})
+      }else writer.rebase(await writer.load())
+     }
+    }
+    return data
+   },cost)
+  }catch(cause){if(cause.status===400||cause.status===403||cause.status===422)equipmentCommands.current.delete(key);throw cause}
+ }
+ async function paidEquipmentRoll(body,effect){
+  return equipmentWrite(async()=>{
+   const result=await invokeEquipment('dice-roll',body)
+   setEquipmentCost(0)
+   try{writer.rebase(await writer.load())}catch{setError('A rolagem foi confirmada. Atualize a ficha para conferir os PE.')}
+   return result
+  },effect.pe)
+ }
+ async function rollEquipmentDice(expression,name,onResult) {
+  if(equipmentLock.current)return
+  try{
+   const result=await equipmentWrite(()=>invokeEquipment('dice-roll',{type:'manual',command_id:crypto.randomUUID(),expression,visibility:campaignId&&campaignMaster?'master':'personal',campaign_id:campaignId&&campaignMaster?campaignId:undefined}))
+   const total=result?.result?.total
+   if(!Number.isFinite(total))throw Error('Rolagem auxiliar não confirmada.')
+   onResult?.(total);handleRoll({roll:{...result,result:{...result.result,name}}})
+  }catch(cause){handleRoll({error:cause.message})}
+ }
  function handleRoll(event){setRollNotice({...event,sequence:++rollSequence.current,shownAt:Date.now()})}
  async function rollAttribute(key,name){
   if(attributeLock.current||!canAct)return
@@ -180,6 +271,7 @@ export default function CharacterSheet({row,table,client,editable,canAct=editabl
  const s=draft.sheet_data,panels={combat:CombatPanel,conditions:ConditionsPanel,description:DescriptionPanel,progression:ProgressionPanel},Panel=panels[tab]
  const compatibilityIssues=instancesLoaded?passiveCompatibilityIssues(s,instances):[]
  let optimistic={};try{optimistic=writer.projectResources(instances)}catch{optimistic={}}
+ if(equipmentCost&&Number.isFinite(optimistic.pe))optimistic.pe=Math.max(0,optimistic.pe-equipmentCost)
  return <div className="full-sheet character-sheet-view sheet-dossier" data-affinity={sheetAffinityTheme(s)}><div className="sheet-title"><div>{onBack?<button type="button" className="back-link" onClick={onBack}>← Voltar</button>:<Link className="back-link" to={backTo}>← Voltar</Link>}<div className="eyebrow">{table==='characters'?'ORIGINAL PESSOAL':'INSTÂNCIA DA CAMPANHA'} · {editable?'EDIÇÃO':'CONSULTA'}</div><h1>{draft.name}</h1></div><div className="sheet-title-actions"><div className={`sheet-status status-${view.status}`} role="status">{view.status==='error'?'Erro':view.status==='saving'?'Salvando…':'Salvo'}{view.status==='error'&&!conflict&&<button type="button" className="btn btn-outline" onClick={()=>writer.retry()}>Tentar novamente</button>}</div><button type="button" className="icon-action" title="Dados e histórico" aria-label="Abrir dados e histórico" aria-expanded={diceOpen} onClick={()=>setDiceOpen(value=>!value)}><DiceGlyph sides={20} size={18}/></button><details className="sheet-tools sheet-more"><summary aria-label="Mais opções" title="Mais opções">⋯</summary><div className="sheet-more-content"><button type="button" className="btn btn-outline" onClick={exportDraft}>Exportar rascunho</button><button type="button" className="btn btn-outline" onClick={()=>{if((!writer.dirty&&!writer.queue.length&&!form.current?.querySelector('[data-unsaved-content="true"]'))||window.confirm('Recarregar e descartar o rascunho? Exporte-o antes se precisar comparar.'))onReload()}}>Recarregar ficha</button>{editable&&table==='characters'&&!campaignId&&<button type="button" className="btn btn-danger-outline" disabled={occupied||dirty} onClick={remove}>Excluir original</button>}</div></details></div></div>
   <div className="sheet-utilities">
   {s.effects.length>0&&<details className="sheet-tools"><summary>Efeitos da ficha ({s.effects.length})</summary>{s.effects.map(effect=>{const state=s.modules.effect_state_v1??{},active=state[`active_${effect.id}`]===undefined?effect.active:state[`active_${effect.id}`]===true,ended=state[`ended_${effect.id}`]===true||state[`remaining_${effect.id}`]===0;return <div className="sheet-entry" key={effect.id}><p>{effect.source.label??effect.source.id} · {effect.target.kind}:{effect.target.key} · {effect.operation} {effect.value??'dados'} · {active&&!ended?'ativo':'inativo'}{state[`remaining_${effect.id}`]!=null?` · ${state[`remaining_${effect.id}`]} restantes`:''}</p>{editable&&<div className="btn-row"><button type="button" className="btn btn-outline" disabled={ended} onClick={()=>controlSheetEffect(effect,active?'deactivate':'activate')}>{active?'Desativar':'Ativar'}</button>{['round','turn'].includes(effect.duration.unit)&&<button type="button" className="btn btn-outline" disabled={ended||!Number.isInteger(state[`remaining_${effect.id}`]??effect.duration.amount)} onClick={()=>controlSheetEffect(effect,'advance')}>Avançar duração</button>}<button type="button" className="btn btn-outline" disabled={ended} onClick={()=>controlSheetEffect(effect,'end')}>Encerrar</button></div>}</div>})}</details>}
@@ -193,10 +285,11 @@ export default function CharacterSheet({row,table,client,editable,canAct=editabl
    <div className="sheet-center" id="region-skills" tabIndex={-1}><SkillsTable sheet={s} calculationKey={calculationKey} change={change} editable={editable} instances={instances} client={client} target={target} campaignId={campaignId} beforeRoll={()=>writer.dirty?writer.flush():undefined} onRoll={handleRoll}/></div>
    <div className="sheet-right" id="region-content" tabIndex={-1}><div className="sheet-tabs" role="tablist" aria-label="Conteúdo da ficha">{TABS.map(([key,label],i)=><button type="button" role="tab" id={`tab-${key}`} aria-controls={`panel-${key}`} aria-selected={tab===key} tabIndex={tab===key?0:-1} key={key} onClick={()=>setTab(key)} onKeyDown={e=>{let next;if(e.key==='ArrowRight')next=(i+1)%TABS.length;if(e.key==='ArrowLeft')next=(i+TABS.length-1)%TABS.length;if(e.key==='Home')next=0;if(e.key==='End')next=TABS.length-1;if(next!==undefined){e.preventDefault();setTab(TABS[next][0]);document.getElementById(`tab-${TABS[next][0]}`).focus()}}}>{label}</button>)}</div>
     {TABS.map(([key])=><div key={key} role="tabpanel" id={`panel-${key}`} aria-labelledby={`tab-${key}`} hidden={tab!==key}>
-     {['inventory','abilities','rituals'].includes(key)?<ContentPanel key={`${key}:${inventoryRefresh}`} client={client} target={target} campaignId={campaignId} kind={key} rules={s.rules} sheet={s} calculationKey={calculationKey} change={change} editable={editable} beforeWrite={async()=>{await writer.flush();return writer.pause()}} onChanged={async()=>{await refreshInstances();const saved=await createCharacterRepository(client).load(table,row.id);writer.rebase(saved)}}/>:key==='tokens'?<TokenPanel client={client} target={target} sheet={s} canEdit={editable||Boolean(campaignId&&canAct)} onSetting={setTokenSetting}/>:key===tab&&<fieldset disabled={!editable}><Panel sheet={s} calculationKey={calculationKey} change={change} instances={instances} client={client} target={target} campaignId={campaignId} beforeRoll={()=>writer.dirty?writer.flush():undefined} onRoll={handleRoll} onProgressed={onReload} canProgress={!dirty&&!occupied}/></fieldset>}
+     {['inventory','abilities','rituals'].includes(key)?<ContentPanel key={`${key}:${inventoryRefresh}`} client={client} target={target} campaignId={campaignId} kind={key} onEquipment={openEquipment} sharedInstances={instances} rules={s.rules} sheet={s} calculationKey={calculationKey} change={change} editable={editable} beforeWrite={async()=>{await writer.flush();return writer.pause()}} onChanged={async()=>{await refreshInstances();const saved=await createCharacterRepository(client).load(table,row.id);writer.rebase(saved)}}/>:key==='tokens'?<TokenPanel client={client} target={target} sheet={s} canEdit={editable||Boolean(campaignId&&canAct)} onSetting={setTokenSetting}/>:key===tab&&<fieldset disabled={!editable}><Panel sheet={s} calculationKey={calculationKey} change={change} instances={instances} client={client} target={target} campaignId={campaignId} beforeRoll={()=>writer.dirty?writer.flush():undefined} onRoll={handleRoll} onEquipment={openEquipment} onPaidRoll={paidEquipmentRoll} onEquipmentDice={rollEquipmentDice} equipmentAttack={equipmentAttack} clearEquipmentAttack={()=>setEquipmentAttack(null)} onProgressed={onReload} canProgress={!dirty&&!occupied}/></fieldset>}
     </div>)}
    </div>
   </div></form>
+  {equipment&&<EquipmentCustomization key={equipment.id} row={equipment} sheet={s} rows={instances} master={equipmentMaster} rituals={equipmentRituals} onNeedRituals={loadEquipmentRituals} disabled={!editable||Boolean(view.error)} onClose={()=>setEquipmentId(null)} onSave={saveEquipment} onAction={activateEquipment} onDice={rollEquipmentDice} onAttack={(attack,effect)=>{setTab('combat');setEquipmentAttack({id:attack.id,action:effect.id})}}/>}
   <DicePanel client={client} campaignId={campaignId} master={campaignMaster} open={diceOpen} onClose={()=>setDiceOpen(false)} onRoll={handleRoll}/>
   {editable&&compatibilityOpen&&compatibilityIssues.length>0&&<PassiveCompatibilityModal issues={compatibilityIssues} onResolve={resolveCompatibility} onLater={()=>setCompatibilityOpen(false)}/>}
   <RollToast key={rollNotice?.sequence} notice={rollNotice} affinity={sheetAffinityTheme(s)} onDismiss={()=>setRollNotice(current=>current?.sequence===rollNotice?.sequence?null:current)}/>

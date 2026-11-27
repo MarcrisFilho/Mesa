@@ -45,12 +45,17 @@ function Calculation({ result, label }) {
 
 export function RollDetail({ roll, expanded = false }) {
  const result = roll.result, damage = result.details?.damageRoll, critical = result.details?.critical
+ const damageInfo=damage?.details??(result.type==='damage'?result.details:null)
  return <div className="roll-detail">
   <div className="mesa-roll-detail-head"><strong>{result.name}</strong><span>{roll.created_at ? new Date(roll.created_at).toLocaleString('pt-BR') : ''}</span></div>
   {damage ? <div className="mesa-roll-detail-totals"><span>ATAQUE <b>{result.total}</b></span><span>DANO <b>{damage.total}</b></span></div>
    : <p className="roll-total"><strong>{result.total}</strong></p>}
   <DieValues roll={result} label={damage ? 'Dados de ataque' : 'Dados rolados'}/>
   {damage && <DieValues roll={damage} label="Dados de dano"/>}
+  {damageInfo?.ignoreDamageResistance&&<p className="mesa-roll-effect">Dano de Energia · ignora resistência a dano.</p>}
+  {result.details?.confirmedHitAuxiliary&&<p className="mesa-roll-effect">Após confirmar o acerto, role {result.details.confirmedHitAuxiliary} adicional.</p>}
+  {result.details?.equipmentAction?.condition&&<p className="mesa-roll-effect">Condição em caso de acerto: {result.details.equipmentAction.condition} por uma rodada.</p>}
+  {result.details?.equipmentAction?.auxiliary&&<p className="mesa-roll-effect">Em caso de acerto, role {result.details.equipmentAction.auxiliary} nos próximos dois turnos do alvo.</p>}
   {(critical?.isCritical || critical?.automaticCritical) && <p className="mesa-roll-critical">Dado natural {critical.natural} · margem {critical.threshold} · multiplicador ×{critical.multiplier}{critical.automaticCritical ? ' · dano crítico automático' : ''}</p>}
   {result.type === 'damage' && critical?.multiplier && <p className="mesa-roll-critical">Dano crítico · multiplicador ×{critical.multiplier}</p>}
   {damage?.details?.critical && !critical?.automaticCritical && <p className="mesa-roll-critical">Dano crítico · multiplicador ×{damage.details.critical.multiplier}</p>}

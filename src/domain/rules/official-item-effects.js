@@ -1,18 +1,11 @@
 // Convert only catalog rules with an unambiguous, persisted condition into effects.
 // Both the sheet and dice-roll import collectEffectSources, so this stays domain-only.
 import { ownedAbilityIds } from './official-ability-effects.js'
+import { officialItemData } from './official-item.js'
+import { equipmentEffectSources } from './equipment-effects.js'
+export { officialItemData } from './official-item.js'
 const normalize = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
 const PROTECTION_DEFENSE = {protecao_leve:5,protecao_pesada:10,escudo:2}
-
-export function officialItemData(row) {
- const snapshot=row?.data?.snapshot
- const id=snapshot?.mechanics?.properties?.catalog_id
- if (!id || snapshot.origin?.id!==`official-item:${id}`) return null
- try {
-  const data=JSON.parse(snapshot.mechanics.extensions?.catalog_json??'null')
-  return data?.id===id?data:null
- } catch { return null }
-}
 
 export function officialModificationData(model) {
  const id=model?.mechanics?.extensions?.catalog_json
@@ -53,7 +46,6 @@ export function officialItemEffects(sheet,instances=[]) {
     target:{kind,key},operation:value<0?'subtract':'add',value:Math.abs(value),bonus_type:bonusType,
     trigger:'equipped',duration:{unit:'until_removed'},conditions:[],priority:0,stacking,active:true}})
  }
- const garments=[]
  for (const row of active) {
   const data=officialItemData(row),id=data?.id,state=row.data.state??{}
   if (!id) continue
@@ -63,30 +55,8 @@ export function officialItemEffects(sheet,instances=[]) {
    add(row,id,'defense','base',PROTECTION_DEFENSE[id])
    if (id==='protecao_pesada' && owned.has('combatente_poder_tanque_de_guerra'))
     add(row,'tanque_de_guerra','defense','base',2)
-   if (row===validArmor && row.data.modifications?.some(model=>officialModificationData(model)?.id==='reforcada'))
-    add(row,'reforcada','defense','base',2)
   }
-  if (row===validArmor && row.data.modifications?.some(model=>officialModificationData(model)?.id==='blindada'))
-   add(row,'blindada','resistance','damage',5)
   if (id==='traje_hazmat') add(row,id,'resistance','quimico',10)
-  if (id==='utensilio' || id==='vestimenta') {
-   const skill=chosenSkill(sheet,state.choice_pericia)
-   if (!skill || id==='utensilio'&&state.in_hand!==true || reviewed(sheet,`skill:${skill.id}`)==='manual'
-    || (sheet.modules?.skill_adjustments?.[skill.id]??0)!==0 && reviewed(sheet,`skill:${skill.id}`)!=='separate') continue
-   if (id==='vestimenta') {
-    const enhanced=row.data.modifications?.some(model=>officialModificationData(model)?.id==='aprimorado')
-    garments.push({row,skill,value:enhanced?5:2});continue
-   }
-   const enhanced=row.data.modifications?.some(model=>officialModificationData(model)?.id==='aprimorado')
-   add(row,id,'skill',skill.id,enhanced?5:2)
-  }
  }
- // Only two worn garments, with different skills, can grant their bonuses.
- const used=new Set()
- for (const {row,skill,value} of garments.sort((a,b)=>b.value-a.value||a.row.id.localeCompare(b.row.id))) {
-  if (used.size>=2 || used.has(skill.id)) continue
-  used.add(skill.id)
-  add(row,'vestimenta','skill',skill.id,value)
- }
- return output
+ return [...output,...equipmentEffectSources(sheet,instances)]
 }

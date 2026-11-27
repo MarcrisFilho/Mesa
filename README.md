@@ -80,3 +80,15 @@ Planeje encontros em **Central do Mestre → Combate** e execute-os em **Tableto
 - Jogadores acompanham uma projeção com participantes autorizados. Retratos seguem as políticas de Storage do MESA. O Tabletop recebe atualizações de ciclo de vida e de cartões em um canal por campanha. PV, PE e SAN de personagens vinculados vêm de `tabletop_team_status`. Os valores recebidos atualizam os cartões diretamente. Uma reconexão confere o estado no servidor.
 
 Para publicar manualmente, confirme que as migrações anteriores, até `20261206120000_media_maintenance_rpc.sql`, estão aplicadas no projeto de destino. Execute [20261207120000_encounter_combat_v2.sql](supabase/migrations/20261207120000_encounter_combat_v2.sql) no SQL Editor do Supabase. Depois publique `dice-roll` com `supabase functions deploy dice-roll --project-ref <ref-do-projeto>`. Publique o frontend por último.
+
+## Personalização de equipamentos
+
+Abra **Personalizar equipamento** nas configurações do Inventário ou do card de ataque. As abas de Modificações e Maldições mostram a categoria, os espaços e os efeitos antes da confirmação. Armas com Calibre Grosso precisam de um pacote compatível selecionado. Marque um dia de uso nas maldições Vitalidade e Esforço Adicional quando a condição for cumprida. A Função Adicional é configurada pelo mestre.
+
+Energética, Antielemento e os demais efeitos ligados a um ataque têm ação própria no card. A rolagem e o gasto de PE ficam vinculados ao mesmo comando. Antielemento pode usar a Defesa revelada ou uma rolagem auxiliar depois de o mestre confirmar o acerto. A mesa controla condições, duração narrativa, aplicação de dano a alvos, repetições de testes e o Preço da Maldição.
+
+### Publicação manual
+
+1. Confira o projeto de destino e a sequência até `20261209120000_encounter_identity_visibility.sql`. Aplique uma vez a [migração de personalização](supabase/migrations/20261210120000_equipment_customization.sql).
+2. Republique `game-action` e `dice-roll` com `supabase functions deploy <função> --project-ref <ref-do-projeto>`.
+3. Publique o frontend e confira uma ficha vinculada com uma arma personalizada, uma ação de PE e um item que altere o máximo de PV ou PE com status visível e oculto.

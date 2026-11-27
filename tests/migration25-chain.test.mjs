@@ -16,9 +16,9 @@ test('cadeia completa de migrações aplica no PostgreSQL local',async()=>{
    grant select,insert,update,delete on storage.objects to authenticated,anon;create publication supabase_realtime;`)
   const directory=new URL('../supabase/migrations/',import.meta.url)
   const names=(await readdir(directory)).filter(name=>name.endsWith('.sql')).sort()
-  assert.deepEqual(names.slice(-4),['20261207120000_encounter_combat_v2.sql',
+  assert.deepEqual(names.slice(-5),['20261207120000_encounter_combat_v2.sql',
    '20261208120000_assigned_npc_media.sql','20261208121000_encounter_status_visibility.sql',
-   '20261209120000_encounter_identity_visibility.sql'])
+   '20261209120000_encounter_identity_visibility.sql','20261210120000_equipment_customization.sql'])
   for(const name of names)await db.exec(await readFile(new URL(name,directory),'utf8'))
   assert.equal((await db.query("select count(*)::int n from pg_proc where proname='valid_creature_document'")).rows[0].n,1)
   assert.equal((await db.query("select count(*)::int n from pg_proc where proname='copy_personal_character_as_npc'")).rows[0].n,1)

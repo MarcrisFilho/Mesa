@@ -55,6 +55,16 @@ export function officialItemDetails(item) {
  ].filter(Boolean)
 }
 
+export function officialItemData(row) {
+ const snapshot=row?.data?.snapshot
+ const id=snapshot?.mechanics?.properties?.catalog_id
+ if (!id || snapshot.origin?.id!==`official-item:${id}`) return null
+ try {
+  const data=JSON.parse(snapshot.mechanics.extensions?.catalog_json??'null')
+  return data?.id===id?data:null
+ } catch { return null }
+}
+
 export function officialModificationAllowed(base, modification, attached = []) {
  if (!base || !modification || !['modificacao_protecao', 'modificacao_acessorio'].includes(modification.tipo)) return false
  if (modification.tipo === 'modificacao_protecao' && base.tipo !== 'protecao') return false

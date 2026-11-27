@@ -1,0 +1,1267 @@
+{
+  "schemaVersion": 1,
+  "source": "Páginas fornecidas pelo usuário: Ordem Paranormal RPG, modificações e itens amaldiçoados. Descrições resumidas; efeitos são proposta de integração, não API existente.",
+  "rules": {
+    "modificationCategoryIncrease": 1,
+    "curseCategoryIncrease": {
+      "first": 2,
+      "additional": 1
+    },
+    "allowModificationsAndCursesTogether": true,
+    "duplicateCursesAllowed": false,
+    "duplicateModificationsAllowed": false,
+    "duplicateModificationExceptions": [
+      "modification-accessory-aprimorado"
+    ],
+    "opposingElementsCannotCoexist": true,
+    "oppositionMapping": "resolve from existing official rules; not specified in supplied pages",
+    "categoryOverflow": "manual validation; do not silently clamp",
+    "cursedItemBonusesStackAcrossItems": false,
+    "modificationAndCurseBonusesStackOnSameItem": true,
+    "cursePrice": {
+      "automation": "manual",
+      "description": "Consequência cumulativa por maldição: falha em teste de Intelecto (Conhecimento), Agilidade (Energia), Presença (Morte), Força ou Vigor (Sangue) causa perda de 2 SAN por maldição correspondente. Medo: preço definido pelo mestre. A influência termina após afastamento entre missões. Não automatizar nem disparar perda de SAN."
+    },
+    "cursedItemObjectDurability": {
+      "hpPerCurse": 10,
+      "damageResistancePerCurse": 10,
+      "unattendedResistanceTestModifierPerCurse": 10,
+      "automation": "manual",
+      "description": "Se usado, pode escolher modificador próprio ou do portador."
+    },
+    "cursedItemUsage": {
+      "weaponAndArmor": "wielded_or_worn",
+      "accessory": "according_to_description",
+      "ritualResistanceDCAttribute": "PRE",
+      "ritualFromItem": "sem gestos ou componentes; versões avançadas exigem custo adicional e pré-requisitos",
+      "eligibleRanks": [
+        "agente especial",
+        "oficial de operações",
+        "agente de elite"
+      ],
+      "inventorySpaces": "same_as_mundane_base_before_other_modifiers",
+      "specialCursedItems": "out_of_scope"
+    }
+  },
+  "items": [
+    {
+      "id": "modification-weapon-alongada",
+      "name": "Alongada",
+      "kind": "modification",
+      "targetType": "weapon",
+      "description": "Concede +2 nos testes de ataque com a arma.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "attack_bonus",
+          "automation": "automatic",
+          "value": 2
+        }
+      ],
+      "categoryIncrease": 1
+    },
+    {
+      "id": "modification-weapon-calibre-grosso",
+      "name": "Calibre Grosso",
+      "kind": "modification",
+      "targetType": "weapon",
+      "description": "Acrescenta um dado do mesmo tipo ao dano. Exige munição de calibre grosso, de categoria igual à normal; esta não serve em armas normais.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "damage_dice_add",
+          "automation": "automatic",
+          "value": 1,
+          "sameDie": true
+        },
+        {
+          "type": "ammunition_requirement",
+          "automation": "automatic",
+          "value": "large_caliber"
+        }
+      ],
+      "categoryIncrease": 1
+    },
+    {
+      "id": "modification-weapon-certeira",
+      "name": "Certeira",
+      "kind": "modification",
+      "targetType": "weapon",
+      "description": "Concede +2 nos testes de ataque.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "attack_bonus",
+          "automation": "automatic",
+          "value": 2
+        }
+      ],
+      "categoryIncrease": 1
+    },
+    {
+      "id": "modification-weapon-compensador",
+      "name": "Compensador",
+      "kind": "modification",
+      "targetType": "weapon",
+      "description": "Anula a penalidade de ataque por disparar rajadas.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "remove_burst_penalty",
+          "automation": "automatic"
+        }
+      ],
+      "categoryIncrease": 1,
+      "requirements": [
+        "automatic_weapon"
+      ]
+    },
+    {
+      "id": "modification-weapon-cruel",
+      "name": "Cruel",
+      "kind": "modification",
+      "targetType": "weapon",
+      "description": "Concede +2 nas rolagens de dano.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "damage_flat_bonus",
+          "automation": "automatic",
+          "value": 2
+        }
+      ],
+      "categoryIncrease": 1
+    },
+    {
+      "id": "modification-weapon-discreta",
+      "name": "Discreta",
+      "kind": "modification",
+      "targetType": "weapon",
+      "description": "Reduz espaços em 1 e concede +5 em Crime para ocultar a arma, permitindo o teste sem treinamento.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "spaces_delta",
+          "automation": "automatic",
+          "value": -1
+        },
+        {
+          "type": "skill_bonus",
+          "automation": "conditional",
+          "value": 5,
+          "skill": "Crime",
+          "context": "conceal_item"
+        },
+        {
+          "type": "allow_untrained",
+          "automation": "automatic",
+          "value": true,
+          "skill": "Crime",
+          "context": "conceal_item"
+        }
+      ],
+      "categoryIncrease": 1
+    },
+    {
+      "id": "modification-weapon-ferrolho-automatico",
+      "name": "Ferrolho Automático",
+      "kind": "modification",
+      "targetType": "weapon",
+      "description": "Torna a arma automática.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "set_automatic",
+          "automation": "automatic",
+          "value": true
+        }
+      ],
+      "categoryIncrease": 1
+    },
+    {
+      "id": "modification-weapon-mira-laser",
+      "name": "Mira Laser",
+      "kind": "modification",
+      "targetType": "weapon",
+      "description": "Aumenta a margem de ameaça em 2.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "critical_threat_bonus",
+          "automation": "automatic",
+          "value": 2
+        }
+      ],
+      "categoryIncrease": 1
+    },
+    {
+      "id": "modification-weapon-mira-telescopica",
+      "name": "Mira Telescópica",
+      "kind": "modification",
+      "targetType": "weapon",
+      "description": "Aumenta o alcance em uma categoria e permite Ataque Furtivo em qualquer alcance.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "range_step",
+          "automation": "automatic",
+          "value": 1
+        },
+        {
+          "type": "sneak_attack_any_range",
+          "automation": "automatic",
+          "value": true
+        }
+      ],
+      "categoryIncrease": 1
+    },
+    {
+      "id": "modification-weapon-perigosa",
+      "name": "Perigosa",
+      "kind": "modification",
+      "targetType": "weapon",
+      "description": "Aumenta a margem de ameaça em 2.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "critical_threat_bonus",
+          "automation": "automatic",
+          "value": 2
+        }
+      ],
+      "categoryIncrease": 1
+    },
+    {
+      "id": "modification-weapon-silenciador",
+      "name": "Silenciador",
+      "kind": "modification",
+      "targetType": "weapon",
+      "description": "Reduz a penalidade de Furtividade para se esconder no mesmo turno em que atacou com arma de fogo em dois dados de teste.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "reduce_stealth_penalty_dice",
+          "automation": "conditional",
+          "value": 2,
+          "context": "hide_same_turn_after_firearm_attack"
+        }
+      ],
+      "categoryIncrease": 1,
+      "requirements": [
+        "firearm"
+      ]
+    },
+    {
+      "id": "modification-weapon-tatica",
+      "name": "Tática",
+      "kind": "modification",
+      "targetType": "weapon",
+      "description": "Permite sacar a arma como ação livre.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "draw_action",
+          "automation": "manual",
+          "value": "free"
+        }
+      ],
+      "categoryIncrease": 1
+    },
+    {
+      "id": "modification-weapon-visao-de-calor",
+      "name": "Visão de Calor",
+      "kind": "modification",
+      "targetType": "weapon",
+      "description": "Ignora camuflagem do alvo ao disparar.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "ignore_camouflage",
+          "automation": "conditional",
+          "value": true,
+          "context": "shot"
+        }
+      ],
+      "categoryIncrease": 1
+    },
+    {
+      "id": "modification-ammunition-dum-dum",
+      "name": "Dum Dum",
+      "kind": "modification",
+      "targetType": "ammunition",
+      "description": "Aumenta o multiplicador de crítico em 1.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "critical_multiplier_bonus",
+          "automation": "automatic",
+          "value": 1
+        }
+      ],
+      "categoryIncrease": 1,
+      "requirements": [
+        "short_or_long_bullets"
+      ]
+    },
+    {
+      "id": "modification-ammunition-explosiva",
+      "name": "Explosiva",
+      "kind": "modification",
+      "targetType": "ammunition",
+      "description": "Acrescenta 2d6 ao dano.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "damage_extra",
+          "automation": "automatic",
+          "value": "2d6"
+        }
+      ],
+      "categoryIncrease": 1,
+      "requirements": [
+        "short_or_long_bullets"
+      ]
+    },
+    {
+      "id": "modification-armor-antibombas",
+      "name": "Antibombas",
+      "kind": "modification",
+      "targetType": "armor",
+      "description": "Concede +5 em testes de resistência contra efeitos de área.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "resistance_test_bonus",
+          "automation": "conditional",
+          "value": 5,
+          "context": "area_effect"
+        }
+      ],
+      "categoryIncrease": 1,
+      "requirements": [
+        "heavy_armor"
+      ]
+    },
+    {
+      "id": "modification-armor-blindada",
+      "name": "Blindada",
+      "kind": "modification",
+      "targetType": "armor",
+      "description": "Eleva a resistência a dano da proteção para 5 e aumenta espaços em 1.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "armor_damage_resistance_set",
+          "automation": "automatic",
+          "value": 5
+        },
+        {
+          "type": "spaces_delta",
+          "automation": "automatic",
+          "value": 1
+        }
+      ],
+      "categoryIncrease": 1,
+      "requirements": [
+        "heavy_armor"
+      ]
+    },
+    {
+      "id": "modification-armor-discreta",
+      "name": "Discreta",
+      "kind": "modification",
+      "targetType": "armor",
+      "description": "Reduz espaços em 1; +5 em Crime para ocultar a proteção, mesmo sem treinamento.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "spaces_delta",
+          "automation": "automatic",
+          "value": -1
+        },
+        {
+          "type": "skill_bonus",
+          "automation": "conditional",
+          "value": 5,
+          "skill": "Crime",
+          "context": "conceal_item"
+        },
+        {
+          "type": "allow_untrained",
+          "automation": "automatic",
+          "value": true,
+          "skill": "Crime",
+          "context": "conceal_item"
+        }
+      ],
+      "categoryIncrease": 1,
+      "requirements": [
+        "light_armor"
+      ],
+      "incompatibleWith": [
+        "modification-armor-reforcada"
+      ]
+    },
+    {
+      "id": "modification-armor-reforcada",
+      "name": "Reforçada",
+      "kind": "modification",
+      "targetType": "armor",
+      "description": "Aumenta Defesa em 2 e espaços em 1.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "defense_bonus",
+          "automation": "automatic",
+          "value": 2
+        },
+        {
+          "type": "spaces_delta",
+          "automation": "automatic",
+          "value": 1
+        }
+      ],
+      "categoryIncrease": 1,
+      "incompatibleWith": [
+        "modification-armor-discreta"
+      ]
+    },
+    {
+      "id": "modification-accessory-aprimorado",
+      "name": "Aprimorado",
+      "kind": "modification",
+      "targetType": "accessory",
+      "description": "Eleva um bônus de perícia do acessório para +5. Com Função Adicional, pode ser aplicado uma segunda vez, à outra função.",
+      "maxApplications": 2,
+      "effects": [
+        {
+          "type": "accessory_skill_bonus_set",
+          "automation": "automatic",
+          "value": 5,
+          "parameter": "skill"
+        }
+      ],
+      "categoryIncrease": 1,
+      "requirements": [
+        "second_application_requires_additional_function_and_distinct_skill"
+      ],
+      "parameters": {
+        "skill": "existing_accessory_skill"
+      }
+    },
+    {
+      "id": "modification-accessory-discreto",
+      "name": "Discreto",
+      "kind": "modification",
+      "targetType": "accessory",
+      "description": "Reduz espaços em 1; +5 em Crime para ocultar o item, mesmo sem treinamento.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "spaces_delta",
+          "automation": "automatic",
+          "value": -1
+        },
+        {
+          "type": "skill_bonus",
+          "automation": "conditional",
+          "value": 5,
+          "skill": "Crime",
+          "context": "conceal_item"
+        },
+        {
+          "type": "allow_untrained",
+          "automation": "automatic",
+          "value": true,
+          "skill": "Crime",
+          "context": "conceal_item"
+        }
+      ],
+      "categoryIncrease": 1
+    },
+    {
+      "id": "modification-accessory-funcao-adicional",
+      "name": "Função Adicional",
+      "kind": "modification",
+      "targetType": "accessory",
+      "description": "Concede +2 em uma perícia adicional escolhida com aprovação do mestre.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "accessory_skill_bonus",
+          "automation": "automatic",
+          "value": 2,
+          "parameter": "skill"
+        }
+      ],
+      "categoryIncrease": 1,
+      "parameters": {
+        "skill": "additional_skill_approved_by_master"
+      }
+    },
+    {
+      "id": "modification-accessory-instrumental",
+      "name": "Instrumental",
+      "kind": "modification",
+      "targetType": "accessory",
+      "description": "Funciona como kit de uma perícia escolhida.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "skill_kit",
+          "automation": "automatic",
+          "value": true,
+          "parameter": "skill"
+        }
+      ],
+      "categoryIncrease": 1,
+      "parameters": {
+        "skill": "chosen_skill"
+      }
+    },
+    {
+      "id": "curse-weapon-antielemento",
+      "name": "Antielemento",
+      "kind": "curse",
+      "targetType": "weapon",
+      "description": "Contra criatura do elemento escolhido, pode gastar 2 PE ao atacar; se acertar, causa +4d8. Elemento pode ser sorteado em 1d4: Conhecimento, Energia, Morte, Sangue.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "conditional_damage",
+          "automation": "activated",
+          "value": "4d8",
+          "pe": 2,
+          "context": "attack_matching_element_hit"
+        }
+      ],
+      "element": "conhecimento",
+      "parameters": {
+        "targetElement": [
+          "conhecimento",
+          "energia",
+          "morte",
+          "sangue"
+        ]
+      }
+    },
+    {
+      "id": "curse-weapon-ritualistica",
+      "name": "Ritualística",
+      "kind": "curse",
+      "targetType": "weapon",
+      "description": "Armazena ritual com alvo ser ou área pagando seu custo normal, sem efeito imediato. Ao acertar ataque, descarrega como ação livre, tendo o ser atingido como alvo ou centro. Só então pode armazenar outro.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "store_and_release_ritual",
+          "automation": "manual"
+        }
+      ],
+      "element": "conhecimento"
+    },
+    {
+      "id": "curse-weapon-senciente",
+      "name": "Senciente",
+      "kind": "curse",
+      "targetType": "weapon",
+      "description": "Ação de movimento e 2 PE fazem a arma flutuar e atacar uma vez por rodada, em alcance curto ou alcance da arma, o maior. Usa estatísticas do portador. Paga 1 PE no início de cada turno para manter; senão cai. Apanhar: movimento; soltar para voltar a flutuar: livre.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "floating_weapon",
+          "automation": "manual",
+          "pe": 2,
+          "maintenancePE": 1
+        }
+      ],
+      "element": "conhecimento"
+    },
+    {
+      "id": "curse-weapon-empuxo",
+      "name": "Empuxo",
+      "kind": "curse",
+      "targetType": "weapon",
+      "description": "Arma corpo a corpo pode ser arremessada em alcance curto; se já arremessável, aumenta alcance em um grau. Arremesso causa mais um dado de dano do mesmo tipo. Retorna no mesmo turno; pegar é reação.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "throwing_weapon",
+          "automation": "conditional",
+          "extraDamageDice": 1,
+          "returnSameTurn": true,
+          "catchAction": "reaction"
+        }
+      ],
+      "element": "energia",
+      "requirements": [
+        "melee_weapon"
+      ]
+    },
+    {
+      "id": "curse-weapon-energetica",
+      "name": "Energética",
+      "kind": "curse",
+      "targetType": "weapon",
+      "description": "Por 2 PE por ataque, concede +5 no ataque, ignora resistência a dano e converte todo dano em Energia.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "energy_attack",
+          "automation": "activated",
+          "pe": 2,
+          "attackBonus": 5,
+          "ignoreDamageResistance": true,
+          "damageType": "energia"
+        }
+      ],
+      "element": "energia"
+    },
+    {
+      "id": "curse-weapon-vibrante",
+      "name": "Vibrante",
+      "kind": "curse",
+      "targetType": "weapon",
+      "description": "Concede Ataque Extra da trilha Operações Especiais; se já possuir, reduz seu custo em 1 PE.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "grant_or_discount_extra_attack",
+          "automation": "conditional",
+          "discountPE": 1
+        }
+      ],
+      "element": "energia"
+    },
+    {
+      "id": "curse-weapon-consumidora",
+      "name": "Consumidora",
+      "kind": "curse",
+      "targetType": "weapon",
+      "description": "Alvos atingidos ficam lentos até o fim da cena. Pode gastar 2 PE no ataque para deixar o alvo imóvel por uma rodada se acertar.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "on_hit_condition",
+          "automation": "manual",
+          "value": "lento",
+          "duration": "scene"
+        },
+        {
+          "type": "on_hit_condition",
+          "automation": "activated",
+          "value": "imovel",
+          "pe": 2,
+          "duration": "round"
+        }
+      ],
+      "element": "morte"
+    },
+    {
+      "id": "curse-weapon-erosiva",
+      "name": "Erosiva",
+      "kind": "curse",
+      "targetType": "weapon",
+      "description": "Causa +1d8 de Morte. Pode gastar 2 PE ao atacar; se acertar, alvo sofre 2d4 de Morte no início de seus turnos pelas próximas duas rodadas.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "damage_extra",
+          "automation": "automatic",
+          "value": "1d8",
+          "damageType": "morte"
+        },
+        {
+          "type": "delayed_damage",
+          "automation": "activated",
+          "value": "2d4",
+          "pe": 2,
+          "damageType": "morte",
+          "rounds": 2,
+          "timing": "target_turn_start"
+        }
+      ],
+      "element": "morte"
+    },
+    {
+      "id": "curse-weapon-repulsora",
+      "name": "Repulsora",
+      "kind": "curse",
+      "targetType": "weapon",
+      "description": "Concede +2 de Defesa enquanto empunhada. Ao bloquear, pode gastar 2 PE para receber bônus adicional de +5 na Defesa.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "defense_bonus",
+          "automation": "automatic",
+          "value": 2,
+          "context": "wielded"
+        },
+        {
+          "type": "defense_bonus",
+          "automation": "activated",
+          "value": 5,
+          "pe": 2,
+          "context": "block"
+        }
+      ],
+      "element": "morte"
+    },
+    {
+      "id": "curse-weapon-lancinante",
+      "name": "Lancinante",
+      "kind": "curse",
+      "targetType": "weapon",
+      "description": "Causa +1d8 de Sangue, multiplicado em acertos críticos.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "damage_extra",
+          "automation": "automatic",
+          "value": "1d8",
+          "damageType": "sangue",
+          "multiplyOnCritical": true
+        }
+      ],
+      "element": "sangue"
+    },
+    {
+      "id": "curse-weapon-predadora",
+      "name": "Predadora",
+      "kind": "curse",
+      "targetType": "weapon",
+      "description": "Anula penalidades de camuflagem e cobertura, exceto cobertura total. Armas à distância ganham um grau de alcance. Duplica margem de ameaça antes dos bônus aditivos.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "ignore_camouflage_and_cover",
+          "automation": "conditional",
+          "exceptTotalCover": true
+        },
+        {
+          "type": "range_step",
+          "automation": "automatic",
+          "value": 1,
+          "context": "ranged_weapon"
+        },
+        {
+          "type": "critical_threat_width_multiplier",
+          "automation": "automatic",
+          "value": 2,
+          "order": "before_additive"
+        }
+      ],
+      "element": "sangue"
+    },
+    {
+      "id": "curse-weapon-sanguinaria",
+      "name": "Sanguinária",
+      "kind": "curse",
+      "targetType": "weapon",
+      "description": "Ao acertar, deixa alvo sangrando; sangramento da arma acumula (1d6 por acerto por rodada). Em crítico, deixa alvo fraco e concede 2d10 PV temporários ao portador.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "stacking_bleed",
+          "automation": "manual",
+          "value": "1d6"
+        },
+        {
+          "type": "critical_condition",
+          "automation": "manual",
+          "value": "fraco"
+        },
+        {
+          "type": "critical_temporary_hp",
+          "automation": "manual",
+          "value": "2d10"
+        }
+      ],
+      "element": "sangue"
+    },
+    {
+      "id": "curse-armor-abascanta",
+      "name": "Abascanta",
+      "kind": "curse",
+      "targetType": "armor",
+      "description": "+5 em resistência contra rituais. Uma vez por cena, ao ser alvo de ritual, pode usar reação e pagar seu custo em PE para refleti-lo ao conjurador, mantendo características e escolhendo decisões.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "resistance_test_bonus",
+          "automation": "conditional",
+          "value": 5,
+          "context": "ritual"
+        },
+        {
+          "type": "reflect_ritual",
+          "automation": "manual",
+          "action": "reaction",
+          "limit": "once_per_scene",
+          "pe": "ritual_cost"
+        }
+      ],
+      "element": "conhecimento"
+    },
+    {
+      "id": "curse-armor-profetica",
+      "name": "Profética",
+      "kind": "curse",
+      "targetType": "armor",
+      "description": "Resistência a Conhecimento 10; pode gastar 2 PE para repetir um teste de resistência uma vez.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "element_resistance",
+          "automation": "automatic",
+          "value": 10,
+          "damageType": "conhecimento"
+        },
+        {
+          "type": "reroll_resistance",
+          "automation": "activated",
+          "pe": 2
+        }
+      ],
+      "element": "conhecimento"
+    },
+    {
+      "id": "curse-armor-sombria",
+      "name": "Sombria",
+      "kind": "curse",
+      "targetType": "armor",
+      "description": "+5 em Furtividade e ignora penalidade de carga nessa perícia. Ação de movimento e 1 PE disfarçam a proteção como roupa comum sem alterar propriedades.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "skill_bonus",
+          "automation": "automatic",
+          "value": 5,
+          "skill": "Furtividade"
+        },
+        {
+          "type": "ignore_load_penalty",
+          "automation": "automatic",
+          "value": true,
+          "skill": "Furtividade"
+        },
+        {
+          "type": "disguise_armor",
+          "automation": "manual",
+          "action": "movement",
+          "pe": 1
+        }
+      ],
+      "element": "conhecimento"
+    },
+    {
+      "id": "curse-armor-cinetica",
+      "name": "Cinética",
+      "kind": "curse",
+      "targetType": "armor",
+      "description": "+2 Defesa; RD 2 para proteção leve ou escudo, 5 para pesada.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "defense_bonus",
+          "automation": "automatic",
+          "value": 2
+        },
+        {
+          "type": "damage_resistance_by_armor_type",
+          "automation": "automatic",
+          "value": {
+            "light": 2,
+            "shield": 2,
+            "heavy": 5
+          }
+        }
+      ],
+      "element": "energia"
+    },
+    {
+      "id": "curse-armor-lepida",
+      "name": "Lépida",
+      "kind": "curse",
+      "targetType": "armor",
+      "description": "+10 em Atletismo e +3 m de deslocamento. Por 2 PE até fim do turno ignora terreno difícil, escala à velocidade terrestre e fica imune a quedas de até 9 m.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "skill_bonus",
+          "automation": "automatic",
+          "value": 10,
+          "skill": "Atletismo"
+        },
+        {
+          "type": "movement_meters_bonus",
+          "automation": "automatic",
+          "value": 3
+        },
+        {
+          "type": "supernatural_movement",
+          "automation": "manual",
+          "pe": 2,
+          "duration": "turn",
+          "maxFallMeters": 9
+        }
+      ],
+      "element": "energia"
+    },
+    {
+      "id": "curse-armor-voltaica",
+      "name": "Voltaica",
+      "kind": "curse",
+      "targetType": "armor",
+      "description": "Resistência a Energia 10. Ação de movimento e 2 PE ativam arcos até fim da cena; no fim de cada turno causam 2d6 Energia aos seres adjacentes.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "element_resistance",
+          "automation": "automatic",
+          "value": 10,
+          "damageType": "energia"
+        },
+        {
+          "type": "adjacent_damage",
+          "automation": "manual",
+          "value": "2d6",
+          "pe": 2,
+          "action": "movement",
+          "duration": "scene",
+          "timing": "turn_end",
+          "damageType": "energia"
+        }
+      ],
+      "element": "energia"
+    },
+    {
+      "id": "curse-armor-letargica",
+      "name": "Letárgica",
+      "kind": "curse",
+      "targetType": "armor",
+      "description": "+2 Defesa; chance de ignorar dano extra de críticos e ataques furtivos: 25% leve/escudo, 50% pesada.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "defense_bonus",
+          "automation": "automatic",
+          "value": 2
+        },
+        {
+          "type": "ignore_extra_damage_chance",
+          "automation": "manual",
+          "value": {
+            "light": 25,
+            "shield": 25,
+            "heavy": 50
+          },
+          "context": "critical_or_sneak_attack"
+        }
+      ],
+      "element": "morte"
+    },
+    {
+      "id": "curse-armor-repulsiva",
+      "name": "Repulsiva",
+      "kind": "curse",
+      "targetType": "armor",
+      "description": "Resistência a Morte 10. Ação de movimento e 2 PE cobrem o corpo até fim da cena; atacantes corpo a corpo sofrem 2d8 Morte.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "element_resistance",
+          "automation": "automatic",
+          "value": 10,
+          "damageType": "morte"
+        },
+        {
+          "type": "retaliation_damage",
+          "automation": "manual",
+          "value": "2d8",
+          "pe": 2,
+          "action": "movement",
+          "duration": "scene",
+          "damageType": "morte"
+        }
+      ],
+      "element": "morte"
+    },
+    {
+      "id": "curse-armor-regenerativa",
+      "name": "Regenerativa",
+      "kind": "curse",
+      "targetType": "armor",
+      "description": "Resistência a Sangue 10. Ação de movimento e 1 PE recuperam 1d12 PV.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "element_resistance",
+          "automation": "automatic",
+          "value": 10,
+          "damageType": "sangue"
+        },
+        {
+          "type": "heal",
+          "automation": "activated",
+          "value": "1d12",
+          "pe": 1,
+          "action": "movement"
+        }
+      ],
+      "element": "sangue"
+    },
+    {
+      "id": "curse-armor-sadica",
+      "name": "Sádica",
+      "kind": "curse",
+      "targetType": "armor",
+      "description": "No início do turno, +1 em ataques e dano por cada 10 pontos de dano sofridos desde o fim do último turno.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "damage_taken_attack_damage_bonus",
+          "automation": "manual",
+          "value": 1,
+          "perDamageTaken": 10,
+          "timing": "turn_start"
+        }
+      ],
+      "element": "sangue"
+    },
+    {
+      "id": "curse-accessory-carisma",
+      "name": "Carisma",
+      "kind": "curse",
+      "targetType": "accessory",
+      "description": "+1 Presença, sem PE adicionais.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "attribute_bonus",
+          "automation": "automatic",
+          "value": 1,
+          "attribute": "PRE",
+          "excludeDerived": [
+            "PE"
+          ]
+        }
+      ],
+      "element": "conhecimento"
+    },
+    {
+      "id": "curse-accessory-conjuracao",
+      "name": "Conjuração",
+      "kind": "curse",
+      "targetType": "accessory",
+      "description": "Contém ritual de 1º círculo, conjurável enquanto empunhado como se conhecido; se já conhecido, reduz custo em 1 PE.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "item_ritual",
+          "automation": "activated",
+          "circle": 1,
+          "knownDiscountPE": 1
+        }
+      ],
+      "element": "conhecimento",
+      "parameters": {
+        "ritual": "first_circle_ritual"
+      }
+    },
+    {
+      "id": "curse-accessory-escudo-mental",
+      "name": "Escudo Mental",
+      "kind": "curse",
+      "targetType": "accessory",
+      "description": "Resistência mental 10.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "mental_resistance",
+          "automation": "automatic",
+          "value": 10
+        }
+      ],
+      "element": "conhecimento"
+    },
+    {
+      "id": "curse-accessory-reflexao",
+      "name": "Reflexão",
+      "kind": "curse",
+      "targetType": "accessory",
+      "description": "Uma vez por rodada, ao ser alvo de ritual, pode pagar seu custo em PE para refleti-lo ao conjurador, mantendo características e escolhendo decisões.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "reflect_ritual",
+          "automation": "manual",
+          "limit": "once_per_round",
+          "pe": "ritual_cost"
+        }
+      ],
+      "element": "conhecimento"
+    },
+    {
+      "id": "curse-accessory-sagacidade",
+      "name": "Sagacidade",
+      "kind": "curse",
+      "targetType": "accessory",
+      "description": "+1 Intelecto, sem conceder perícias.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "attribute_bonus",
+          "automation": "automatic",
+          "value": 1,
+          "attribute": "INT",
+          "excludeDerived": [
+            "trained_skills"
+          ]
+        }
+      ],
+      "element": "conhecimento"
+    },
+    {
+      "id": "curse-accessory-defesa",
+      "name": "Defesa",
+      "kind": "curse",
+      "targetType": "accessory",
+      "description": "+5 Defesa.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "defense_bonus",
+          "automation": "automatic",
+          "value": 5
+        }
+      ],
+      "element": "energia"
+    },
+    {
+      "id": "curse-accessory-destreza",
+      "name": "Destreza",
+      "kind": "curse",
+      "targetType": "accessory",
+      "description": "+1 Agilidade.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "attribute_bonus",
+          "automation": "automatic",
+          "value": 1,
+          "attribute": "AGI"
+        }
+      ],
+      "element": "energia"
+    },
+    {
+      "id": "curse-accessory-potencia",
+      "name": "Potência",
+      "kind": "curse",
+      "targetType": "accessory",
+      "description": "+1 na DT contra habilidades, poderes e rituais do portador.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "ability_power_ritual_dc_bonus",
+          "automation": "automatic",
+          "value": 1
+        }
+      ],
+      "element": "energia"
+    },
+    {
+      "id": "curse-accessory-esforco-adicional",
+      "name": "Esforço Adicional",
+      "kind": "curse",
+      "targetType": "accessory",
+      "description": "+5 PE após um dia de uso.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "max_pe_bonus",
+          "automation": "conditional",
+          "value": 5,
+          "activation": "one_day_of_use_manual"
+        }
+      ],
+      "element": "morte"
+    },
+    {
+      "id": "curse-accessory-disposicao",
+      "name": "Disposição",
+      "kind": "curse",
+      "targetType": "accessory",
+      "description": "+1 Vigor.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "attribute_bonus",
+          "automation": "automatic",
+          "value": 1,
+          "attribute": "VIG"
+        }
+      ],
+      "element": "sangue"
+    },
+    {
+      "id": "curse-accessory-pujanca",
+      "name": "Pujança",
+      "kind": "curse",
+      "targetType": "accessory",
+      "description": "+1 Força.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "attribute_bonus",
+          "automation": "automatic",
+          "value": 1,
+          "attribute": "FOR"
+        }
+      ],
+      "element": "sangue"
+    },
+    {
+      "id": "curse-accessory-vitalidade",
+      "name": "Vitalidade",
+      "kind": "curse",
+      "targetType": "accessory",
+      "description": "+15 PV após um dia de uso.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "max_hp_bonus",
+          "automation": "conditional",
+          "value": 15,
+          "activation": "one_day_of_use_manual"
+        }
+      ],
+      "element": "sangue"
+    },
+    {
+      "id": "curse-accessory-protecao-elemental",
+      "name": "Proteção Elemental",
+      "kind": "curse",
+      "targetType": "accessory",
+      "description": "Resistência 10 ao elemento escolhido; o item conta como item desse elemento.",
+      "maxApplications": 1,
+      "effects": [
+        {
+          "type": "element_resistance",
+          "automation": "automatic",
+          "value": 10,
+          "parameter": "element"
+        }
+      ],
+      "element": "variable",
+      "parameters": {
+        "element": "chosen_element"
+      }
+    }
+  ],
+  "counts": {
+    "modification": 23,
+    "curse": 35
+  }
+}

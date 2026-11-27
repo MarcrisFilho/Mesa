@@ -38,18 +38,19 @@ export function calculateResource(sheet,key,instances=[],includeEffects=true) {
  const adjustment=config.adjustment ?? 0
  const steps=progressionSteps(sheet)
  let initial=Object.hasOwn(config,'manual_base') ? config.manual_base : resource.max, growth=0, attribute=0, reason='', mode=config.mode ?? 'manual'
+ const sources=includeEffects?collectEffectSources(sheet,instances).filter(source=>source.excludeResource!==key):[]
  if (mode==='automatic') {
   const rule=CLASS_RESOURCES[sheet.identity?.class?.id]?.[key]
   const survivor=sheet.identity?.class?.id==='sobrevivente'
   if (options.resource_rules!==RESOURCE_RULE.id || !['nex',undefined].includes(options.progression_mode) || !survivor&&sheet.identity?.nex===99 || !rule || !survivor&&steps===null) {
    reason='Sem fórmula verificada para esta classe, progressão ou versão. Selecione o modo manual.'; initial=null
   } else {
-   const value=rule[2] ? effectiveAttribute(sheet,rule[2],instances,includeEffects) : 0
+   const value=rule[2] ? effectiveAttribute(sheet,rule[2],instances,includeEffects,sources) : 0
    if (value===null) { initial=null; reason='Preencha o atributo utilizado no cálculo.' }
    else { initial=officialInitialResource(sheet,key,mode,rule[0]); growth=survivor?0:(steps-1)*rule[1]; attribute=(survivor?1:steps)*value }
   }
  } else if (mode==='custom') {
-  const value=config.attribute ? effectiveAttribute(sheet,config.attribute,instances,includeEffects) : 0
+  const value=config.attribute ? effectiveAttribute(sheet,config.attribute,instances,includeEffects,sources) : 0
   if (steps===null || !finite(config.initial) || !finite(config.gain) || value===null) { initial=null; reason='Configure início, ganho, progressão e atributo da fórmula personalizada.' }
   else { initial=config.initial; growth=(steps-1)*config.gain; attribute=value*(config.attribute_per_step ? steps : 1) }
  }
@@ -57,7 +58,7 @@ export function calculateResource(sheet,key,instances=[],includeEffects=true) {
  const specializationBonus=survivorSpecializationBonus(sheet,key,mode)
  const calculated=finite(initial) && finite(growth) && finite(attribute) ? initial+growth+attribute+originBonus+specializationBonus : null
  const preliminary=calculated!==null && finite(adjustment) && finite(calculated+adjustment) && calculated+adjustment>=0 ? calculated+adjustment : null
- const resolution=preliminary===null||!includeEffects?null:resolveEffects({base:preliminary,target:{kind:'resource_max',key},rules:sheet.rules,sources:collectEffectSources(sheet,instances),context:effectContext(sheet)})
+ const resolution=preliminary===null||!includeEffects?null:resolveEffects({base:preliminary,target:{kind:'resource_max',key},rules:sheet.rules,sources,context:effectContext(sheet)})
  const effective=resolution?.value??preliminary
  if(effective!==null && effective<0)reason='Máximo efetivo negativo; revise os efeitos.'
  if(effective===null && !reason) reason='Máximo não configurado ou inválido.'
@@ -116,4 +117,13 @@ export function defense(sheet,instances=[]) {
  const preliminary=finite(base)&&finite(attribute)&&finite(adjustment)?base+attribute+adjustment:null
  const resolution=preliminary===null?null:resolveEffects({base:preliminary,target:{kind:'defense',key:'base'},rules:sheet.rules,sources:collectEffectSources(sheet,instances),context:effectContext(sheet)})
  return {base,attribute,adjustment,total:resolution?.value??null,resolution}
+}
+
+export function paranormalDifficulty(sheet,instances=[],attribute='presence') {
+ const sources=collectEffectSources(sheet,instances), context=effectContext(sheet)
+ const adjustment=resolveEffects({base:0,target:{kind:'skill',key:'equipment_dc'},rules:sheet.rules,sources,context}).value
+ const value=effectiveAttribute(sheet,attribute,instances,true,sources)
+ const steps=sheet.identity?.class?.id==='sobrevivente' || !['nex',undefined].includes(editorOptions(sheet).progression_mode)
+  ? null : progressionSteps(sheet)
+ return {adjustment,total:steps!==null&&value!==null?10+steps+value+adjustment:null}
 }

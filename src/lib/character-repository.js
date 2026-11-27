@@ -21,6 +21,7 @@ export function createCharacterRepository(client) {
   }
  }
  return {
+  acceptInstance: row => updateCache('content_instances',row,currentQueryIdentity()),
   load: async(table,id,signal) => {
    const scope=currentQueryIdentity()
    const row=await checked(signal?client.from(table).select('*').eq('id',id).abortSignal(signal).single():client.from(table).select('*').eq('id',id).single())

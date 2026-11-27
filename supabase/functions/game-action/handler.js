@@ -1,5 +1,6 @@
 import { validateDocument } from '../../../src/domain/contracts.js'
 import { calculateResource } from '../../../src/domain/rules/character-calculations.js'
+import { applyEquipmentCommand } from './equipment.js'
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const RESOURCE_KEYS = new Set(['pv', 'pe', 'sanidade'])
@@ -42,7 +43,7 @@ export function createGameActionHandler({ admin, allowedOrigins = [] }) {
 
       const actor = auth.user.id
       const raw = await req.text()
-      if (raw.length > 2048) return reply(400, 'Pedido muito grande.')
+      if (raw.length > 8192) return reply(400, 'Pedido muito grande.')
 
       let body
       try {
@@ -50,6 +51,11 @@ export function createGameActionHandler({ admin, allowedOrigins = [] }) {
       } catch {
         return reply(400, 'JSON inválido.')
       }
+      if (['equipment_save','equipment_action'].includes(body?.type)) {
+        const result=await applyEquipmentCommand(admin,actor,body)
+        return reply(result.status,result.error,result.data)
+      }
+      if (raw.length > 2048) return reply(400, 'Pedido muito grande.')
 
       if (!body || typeof body !== 'object' || Array.isArray(body)
         || Object.keys(body).some((field) => !ALLOWED_FIELDS.has(field))

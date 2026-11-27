@@ -1,4 +1,5 @@
 import { effectiveAttribute } from './character-calculations.js'
+import { categoryLabel, equipmentProfile } from './equipment-customization.js'
 import { officialItemCurrentStats } from './official-item.js'
 import { favoriteCategoryReduction } from './official-ability-effects.js'
 
@@ -16,27 +17,26 @@ function damageText(snapshot, catalog) {
  return dice.map(entry => `${entry.count}d${entry.sides}${entry.modifier > 0 ? `+${entry.modifier}` : entry.modifier || ''}`).join(' + ')
 }
 
-export function inventoryItemSummary(row,sheet,rows=[]) {
+export function inventoryItemSummary(row,sheet,rows=[],attack=null) {
  const snapshot = row.data.snapshot
  const catalog = catalogData(snapshot)
- const stats = catalog ? officialItemCurrentStats(catalog, row.data.modifications ?? [], row.data.state ?? {}) : null
- const originalCategory = stats?.category ?? snapshot.mechanics?.category ?? null
- const reduction = snapshot.type==='weapon' ? favoriteCategoryReduction(sheet,rows,row.id) : 0
- const categoryIndex=INVENTORY_CATEGORIES.indexOf(originalCategory)
- const category=reduction&&categoryIndex>=0?INVENTORY_CATEGORIES[Math.max(0,categoryIndex-reduction)]:originalCategory
- const catalogSlots = stats?.slots
- const explicitSlots = typeof catalogSlots === 'number' ? catalogSlots : snapshot.mechanics?.slots
+ const profile = equipmentProfile(row,sheet,rows)
+ const legacy = catalog && !profile.item && !profile.entries.length ? officialItemCurrentStats(catalog,row.data.modifications,row.data.state) : null
+ const legacyIndex = INVENTORY_CATEGORIES.indexOf(legacy?.category)
+ const reduction = legacy && profile.type==='weapon' ? favoriteCategoryReduction(sheet,rows,row.id) : 0
+ const category = legacy ? (legacyIndex<0 ? legacy.category : categoryLabel(Math.max(0,legacyIndex-reduction)))
+  : profile.category === null ? (profile.categoryIncrease ? 'Indefinida +' + profile.categoryIncrease : profile.baseLabel ?? null) : categoryLabel(profile.category)
  const backpack = catalog?.id === 'mochila_militar'
- const slots = Number.isFinite(explicitSlots) && explicitSlots >= 0 ? explicitSlots : backpack ? 0 : 1
+ const slots = Number.isFinite(legacy?.slots) ? legacy.slots : backpack ? 0 : profile.slots
  return {
   name: snapshot.name,
   weapon: snapshot.type === 'weapon',
   category,
   slots,
-  assumedSlots: !backpack && !(Number.isFinite(explicitSlots) && explicitSlots >= 0),
-  damage: damageText(snapshot, catalog),
-  critical: catalog?.critico ?? (snapshot.mechanics?.critical ? [snapshot.mechanics.critical.threshold, snapshot.mechanics.critical.multiplier && `x${snapshot.mechanics.critical.multiplier}`].filter(Boolean).join('/') : null),
-  range: catalog?.alcance ?? snapshot.mechanics?.range ?? null,
+  assumedSlots: !backpack && !profile.hasBaseSlots && !Number.isFinite(legacy?.slots),
+  damage: attack?.damage?.length ? [...attack.damage,...attack.extraDamage].map(entry=>`${entry.count}d${entry.sides}${entry.modifier>0?'+'+entry.modifier:entry.modifier||''}`).join(' + ') : damageText(snapshot, catalog),
+  critical: attack ? `${attack.critical.threshold}/x${attack.critical.multiplier}` : catalog?.critico ?? (snapshot.mechanics?.critical ? [snapshot.mechanics.critical.threshold, snapshot.mechanics.critical.multiplier && `x${snapshot.mechanics.critical.multiplier}`].filter(Boolean).join('/') : null),
+  range: attack?.range ?? catalog?.alcance ?? snapshot.mechanics?.range ?? null,
   type: typeof catalog?.tipo === 'string' ? catalog.tipo.replaceAll('_', ' ') : snapshot.type,
   damageType: catalog?.tipo_dano ?? snapshot.mechanics?.damage_type ?? null,
   quantity: Number.isInteger(row.data.quantity) && row.data.quantity >= 0 ? row.data.quantity : 0,
@@ -46,13 +46,14 @@ export function inventoryItemSummary(row,sheet,rows=[]) {
 
 export function inventoryOverview(sheet, rows) {
  const counts = Object.fromEntries(INVENTORY_CATEGORIES.map(category => [category, 0]))
- let used = 0, assumed = 0, uncategorized = 0, backpack = false
+ let used = 0, assumed = 0, uncategorized = 0, outsideRank = 0, backpack = false
  for (const row of rows) {
   const item = inventoryItemSummary(row,sheet,rows)
   if (!item.quantity) continue
   used += item.slots * item.quantity
   if (item.assumedSlots) assumed += item.quantity
   if (Object.hasOwn(counts, item.category)) counts[item.category] += item.quantity
+  else if (typeof item.category==='string'&&/^([IVX]+|\d+)$/.test(item.category)) outsideRank+=item.quantity
   else uncategorized += item.quantity
   if (item.backpack && row.data.equipped) backpack = true
  }
@@ -63,5 +64,5 @@ export function inventoryOverview(sheet, rows) {
  const intellect = optimized ? effectiveAttribute(sheet, 'intellect', rows) : 0
  const points = Number.isFinite(strength) && Number.isFinite(intellect) ? strength + intellect : null
  const maximum = points === null ? null : Math.max(2, points * 5) + (backpack ? 2 : 0)
- return { counts, used, maximum, overloaded: maximum !== null && used > maximum, assumed, uncategorized }
+ return { counts, used, maximum, overloaded: maximum !== null && used > maximum, assumed, uncategorized, outsideRank }
 }
