@@ -1,15 +1,20 @@
 import {useEffect,useRef,useState} from 'react'
 import {Link,useNavigate} from 'react-router-dom'
+import {UserRound} from 'lucide-react'
 import CharacterCreator from '../character/CharacterCreator'
+import PrivateImage from '../PrivateImage'
+import {usePrivateAssets} from '../usePrivateAssets.js'
 import {useAuth} from '../../context/AuthContext'
 import {supabase} from '../../lib/supabase'
 
 const result=async query=>{const {data,error}=await query;if(error)throw error;return data}
+const portraitId=row=>row.sheet_data?.modules?.mesa_editor_v1?.portrait_asset_id
 
 export default function FullNpcPanel({campaignId,rows,onChanged}){
  const {user}=useAuth(),navigate=useNavigate()
  const [open,setOpen]=useState(false),[personal,setPersonal]=useState([]),[selected,setSelected]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const copyCommand=useRef(null)
+ const portraits=usePrivateAssets(supabase,user.id,rows.map(portraitId))
  useEffect(()=>{let alive=true
   result(supabase.from('characters').select('id,name').eq('owner_id',user.id).order('name'))
    .then(data=>{if(alive)setPersonal(data??[])}).catch(cause=>{if(alive)setError(cause.message)})
@@ -40,7 +45,9 @@ export default function FullNpcPanel({campaignId,rows,onChanged}){
  }
  return <section className="panel-section"><div className="section-toolbar"><h2>NPCs com ficha</h2><button type="button" className="btn btn-outline" onClick={()=>setOpen(value=>!value)}>{open?'Fechar criação':'Criar NPC com ficha'}</button></div>
   {error&&<p className="notice notice-error" role="alert">{error}</p>}
-  {open&&<div className="center-form"><p>Crie uma ficha independente ou copie uma ficha pessoal sua, incluindo inventário, habilidades e rituais. A original permanece separada. Retrato e token privados devem ser enviados novamente para o NPC.</p><label>Ficha pessoal existente<select className="form-select" value={selected} onChange={event=>{setSelected(event.target.value);copyCommand.current=null}}><option value="">Selecione uma ficha sua</option>{personal.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label><button type="button" className="btn btn-outline" disabled={!selected||busy} onClick={addExisting}>Adicionar cópia à campanha</button><CharacterCreator player="NPC" onCreate={create} onCancel={()=>setOpen(false)}/></div>}
-  {rows.length?<div className="entity-list">{rows.map(row=><div className="entity-row" key={row.id}><div className="entity-info"><strong>{row.name}</strong><div className="entity-sub">NPC com ficha completa · instância da campanha</div></div><Link className="btn btn-outline" to={`/campanhas/${campaignId}/fichas/${row.id}`}>Abrir ficha</Link><button className="btn btn-danger-outline" type="button" disabled={busy} onClick={()=>remove(row)}>Remover</button></div>)}</div>:<p className="panel-placeholder">Nenhum NPC com ficha.</p>}
+  {open&&<div className="center-form"><p>A ficha da campanha mantém seu próprio progresso e usa o retrato e os tokens já cadastrados na ficha pessoal.</p><label>Ficha pessoal existente<select className="form-select" value={selected} onChange={event=>{setSelected(event.target.value);copyCommand.current=null}}><option value="">Selecione uma ficha sua</option>{personal.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label><button type="button" className="btn btn-outline" disabled={!selected||busy} onClick={addExisting}>Atribuir ficha existente</button><CharacterCreator player="NPC" onCreate={create} onCancel={()=>setOpen(false)}/></div>}
+  {rows.length?<div className="entity-list">{rows.map(row=><div className="entity-row" key={row.id}>
+   <span className="narrative-npc-thumb"><PrivateImage asset={portraits[portraitId(row)]} variant="portrait" loading="lazy" alt="" fallback={<UserRound aria-hidden="true"/>}/></span>
+   <div className="entity-info"><strong>{row.name}</strong><div className="entity-sub">NPC com ficha completa · instância da campanha</div></div><Link className="btn btn-outline" to={`/campanhas/${campaignId}/fichas/${row.id}`}>Abrir ficha</Link><button className="btn btn-danger-outline" type="button" disabled={busy} onClick={()=>remove(row)}>Remover</button></div>)}</div>:<p className="panel-placeholder">Nenhum NPC com ficha.</p>}
  </section>
 }

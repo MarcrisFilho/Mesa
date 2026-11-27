@@ -14,7 +14,7 @@ export default function TokenPanel({client,target,sheet,canEdit,onSetting}) {
  const ids=[...new Set([...gallery.map(item=>item.asset_id),state.down_asset_id].filter(Boolean))].sort().join(',')
  useEffect(()=>{let alive=true
   if(!ids)return
-  void assetsById(client,user.id,ids.split(',')).then(rows=>{if(alive)setAssets(Object.values(rows))}).catch(cause=>{if(alive)setError(cause.message)})
+  void assetsById(client,user.id,ids.split(',')).then(rows=>{if(alive)setAssets(Object.values(rows).filter(Boolean))}).catch(cause=>{if(alive)setError(cause.message)})
   return()=>{alive=false}
  },[client,user.id,ids])
  useEffect(()=>{if(!preview)return;const close=event=>{if(event.key==='Escape')setPreview(null)};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close)},[preview])

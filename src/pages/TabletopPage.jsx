@@ -8,6 +8,7 @@ import {supabase} from '../lib/supabase'
 import {prepareTabletopMap} from '../lib/tabletop-map'
 import ImageUploadEditor from '../components/ImageUploadEditor'
 import PrivateImage from '../components/PrivateImage'
+import {usePrivateAssets} from '../components/usePrivateAssets.js'
 import {assetsById,invalidatePrivateAsset,invalidatePrivateAssetMetadata,peekAssetById} from '../lib/private-image-cache'
 import {cleanupSceneImages,createSceneRequestGate,readActiveScene,subscribeSceneChanges} from '../lib/tabletop-scene-sync'
 import {errorMessage} from '../lib/utils'
@@ -19,7 +20,7 @@ import {cacheKey,cacheScope,dropCampaignAccess,fetchCached,guardedQuery,queryCli
 import {campaignEntitiesQuery,campaignQuery} from '../lib/mesa-queries'
 import {createCharacterRepository} from '../lib/character-repository'
 import {uploadPrivateAsset} from '../lib/image-upload.js'
-import {tokenGallery,isDown as isSheetDown} from '../domain/rules/character-token.js'
+import {tokenGallery,tokenImageId,isDown as isSheetDown} from '../domain/rules/character-token.js'
 import DicePanel from '../components/character/DicePanel'
 import {TabletopWorld} from '../components/tabletop/TabletopWorld'
 import {SceneCover,SceneList} from '../components/tabletop/SceneCards'
@@ -86,6 +87,12 @@ export default function TabletopPage(){
  masterRef.current=master
  const activeScene=scenes.find(item=>item.status==='active')
  const currentToken=tokens.find(item=>item.id===selected),entity=entities.find(item=>item.id===currentToken?.campaign_character_id),currentNpc=npcs.find(item=>item.id===currentToken?.narrative_npc_id)
+ const tokenCandidate=master&&panel==='tokens'&&newToken.startsWith('character:')?
+  entities.find(item=>item.id===newToken.slice('character:'.length)):null
+ const candidateSheet=tokenCandidate?.sheet_data
+ const candidateAssetId=tokenImageId(candidateSheet&&tokenCandidate.kind!=='player_character'?
+  {...candidateSheet,resources:{}}:candidateSheet)
+ const candidateAssets=usePrivateAssets(supabase,user.id,[candidateAssetId])
  const entityTeam=team.find(row=>row.link_id===entity?.id)
  useEffect(()=>setTokenNameDraft(currentToken?.display_name??''),[currentToken?.id,currentToken?.display_name])
  const loadAvailableImages=useCallback(async()=>{
@@ -616,6 +623,8 @@ export default function TabletopPage(){
      {panel==='tools'&&<><h2>Ferramentas</h2><div className="tt-tool-list"><button type="button" onClick={()=>zoomBy(-.2)}><Minus size={16}/> Reduzir zoom</button><span>{Math.round(camera.zoom*100)}%</span><button type="button" onClick={()=>zoomBy(.2)}><Plus size={16}/> Aumentar zoom</button><button type="button" onClick={()=>{if(!drag.current&&!pan.current)setCamera({zoom:1,x:0,y:0})}}><Focus size={16}/> Ajustar mapa à tela</button><button type="button" onClick={()=>{void load();void refreshScene().catch(cause=>setError(errorMessage(cause)))}}><RotateCcw size={16}/> Atualizar cena</button>{master&&scene&&<button type="button" onClick={()=>openSceneEditor(scene)}><Settings2 size={16}/> Configurar cena</button>}</div></>}
      {panel==='tokens'&&<><h2>Tokens da cena</h2>{master&&<div className="tt-token-add"><label>Adicionar token<select value={newToken} onChange={event=>setNewToken(event.target.value)}><option value="">Escolha uma opção</option><option value="free">Token livre, sem ficha</option>{entities.filter(item=>!tokens.some(token=>token.campaign_character_id===item.id)).map(item=><option key={item.id} value={'character:'+item.id}>{item.name} · Ficha</option>)}{npcs.filter(item=>!tokens.some(token=>token.narrative_npc_id===item.id)).map(item=><option key={item.id} value={'npc:'+item.id}>{item.name} · NPC narrativo</option>)}</select></label>
       {newToken==='free'&&<><label>Nome<input maxLength={120} value={freeTokenName} onChange={event=>setFreeTokenName(event.target.value)} placeholder="Nome do token"/></label><label>Imagem existente<select value={freeImageId} onChange={event=>{setFreeImageId(event.target.value);setFreeBlob(null)}}><option value="">Sem imagem</option>{availableImages.map(asset=><option value={asset.id} key={asset.id}>{asset.slot==='portrait'?'Retrato':'Token'} · {new Date(asset.created_at).toLocaleDateString('pt-BR')} · {asset.id.slice(0,8)}</option>)}</select></label>{freeImageId&&<PrivateImage asset={chosenImage} variant="token" className="tt-image-choice" alt="Prévia da imagem escolhida" fallback={<UserRound aria-hidden="true"/>}/>}<ImageUploadEditor profile="token" label="Escolher imagem do computador" disabled={busy} onConfirm={prepared=>{setFreeBlob(prepared);setFreeImageId('')}}/>{freeBlob&&<small>Imagem pronta para enviar.</small>}</>}
+      {candidateAssetId&&<PrivateImage asset={candidateAssets[candidateAssetId]} variant="token" className="tt-image-choice"
+       alt={`Prévia do token de ${tokenCandidate.name}`}/>}
       <button type="button" className="btn btn-accent" disabled={busy||!newToken||(newToken==='free'&&!freeTokenName.trim())} onClick={()=>void addToken()}>Adicionar token</button></div>}
       {tokens.length?<ul className="tt-token-list">{tokens.map(token=>{const assetId=tokenAssetId(token,visualTeam),own=myTeam.some(member=>member.link_id===token.campaign_character_id),sheet=entities.find(item=>item.id===token.campaign_character_id)?.sheet_data;return <li key={token.id}><span className="tt-token-thumb">{tokenImages[assetId]?<PrivateImage asset={tokenImages[assetId]} variant="token" alt="" loading="lazy" fallback={<UserRound aria-hidden="true"/>}/>:<UserRound aria-hidden="true"/>}</span><span className="tt-token-list-name">{master||token.name_visible?token.display_name:'Token desconhecido'}</span><button type="button" className="btn btn-outline" onClick={()=>{setSelected(token.id);setPanel('tokens')}}>Selecionar</button>{master&&<button type="button" className="btn btn-outline" disabled={busy} onClick={()=>void removeToken(token)} aria-label={'Remover token '+token.display_name}>Remover</button>}{own&&<div className="tt-appearance" role="group" aria-label={'Aparência de '+token.display_name}>{tokenGallery(sheet).map(item=><button type="button" key={item.id} disabled={busy||isSheetDown(sheet)||sheet?.modules?.token_state_v1?.active_id===item.id} onClick={()=>void chooseMyToken(token,item.id)}>{item.name}</button>)}{isSheetDown(sheet)&&<span>Caído / Morrendo</span>}</div>}</li>})}</ul>:<p>Nenhum token nesta cena.</p>}</>}
      {panel==='dice'&&<DicePanel client={supabase} campaignId={id} master={master} tabletop/>}

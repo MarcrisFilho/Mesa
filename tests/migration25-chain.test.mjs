@@ -16,12 +16,16 @@ test('cadeia completa de migrações aplica no PostgreSQL local',async()=>{
    grant select,insert,update,delete on storage.objects to authenticated,anon;create publication supabase_realtime;`)
   const directory=new URL('../supabase/migrations/',import.meta.url)
   const names=(await readdir(directory)).filter(name=>name.endsWith('.sql')).sort()
-  assert.equal(names.at(-1),'20261207120000_encounter_combat_v2.sql')
+  assert.deepEqual(names.slice(-3),['20261207120000_encounter_combat_v2.sql',
+   '20261208120000_assigned_npc_media.sql','20261208121000_encounter_status_visibility.sql'])
   for(const name of names)await db.exec(await readFile(new URL(name,directory),'utf8'))
   assert.equal((await db.query("select count(*)::int n from pg_proc where proname='valid_creature_document'")).rows[0].n,1)
   assert.equal((await db.query("select count(*)::int n from pg_proc where proname='copy_personal_character_as_npc'")).rows[0].n,1)
   assert.equal((await db.query("select has_column_privilege('authenticated','public.media_assets','thumbnail_data','UPDATE') allowed")).rows[0].allowed,true)
   assert.equal((await db.query("select count(*)::int n from pg_trigger where tgname='validate_survivor_campaign_sheet' and not tgisinternal")).rows[0].n,1)
   assert.equal((await db.query("select public from storage.buckets where id='mesa-images'")).rows[0].public,false)
+  assert.deepEqual((await db.query(`select tablename from pg_publication_tables where pubname='supabase_realtime'
+   and tablename like 'encounter_%' order by tablename`)).rows.map(row=>row.tablename),
+   ['encounter_live_cards','encounter_live_state','encounter_player_cards'])
  }finally{await db.close()}
 })

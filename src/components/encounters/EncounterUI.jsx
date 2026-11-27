@@ -1,6 +1,6 @@
-import {useEffect,useState} from 'react'
-import {EyeOff,FileText,Hourglass,Layers3,Play,Swords,UserRound,Users,X} from 'lucide-react'
-import {assetsById,peekAssetById} from '../../lib/private-image-cache'
+import {memo,useLayoutEffect,useRef,useState} from 'react'
+import {Box,ContactRound,Eye,EyeOff,FileText,Hourglass,Layers3,LockKeyhole,Play,Swords,UserRound,Users,X} from 'lucide-react'
+import {usePrivateAssets} from '../usePrivateAssets.js'
 import PrivateImage from '../PrivateImage'
 import {isDown} from '../../domain/rules/character-token.js'
 import './encounters.css'
@@ -9,22 +9,7 @@ export const encounterKinds={player_character:'Personagem de jogador',npc:'NPC c
 export const teamColors=['#c8a572','#8e9fb1','#b2727b','#8ea785']
 const statuses={prepared:['Preparado',Layers3],waiting:['Aguardando iniciativas',Hourglass],active:['Em andamento',Play],completed:['Encerrado',Swords]}
 
-export function useEncounterImages(client,userId,ids){
- const key=[...new Set(ids.filter(id=>typeof id==='string'&&/^[0-9a-f-]{36}$/i.test(id)))].sort().join(',')
- const [images,setImages]=useState({})
- useEffect(()=>{
-  if(!key)return
-  let alive=true
-  const requested=key.split(',')
-  const cached=Object.fromEntries(requested.map(id=>[id,peekAssetById(userId,id)]).filter(([,asset])=>asset))
-  setImages(cached)
-  if(Object.keys(cached).length<requested.length)void assetsById(client,userId,requested).then(found=>{
-   if(alive)setImages(found)
-  }).catch(()=>{})
-  return()=>{alive=false}
- },[client,userId,key])
- return key?images:{}
-}
+export const useEncounterImages=usePrivateAssets
 
 export function EncounterStatus({status}){
  const [label,Icon]=statuses[status]
@@ -48,19 +33,34 @@ export function ConditionMarks({conditions=[]}){
 }
 
 const resources=[['pv','PV'],['pe','PE'],['san','SAN']]
-function ParticipantCard({participant,images,onOpenSheet,master}){
+const ParticipantCard=memo(function ParticipantCard({participant,asset,onOpenSheet,onStatusVisibility,master,pending}){
  const {card}=participant
- const down=isDown({resources:{pv:{current:card.pv_current},sanidade:{current:card.san_current}},conditions:card.conditions})
- const wounded=card.pv_current!=null&&card.pv_max>0&&card.pv_current<=card.pv_max/2
- return <li className="encounter-card">
-  <EncounterPortrait asset={images[card.portrait_asset_id]} kind={card.portrait_kind}/>
-  <div className="encounter-card-info">
-   <div className="encounter-card-title"><strong>{card.name}</strong>
-    {master&&participant.visibility==='master'&&<EyeOff size={13} aria-label="Visível apenas ao mestre"/>}
-    {onOpenSheet&&participant.campaign_character_id&&<button className="encounter-icon" type="button" title="Abrir ficha"
-     aria-label={`Abrir ficha de ${card.name}`} onClick={()=>onOpenSheet(participant)}><FileText size={15}/></button>}
+ const privateKind=participant.kind==='npc'||participant.kind==='creature'
+ const hidden=!master&&privateKind&&!card.statuses_visible
+ const down=!hidden&&isDown({resources:{pv:{current:card.pv_current},sanidade:{current:card.san_current}},conditions:card.conditions})
+ const marked=hidden?null:card.conditions?.find(({id,label})=>/\b(mort[oa]|morrendo|incapacitad[oa]|inconsciente|ca[ií]d[oa])\b/i.test(`${id} ${label}`))
+ const state=marked?.label??(down?'Caído':null)
+ const KindIcon=participant.kind==='creature'?Box:participant.kind==='npc'?ContactRound:UserRound
+ const StatusIcon=card.statuses_visible?Eye:EyeOff
+ const statusLabel=card.statuses_visible?'Ocultar status dos jogadores':'Revelar status aos jogadores'
+ return <li className="encounter-card" data-state={state?'down':undefined}>
+  <div className="encounter-card-identity">
+   <div className="encounter-card-photo">
+    <EncounterPortrait asset={asset} kind={card.portrait_kind}/>
+    <span className="encounter-card-type" title={encounterKinds[participant.kind]} aria-label={encounterKinds[participant.kind]} role="img"><KindIcon size={11} aria-hidden="true"/></span>
+    {master&&(participant.identity_shared===false||participant.visibility==='master')&&<span className="encounter-card-secret" title="Identidade visível apenas ao mestre" aria-label="Identidade visível apenas ao mestre" role="img"><LockKeyhole size={11} aria-hidden="true"/></span>}
    </div>
-   <span className="encounter-card-kind">{encounterKinds[participant.kind]}{down?' · Caído':wounded?' · Ferido':''}</span>
+   {master&&<div className="encounter-card-actions">
+    {onOpenSheet&&participant.campaign_character_id&&<button className="encounter-icon" type="button" title="Abrir ficha"
+     aria-label={`Abrir ficha de ${card.name}`} onClick={()=>onOpenSheet(participant)}><FileText size={14} aria-hidden="true"/></button>}
+    {onStatusVisibility&&privateKind&&participant.campaign_character_id&&<button className="encounter-icon" type="button" title={statusLabel}
+     aria-label={`${statusLabel} · ${card.name}`} aria-pressed={Boolean(card.statuses_visible)} disabled={pending}
+     onClick={()=>onStatusVisibility(participant)}><StatusIcon size={14} aria-hidden="true"/></button>}
+   </div>}
+  </div>
+  <div className="encounter-card-info">
+   <strong className="encounter-card-name" title={card.name}>{card.name}</strong>
+   {hidden?<span className="encounter-status-hidden"><EyeOff size={16} aria-hidden="true"/>Status ocultos</span>:
    <div className="encounter-vitals">{resources.map(([key,label])=>{
     const current=card[`${key}_current`],max=card[`${key}_max`]
     if(current==null&&max==null)return null
@@ -68,32 +68,75 @@ function ParticipantCard({participant,images,onOpenSheet,master}){
      <span>{label}</span><span className="encounter-vital-track" aria-hidden="true"><i style={{width:`${max>0?Math.min(100,Math.max(0,100*current/max)):0}%`}}/></span>
      <span>{current??'—'}/{max??'—'}</span>
     </div>
-   })}</div>
-   <ConditionMarks conditions={card.conditions}/>
+   })}</div>}
+   {!hidden&&(Boolean(card.conditions?.length)||state)&&<ul className="encounter-card-conditions" aria-label="Condições ativas">
+    {state&&!marked&&<li title={state}>{state}</li>}
+    {card.conditions?.map(({id,label},index)=><li key={`${id}:${index}`} title={label??id}>{label??id}</li>)}
+   </ul>}
   </div>
  </li>
+})
+
+function allocateTeamColumns(groups,columns){
+ const spans=groups.map(()=>1)
+ for(let remaining=columns-groups.length;remaining>0;remaining--){
+  let index=-1
+  groups.forEach(({weight},position)=>{
+   if(weight<=spans[position])return
+   if(index===-1||weight/spans[position]>groups[index].weight/spans[index])index=position
+  })
+  if(index===-1)break
+  spans[index]++
+ }
+ return spans
 }
 
-export function EncounterTeams({teams,participants,images,onOpenSheet,master}){
+export function EncounterTeams({teams,participants,images,onOpenSheet,onStatusVisibility,pendingStatuses,master}){
+ const grid=useRef(null)
+ const [columns,setColumns]=useState(1),[collapsed,setCollapsed]=useState({})
+ const hasGroups=Boolean(teams.length||participants.length)
+ useLayoutEffect(()=>{
+  const element=grid.current
+  if(!element)return
+  const measure=width=>setColumns(Math.max(1,Math.min(6,Math.floor((width+8)/177))))
+  measure(element.clientWidth)
+  const observer=new ResizeObserver(([entry])=>measure(entry.contentRect.width))
+  observer.observe(element)
+  return()=>observer.disconnect()
+ },[hasGroups])
  const groups=teams.length?teams:[{id:null,name:'Participantes',color:teamColors[0]}]
  if(!teams.length&&!participants.length)return <p className="encounter-empty">Nenhum participante visível.</p>
- return <div className="encounter-teams" data-count={groups.length}>{groups.map(team=>{
-  const members=participants.filter(item=>item.team_id===team.id)
-  return <details className="encounter-team" key={team.id??'legacy'} open style={{'--team-color':team.color}}>
-   <summary><Users size={17} aria-hidden="true"/><strong>{team.name}</strong><span>{members.length}</span></summary>
+ const perRow=columns<=2?1:columns>=groups.length*2?groups.length:2
+ const rows=[]
+ for(let index=0;index<groups.length;index+=perRow){
+  rows.push(groups.slice(index,index+perRow).map(team=>{
+   const members=participants.filter(item=>item.team_id===team.id)
+   return {team,members,weight:collapsed[team.id]?1:members.length}
+  }))
+ }
+ return <div className="encounter-teams" ref={grid} style={{'--team-columns':columns}}>{rows.flatMap(row=>{
+  const spans=allocateTeamColumns(row,columns)
+  return row.map(({team,members},index)=><details className="encounter-team" key={team.id??'legacy'} open={!collapsed[team.id]}
+   onToggle={event=>{const closed=!event.currentTarget.open;setCollapsed(current=>Boolean(current[team.id])===closed?current:{...current,[team.id]:closed})}}
+   style={{'--team-color':team.color,'--team-span':spans[index],gridColumnStart:index===0?1:undefined}}>
+   <summary><Users size={16} aria-hidden="true"/><strong title={team.name}>{team.name}</strong>
+    <span aria-label={`${members.length} participantes`} title={`${members.length} participantes`}>{members.length}</span></summary>
    {members.length?<ul>{members.map(participant=><ParticipantCard key={participant.id} participant={participant}
-    images={images} onOpenSheet={onOpenSheet} master={master}/>)}</ul>:<p className="encounter-empty">Equipe sem participantes.</p>}
-  </details>
+    asset={images[participant.card.portrait_asset_id]} onOpenSheet={onOpenSheet} onStatusVisibility={onStatusVisibility}
+    pending={pendingStatuses?.has(participant.id)} master={master}/>)}</ul>:<p className="encounter-empty">Equipe sem participantes.</p>}
+  </details>)
  })}</div>
 }
 
-export function EncounterWindow({title,description,status,icon:Icon=Swords,front,onFocus,onClose,className='',children}){
+export function EncounterWindow({title,description,status,icon:Icon=Swords,front,onFocus,onClose,actions,className='',children}){
  const ref=element=>{if(element&&!element.open)element.show()}
  return <dialog ref={ref} className={`encounter-window ${className}${front?' is-front':''}`} aria-label={title}
   onFocus={onFocus} onPointerDown={onFocus} onCancel={event=>{event.preventDefault();onClose()}}
   onKeyDown={event=>{if(event.key==='Escape'&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();onClose()}}}>
   <header className="encounter-window-title"><Icon aria-hidden="true" size={24}/><div><h2>{title}</h2>{description&&<p>{description}</p>}</div>
-   {status&&<EncounterStatus status={status}/>}<button type="button" className="encounter-icon" aria-label={`Fechar ${title}`} onClick={onClose}><X size={18}/></button>
+   {status&&<EncounterStatus status={status}/>}
+   <span className="encounter-window-controls">{actions}<button type="button" className="encounter-icon"
+    aria-label={`Fechar ${title}`} onClick={onClose}><X size={18}/></button></span>
   </header>{children}
  </dialog>
 }

@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react'
+import {useCallback,useEffect,useRef,useState} from 'react'
 import {createPortal} from 'react-dom'
 import {useQuery} from '@tanstack/react-query'
 import {Link} from 'react-router-dom'
@@ -21,8 +21,14 @@ export default function TabletopEncounter({client,scope,campaignId,userId,master
  const startLock=useRef(false)
  const [busy,setBusy]=useState(''),[problem,setProblem]=useState(''),[confirm,setConfirm]=useState(false),[sheet,setSheet]=useState(null)
  const [pendingCreature,setPendingCreature]=useState(null)
+ const [pendingStatuses,setPendingStatuses]=useState(new Map()),[statusError,setStatusError]=useState('')
+ const statusLocks=useRef(new Set())
+ const openParticipantSheet=useCallback(item=>setSheet(item.id),[])
+ const showOrder=()=>{setOrder(true);setFront('order')}
  const visible=encounter?participantCards(encounter,team).map(item=>
-  item.id===pendingCreature?.id?{...item,card:{...item.card,...pendingCreature.card}}:item):[]
+  item.id===pendingCreature?.id||pendingStatuses.has(item.id)?{...item,card:{...item.card,
+   ...(item.id===pendingCreature?.id?pendingCreature.card:{}),
+   ...(pendingStatuses.has(item.id)?{statuses_visible:pendingStatuses.get(item.id)}:{})}}:item):[]
  const openSheet=master&&sheet&&visible.find(item=>item.id===sheet)
  const images=useEncounterImages(client,userId,track||order?visible.map(item=>item.card.portrait_asset_id):[])
  const prepared=(list.data??[]).filter(row=>row.combat_v2&&row.status==='prepared')
@@ -93,6 +99,26 @@ export default function TabletopEncounter({client,scope,campaignId,userId,master
   }catch(cause){await refresh();throw cause}
   finally{setPendingCreature(null)}
  }
+
+ const toggleStatus=useCallback(async participant=>{
+  const {id}=participant
+  if(statusLocks.current.has(id))return
+  const value=!participant.card.statuses_visible
+  statusLocks.current.add(id)
+  setStatusError('')
+  setPendingStatuses(current=>new Map(current).set(id,value))
+  try{
+   patchCard(await encounterRpc(client,'set_encounter_status_visibility_v21',{
+    p_campaign:campaignId,p_participant:id,p_visible:value
+   }))
+  }catch(cause){
+   setStatusError(errorMessage(cause))
+   void refresh()
+  }finally{
+   statusLocks.current.delete(id)
+   setPendingStatuses(current=>{const next=new Map(current);next.delete(id);return next})
+  }
+ },[client,campaignId,patchCard,refresh])
  const issue=problem||readError||(master&&list.error&&errorMessage(list.error))
  const sidebar=<section className="tt-encounter-sidebar" aria-label="Combate">
   <h2><Swords size={20} aria-hidden="true"/> Combate</h2>
@@ -103,7 +129,7 @@ export default function TabletopEncounter({client,scope,campaignId,userId,master
     {master&&<p>{encounter.teams.length} equipes · {visible.length} participantes</p>}
     <button className="btn btn-outline" type="button" onClick={()=>{setTrack(true);setFront('track')}}>
      <PanelTop size={16}/> Abrir painel do combate</button>
-    {master&&<><button className="btn btn-outline" type="button" onClick={()=>{setOrder(true);setFront('order')}}>
+    {master&&<><button className="btn btn-outline" type="button" onClick={showOrder}>
      <ListOrdered size={16}/> {encounter.status==='waiting'?'Continuar iniciativas':'Ordem de iniciativa'}</button>
      <button className="btn btn-danger-outline" type="button" disabled={Boolean(busy)} onClick={()=>{setConfirm(true);setProblem('')}}>
       <X size={16}/> Encerrar combate</button></>}
@@ -123,9 +149,15 @@ export default function TabletopEncounter({client,scope,campaignId,userId,master
  return <>
   {slot&&createPortal(sidebar,slot)}
   {encounter&&track&&<EncounterWindow title={encounter.title} description="Acompanhamento de combate" status={encounter.status}
+   actions={master&&<button type="button" className="encounter-icon" title="Ordem de iniciativa" aria-label="Ordem de iniciativa"
+    onClick={showOrder}><ListOrdered size={17} aria-hidden="true"/></button>}
    front={front==='track'} onFocus={()=>setFront('track')} onClose={()=>setTrack(false)} className="encounter-track-window">
-   <div className="encounter-track-body"><EncounterTeams teams={encounter.teams} participants={visible} images={images}
-    master={master} onOpenSheet={master?item=>setSheet(item.id):undefined}/></div>
+   <div className="encounter-track-body">
+    {statusError&&<p className="notice notice-error" role="alert">{statusError}</p>}
+    <EncounterTeams teams={encounter.teams} participants={visible} images={images}
+     master={master} onOpenSheet={master?openParticipantSheet:undefined}
+     onStatusVisibility={master&&!archived?toggleStatus:undefined} pendingStatuses={pendingStatuses}/>
+   </div>
   </EncounterWindow>}
   {encounter&&master&&order&&<EncounterInitiatives key={encounter.id} encounter={encounter} participants={visible} images={images}
    front={front==='order'} onFocus={()=>setFront('order')} onClose={()=>setOrder(false)} onSave={saveInitiatives}/>}

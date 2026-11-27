@@ -41,7 +41,7 @@ function EncounterEditor({client,scope,campaignId,userId,initial,busy,onSave,onC
    if(item.kind!=='creature'&&currentItems.length)return previous
    const instance=item.kind==='creature'?Math.max(0,...currentItems.map(member=>member.instance_number??0))+1:null
    const participant={id:crypto.randomUUID(),campaign_character_id:item.id,kind:item.kind,
-    instance_number:instance,visibility:item.kind==='player_character'?'campaign':'master',
+    instance_number:instance,visibility:'campaign',
     card:{...item,name:instance?`${item.name.slice(0,100)} #${instance}`:item.name}}
    return {...previous,teams:previous.teams.map(team=>team.id===selectedTeam.id?
     {...team,participants:[...team.participants,participant]}:team)}

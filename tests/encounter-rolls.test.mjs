@@ -77,4 +77,8 @@ test('ordem mantém a preferência nos empates e patches só mudam o cartão da 
  assert.equal(patchEncounterCard(updated,{...event,revision:2}),updated)
  assert.equal(patchEncounterCard(updated,{...event,encounter_id:id(9)}),updated)
  assert.equal(participantCards(updated,[{link_id:id(20),pv_current:3}])[2].card.pv_current,3)
+ const hidden={name:'B',portrait_asset_id:id(30),statuses_visible:false}
+ const revoked=patchEncounterCard(updated,{...event,revision:4,card:hidden})
+ assert.deepEqual(revoked.participants[1].card,hidden)
+ assert.equal(patchEncounterCard(revoked,event),revoked)
 })
