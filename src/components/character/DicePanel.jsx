@@ -1,10 +1,11 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { parseDiceExpression } from '../../domain/dice/engine.js'
 import { RollDetail } from './RollFeedback.jsx'
 import DiceGlyph from './DiceGlyph.jsx'
 import { beginRollTrace } from '../../lib/roll-latency.js'
 import {useRollHistory} from '../../lib/use-roll-history.js'
+import {useDiceVisibility} from '../../lib/use-dice-visibility.js'
 
 function NumberStepper({label,value,min,max,onChange}){
  const number=Number(value)
@@ -12,11 +13,13 @@ function NumberStepper({label,value,min,max,onChange}){
 }
 
 export default function DicePanel({ client, campaignId, master = false, open, onClose, onRoll, tabletop = false }) {
- const [sides,setSides]=useState(20),[quantity,setQuantity]=useState(1),[modifier,setModifier]=useState('0'),[advanced,setAdvanced]=useState(false),[advancedExpression,setAdvancedExpression]=useState('1d20'),[visibility, setVisibility] = useState(campaignId ? 'campaign' : 'personal')
+ const [sides,setSides]=useState(20),[quantity,setQuantity]=useState(1),[modifier,setModifier]=useState('0'),[advanced,setAdvanced]=useState(false),[advancedExpression,setAdvancedExpression]=useState('1d20')
+ const [visibility,setVisibility]=useDiceVisibility(client,campaignId,master)
  const expression=advanced?advancedExpression:`${quantity}d${sides}${Number(modifier)>0?`+${modifier}`:Number(modifier)<0?String(modifier):''}`
  const [result, setResult] = useState(null), [loading, setLoading] = useState(false), [rollError, setError] = useState('')
  const {rows:history,error:historyError,refresh,record}=useRollHistory(client,{campaignId,master,enabled:open!==false})
  const error=rollError||historyError,command=useRef(null)
+ useEffect(()=>{command.current=null},[visibility])
  const valid = (() => { try { return (advanced||Number.isInteger(Number(quantity))&&Number(quantity)>=1&&Number(quantity)<=100&&Number.isInteger(Number(modifier))&&Math.abs(Number(modifier))<=1_000_000)&&parseDiceExpression(expression).length > 0 } catch { return false } })()
  async function roll() {
   if (!valid || loading) return

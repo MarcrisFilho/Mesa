@@ -9,9 +9,12 @@ import { validateDocument } from '../../../src/domain/contracts.js'
 import { findCombatAttack,isCriticalRoll,attackDamageTerms } from '../../../src/domain/rules/combat-attacks.js'
 import { attackEquipmentEffect,equipmentTestContexts } from '../../../src/domain/rules/equipment-effects.js'
 import {creatureDocument,CREATURE_ATTRIBUTES,CREATURE_TESTS,validateCreature} from '../../../src/domain/rules/creature-sheet.js'
+import {ritualCatalogData,ritualCatalogId,ritualVersions} from '../../../src/domain/rules/ritual-rolls.js'
 import {startEncounter} from './start-encounter.js'
 
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const ritualFields=['ritual_id','ritual_instance_id','ritual_version','ritual_formula']
+const catalogIdPattern=/^[a-z0-9_]{1,80}$/
 const fail=(status,error,headers)=>new Response(JSON.stringify({error}),{status,headers})
 const digest=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value)))),x=>x.toString(16).padStart(2,'0')).join('')
 export function createDiceHandler({admin,allowedOrigins=[],die,expiredCommand=async()=>null,loadContext}){
@@ -41,7 +44,16 @@ export function createDiceHandler({admin,allowedOrigins=[],die,expiredCommand=as
     const outcome=await startEncounter({admin,actor,body,die})
     return new Response(JSON.stringify(outcome.data??{error:outcome.error}),{status:outcome.status,headers})
    }
-   if(keys.some(k=>!['command_id','type','character_id','campaign_character_id','campaign_id','visibility','skill_id','attack_id','attribute_id','expression','contexts','critical_attack_roll_id','include_damage','expected_revision','equipment_action','attack_mode','target_element','target_defense'].includes(k))||!uuid.test(body.command_id)||!['manual','skill','attack','damage','attribute'].includes(body.type)||body.contexts!==undefined&&(!Array.isArray(body.contexts)||body.contexts.length>10||body.contexts.some(x=>typeof x!=='string'||x.length>100)))return fail(400,'Pedido inválido.',headers)
+   if(body.type==='ritual'){
+    if(keys.some(key=>!['command_id','type','character_id','campaign_character_id','campaign_id','visibility',...ritualFields].includes(key))
+     || !uuid.test(body.command_id)
+     || (body.ritual_id!==undefined)===(body.ritual_instance_id!==undefined)
+     || body.ritual_id!==undefined&&(typeof body.ritual_id!=='string'||!catalogIdPattern.test(body.ritual_id))
+     || body.ritual_instance_id!==undefined&&(typeof body.ritual_instance_id!=='string'||!uuid.test(body.ritual_instance_id))
+     || typeof body.ritual_version!=='string'||!/^(?:normal|discente|verdadeiro|variant:\d{1,3})$/.test(body.ritual_version)
+     || typeof body.ritual_formula!=='string'||body.ritual_formula.length>120)
+     return fail(400,'Rolagem auxiliar de ritual inválida.',headers)
+   }else if(keys.some(k=>!['command_id','type','character_id','campaign_character_id','campaign_id','visibility','skill_id','attack_id','attribute_id','expression','contexts','critical_attack_roll_id','include_damage','expected_revision','equipment_action','attack_mode','target_element','target_defense'].includes(k))||!uuid.test(body.command_id)||!['manual','skill','attack','damage','attribute'].includes(body.type)||body.contexts!==undefined&&(!Array.isArray(body.contexts)||body.contexts.length>10||body.contexts.some(x=>typeof x!=='string'||x.length>100)))return fail(400,'Pedido inválido.',headers)
    if (body.attack_mode!==undefined&&(!['attack','damage'].includes(body.type)||!['burst','throw'].includes(body.attack_mode))
     ||body.equipment_action!==undefined&&(body.type!=='attack'||body.include_damage!==true||typeof body.equipment_action!=='string'||body.equipment_action.length>130)
     ||(body.target_element!==undefined||body.target_defense!==undefined)&&(!body.equipment_action||typeof body.target_element!=='string'
@@ -93,8 +105,27 @@ export function createDiceHandler({admin,allowedOrigins=[],die,expiredCommand=as
     if(isCreature){if(!master||!sheet?.modules?.creature_v1)return fail(422,'Ameaça não configurada.',headers);creature=creatureDocument(row);try{validateCreature(creature)}catch{return fail(422,'Ficha de ameaça inválida.',headers)}}
     else{if(!validateDocument('sheet',sheet))return fail(422,'Ficha incompatível.',headers);const column=personal?'character_id':'campaign_character_id';const {data,error}=context?{data:context.instances,error:null}:await admin.from('content_instances').select('id,data').eq(column,row.id).limit(501);if(error)return fail(503,'Conteúdo indisponível.',headers);if((data?.length??0)>500)return fail(422,'Inventário grande demais para cálculo seguro.',headers);instances=data??[]}}
    const readDone=performance.now()
-   let expression,selection='all',bonus=0,name=body.type==='manual'?'Rolagem manual':row.name,details={},sources=sheet&&!isCreature?collectEffectSources(sheet,instances):[],selectedAttack=null,paidAction=null,peMax=null
+   let expression,selection='all',bonus=0,name=body.type==='manual'?'Rolagem manual':row.name,details={},sources=sheet&&!isCreature&&body.type!=='ritual'?collectEffectSources(sheet,instances):[],selectedAttack=null,paidAction=null,peMax=null
    if(body.type==='manual'){if(typeof body.expression!=='string'||body.skill_id||body.attack_id||personal||campaignCharacter)return fail(400,'Rolagem manual inválida.',headers);expression=parseDiceExpression(body.expression)}
+   if(body.type==='ritual'&&!isCreature){
+    const item=instances.find(instance=>instance.id===body.ritual_instance_id)?.data?.snapshot
+    if(body.ritual_instance_id&&item?.type!=='ritual')return fail(422,'Ritual indisponível nesta ficha.',headers)
+    const id=body.ritual_id??ritualCatalogId(item)
+    let official=null
+    if(typeof id==='string'&&catalogIdPattern.test(id)){
+     const {data,error}=await admin.from('official_rituals').select('name,data').eq('id',id).maybeSingle()
+     if(error)return fail(503,'Catálogo de rituais indisponível.',headers)
+     official=data
+    }
+    if(!item&&!official)return fail(422,'Ritual indisponível no catálogo.',headers)
+    const version=ritualVersions(official?.data??ritualCatalogData(item),item).find(variant=>variant.id===body.ritual_version)
+    const dice=version?.dice.find(entry=>entry.label===body.ritual_formula)
+    if(!dice)return fail(422,'Expressão indisponível nesta versão do ritual.',headers)
+    expression=parseDiceExpression(dice.label)
+    const ritual=item?.name??official.name
+    name=`${ritual} · ${version.name}`
+    details={ritual,version:version.name,formula:dice.label}
+   }
    if(body.type==='attribute'){
     const key=body.attribute_id
     const entry=ATTRIBUTES.find(([id,short])=>isCreature?short.toLowerCase()===key:id===key)
@@ -209,10 +240,11 @@ export function createDiceHandler({admin,allowedOrigins=[],die,expiredCommand=as
    }
    const snapshot={engine:'mesa-dice-v1',type:body.include_damage?'attack_action':body.type,name,expression:body.type==='manual'?body.expression:expression,selection,...rolled,details,rules:sheet?.rules??{system:'mesa-manual',version:'1'}}
    const computeDone=performance.now()
-   const persistence={p_actor:actor,p_command:body.command_id,p_hash:hash,p_personal:personal,p_campaign_character:campaignCharacter,p_campaign:campaign,p_visibility:body.visibility,p_name:name,p_result:snapshot,p_revision:row?.revision??null}
+   // Keep the auxiliary roll compatible with the stored manual action type.
+   const persistence={p_actor:actor,p_command:body.command_id,p_hash:hash,p_personal:personal,p_campaign_character:campaignCharacter,p_campaign:campaign,p_visibility:body.visibility,p_name:body.type==='ritual'?Array.from(name).slice(0,120).join(''):name,p_result:snapshot,p_revision:row?.revision??null}
    const {data:saved,error:saveError}=paidAction
     ? await admin.rpc('record_paid_equipment_attack',{...persistence,p_pe:paidAction.pe,p_pe_max:peMax,p_reason:paidAction.entry.name})
-    : await admin.rpc('record_dice_roll_v2',{...persistence,p_type:body.type,p_critical_source:body.critical_attack_roll_id??null})
+    : await admin.rpc('record_dice_roll_v2',{...persistence,p_type:body.type==='ritual'?'manual':body.type,p_critical_source:body.critical_attack_roll_id??null})
    if(saveError||!saved)return fail(503,'Rolagem não confirmada. Consulte o histórico antes de repetir.',headers)
    const written=performance.now()
    headers['Server-Timing']=[['auth',authMs],['body',bodyMs],['read',readDone-authDone],['compute',computeDone-readDone],['write',written-computeDone],['total',written-started]].map(([name,value])=>`${name};dur=${value.toFixed(1)}`).join(', ')

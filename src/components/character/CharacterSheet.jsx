@@ -24,6 +24,8 @@ import {cacheKey,currentQueryIdentity,dropCampaignAccess,fetchCached,queryClient
 import {SheetWriteCoordinator} from '../../lib/sheet-write-coordinator.js'
 import {calculationSignature} from '../../domain/rules/calculation-signature.js'
 import {beginRollTrace} from '../../lib/roll-latency.js'
+import {recordRollInOpenHistories} from '../../lib/roll-history.js'
+import {useDiceVisibility} from '../../lib/use-dice-visibility.js'
 import EquipmentCustomization from './EquipmentCustomization.jsx'
 import {catalogQuery} from '../../lib/mesa-queries.js'
 import './character-sheet.css'
@@ -60,6 +62,9 @@ export default function CharacterSheet({row,table,client,editable,canAct=editabl
  const equipmentLock=useRef(false),equipmentCommands=useRef(new Map())
  const [attributeRolling,setAttributeRolling]=useState(''),[attributeSecret,setAttributeSecret]=useState(false)
  const attributeLock=useRef(false),attributeCommands=useRef(new Map())
+ const [ritualRolling,setRitualRolling]=useState(false)
+ const ritualLock=useRef(false),ritualCommand=useRef(null)
+ const [ritualVisibility]=useDiceVisibility(client,campaignId,campaignMaster)
  const calculationKey=useMemo(()=>calculationSignature(view.draft?.sheet_data,instances),[view.draft?.sheet_data,instances])
  const [instancesLoaded,setInstancesLoaded]=useState(false),[compatibilityOpen,setCompatibilityOpen]=useState(true),[inventoryRefresh,setInventoryRefresh]=useState(0)
  const current=useRef(initial.draft),lock=useRef(false),form=useRef(null),writerRef=useRef(null),tokenLock=useRef(false),legacyConfirmed=useRef(false),rollSequence=useRef(0)
@@ -176,6 +181,32 @@ export default function CharacterSheet({row,table,client,editable,canAct=editabl
   }catch(cause){handleRoll({error:cause.message})}
  }
  function handleRoll(event){setRollNotice({...event,sequence:++rollSequence.current,shownAt:Date.now()})}
+ async function rollRitual(reference,ritual,version,formula){
+  if(!canAct||ritualLock.current)return
+  ritualLock.current=true
+  const body={type:'ritual',...sheetTarget,visibility:ritualVisibility,...reference,ritual_version:version.id,ritual_formula:formula}
+  const request=JSON.stringify(body)
+  if(ritualCommand.current?.request!==request)ritualCommand.current={request,id:crypto.randomUUID()}
+  const scope=currentQueryIdentity(),commandId=ritualCommand.current.id,trace=beginRollTrace(commandId)
+  flushSync(()=>{setRitualRolling(true);handleRoll({pending:true,name:`${ritual.name} · ${version.name}`,type:'ritual'})})
+  trace.visual()
+  try{
+   if(writer.dirty)await writer.flush()
+   trace.request()
+   const {data,error:rollError,response}=await client.functions.invoke('dice-roll',{body:{...body,command_id:commandId}})
+   trace.confirmed(response)
+   if(rollError){
+    const payload=await (response??rollError.context)?.json?.().catch(()=>null)
+    throw Error(payload?.error??rollError.message)
+   }
+   if(!data?.result)throw Error('Rolagem não confirmada. Consulte o histórico antes de repetir.')
+   ritualCommand.current=null
+   if(scope===currentQueryIdentity())flushSync(()=>{recordRollInOpenHistories(client,scope,data);handleRoll({roll:data})})
+   trace.rendered()
+  }catch(cause){
+   if(scope===currentQueryIdentity())handleRoll({error:cause.message})
+  }finally{ritualLock.current=false;setRitualRolling(false)}
+ }
  async function rollAttribute(key,name){
   if(attributeLock.current||!canAct)return
   attributeLock.current=true
@@ -309,7 +340,7 @@ export default function CharacterSheet({row,table,client,editable,canAct=editabl
    <div className="sheet-center" id="region-skills" tabIndex={-1}><SkillsTable sheet={s} calculationKey={calculationKey} change={change} editable={editable} instances={instances} client={client} target={target} campaignId={campaignId} beforeRoll={()=>writer.dirty?writer.flush():undefined} onRoll={handleRoll}/></div>
    <div className="sheet-right" id="region-content" tabIndex={-1}><SheetTabs id={tabsId} active={tab} onChange={setTab}/>
     {TABS.map(([key])=><div key={key} className="sheet-tab-panel" role="tabpanel" id={`${tabsId}-panel-${key}`} aria-labelledby={`${tabsId}-tab-${key}`} hidden={tab!==key}>
-     {['inventory','abilities','rituals'].includes(key)?<ContentPanel key={`${key}:${inventoryRefresh}`} client={client} target={target} campaignId={campaignId} kind={key} onEquipment={openEquipment} sharedInstances={instances} rules={s.rules} sheet={s} calculationKey={calculationKey} change={change} editable={editable} beforeWrite={async()=>{await writer.flush();return writer.pause()}} onChanged={async()=>{await refreshInstances();const saved=await createCharacterRepository(client).load(table,row.id);writer.rebase(saved)}}/>:key==='tokens'?<TokenPanel client={client} target={target} sheet={s} canEdit={editable||Boolean(campaignId&&canAct)} onSetting={setTokenSetting}/>:key===tab&&<fieldset disabled={!editable}><Panel sheet={s} calculationKey={calculationKey} change={change} instances={instances} client={client} target={target} campaignId={campaignId} beforeRoll={()=>writer.dirty?writer.flush():undefined} onRoll={handleRoll} onEquipment={openEquipment} onPaidRoll={paidEquipmentRoll} onEquipmentDice={rollEquipmentDice} equipmentAttack={equipmentAttack} clearEquipmentAttack={()=>setEquipmentAttack(null)} onProgressed={onReload} canProgress={!dirty&&!occupied}/></fieldset>}
+     {['inventory','abilities','rituals'].includes(key)?<ContentPanel key={`${key}:${inventoryRefresh}`} client={client} target={target} campaignId={campaignId} kind={key} onRitualRoll={key==='rituals'&&canAct?rollRitual:undefined} ritualRolling={ritualRolling} ritualVisibility={ritualVisibility} onEquipment={openEquipment} sharedInstances={instances} rules={s.rules} sheet={s} calculationKey={calculationKey} change={change} editable={editable} beforeWrite={async()=>{await writer.flush();return writer.pause()}} onChanged={async()=>{await refreshInstances();const saved=await createCharacterRepository(client).load(table,row.id);writer.rebase(saved)}}/>:key==='tokens'?<TokenPanel client={client} target={target} sheet={s} canEdit={editable||Boolean(campaignId&&canAct)} onSetting={setTokenSetting}/>:key===tab&&<fieldset disabled={!editable}><Panel sheet={s} calculationKey={calculationKey} change={change} instances={instances} client={client} target={target} campaignId={campaignId} beforeRoll={()=>writer.dirty?writer.flush():undefined} onRoll={handleRoll} onEquipment={openEquipment} onPaidRoll={paidEquipmentRoll} onEquipmentDice={rollEquipmentDice} equipmentAttack={equipmentAttack} clearEquipmentAttack={()=>setEquipmentAttack(null)} onProgressed={onReload} canProgress={!dirty&&!occupied}/></fieldset>}
     </div>)}
    </div>
   </div></form>

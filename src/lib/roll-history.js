@@ -28,6 +28,10 @@ export function revalidateCampaignRollHistory(scope,campaignId){
  for(const store of active)if(store.access.scope===scope&&store.access.campaignId===campaignId)store.revalidate()
 }
 
+export function recordRollInOpenHistories(client,scope,row){
+ for(const store of clients.get(client)?.values()??[])if(store.access.scope===scope)store.record(row)
+}
+
 function createHistory(client,access,dispose){
  const {campaignId,userId,master}=access
  const listeners=new Map(),removed=new Set()
@@ -124,7 +128,7 @@ function createHistory(client,access,dispose){
   globalThis.window?.removeEventListener('online',online)
   if(channel)void client.removeChannel(channel)
  }
- return {access,close,revalidate(){
+ return {access,close,record,revalidate(){
   version++;checkingAccess=true;controller?.abort();clearTimeout(fillTimer);rows=[];error='';notify();reconcile()
  },listen(fn,size){
   listeners.set(fn,size);fn({rows:rows.slice(0,size),error})

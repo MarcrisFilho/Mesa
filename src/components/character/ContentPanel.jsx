@@ -55,7 +55,7 @@ function ItemLinks({data,models,update,onClose}) {
  </dialog>
 }
 
-function InstanceEditor({row,client,editable,onSave,onRemove,busy,models,kind,sheet,rows,ritual,attack,onEquipment}) {
+function InstanceEditor({row,client,editable,onSave,onRemove,busy,models,kind,sheet,rows,ritual,attack,onEquipment,ritualRoll}) {
  const [data,setData]=useState(row.data),[dirty,setDirty]=useState(false),[saveError,setSaveError]=useState(''),[resave,setResave]=useState(0)
  const [linksOpen,setLinksOpen]=useState(false)
  const version=useRef(0),saving=useRef(false),saveRef=useRef(onSave)
@@ -107,13 +107,14 @@ function InstanceEditor({row,client,editable,onSave,onRemove,busy,models,kind,sh
   {kind!=='inventory'&&<details><summary>Origem e mecânica preservadas</summary><p className="hint">Snapshot independente · {row.source_creation_id?'modelo vinculado':'cadastro manual ou cópia'} · revisão {row.revision}</p><pre>{JSON.stringify(content.mechanics,null,2)}</pre></details>}
  </div>
  return <>
-  {ritual?<RitualCard ritual={{...ritual,name:content.name}} dirty={dirty}>{detail}</RitualCard>
+  {ritual?<RitualCard ritual={{...ritual,name:content.name}} dirty={dirty} roll={ritualRoll} reference={{ritual_instance_id:row.id}}>{detail}</RitualCard>
    :<details className="sheet-entry content-entry" data-unsaved-content={dirty?'true':undefined}>{summary}{detail}</details>}
   {linksOpen&&editable&&<ItemLinks data={data} models={linkModels} update={update} onClose={()=>setLinksOpen(false)}/>}
  </>
 }
-export default function ContentPanel({client,target,campaignId,kind,rules,sheet,calculationKey=sheet,change,editable,onChanged,beforeWrite,onEquipment,sharedInstances}) {
+export default function ContentPanel({client,target,campaignId,kind,rules,sheet,calculationKey=sheet,change,editable,onChanged,beforeWrite,onEquipment,sharedInstances,onRitualRoll,ritualRolling,ritualVisibility}) {
  const [rows,setRows]=useState([]),[models,setModels]=useState([]),[catalog,setCatalog]=useState([]),[abilities,setAbilities]=useState([]),[origins,setOrigins]=useState([]),[rituals,setRituals]=useState([]),[catalogError,setCatalogError]=useState(''),[view,setView]=useState('mine'),[busy,setBusy]=useState(false),[error,setError]=useState(''),[modelId,setModelId]=useState(''),[uncertain,setUncertain]=useState(false),[loading,setLoading]=useState(true)
+ const ritualRoll=onRitualRoll?{start:onRitualRoll,busy:ritualRolling,visibility:ritualVisibility}:null
  const [ritualFilters,setRitualFilters]=useState({element:'Todos',circle:0,search:''})
  const [draft,setDraft]=useState({name:'',type:TYPES[kind][0],description:'',element:'',cost:null,prerequisites:''})
  const lock=useRef(false),[column,id]=Object.entries(target)[0]
@@ -220,7 +221,7 @@ export default function ContentPanel({client,target,campaignId,kind,rules,sheet,
   {['inventory','abilities','rituals'].includes(kind)&&<div className="item-catalog-tabs" role="group" aria-label={kind==='inventory'?'Itens do inventário':kind==='rituals'?'Rituais da ficha':'Habilidades da ficha'}><button type="button" aria-pressed={view==='catalog'} onClick={()=>setView('catalog')}>{kind==='inventory'?'Itens':'Catálogo'}</button><button type="button" aria-pressed={view==='mine'} onClick={()=>setView('mine')}>{kind==='inventory'?'Meus Itens':kind==='rituals'?'Meus Rituais':'Minhas Habilidades'}</button></div>}
   {kind==='inventory'&&view==='catalog'&&<>{catalogError&&<p role="status" className="notice">{catalogError}</p>}<OfficialItemCatalog items={catalog} skills={sheet.skills} editable={editable} busy={busy||loading||uncertain} onAdd={addOfficial}/></>}
   {kind==='abilities'&&view==='catalog'&&<>{catalogError&&<p role="status" className="notice">{catalogError}</p>}<OfficialAbilityCatalog abilities={abilities} origins={origins} sheet={sheet} editable={editable} busy={busy||loading||uncertain} onAdd={addManualCatalog}/></>}
-  {kind==='rituals'&&view==='catalog'&&<>{catalogError&&<p role="status" className="notice">{catalogError}</p>}<OfficialRitualCatalog rows={rituals} sheet={sheet} instances={rows} editable={editable} busy={busy||loading||uncertain} onClaim={claimRitual} onManual={(row,element)=>addManualCatalog(row,'rituals',element)}/></>}
+  {kind==='rituals'&&view==='catalog'&&<>{catalogError&&<p role="status" className="notice">{catalogError}</p>}<OfficialRitualCatalog rows={rituals} sheet={sheet} instances={rows} editable={editable} busy={busy||loading||uncertain} roll={ritualRoll} onClaim={claimRitual} onManual={(row,element)=>addManualCatalog(row,'rituals',element)}/></>}
   {(!['inventory','abilities','rituals'].includes(kind)||view==='mine')&&<>
   {kind==='abilities'&&selectedOfficial.has('combatente_trilha_a_favorita')&&<label className="favorite-weapon-choice">Arma favorita <select disabled={!editable} value={sheet.modules?.ability_settings_v1?.favorite_weapon??''} onChange={event=>change(d=>{d.sheet_data.modules.ability_settings_v1={...d.sheet_data.modules.ability_settings_v1,favorite_weapon:event.target.value}})}><option value="">Escolher arma</option>{rows.filter(row=>row.data?.snapshot?.type==='weapon'&&row.data.quantity>0).map(row=><option value={row.id} key={row.id}>{row.data.snapshot.name}</option>)}</select></label>}
   {kind==='abilities'&&ownedOfficial.length>0&&<div className="official-ability-owned"><h3>Habilidades oficiais da ficha</h3>{ownedOfficial.map(row=><details className="item-catalog-entry" key={row.id}><summary><strong>{row.name}</strong><small>{selectedOfficial.has(row.id)?'Escolhido':`NEX ${row.nex}%`}</small></summary><p>{row.data.efeito??row.data.efeito_resumido}</p>{row.data.afinidade_efeito&&<p>Afinidade: {row.data.afinidade_efeito}</p>}</details>)}</div>}
@@ -236,7 +237,7 @@ export default function ContentPanel({client,target,campaignId,kind,rules,sheet,
   {ritualCards&&!loading&&visible.length>0&&<RitualFilters filters={ritualFilters} onChange={(key,value)=>setRitualFilters(current=>({...current,[key]:value}))} label="Buscar nos meus rituais" includeReality count={matchedRituals.size}/>}
   {matchedRituals?.size===0&&visible.length>0&&<p className="hint">Nenhum ritual encontrado.</p>}
   <div className={ritualCards?'ritual-card-list':'sheet-content-list'}>
-  {visible.map(row=><div key={row.id} hidden={Boolean(matchedRituals&&!matchedRituals.has(row.id))}><InstanceEditor row={row} client={client} editable={editable} busy={busy} models={models} kind={kind} onEquipment={onEquipment} attack={attacks?.get(row.id)} sheet={sheet} rows={rows} ritual={ritualCards?.get(row.id)} onSave={(r,data)=>{
+  {visible.map(row=><div key={row.id} hidden={Boolean(matchedRituals&&!matchedRituals.has(row.id))}><InstanceEditor row={row} client={client} editable={editable} busy={busy} models={models} kind={kind} onEquipment={onEquipment} attack={attacks?.get(row.id)} sheet={sheet} rows={rows} ritual={ritualCards?.get(row.id)} ritualRoll={ritualRoll} onSave={(r,data)=>{
    if(!validateDocument('instance',data)){setError('Dados inválidos. Rascunho do item preservado.');return false}
    return run(async()=>{const saved=await createCharacterRepository(client).save('content_instances',r,{data});setRows(rows=>rows.map(row=>row.id===saved.id?saved:row))})
   }} onRemove={r=>{if(window.confirm('Remover esta instância? O modelo original será preservado.'))run(async()=>{await createCharacterRepository(client).remove('content_instances',r);setRows(rows=>rows.filter(row=>row.id!==r.id))})}}/></div>)}
