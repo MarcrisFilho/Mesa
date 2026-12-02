@@ -4,6 +4,7 @@ import Shell from '../components/Shell'
 import {Spinner} from '../components/UI'
 import {supabase} from '../lib/supabase'
 import {cacheKey,currentQueryIdentity,queryClient} from '../lib/query-cache'
+import {persistentImagesEnabled,revokePrivateCampaignImages} from '../lib/private-image-cache'
 
 const labels={ready:'Aguardando confirmação',copying:'Preparação: copiando e verificando imagens',aborting:'Removendo cópias da preparação',cleanup:'Fichas preservadas e campanha excluída do banco; limpando arquivos',complete:'Exclusão concluída'}
 async function request(body){
@@ -28,9 +29,17 @@ export default function CampaignDeletionPage(){
   running.current=true;setBusy(true);setError('')
   try{
    let next=await request({mode,campaign_id:id,...(mode==='start'?{name:typed,revision:state.campaign.revision,command_id:command.current}:{})})
+   let revoked=false
+   const revokeRemovedCampaign=()=>{
+    if(!revoked&&persistentImagesEnabled()&&scope===currentQueryIdentity()&&['cleanup','complete'].includes(next.status)){
+     revoked=true;revokePrivateCampaignImages(id)
+    }
+   }
+   revokeRemovedCampaign()
    setState(next)
    while(['copying','aborting','cleanup'].includes(next.status)){
     next=await request({mode:'continue',campaign_id:id})
+    revokeRemovedCampaign()
     setState(next)
    }
    if(next.status==='complete'){

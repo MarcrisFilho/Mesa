@@ -42,6 +42,12 @@ a,button{transition:color .15s,border-color .15s,background-color .15s,box-shado
 .account-menu-content .side-tip{padding:8px;color:#bcb1a0}
 .account-menu-content .signout{width:100%;justify-content:flex-start;border-top:1px solid #5c5347;border-radius:0;font-size:12px;color:#e3d8c8}
 .account-menu-content .signout:hover{background:#2d261d}
+.account-local-storage{padding:8px;font-size:12px;color:#e3d8c8}
+.account-menu .account-local-storage>summary{display:list-item;cursor:pointer}
+.account-storage-controls{display:grid;gap:8px;margin-top:8px}
+.account-storage-controls label{display:flex;align-items:center;gap:6px;line-height:1.35}
+.account-storage-controls small{color:#bcb1a0}
+.account-storage-controls .btn{font-size:11px}
 .nav-toggle{display:none;color:#e9dfce;background:transparent;border:1px solid #827562;width:42px;height:40px;place-items:center}
 .shell .workspace-main{width:100%;max-width:none;align-self:stretch;padding:clamp(20px,2.6vw,42px) clamp(20px,4vw,74px);flex:1}
 .shell .workspace-footer{border-top:1px solid #51493e;color:#8e8679;background:#0a0908;font-family:Georgia,serif}

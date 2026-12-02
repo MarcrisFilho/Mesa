@@ -1,6 +1,7 @@
-import {memo} from 'react'
+import {memo,useEffect,useRef} from 'react'
 import {ArrowLeftRight,RefreshCw,UserRound} from 'lucide-react'
 import PrivateImage from '../PrivateImage'
+import {persistentImagesEnabled,revokePersistedSceneMap} from '../../lib/private-image-cache'
 
 const percent=value=>String(Number(value)*100)+'%'
 
@@ -38,7 +39,16 @@ export const TabletopToken=memo(function TabletopToken({token,x,y,size,rotation=
 })
 
 const TabletopMap=memo(function TabletopMap({scene,asset,mediaScope,pendingBlob,onPreviewLoaded}){
- return scene.map_asset_id?<PrivateImage mediaScope={mediaScope} asset={asset?.id===scene.map_asset_id?asset:null}
+ const isShared=scene.visibility==='campaign'
+ const previous=useRef(null)
+ useEffect(()=>{
+  const old=previous.current
+  if(persistentImagesEnabled()&&old?.shared&&old.id&&old.context===mediaScope&&(!isShared||old.id!==scene.map_asset_id))
+   revokePersistedSceneMap(old.context,old.id)
+  previous.current={shared:isShared,id:scene.map_asset_id,context:mediaScope}
+ },[mediaScope,scene.map_asset_id,isShared])
+ const persistentScene=isShared&&scene.status==='active'&&scene.campaign_id?{id:scene.id,campaignId:scene.campaign_id}:undefined
+ return scene.map_asset_id?<PrivateImage mediaScope={mediaScope} persistentScene={persistentScene} asset={asset?.id===scene.map_asset_id?asset:null}
   pendingBlob={pendingBlob} onPreviewLoaded={onPreviewLoaded} className="tt-map" alt={'Mapa da cena '+scene.name}
   loading="eager" fetchPriority="high" draggable={false}
   fallback={<div className="tt-fallback">{scene.name}<small>Carregando mapa…</small></div>}/>

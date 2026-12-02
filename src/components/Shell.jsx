@@ -4,10 +4,11 @@ import { BookUser, ChevronDown, Library, LogOut, Menu, Shield, Swords, X } from 
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
 import { Brand } from './UI'
+import LocalImageStorage from './LocalImageStorage'
 import { errorMessage } from '../lib/utils'
 
 export default function Shell({ children, mode = 'jogador', sceneSidebar = null, tabletop = false }) {
- const { account } = useAuth()
+ const { account,user } = useAuth()
  const canMaster = ['admin', 'master'].includes(account?.role)
  const navigate = useNavigate()
  const { pathname } = useLocation()
@@ -35,7 +36,7 @@ export default function Shell({ children, mode = 'jogador', sceneSidebar = null,
      {canMaster && <Link to="/app?modo=mestre" className={`side-link ${campaignsActive ? 'active' : ''}`} aria-current={campaignsActive ? 'page' : undefined} onClick={() => setMenuOpen(false)}><Swords size={21}/><span>Campanhas</span></Link>}
      <Link to="/criacoes" className={`side-link ${creationsActive ? 'active' : ''}`} aria-current={creationsActive ? 'page' : undefined} onClick={() => setMenuOpen(false)}><Library size={21}/><span>Criações</span></Link>
     </nav>
-    <details className="account-menu"><summary aria-label={`Conta de ${account?.display_name ?? 'usuário'}`}><span className="account-name">{account?.display_name}</span><span className="avatar" aria-hidden="true">{account?.display_name?.slice(0, 1)?.toUpperCase() || '?'}</span><ChevronDown size={15}/></summary><div className="account-menu-content"><span className="side-tip"><Shield size={15}/> Acesso privado</span><button type="button" className="side-link signout" disabled={busy} onClick={signOut}><LogOut size={17}/> Sair da conta</button></div></details>
+    <details className="account-menu"><summary aria-label={`Conta de ${account?.display_name ?? 'usuário'}`}><span className="account-name">{account?.display_name}</span><span className="avatar" aria-hidden="true">{account?.display_name?.slice(0, 1)?.toUpperCase() || '?'}</span><ChevronDown size={15}/></summary><div className="account-menu-content"><span className="side-tip"><Shield size={15}/> Acesso privado</span><LocalImageStorage userId={user?.id}/><button type="button" className="side-link signout" disabled={busy} onClick={signOut}><LogOut size={17}/> Sair da conta</button></div></details>
    </header>
    {sceneSidebar && <aside className="scene-panel">{sceneSidebar}</aside>}
    <main id="conteudo" className="workspace-main">{error && <div className="notice notice-error" role="alert">{error}</div>}{children}</main>

@@ -9,11 +9,11 @@ const description=data=>data?.id&&data?.version&&!data.isDeleteMarker
 export function createPrivateImageMemory({
  maxBytes=40*1024*1024,maxObjects=120,concurrency=4,
  fetchImage=(url,options)=>fetch(url,options),createUrl=blob=>URL.createObjectURL(blob),
- revokeUrl=url=>URL.revokeObjectURL(url),onStored=()=>{}
+ revokeUrl=url=>URL.revokeObjectURL(url),onStored=()=>{},disk
 }={}){
  const entries=new Map(),pending=new Map(),queue=[]
  let bytes=0,reservedBytes=0,reservedObjects=0,running=0
- const counts={hits:0,downloads:0,evictions:0}
+ const counts={hits:0,downloads:0,evictions:0,persistentHits:0}
  const keyFor=(user,context,asset)=>JSON.stringify([user,context,asset.id,asset.object_path,'full'])
 
  function discard(key,entry,reason){
@@ -47,20 +47,29 @@ export function createPrivateImageMemory({
  async function load(key,job,storage,asset,sign){
   const signal=job.controller.signal
   const previous=entries.get(key)
+  const scoped=job.authorize
+  const diskEpoch=scoped&&disk?await disk.begin(job.user).catch(()=>null):null
+  if(signal.aborted)return null
+  if(scoped){
+   const allowed=await scoped(signal).catch(()=>false)
+   if(signal.aborted)return null
+   if(!allowed){if(previous)discard(key,previous);return null}
+  }
   // A Storage info request is made as the current user. Concurrent consumers share it.
   let current
   if(typeof storage.info==='function'){
    try{
     const {data,error}=await storage.info(asset.object_path)
     if(signal.aborted)return null
-    if(error&&denied(error)){if(previous)discard(key,previous);return null}
+    if(error&&denied(error)){if(previous)discard(key,previous);job.onDenied?.();return null}
     if(!error)current=description(data)
    }catch(error){
     if(signal.aborted)return null
-    if(denied(error)){if(previous)discard(key,previous);return null}
+    if(denied(error)){if(previous)discard(key,previous);job.onDenied?.();return null}
    }
   }
   if(signal.aborted)return null
+  if(scoped&&!current){if(previous)discard(key,previous);return null}
   if(previous&&entries.get(key)===previous&&current?.version===previous.version){
    clearTimeout(previous.timer)
    if(!previous.url)previous.url=createUrl(previous.blob)
@@ -70,26 +79,42 @@ export function createPrivateImageMemory({
   if(previous&&current)discard(key,previous)
   if(job.cachedOnly)return null
 
-  const url=await sign(current?.version)
-  if(signal.aborted||!url)return null
   const expectedBytes=current?.bytes
-  if(!Number.isSafeInteger(expectedBytes)||expectedBytes<1||expectedBytes>MAX_IMAGE_BYTES||typeof URL.createObjectURL!=='function')return {url}
-  prune(expectedBytes)
-  if(bytes+reservedBytes+expectedBytes>maxBytes||entries.size+reservedObjects>=maxObjects)return {url}
+  const validSize=Number.isSafeInteger(expectedBytes)&&expectedBytes>=1&&expectedBytes<=MAX_IMAGE_BYTES
+  if(validSize)prune(expectedBytes)
+  const canPool=validSize&&typeof URL.createObjectURL==='function'&&bytes+reservedBytes+expectedBytes<=maxBytes&&entries.size+reservedObjects<maxObjects
+  if(!canPool){const url=await sign(current?.version);return !signal.aborted&&url?{url}:null}
   reservedBytes+=expectedBytes
   reservedObjects++
+  let url,received=false
   try{
+   const stamp={...current,checkedAt:Date.now()}
+   const canPersist=diskEpoch!=null&&job.allowDisk?.()
+   if(canPersist){
+    const cached=await disk.get(job.diskKey,job.user,diskEpoch,stamp,signal).catch(()=>null)
+    if(signal.aborted)return null
+    if(cached&&job.allowDisk?.()){
+     counts.persistentHits++
+     return remember(key,job,current,cached)
+    }
+   }
+   url=await sign(current.version)
+   if(signal.aborted||!url)return null
    const transport=AbortSignal.any([signal,AbortSignal.timeout(15_000)])
    const response=await fetchImage(url,{signal:transport,cache:'no-cache'})
+   received=true
    if(signal.aborted)return null
-   if(!response.ok)return {url,retry:[401,403,404].includes(response.status)}
+   if(!response.ok){
+    if(scoped){if([401,403,404].includes(response.status))job.onDenied?.();return null}
+    return {url,retry:[401,403,404].includes(response.status)}
+   }
    const type=response.headers.get('content-type')?.split(';')[0]?.trim()
    const length=Number(response.headers.get('content-length'))
-   if(!MIME.has(type)||length>MAX_IMAGE_BYTES||current.bytes>MAX_IMAGE_BYTES)return {url}
+   if(!MIME.has(type)||length>MAX_IMAGE_BYTES||current.bytes>MAX_IMAGE_BYTES)return scoped?null:{url}
    const blob=await response.blob()
    counts.downloads++
    if(signal.aborted)return null
-   if(!blob.size||blob.size>MAX_IMAGE_BYTES)return {url}
+   if(!blob.size||blob.size>MAX_IMAGE_BYTES)return scoped?null:{url}
    if(current.bytes!=null&&blob.size!==current.bytes||current.mime&&type!==current.mime)return {url,retry:true}
    const etag=response.headers.get('etag')
    if(etag&&current.etag&&!etag.startsWith('W/')&&!current.etag.startsWith('W/')){
@@ -97,24 +122,32 @@ export function createPrivateImageMemory({
     if(normalize(etag)!==normalize(current.etag))return {url,retry:true}
    }else{
     const verified=await storage.info(asset.object_path)
-    if(verified.error&&denied(verified.error))return null
+    if(verified.error&&denied(verified.error)){job.onDenied?.();return null}
     if(verified.error||description(verified.data)?.version!==current.version)return {url,retry:true}
    }
    if(signal.aborted)return null
-   const objectUrl=createUrl(blob)
-   const entry={blob,url:objectUrl,version:current.version,lastUsed:Date.now(),
-    consumers:new Map(),waiters:job.waiters,user:job.user,context:job.context,id:asset.id}
-   entries.set(key,entry)
-   bytes+=blob.size
-   queueMicrotask(()=>{if(entries.get(key)===entry)onStored(entry)})
-   return {entry}
+   const result=remember(key,job,current,blob)
+   if(canPersist&&job.allowDisk?.()){
+    const identity={user:job.user,context:job.context,id:job.id}
+    void disk.put(job.diskKey,identity,diskEpoch,stamp,blob,signal).catch(()=>{})
+   }
+   return result
   }catch(error){
-   if(signal.aborted||denied(error))return null
-   return {url}
+   if(signal.aborted||denied(error)||scoped&&received)return null
+   return url?{url}:null
   }finally{
    reservedBytes-=expectedBytes
    reservedObjects--
   }
+ }
+
+ function remember(key,job,current,blob){
+  const entry={blob,url:createUrl(blob),version:current.version,lastUsed:Date.now(),
+   consumers:new Map(),waiters:job.waiters,user:job.user,context:job.context,id:job.id}
+  entries.set(key,entry)
+  bytes+=blob.size
+  queueMicrotask(()=>{if(entries.get(key)===entry)onStored(entry)})
+  return {entry}
  }
 
  function releaseEntry(key,entry){
@@ -127,14 +160,16 @@ export function createPrivateImageMemory({
   prune()
  }
 
- async function acquire({user,context,asset,storage,sign,cachedOnly=false,signal,onInvalidated}){
+ async function acquire({user,context,asset,storage,sign,cachedOnly=false,signal,onInvalidated,authorize,allowDisk,onDenied}){
   if(signal?.aborted)return null
-  const key=keyFor(user,context,asset)
+  const diskKey=keyFor(user,context,asset)
+  // A request with a scene guard must never join a request made without that guard.
+  const key=authorize?'scene-map:'+diskKey:diskKey
   prune()
   let job=pending.get(key)
   if(cachedOnly&&!job&&!entries.has(key))return null
   if(!job){
-   job={controller:new AbortController(),user,context,id:asset.id,waiters:0}
+   job={controller:new AbortController(),user,context,id:asset.id,diskKey,waiters:0,authorize,allowDisk,onDenied}
    pending.set(key,job)
    job.promise=new Promise((resolve,reject)=>{
     queue.push({job,resolve,reject,run:()=>load(key,job,storage,asset,sign)})
