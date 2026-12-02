@@ -11,6 +11,8 @@ const targetNames=['character_id','campaign_character_id','campaign_id','creatio
 const thumbLimit=64*1024
 const view=row=>Object.fromEntries(fieldNames.map(name=>[name,row[name]??null]))
 const same=(expected,received)=>fieldNames.every(name=>(expected[name]??null)===(received[name]??null))
+const sourceFields=["id","version","etag","bytes","mime"]
+export const sameSourceVersion=(expected,current)=>sourceFields.every(key=>expected?.[key]===current?.[key])
 const shapeAfter=plan=>({...plan.asset,object_path:plan.replacement.path,mime_type:'image/webp',byte_size:plan.replacement.bytes})
 
 export function checkPlan(plan){
@@ -29,6 +31,11 @@ export function checkPlan(plan){
    throw Error('Manifesto de integridade inválido.')
  if(replacement&&(ext==='webp'||replacement.file!=='optimized.webp'||replacement.path!==`${asset.uploaded_by}/${asset.id}.webp`
   ||replacement.bytes>original.bytes-Math.max(plan.category==='map'?16*1024:8*1024,original.bytes*.15)))throw Error('Substituição incompatível com um caminho novo.')
+ if(plan.sourceVersion){
+  const {id,version,etag,bytes,mime}=plan.sourceVersion
+  if(![id,version,etag].every(value=>typeof value==='string'&&value.length>0&&value.length<=180)
+   ||bytes!==asset.byte_size||mime!==asset.mime_type)throw Error('Comprovante de versão da origem inválido.')
+ }
  if(thumbnail&&(plan.hasThumbnail||thumbnail.file!=='thumbnail.webp'||thumbnail.bytes>thumbLimit))throw Error('Miniatura incompatível com o limite ou com a origem.')
  return plan
 }
@@ -41,11 +48,18 @@ async function readProof(folder,part){
 const matchesProof=(bytes,proof)=>Boolean(bytes&&bytes.length===proof.bytes&&sha256(bytes)===proof.sha256)
 const completedFile=(folder)=>join(folder,'metadata-original.json')
 
-async function ensureBackup(folder,row){
+async function ensureBackup(folder,row,thumbConfirmed){
  const file=completedFile(folder),formatted=JSON.stringify({...view(row),thumbnail_data:row.thumbnail_data??null},null,2)
  try{await writeFile(file,formatted,{flag:'wx',mode:0o600,flush:true})}
  catch(cause){
-  if(cause.code!=='EEXIST'||(await readFile(file,'utf8'))!==formatted)throw Error('Backup de metadados diverge do registro atual.')
+  if(cause.code!=='EEXIST')throw cause
+  const raw=await readFile(file,'utf8')
+  if(raw!==formatted){
+   const original=JSON.parse(raw)
+   if(!thumbConfirmed||original.thumbnail_data!==null||!same(original,row))
+    throw Error('Backup de metadados diverge do registro atual.')
+  }
+  return sha256(raw)
  }
  return sha256(formatted)
 }
@@ -64,64 +78,87 @@ async function verifyBackup(folder,plan,history,digest){
 
 export async function executeMaintenance({adapter,plan,folder,change,rollback=false,verifyReferences}){
  checkPlan(plan)
- if(!['full','thumbnail'].includes(change)||rollback&&change!=='full'||!plan[change==='full'?'replacement':'thumbnail'])throw Error('O plano não contém a alteração solicitada.')
+ const doFull=change==='full'||change==='both',doThumb=change==='thumbnail'||change==='both'
+ if(!doFull&&!doThumb||rollback&&change!=='full'||doFull&&!plan.replacement||doThumb&&!plan.thumbnail)
+  throw Error('O plano não contém a alteração solicitada.')
  const digest=planDigest(plan),history=await records(folder)
  const note=(step,fields={})=>appendFile(join(folder,'journal.jsonl'),JSON.stringify({at:new Date().toISOString(),digest,change,step,...fields})+'\n',{mode:0o600,flush:true})
- const latestStep=history.findLast(entry=>entry.digest===digest&&entry.change===change)
+ const thumbnailStarted=history.some(entry=>entry.digest===digest&&
+  (entry.step==='thumbnail-iniciado'||entry.change==='thumbnail'&&entry.step==='catalogo-iniciado'))
+ const fullStarted=history.some(entry=>entry.digest===digest&&entry.step==='upload-iniciado')
  if(history.some(entry=>entry.digest&&entry.digest!==digest))throw Error('Este diretório já contém outro plano aprovado.')
  await adapter.assertPrivate()
- const current=await adapter.getAsset(plan.asset.id)
+ let current=await adapter.getAsset(plan.asset.id)
  const before=same(plan.asset,current),after=plan.replacement&&same(shapeAfter(plan),current)
  if(!before&&!after)throw Error('O catálogo mudou desde a simulação. Faça um novo plano.')
  const original=await readProof(folder,plan.original)
- const source=await adapter.read(plan.asset.object_path)
- if(!matchesProof(source,plan.original))throw Error('O objeto original precisa estar disponível e com o hash aprovado.')
- if(!original.equals(source))throw Error('O backup local diverge do objeto original.')
- if(change==='full'){
-  const optimized=await readProof(folder,plan.replacement)
-  if(rollback&&before){await note('rollback-ja-restaurado');return {status:'original ativo',path:plan.asset.object_path}}
-  if(rollback){
-   const references=await verifyReferences(current,plan.asset.object_path)
-   await verifyBackup(folder,plan,history,digest)
-   await note('rollback-iniciado',{references})
-   const restored=await adapter.compareAndSet(view(current),{mime_type:plan.asset.mime_type,byte_size:plan.asset.byte_size},plan.asset.object_path)
-   if(!same(plan.asset,restored))throw Error('Restauro não confirmado. Execute status ou retome o rollback.')
-   await note('rollback-confirmado');return {status:'original restaurado',path:restored.object_path}
-  }
-  let staged=await adapter.read(plan.replacement.path,{missing:true})
-  if(after){
-   await verifyBackup(folder,plan,history,digest)
-   if(!matchesProof(staged,plan.replacement))throw Error('O destino ativo está divergente. Use rollback para retornar ao original verificado.')
-   await note('substituicao-confirmada');return {status:'WebP ativo',path:current.object_path}
-  }
-  const references=await verifyReferences(current,plan.replacement.path)
-  const backupMetadataSha256=await ensureBackup(folder,current)
-  await note('backup-verificado',{backupMetadataSha256,references})
-  if(staged&&(!latestStep||!history.some(entry=>entry.digest===digest&&entry.step==='upload-iniciado')))
-   throw Error('O caminho de destino já existe fora deste plano. Nada será sobrescrito.')
-  if(!staged){
-   await note('upload-iniciado')
-   await adapter.upload(plan.replacement.path,optimized)
-   staged=await adapter.read(plan.replacement.path)
-  }
-  if(!matchesProof(staged,plan.replacement))throw Error('Hash do WebP no Storage diverge. O ponteiro permanece no original.')
-  await note('objeto-verificado');await note('catalogo-iniciado')
-  const updated=await adapter.compareAndSet(view(current),{mime_type:'image/webp',byte_size:plan.replacement.bytes},plan.replacement.path)
-  if(!same(shapeAfter(plan),updated))throw Error('Substituição não confirmada. Retome o mesmo plano.')
-  await note('substituicao-confirmada');return {status:'WebP ativo',path:updated.object_path}
+ const sourcePath=plan.asset.object_path
+ const sourceReceipt=plan.sourceVersion??history.findLast(entry=>entry.digest===digest&&
+  entry.step==='origem-verificada'&&entry.sourceSha256===plan.original.sha256)?.sourceVersion
+ const fresh=await adapter.describe(sourcePath)
+ if(sourceReceipt){
+  if(!sameSourceVersion(sourceReceipt,fresh))throw Error('A versão remota do original mudou. Refaça o plano.')
+ }else{
+  if(fresh.bytes!==plan.original.bytes||fresh.mime!==plan.asset.mime_type)throw Error('Metadados do original mudaram desde a simulação.')
+  const source=await adapter.read(sourcePath)
+  if(!source?.equals(original))throw Error('O objeto original precisa estar disponível e com o hash aprovado.')
+  const confirmed=await adapter.describe(sourcePath)
+  if(!sameSourceVersion(fresh,confirmed))throw Error('A versão remota mudou durante a conferência do original.')
+  await note('origem-verificada',{sourceVersion:confirmed,sourceSha256:plan.original.sha256})
  }
- const mini=await readProof(folder,plan.thumbnail),encoded=mini.toString('base64')
- if(!before)throw Error('Faça uma nova simulação para gerar miniatura do caminho ativo.')
- if(current.thumbnail_data===encoded&&history.some(entry=>entry.digest===digest&&entry.step==='catalogo-iniciado')){
+ const optimized=doFull?await readProof(folder,plan.replacement):null
+ const mini=plan.thumbnail&&(doThumb||thumbnailStarted)?await readProof(folder,plan.thumbnail):null
+ const encoded=mini?.toString('base64')
+ if(rollback){
+  if(before){await note('rollback-ja-restaurado');return {status:'original ativo',path:plan.asset.object_path}}
+  const references=await verifyReferences(current,plan.asset.object_path)
+  await verifyBackup(folder,plan,history,digest)
+  await note('rollback-iniciado',{references})
+  const restored=await adapter.compareAndSet(view(current),{mime_type:plan.asset.mime_type,byte_size:plan.asset.byte_size},plan.asset.object_path)
+  if(!same(plan.asset,restored))throw Error('Restauro não confirmado. Execute status ou retome o rollback.')
+  await note('rollback-confirmado');return {status:'original restaurado',path:restored.object_path}
+ }
+
+ if(after){
+  if(!doFull)throw Error('Faça uma nova simulação para gerar miniatura do caminho ativo.')
+  if(doThumb&&(!thumbnailStarted||current.thumbnail_data!==encoded))
+   throw Error('A miniatura do plano combinado mudou. Verifique o estado do catálogo.')
+  await verifyBackup(folder,plan,history,digest)
+  const destination=await adapter.read(plan.replacement.path,{missing:true})
+  if(!matchesProof(destination,plan.replacement))throw Error('O destino ativo está divergente. Use rollback para retornar ao original verificado.')
+  await note('substituicao-confirmada');return {status:'WebP ativo',path:current.object_path}
+ }
+
+ const thumbConfirmed=thumbnailStarted&&encoded===current.thumbnail_data
+ if(doThumb&&!thumbConfirmed&&current.thumbnail_data!==null)throw Error('A ficha já possui miniatura. O valor existente será preservado.')
+ if(!doFull&&thumbConfirmed){
   await note('miniatura-confirmada');return {status:'miniatura presente',path:current.object_path}
  }
- if(current.thumbnail_data!==null)throw Error('A ficha já possui miniatura. O valor existente será preservado.')
- const references=await verifyReferences(current,null)
- const backupMetadataSha256=await ensureBackup(folder,current)
- await note('backup-verificado',{backupMetadataSha256,references});await note('catalogo-iniciado')
- const updated=await adapter.compareAndSet({...view(current),thumbnail_data:null},{thumbnail_data:encoded})
- if(!same(plan.asset,updated)||updated.thumbnail_data!==encoded)throw Error('Miniatura não confirmada. Retome o mesmo plano.')
- await note('miniatura-confirmada');return {status:'miniatura aplicada',path:updated.object_path}
+ const references=await verifyReferences(current,doFull?plan.replacement.path:null)
+ let staged=doFull?await adapter.read(plan.replacement.path,{missing:true}):null
+ if(staged&&!fullStarted)throw Error('O caminho de destino já existe fora deste plano. Nada será sobrescrito.')
+ if(staged&&!matchesProof(staged,plan.replacement))throw Error('Hash do WebP no Storage diverge. O ponteiro permanece no original.')
+
+ const backupMetadataSha256=await ensureBackup(folder,current,thumbConfirmed)
+ await note('backup-verificado',{backupMetadataSha256,references})
+ if(doThumb&&!thumbConfirmed){
+  await note('thumbnail-iniciado')
+  current=await adapter.compareAndSet({...view(current),thumbnail_data:null},{thumbnail_data:encoded})
+  if(!same(plan.asset,current)||current.thumbnail_data!==encoded)throw Error('Miniatura não confirmada. Retome o mesmo plano.')
+  await note('miniatura-confirmada')
+ }
+ if(!doFull)return {status:'miniatura aplicada',path:current.object_path}
+ if(!staged){
+  await note('upload-iniciado')
+  await adapter.upload(plan.replacement.path,optimized)
+  staged=await adapter.read(plan.replacement.path)
+ }
+ if(!matchesProof(staged,plan.replacement))throw Error('Hash do WebP no Storage diverge. O ponteiro permanece no original.')
+ await note('objeto-verificado');await note('catalogo-iniciado')
+ const updated=await adapter.compareAndSet(view(current),{mime_type:'image/webp',byte_size:plan.replacement.bytes},plan.replacement.path)
+ if(!same(shapeAfter(plan),updated))throw Error('Substituição não confirmada. Retome o mesmo plano.')
+ await note('substituicao-confirmada')
+ return {status:'WebP ativo',path:updated.object_path}
 }
 
 export function coverageSql(plan){
@@ -145,11 +182,14 @@ export async function thumbnailRollbackSql(plan,folder){
  if(!plan.thumbnail)throw Error('O plano não tem miniatura.')
  const thumb=await readProof(folder,plan.thumbnail),digest=sha256(thumb.toString('base64'))
  const {id,object_path,byte_size,uploaded_by,slot,visibility,mime_type}=plan.asset
+ const versions=[{path:object_path,mime:mime_type,bytes:byte_size}]
+ if(plan.replacement)versions.push({path:plan.replacement.path,mime:'image/webp',bytes:plan.replacement.bytes})
+ const versionMatch=versions.map(part=>"(object_path='"+part.path+"' and byte_size="+part.bytes+" and mime_type='"+part.mime+"')").join(' or ')
  const targets=targetNames.map(name=>`${name} is not distinct from ${plan.asset[name]?`'${plan.asset[name]}'::uuid`:'null'}`).join('\n and ')
  return `begin;
 update public.media_assets set thumbnail_data=null
- where id='${id}'::uuid and object_path='${object_path}' and byte_size=${byte_size}
- and uploaded_by='${uploaded_by}'::uuid and slot='${slot}' and visibility='${visibility}' and mime_type='${mime_type}'
+ where id='${id}'::uuid and (${versionMatch})
+ and uploaded_by='${uploaded_by}'::uuid and slot='${slot}' and visibility='${visibility}'
  and ${targets}
  and encode(sha256(convert_to(thumbnail_data,'UTF8')),'hex')='${digest}' returning id;
 commit;\n`

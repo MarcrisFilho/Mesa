@@ -7,19 +7,6 @@ export function validateImageFile(file,bytes,maxBytes=MAX_IMAGE_BYTES) {
  const webp=String.fromCharCode(...bytes.slice(0,4))==='RIFF'&&String.fromCharCode(...bytes.slice(8,12))==='WEBP'
  if(!((file.type==='image/png'&&png)||(file.type==='image/jpeg'&&jpeg)||(file.type==='image/webp'&&webp))) throw new Error('Selecione um PNG, JPEG ou WebP válido.')
 }
-export async function preparePortrait(file) {
- validateImageFile(file,new Uint8Array(await file.slice(0,12).arrayBuffer()))
- const bitmap=await createImageBitmap(file)
- try {
-  if(bitmap.width*bitmap.height>16000000||bitmap.width>8192||bitmap.height>8192) throw new Error('Limite de 16 megapixels e 8192 pixels por lado.')
-  const scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement('canvas')
-  canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale))
-  canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height)
-  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',0.9))
-  if(!blob||blob.size>MAX_IMAGE_BYTES) throw new Error('Não foi possível preparar uma imagem dentro do limite.')
-  return blob
- } finally {bitmap.close()}
-}
 export async function uploadPortrait(client,target,prepared) {
  const blob=prepared?.blob??prepared
  validateImageFile(blob,new Uint8Array(await blob.slice(0,12).arrayBuffer()))

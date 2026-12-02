@@ -78,7 +78,7 @@ test('exportação reduz qualidade, respeita o limite final e falha sem confirma
  const old=globalThis.document
  const qualities=[]
  const canvas={width:0,height:0,getContext:()=>({clearRect(){},save(){},scale(){},drawImage(){},restore(){}}),
-  toBlob(callback,type,quality){qualities.push(quality);callback(new Blob([webp,new Uint8Array(quality>=.9?MAX_IMAGE_BYTES:10)],{type}))}}
+  toBlob(callback,type,quality){if(type==="image/webp") qualities.push(quality);callback(new Blob([webp,new Uint8Array(quality>=.9?MAX_IMAGE_BYTES:10)],{type}))}}
  globalThis.document={createElement:()=>canvas}
  try{
   const result=await exportImage({width:1800,height:700},'cover','cover')
@@ -93,7 +93,7 @@ test('mapa já válido compara WebP, mas mantém o original sem economia relevan
  const previous=globalThis.document
  const qualities=[]
  globalThis.document={createElement:()=>({width:0,height:0,getContext:()=>({clearRect(){},save(){},scale(){},drawImage(){},restore(){}}),
-  toBlob(callback,type,quality){qualities.push(quality);callback(new Blob([webp],{type}))}})}
+  toBlob(callback,type,quality){if(type==="image/webp") qualities.push(quality);callback(new Blob([webp],{type}))}})}
  try{
   const result=await exportImage({width:2400,height:1600},'map','free',{},source)
   assert.equal(result.blob,source)
@@ -162,4 +162,15 @@ test('token conserva o PNG se o WebP alterar qualquer byte de alpha',async t=>{
  assert.equal(result.blob.type,'image/png')
  assert.equal(result.thumbnail,null)
  assert.deepEqual(calls.map(call=>call.quality),[undefined,.94,.78,.78])
+})
+
+test('capa simples preserva PNG quando a conversão WebP seria maior',async()=>{
+ const old=globalThis.document
+ const ctx={clearRect(){},save(){},scale(){},drawImage(){},restore(){}}
+ const pngBytes=new Blob([png,new Uint8Array(5000)],{type:'image/png'})
+ globalThis.document={createElement:()=>({getContext:()=>ctx,toBlob(callback,type){
+  callback(type==='image/png'?pngBytes:new Blob([webp,new Uint8Array(9000)],{type}))
+ }})}
+ try{assert.equal((await exportImage({width:1600,height:900},'cover')).blob,pngBytes)}
+ finally{globalThis.document=old}
 })

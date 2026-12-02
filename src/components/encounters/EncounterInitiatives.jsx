@@ -7,7 +7,7 @@ import {ConditionMarks,EncounterPortrait,EncounterWindow,TeamMark} from './Encou
 const valid=value=>typeof value==='string'&&value.trim()!==''&&Number.isFinite(Number(value))
  &&Number(value)>=-1000001&&Number(value)<=1001000
 
-export default function EncounterInitiatives({encounter,participants,images,front,onFocus,onClose,onSave}){
+export default function EncounterInitiatives({encounter,participants,images,mediaScope,front,onFocus,onClose,onSave}){
  const waiting=encounter.status==='waiting'
  const [editing,setEditing]=useState(false),[inputs,setInputs]=useState({}),[preferred,setPreferred]=useState([])
  const [busy,setBusy]=useState(false),[error,setError]=useState('')
@@ -69,7 +69,7 @@ export default function EncounterInitiatives({encounter,participants,images,fron
     const editValue=allowEdit&&(!waiting||item.kind==='player_character')
     const value=total(item)
     return <li key={item.id}><span className="encounter-order-position">{index+1}</span>
-     <EncounterPortrait small asset={images[item.card.portrait_asset_id]} kind={item.card.portrait_kind}/>
+     <EncounterPortrait small mediaScope={mediaScope} asset={images[item.card.portrait_asset_id]} kind={item.card.portrait_kind}/>
      <div className="encounter-order-person"><strong>{item.card.name}</strong>{team&&<TeamMark team={team}/>}
       <ConditionMarks conditions={item.card.conditions}/>
       {item.automatic_initiative&&<details><summary>{item.initiative_source==='manual'?'Rolagem original':'Rolagem automática'}</summary>

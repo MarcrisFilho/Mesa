@@ -173,3 +173,50 @@ test('imagem sem miniatura volta à URL integral',async()=>{
  assert.equal(original,peekSignedImage('fallback',asset,'full'))
  assert.equal(client.calls.options[1],undefined)
 })
+
+test('pressão de assinaturas concluídas conserva a mesma operação lenta em andamento',async()=>{
+ setPrivateImageScope('pressure')
+ let complete,slowCalls=0
+ const client={storage:{from:()=>({createSignedUrl(path){
+  if(path==='slow'){slowCalls++;return new Promise(resolve=>{complete=resolve})}
+  return Promise.resolve({data:{signedUrl:'/fixture/'+path},error:null})
+ }})}}
+ const asset={id:'slow',object_path:'slow'}
+ const first=signedImage(client,'pressure',asset)
+ for(let index=0;index<125;index++)
+  await signedImage(client,'pressure',{id:String(index),object_path:'fixture-'+index})
+ const second=signedImage(client,'pressure',asset)
+ complete({data:{signedUrl:'/fixture/slow'},error:null})
+ assert.deepEqual(await Promise.all([first,second]),['/fixture/slow','/fixture/slow'])
+ assert.equal(slowCalls,1)
+})
+
+test('projeção integral omite Base64, reaproveita cache rico e não perde invalidação',async()=>{
+ setPrivateImageScope('projection')
+ const asset={id:'one',object_path:'owner/one.png'}
+ const fields=[]
+ const client={from(){return {select(value){
+  fields.push(value)
+  return {in:()=>Promise.resolve({data:[{...asset,...(value.includes('thumbnail_data')?{thumbnail_data:'YWJj'}:{})}],error:null})}
+ }}}}
+ const full={thumbnail:false}
+ const result=await assetsById(client,'projection',['one','one'],full)
+ assert.equal(Object.hasOwn(result.one,'thumbnail_data'),false)
+ assert.equal(fields.length,1)
+ assert.doesNotMatch(fields[0],/thumbnail_data/)
+ assert.equal((await assetsById(client,'projection',['one'])).one.thumbnail_data,'YWJj')
+ assert.equal((await assetsById(client,'projection',['one'],full)).one.thumbnail_data,'YWJj')
+ assert.equal(fields.length,2)
+ invalidatePrivateAssetMetadata('one')
+ assert.equal(peekAssetById('projection','one',full),undefined)
+})
+
+test('miniatura nova pode ser utilizada imediatamente depois de uma miniatura quebrada',async()=>{
+ setPrivateImageScope('variant-version')
+ const client=fakeClient()
+ const first={...rows[2],thumbnail_data:'YWJj'}
+ const replacement={...first,thumbnail_data:'ZGVm'}
+ markImageVariantFailed(first,'portrait')
+ assert.equal(await signedImage(client,'variant-version',replacement,'portrait'),'data:image/webp;base64,ZGVm')
+ assert.equal(client.calls.sign,0)
+})

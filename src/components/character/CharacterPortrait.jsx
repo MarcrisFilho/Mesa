@@ -1,4 +1,4 @@
-import { useCallback,useRef,useState } from 'react'
+import { useCallback,useEffect,useRef,useState } from 'react'
 import { Settings2,UserRound } from 'lucide-react'
 import { uploadPortrait,removePortrait } from '../../lib/portrait-storage'
 import ImageUploadEditor from '../ImageUploadEditor'
@@ -7,9 +7,21 @@ import {usePrivateAssets} from '../usePrivateAssets.js'
 import {useAuth} from '../../context/AuthContext'
 import {invalidatePrivateAsset} from '../../lib/private-image-cache'
 import { moduleValue } from './Fields'
-export default function CharacterPortrait({client,target,selectedId,committedId,editable,change}) {
+export default function CharacterPortrait({client,target,mediaScope='personal',selectedId,committedId,editable,change}) {
  const {user}=useAuth()
  const [assets,setAssets]=useState([]),[uploadedAsset,setUploadedAsset]=useState(null),[previewBlob,setPreviewBlob]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState('')
+ const frame=useRef(null)
+ const [large,setLarge]=useState(false)
+ useEffect(()=>{
+  const node=frame.current
+  if(!node||typeof ResizeObserver==='undefined')return
+  const observer=new ResizeObserver(([entry])=>{
+   const {width,height}=entry.contentRect
+   setLarge(width>180||height>240)
+  })
+  observer.observe(node)
+  return()=>observer.disconnect()
+ },[])
  const selectedAssets=usePrivateAssets(client,user?.id,[selectedId])
  const lock=useRef(false),[column,id]=Object.entries(target)[0]
  const load=useCallback(async()=>{
@@ -21,7 +33,7 @@ export default function CharacterPortrait({client,target,selectedId,committedId,
  async function uploadPrepared(prepared){if(lock.current)throw new Error('Aguarde a operação atual.');lock.current=true;setBusy(true);setError('')
   try{const asset=await uploadPortrait(client,target,prepared);setUploadedAsset(asset);setPreviewBlob(prepared.blob);select(asset.id,true);await load()}catch(e){setError(e.message);throw e}finally{lock.current=false;setBusy(false)}}
  const selected=selectedAssets[selectedId]??(uploadedAsset?.id===selectedId?uploadedAsset:null)
- return <section className="character-portrait"><div className="portrait-frame"><PrivateImage asset={selected} variant="portrait" pendingBlob={uploadedAsset?.id===selectedId?previewBlob:null} onPreviewLoaded={()=>setPreviewBlob(null)} alt="Retrato do personagem" fallback={<><UserRound size={54} strokeWidth={1}/><span>Sem retrato</span></>}/></div>
+ return <section className="character-portrait"><div className="portrait-frame" ref={frame}><PrivateImage asset={selected} mediaScope={mediaScope} variant={large?'full':'portrait'} pendingBlob={uploadedAsset?.id===selectedId?previewBlob:null} onPreviewLoaded={()=>setPreviewBlob(null)} alt="Retrato do personagem" fallback={<><UserRound size={54} strokeWidth={1}/><span>Sem retrato</span></>}/></div>
   {error&&<p className="notice notice-error" role="alert">{error}</p>}
   {editable&&<details className="portrait-settings section-settings" onToggle={event=>{if(event.currentTarget.open)void load().catch(e=>setError(e.message))}}><summary aria-label="Configurar retrato" title="Configurar retrato"><Settings2 size={16} aria-hidden="true"/></summary><div className="section-settings-content"><ImageUploadEditor profile="portrait" label="Enviar retrato" disabled={busy} onConfirm={uploadPrepared}/><div className="portrait-library"><button type="button" className="btn btn-outline" onClick={()=>select('')}>Desvincular retrato</button>{assets.map(a=><div className="portrait-entry" key={a.id}><small>{new Date(a.created_at).toLocaleDateString()} · {Math.ceil(a.byte_size/1024)} KiB{selectedId===a.id?' · selecionado':''}</small><div className="btn-row"><button type="button" className="btn btn-outline" disabled={busy} onClick={()=>select(a.id)}>Selecionar</button><button type="button" className="btn btn-outline" disabled={busy} onClick={()=>{
     if(a.id===committedId||a.id===selectedId)return setError('Desvincule o retrato e salve a ficha antes de remover o arquivo.')

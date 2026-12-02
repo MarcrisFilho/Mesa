@@ -2,7 +2,7 @@ import {useCallback,useEffect,useRef,useState} from 'react'
 import {queryClient} from '../../lib/query-cache.js'
 import {encounterListQuery,encounterRpc,patchEncounterCard} from '../../lib/encounters.js'
 import {errorMessage} from '../../lib/utils'
-import {invalidatePrivateAsset,peekAssetById} from '../../lib/private-image-cache.js'
+import {campaignMediaScope,revokePrivateImageContext} from '../../lib/private-image-cache.js'
 
 const empty={encounter:null,signal_revision:0}
 export function useTabletopEncounter({client,scope,campaignId,userId,master}){
@@ -11,16 +11,19 @@ export function useTabletopEncounter({client,scope,campaignId,userId,master}){
  const [shown,setShown]=useState(null),[error,setError]=useState(''),[loading,setLoading]=useState(true)
  const encounter=shown?.identity===identity?shown.encounter:null
  const commit=useCallback(next=>{
-  if(!master){
+  const previous=state.current.encounter
+  if(previous&&previous.id!==next.encounter?.id){
+   revokePrivateImageContext(campaignMediaScope(campaignId,'encounter:'+previous.id))
+  }else if(!master){
    const portraits=new Set(next.encounter?.participants.map(item=>item.card.portrait_asset_id))
-   for(const {card} of state.current.encounter?.participants??[]){
+   for(const {card} of previous?.participants??[]){
     if(card.portrait_asset_id&&!portraits.has(card.portrait_asset_id))
-     invalidatePrivateAsset(peekAssetById(userId,card.portrait_asset_id)??{id:card.portrait_asset_id})
+     revokePrivateImageContext(campaignMediaScope(campaignId,'encounter:'+previous.id),card.portrait_asset_id)
    }
   }
   state.current=next
   setShown({identity,encounter:next.encounter})
- },[identity,master,userId])
+ },[identity,master,campaignId])
  const patchCard=useCallback(row=>{
   const current=state.current
   const updated=patchEncounterCard(current.encounter,row)

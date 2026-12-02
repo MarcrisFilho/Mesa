@@ -3,7 +3,7 @@ import PrivateImage,{useNearImage} from '../PrivateImage'
 import {useAuth} from '../../context/AuthContext'
 import {latestAsset,peekLatestAsset} from '../../lib/private-image-cache'
 
-export default function CreationThumb({client,id,name}){
+export default function CreationThumb({client,id,name,campaignId}){
  const {user}=useAuth(),marker=useRef(null),visible=useNearImage(marker,true)
  const [resolved,setResolved]=useState(null)
  const identity=[user?.id,id].join(':')
@@ -17,5 +17,5 @@ export default function CreationThumb({client,id,name}){
   return()=>{active=false}
  },[client,id,user?.id,identity,visible])
  const asset=resolved?.identity===identity?resolved.asset:peekLatestAsset(user?.id,'creation_id',id,'image')
- return <span className="creation-thumb" ref={marker}>{visible?<PrivateImage asset={asset} variant="creation" alt="" decoding="async" fallback={fallback}/>:fallback}</span>
+ return <span className="creation-thumb" ref={marker}>{visible?<PrivateImage asset={asset} compact mediaScope={(campaignId?'campaign:'+campaignId+':':'')+'creation:'+id} variant="creation" alt="" decoding="async" fallback={fallback}/>:fallback}</span>
 }

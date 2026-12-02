@@ -31,6 +31,7 @@ export default function TabletopEncounter({client,scope,campaignId,userId,master
    ...(item.id===pendingCreature?.id?pendingCreature.card:{}),
    ...(pendingStatuses.has(item.id)?{statuses_visible:pendingStatuses.get(item.id)}:{})}}:item):[]
  const openSheet=master&&sheet&&visible.find(item=>item.id===sheet)
+ const mediaScope=`campaign:${campaignId}:encounter:${encounter?.id??''}`
  const images=useEncounterImages(client,userId,track||order?visible.map(item=>item.card.portrait_asset_id):[])
  const prepared=(list.data??[]).filter(row=>row.combat_v2&&row.status==='prepared')
  const selected=prepared.find(row=>row.id===selection)??prepared[0]
@@ -167,13 +168,13 @@ export default function TabletopEncounter({client,scope,campaignId,userId,master
    front={front==='track'} onFocus={()=>setFront('track')} onClose={()=>setTrack(false)} className="encounter-track-window">
    <div className="encounter-track-body">
     {cardError&&<p className="notice notice-error" role="alert">{cardError}</p>}
-    <EncounterTeams fitAvailable teams={encounter.teams} participants={visible} images={images}
+    <EncounterTeams mediaScope={mediaScope} fitAvailable teams={encounter.teams} participants={visible} images={images}
      master={master} onOpenSheet={master?openParticipantSheet:undefined}
      onStatusVisibility={master&&!archived?toggleStatus:undefined} pendingStatuses={pendingStatuses}
      onIdentityVisibility={master&&!archived?toggleIdentity:undefined} pendingIdentities={pendingIdentities}/>
    </div>
   </EncounterWindow>}
-  {encounter&&master&&order&&<EncounterInitiatives key={encounter.id} encounter={encounter} participants={visible} images={images}
+  {encounter&&master&&order&&<EncounterInitiatives mediaScope={mediaScope} key={encounter.id} encounter={encounter} participants={visible} images={images}
    front={front==='order'} onFocus={()=>setFront('order')} onClose={()=>setOrder(false)} onSave={saveInitiatives}/>}
   {openSheet&&<TabletopSheetWindow key={openSheet.id} characterId={openSheet.campaign_character_id} campaignId={campaignId}
    instance={openSheet.kind==='creature'?openSheet.card:undefined}

@@ -151,8 +151,8 @@ export async function exportImage(bitmap,profileName,mode,view={},source=null){
  try{
   if(profile.transparency)canvas.getContext('2d',{willReadFrequently:true})
   drawImageFrame(canvas,bitmap,frame,view)
-  const originalFits=profileName==='map'&&source?.size<=MAX_IMAGE_BYTES&&frame.width===bitmap.width&&frame.height===bitmap.height
-  const fallback=originalFits?source:profile.transparency?await encodeImage(canvas,'image/png'):null
+  const originalFits=frame.mode==='free'&&source?.size<=MAX_IMAGE_BYTES&&frame.width===bitmap.width&&frame.height===bitmap.height
+  const fallback=originalFits?source:await encodeImage(canvas,'image/png')
   const minimumSavings=fallback?Math.max(profile.protectDetails?16*1024:1024,fallback.size*(profile.protectDetails ? .15 : .10)):0
   let optimized=null
   for(const quality of profile.qualities){
@@ -163,7 +163,7 @@ export async function exportImage(bitmap,profileName,mode,view={},source=null){
    optimized=candidate
    break
   }
-  const blob=optimized??fallback??(!profile.transparency?await encodeImage(canvas,'image/png'):null)
+  const blob=optimized??fallback
   if(!blob)throw new Error('Não foi possível gerar a imagem dentro do limite de 5 MiB com os detalhes originais. Tente uma versão menor.')
   return {blob,width:frame.width,height:frame.height,thumbnail:await createThumbnail(canvas,profile).catch(()=>null)}
  }finally{canvas.width=0;canvas.height=0}

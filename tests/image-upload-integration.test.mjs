@@ -42,3 +42,29 @@ test('retrato mantém o contrato de metadados privados; mapa processado preserva
  try{assert.deepEqual(await prepareTabletopMap(blob),{blob,width:2400,height:1600})}
  finally{globalThis.createImageBitmap=prior}
 })
+
+test('Criação sem editor explícito usa o perfil de Criação e envia a miniatura junto ao cadastro',async()=>{
+ const originalDoc=globalThis.document,originalDecode=globalThis.createImageBitmap
+ const webp=new Uint8Array([82,73,70,70,4,0,0,0,87,69,66,80,0,0,0,0])
+ const context={clearRect(){},save(){},scale(){},drawImage(){},restore(){},
+  getImageData(_x,_y,w,h){return {data:new Uint8Array(w*h*4)}}}
+ let dimensions,closed=0
+ globalThis.createImageBitmap=async file=>file.size===png.length?{width:1000,height:500,close(){closed++}}
+  :{...dimensions,close(){}}
+ globalThis.document={createElement:()=>({width:0,height:0,getContext:()=>context,toBlob(cb,type){
+  dimensions={width:this.width,height:this.height}
+  cb(type==='image/png'?new Blob([png,new Uint8Array(10000)],{type}):new Blob([webp,new Uint8Array(23)],{type}))
+ }})}
+ const api=client()
+ const from=api.from
+ let miniature
+ api.from=table=>({...from(table),update(row){miniature=row.thumbnail_data;return {eq(){return this},select(){return this},single(){return {data:{id:'asset-id'}}}}}})
+ try{
+  const result=await uploadCreationImage(api,'creation-id',new Blob([png],{type:'image/png'}))
+  assert.equal(api.calls[0][1].mime_type,'image/webp')
+  assert.equal(api.calls[1][2].size,webp.length+23)
+  assert.equal(result.thumbnail_data,miniature)
+  assert.equal(typeof miniature,'string')
+  assert.equal(closed,1)
+ }finally{globalThis.document=originalDoc;globalThis.createImageBitmap=originalDecode}
+})

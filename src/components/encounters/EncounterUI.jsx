@@ -17,10 +17,10 @@ export function EncounterStatus({status}){
  return <span className="encounter-status" data-status={status}><Icon size={13} aria-hidden="true"/>{label}</span>
 }
 
-export function EncounterPortrait({asset,kind,small=false}){
+export function EncounterPortrait({asset,kind,small=false,mediaScope}){
  const fallback=<UserRound size={small?16:25} aria-hidden="true"/>
  return <span className={'encounter-portrait'+(small?' encounter-portrait-small':'')}>
-  {asset?<PrivateImage asset={asset} alt="" variant={kind==='token'?'token':'portrait'} loading="lazy" fallback={fallback}/>:fallback}
+  {asset?<PrivateImage asset={asset} compact mediaScope={mediaScope} alt="" variant={kind==='token'?'token':'portrait'} loading="lazy" fallback={fallback}/>:fallback}
  </span>
 }
 
@@ -35,7 +35,7 @@ export function ConditionMarks({conditions=[]}){
 
 const resources=[['pv','PV'],['pe','PE'],['san','SAN']]
 const ParticipantCard=memo(function ParticipantCard({
- participant,asset,onOpenSheet,onStatusVisibility,onIdentityVisibility,master,pendingStatus,pendingIdentity
+ participant,asset,mediaScope,onOpenSheet,onStatusVisibility,onIdentityVisibility,master,pendingStatus,pendingIdentity
 }){
  const {card}=participant
  const privateKind=participant.kind==='npc'||participant.kind==='creature'
@@ -55,7 +55,7 @@ const ParticipantCard=memo(function ParticipantCard({
   <div className="encounter-card-content">
    <div className="encounter-card-identity">
     <div className="encounter-card-photo">
-     <EncounterPortrait asset={asset} kind={card.portrait_kind}/>
+     <EncounterPortrait asset={asset} mediaScope={mediaScope} kind={card.portrait_kind}/>
      <span className="encounter-card-type" title={encounterKinds[participant.kind]} aria-label={encounterKinds[participant.kind]} role="img"><KindIcon size={11} aria-hidden="true"/></span>
      {onIdentityVisibility&&participant.campaign_character_id?
       <button className="encounter-icon encounter-card-secret" type="button" title={identityTitle}
@@ -124,7 +124,7 @@ function compactTeams(width,groups){
 }
 
 export function EncounterTeams({
- teams,participants,images,onOpenSheet,onStatusVisibility,onIdentityVisibility,pendingStatuses,pendingIdentities,master,fitAvailable=false
+ teams,participants,images,mediaScope,onOpenSheet,onStatusVisibility,onIdentityVisibility,pendingStatuses,pendingIdentities,master,fitAvailable=false
 }){
  const grid=useRef(null)
  const [{width,height},setSpace]=useState({width:0,height:0}),[collapsed,setCollapsed]=useState({})
@@ -165,7 +165,7 @@ export function EncounterTeams({
     '--card-limit':cardLimit===undefined?undefined:`${cardLimit}px`,gridRow:row,gridColumnStart:start}}>
    <summary><Users size={16} aria-hidden="true"/><strong title={team.name}>{team.name}</strong>
     <span aria-label={`${members.length} participantes`} title={`${members.length} participantes`}>{members.length}</span></summary>
-   {members.length?<ul>{members.map(participant=><ParticipantCard key={participant.id} participant={participant}
+   {members.length?<ul>{members.map(participant=><ParticipantCard key={participant.id} participant={participant} mediaScope={mediaScope}
     asset={images[participant.card.portrait_asset_id]} onOpenSheet={onOpenSheet} onStatusVisibility={onStatusVisibility}
     onIdentityVisibility={onIdentityVisibility} pendingIdentity={pendingIdentities?.has(participant.id)}
     pendingStatus={pendingStatuses?.has(participant.id)} master={master}/>)}</ul>:<p className="encounter-empty">Equipe sem participantes.</p>}

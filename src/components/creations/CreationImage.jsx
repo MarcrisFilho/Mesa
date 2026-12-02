@@ -15,7 +15,7 @@ export default function CreationImage({client,row,editable}){
  async function remove(asset){if(!window.confirm('Remover esta imagem? A Criação continuará salva.'))return;setBusy(true);setError('')
   try{await removeCreationImage(client,asset);invalidatePrivateAsset(asset,{column:'creation_id',id:row.id,slot:'image'});await load()}catch(cause){setError(cause.message)}finally{setBusy(false)}
  }
- return <section className="creation-image"><div className="creation-image-frame"><PrivateImage asset={assets[0]} pendingBlob={uploadedAsset?.id===assets[0]?.id?previewBlob:null} onPreviewLoaded={()=>setPreviewBlob(null)} alt={'Imagem de '+row.document.name} fallback={<span>Sem imagem</span>}/></div>
+ return <section className="creation-image"><div className="creation-image-frame"><PrivateImage asset={assets[0]} mediaScope={(row.campaign_id?'campaign:'+row.campaign_id+':':'')+'creation:'+row.id} pendingBlob={uploadedAsset?.id===assets[0]?.id?previewBlob:null} onPreviewLoaded={()=>setPreviewBlob(null)} alt={'Imagem de '+row.document.name} fallback={<span>Sem imagem</span>}/></div>
   {error&&<p role="alert" className="notice notice-error">{error}</p>}
   {editable&&<><ImageUploadEditor profile="creation" label="Selecionar imagem" disabled={busy} onConfirm={upload}/>
    <details><summary>Imagens anteriores ({assets.length})</summary><button type="button" className="btn btn-outline" disabled={busy} onClick={load}>Recarregar imagens</button>

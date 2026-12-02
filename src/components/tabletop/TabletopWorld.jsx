@@ -4,7 +4,7 @@ import PrivateImage from '../PrivateImage'
 
 const percent=value=>String(Number(value)*100)+'%'
 
-export const TabletopToken=memo(function TabletopToken({token,x,y,size,rotation=0,flipped=false,asset,selected,canMove,tokenBase,pendingBlob,handlers}){
+export const TabletopToken=memo(function TabletopToken({token,x,y,size,rotation=0,flipped=false,asset,mediaScope,selected,canMove,tokenBase,pendingBlob,handlers}){
  const fallback=token.narrative_npc_id?<UserRound aria-hidden="true"/>:<span>{(token.name_visible?token.display_name:'?').slice(0,1).toUpperCase()}</span>
  const label=token.name_visible?token.display_name:'Token desconhecido'
  const gestureHandlers={
@@ -19,7 +19,7 @@ export const TabletopToken=memo(function TabletopToken({token,x,y,size,rotation=
    onPointerDown={event=>handlers.current.startToken(event,token)}
    onClick={event=>{if(event.detail===0)handlers.current.selectToken(token)}} aria-label={label} title={label}>
    <span className={'tt-token-art tt-'+token.visual_state}>
-    {asset?<PrivateImage asset={asset} variant="token" pendingBlob={pendingBlob} onPreviewLoaded={handlers.current.clearTokenPreview} alt="" loading="eager" fetchPriority={selected?'high':'auto'} draggable={false} onDragStart={event=>event.preventDefault()} fallback={fallback}/>:fallback}
+    {asset?<PrivateImage asset={asset} mediaScope={mediaScope} variant="token" pendingBlob={pendingBlob} onPreviewLoaded={handlers.current.clearTokenPreview} alt="" loading="eager" fetchPriority={selected?'high':'auto'} draggable={false} onDragStart={event=>event.preventDefault()} fallback={fallback}/>:fallback}
    </span>
   </button>
   {selected&&canMove&&<div className="tt-token-controls" role="group" aria-label={'Transformar '+label}>
@@ -37,19 +37,19 @@ export const TabletopToken=memo(function TabletopToken({token,x,y,size,rotation=
  </div>
 })
 
-const TabletopMap=memo(function TabletopMap({scene,asset,pendingBlob,onPreviewLoaded}){
- return scene.map_asset_id?<PrivateImage asset={asset?.id===scene.map_asset_id?asset:null}
+const TabletopMap=memo(function TabletopMap({scene,asset,mediaScope,pendingBlob,onPreviewLoaded}){
+ return scene.map_asset_id?<PrivateImage mediaScope={mediaScope} asset={asset?.id===scene.map_asset_id?asset:null}
   pendingBlob={pendingBlob} onPreviewLoaded={onPreviewLoaded} className="tt-map" alt={'Mapa da cena '+scene.name}
   loading="eager" fetchPriority="high" draggable={false}
   fallback={<div className="tt-fallback">{scene.name}<small>Carregando mapa…</small></div>}/>
   :<div className="tt-fallback">{scene.name}<small>Mapa ainda não definido</small></div>
 })
 
-export const TabletopWorld=memo(function TabletopWorld({scene,fit,camera,mapAsset,mapPreview,tokenItems,handlers,world}){
+export const TabletopWorld=memo(function TabletopWorld({scene,fit,camera,mapAsset,mediaScope='scene:'+scene.id,mapPreview,tokenItems,handlers,world}){
  return <div className="tt-world" ref={world} style={{width:fit?scene.width*fit:0,height:fit?scene.height*fit:0,
   '--tt-inverse-zoom':1/camera.zoom,transform:'translate('+camera.x+'px,'+camera.y+'px) scale('+camera.zoom+')'}}>
-  <TabletopMap scene={scene} asset={mapAsset} pendingBlob={mapPreview?.assetId===scene.map_asset_id?mapPreview.blob:null}
+  <TabletopMap mediaScope={mediaScope} scene={scene} asset={mapAsset} pendingBlob={mapPreview?.assetId===scene.map_asset_id?mapPreview.blob:null}
    onPreviewLoaded={handlers.current.clearMapPreview}/>
-  {tokenItems.map(item=><TabletopToken key={item.token.id} {...item} handlers={handlers}/>)}
+  {tokenItems.map(item=><TabletopToken key={item.token.id} {...item} mediaScope={mediaScope} handlers={handlers}/>)}
  </div>
 })

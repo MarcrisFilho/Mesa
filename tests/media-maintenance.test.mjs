@@ -4,7 +4,7 @@ import {mkdtemp,readFile,writeFile,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {describeInventory} from '../scripts/lib/media-inventory.mjs'
-import {supabaseMediaAdapter} from '../scripts/lib/media-admin.mjs'
+import {supabaseMediaAdapter,thumbnailUpdateSql} from '../scripts/lib/media-admin.mjs'
 import {checkPlan,coverageSql,executeMaintenance,sha256,thumbnailRollbackSql} from '../scripts/lib/media-operation.mjs'
 
 const id=number=>`00000000-0000-4000-8000-${String(number).padStart(12,'0')}`
@@ -44,6 +44,11 @@ async function fixture(t){
  const storage=new Map([[asset.object_path,original]])
  let row={...asset,thumbnail_data:null},writes=0,uploads=0,uploadFault=false,catalogFault=false
  const adapter={async assertPrivate(){},async getAsset(){return {...row}},async read(key){return storage.get(key)??null},
+  async describe(key){
+   assert.equal(key,asset.object_path)
+   const bytes=storage.get(key)
+   return {id:'source',version:'v1',etag:sha256(bytes),bytes:bytes.length,mime:asset.mime_type}
+  },
   async upload(key,bytes){assert(!storage.has(key));uploads++;storage.set(key,bytes);if(uploadFault)throw Error('resposta do upload perdida')},
   async compareAndSet(before,patch,destination){for(const [key,value] of Object.entries(before))assert.equal(row[key],value)
    writes++;row={...row,...patch,object_path:path(2,(patch.mime_type??row.mime_type)==='image/webp'?'webp':'png')}
@@ -97,6 +102,18 @@ test('adaptador usa somente RPC para a troca de arquivo e envia o estado e o des
  await assert.rejects(adapter.compareAndSet(asset,patch,destination),/20261206120000/)
 })
 
+test('transporte SQL compara o catálogo inteiro e grava somente uma miniatura que ainda está ausente',()=>{
+ const expected={...asset,thumbnail_data:null}
+ const sql=thumbnailUpdateSql(expected,'QUJD')
+ assert.match(sql,/update public\.media_assets a set thumbnail_data='QUJD'/)
+ assert.match(sql,/a\.id=\(e\.asset\)\.id and a\.thumbnail_data is null/)
+ assert.match(sql,/to_jsonb\(a\)-'bucket_id'-'thumbnail_data'\)=\(to_jsonb\(e\.asset\)/)
+ assert.match(sql,/id='mesa-images' and public is false/)
+ assert.match(sql,/thumbnail_sha256/)
+ assert.throws(()=>thumbnailUpdateSql({...expected,thumbnail_data:'QUJD'},'REVG'),/incompatível/)
+ assert.throws(()=>thumbnailUpdateSql(expected,"'; select 1;"),/incompatível/)
+})
+
 test('miniatura é CAS de nulo, não envia imagem e oferece SQL de reversão vinculado ao hash',async t=>{
  const f=await fixture(t)
  assert.equal((await f.run({change:'thumbnail'})).status,'miniatura aplicada')
@@ -105,4 +122,46 @@ test('miniatura é CAS de nulo, não envia imagem e oferece SQL de reversão vin
  assert.equal(f.reads().row.thumbnail_data,f.thumb.toString('base64'))
  assert.match(await thumbnailRollbackSql(f.plan,f.folder),new RegExp(sha256(f.thumb.toString('base64'))))
  assert.match(coverageSql(f.plan),/begin read only/)
+})
+
+test('manutenção combinada preserva o backup anterior à miniatura e exige uma única leitura do original',async t=>{
+ const f=await fixture(t)
+ const reads=[]
+ const read=f.adapter.read
+ f.adapter.read=async path=>{reads.push(path);return read(path)}
+ assert.equal((await f.run({change:'both'})).path,f.plan.replacement.path)
+ assert.equal(reads.filter(p=>p===f.plan.asset.object_path).length,1)
+ assert.equal(f.reads().row.thumbnail_data,f.thumb.toString('base64'))
+ const metadata=JSON.parse(await readFile(join(f.folder,'metadata-original.json'),'utf8'))
+ assert.equal(metadata.thumbnail_data,null)
+ assert.equal((await f.run({change:'both'})).status,'WebP ativo')
+ await f.run({rollback:true})
+ assert.equal(reads.filter(p=>p===f.plan.asset.object_path).length,1)
+ assert.equal(f.reads().row.thumbnail_data,f.thumb.toString('base64'))
+ f.storage.set(f.plan.asset.object_path,Buffer.alloc(f.original.length,0x01))
+ await assert.rejects(f.run({change:'both'}),/versão remota do original mudou/)
+ assert.equal(reads.filter(p=>p===f.plan.asset.object_path).length,1)
+})
+
+test('troca integral aceita miniatura do mesmo plano e preserva o backup original',async t=>{
+ const f=await fixture(t)
+ await f.run({change:'thumbnail'})
+ assert.equal((await f.run()).path,f.plan.replacement.path)
+ const original=JSON.parse(await readFile(join(f.folder,'metadata-original.json'),'utf8'))
+ assert.equal(original.thumbnail_data,null)
+ assert.equal(f.reads().row.thumbnail_data,f.thumb.toString('base64'))
+})
+
+test('comprovante da versão dispensa novo GET e recusa alteração do objeto antes de escrever',async t=>{
+ const f=await fixture(t),source=f.plan.asset.object_path
+ f.plan.sourceVersion={id:'file-id',version:'v1',etag:'etag',bytes:f.original.length,mime:f.plan.asset.mime_type}
+ let remote={...f.plan.sourceVersion,version:'v2'}
+ f.adapter.describe=async path=>{assert.equal(path,source);return remote}
+ const read=f.adapter.read
+ f.adapter.read=async path=>{assert.notEqual(path,source);return read(path)}
+ await assert.rejects(f.run({change:'both'}),/versão remota do original mudou/)
+ assert.equal(f.reads().writes,0)
+ remote={...f.plan.sourceVersion}
+ assert.equal((await f.run({change:'both'})).status,'WebP ativo')
+ assert.equal(f.reads().row.thumbnail_data,f.thumb.toString('base64'))
 })

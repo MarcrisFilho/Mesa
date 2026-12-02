@@ -1,5 +1,5 @@
 import {QueryClient} from '@tanstack/react-query'
-import {clearPrivateImageCache} from './private-image-cache.js'
+import {revokePrivateCampaignImages} from './private-image-cache.js'
 import {closeRollHistories,revalidateCampaignRollHistory} from './roll-history.js'
 export {cacheScope} from './cache-identity.js'
 
@@ -49,7 +49,7 @@ export function setRevisionedRow(key,row){
 }
 export function dropCampaignAccess(scope,campaignId,userId){
  revalidateCampaignRollHistory(scope,campaignId)
- clearPrivateImageCache()
+ revokePrivateCampaignImages(campaignId)
  void queryClient.cancelQueries({queryKey:['mesa',scope,'campaign-part',campaignId]})
  void queryClient.cancelQueries({queryKey:cacheKey.campaign(scope,campaignId),exact:true})
  void queryClient.cancelQueries({queryKey:cacheKey.team(scope,campaignId),exact:true})
