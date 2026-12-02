@@ -1,7 +1,7 @@
 import test,{after} from 'node:test'
 import assert from 'node:assert/strict'
 import {cacheKey,dropCampaignAccess,fetchCached,guardedQuery,queryClient,revisionedQuery,setQueryIdentity,setRevisionedRow} from '../src/lib/query-cache.js'
-import {contentModelsQuery,libraryQuery,sheetQuery} from '../src/lib/mesa-queries.js'
+import {campaignEntitiesQuery,contentModelsQuery,libraryQuery,sheetQuery} from '../src/lib/mesa-queries.js'
 
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 queryClient.setDefaultOptions({queries:{gcTime:0,retry:false}})
@@ -86,9 +86,51 @@ test('três painéis compartilham modelos de conteúdo e recarga explícita cons
  assert.equal(requests,2)
 })
 
+test('hidratação do elenco agrupa originais, deduplica IDs e reutiliza o cache válido',async()=>{
+ const scope='cache-cast';setQueryIdentity(scope)
+ const originals=Array.from({length:5},(_,index)=>({
+  id:'sheet-'+index,owner_id:'player-'+index,name:'Agente '+index,revision:2
+ }))
+ const links=[...originals,originals[0]].map((row,index)=>({
+  id:'link-'+index,campaign_id:'campaign-a',owner_id:row.owner_id,kind:'player_character',
+  link_state:'live',source_character_id:row.id
+ }))
+ const requests=[]
+ const client={
+  from(table){
+   const query={
+    select(){return query},
+    eq(){return query},
+    order(){return query},
+    abortSignal(){return query},
+    in(column,ids){
+     assert.equal(table,'characters')
+     assert.equal(column,'id')
+     assert.deepEqual(ids,originals.map(row=>row.id))
+     return query
+    },
+    then(resolve,reject){
+     requests.push(table)
+     const data=table==='characters'?originals:links
+     return Promise.resolve({data,error:null}).then(resolve,reject)
+    }
+   }
+   return query
+  }
+ }
+ const options=campaignEntitiesQuery(client,scope,'campaign-a')
+ const [first,second]=await Promise.all([fetchCached(options),fetchCached(options)])
+ assert.deepEqual(first,second)
+ assert.deepEqual(first.map(row=>row.name),[...originals,originals[0]].map(row=>row.name))
+ assert.deepEqual(await fetchCached(options),first)
+ assert.deepEqual(requests,['campaign_characters','characters'])
+})
+
 test('perda de acesso remove campanha, partes e ficha vinculada de outro jogador',()=>{
  const scope='cache-master';setQueryIdentity(scope)
  const link={id:'link-a',campaign_id:'campaign-a',owner_id:'other',source_character_id:'sheet-a'}
+ const otherCampaign=cacheKey.campaignPart(scope,'campaign-b','entities')
+ const catalog=cacheKey.catalog(scope,'official_items')
  queryClient.setQueryData(cacheKey.campaign(scope,'campaign-a'),{id:'campaign-a',revision:1})
  queryClient.setQueryData(cacheKey.campaignPart(scope,'campaign-a','entities'),[link])
  queryClient.setQueryData(cacheKey.sheet(scope,'campaign_characters','link-a'),link)
@@ -96,6 +138,8 @@ test('perda de acesso remove campanha, partes e ficha vinculada de outro jogador
  queryClient.setQueryData(cacheKey.inventory(scope,'campaign_character_id','link-a'),[{id:'instance-a'}])
  queryClient.setQueryData(cacheKey.inventory(scope,'character_id','sheet-a'),[{id:'instance-b'}])
  queryClient.setQueryData(cacheKey.models(scope,'campaign-a'),[{id:'model-a'}])
+ queryClient.setQueryData(otherCampaign,[{id:'link-b'}])
+ queryClient.setQueryData(catalog,[{id:'official-item'}])
  dropCampaignAccess(scope,'campaign-a','master')
  assert.equal(queryClient.getQueryData(cacheKey.campaign(scope,'campaign-a')),undefined)
  assert.equal(queryClient.getQueryData(cacheKey.campaignPart(scope,'campaign-a','entities')),undefined)
@@ -103,4 +147,8 @@ test('perda de acesso remove campanha, partes e ficha vinculada de outro jogador
  assert.equal(queryClient.getQueryData(cacheKey.inventory(scope,'campaign_character_id','link-a')),undefined)
  assert.equal(queryClient.getQueryData(cacheKey.inventory(scope,'character_id','sheet-a')),undefined)
  assert.equal(queryClient.getQueryData(cacheKey.models(scope,'campaign-a')),undefined)
+ assert.deepEqual(queryClient.getQueryData(otherCampaign),[{id:'link-b'}])
+ assert.deepEqual(queryClient.getQueryData(catalog),[{id:'official-item'}])
+ assert.equal(queryClient.getQueryState(otherCampaign)?.isInvalidated,false)
+ assert.equal(queryClient.getQueryState(catalog)?.isInvalidated,false)
 })
