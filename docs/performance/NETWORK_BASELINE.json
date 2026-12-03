@@ -32902,5 +32902,1883 @@
       "Seis clientes concorrentes são fixtures de transporte independentes. Mutações publicadas em PGlite não equivalem a entregas de eventos.",
       "Latência local descritiva, com uma passagem por caso. Métricas hospedadas, WebSocket e Egress faturado fora da coleta."
     ]
+  },
+  "phase5Consolidation": {
+    "reference": "mesa-low-egress-fase5-base",
+    "mode": "replay de evidências locais com mídia sintética",
+    "notes": {
+      "snapshots": "Antes usa os pontos de controle por fase. Após usa a amostra comparável mais recente para o caminho escolhido.",
+      "media": "Roteiro padronizado V2 de mídia é uma pista separada. D executa somente dois mapas em seis perfis sintéticos.",
+      "transfer": "Soma observada mista = corpos HTTP de entrada/saída registrados + frames de loopback. HTTP wire gzip F2 é subconjunto e nunca soma a isso.",
+      "sql": "Comandos de leitura/escrita são amostras classificadas pelo efeito, sem contar leituras internas da escrita duas vezes. Sem extrapolar implantação.",
+      "services": "Corpos retornados pelo navegador são separados por endpoint nas amostras que o sinalizam. Bytes Edge→SQL/Auth e payload RT injetado nunca somam ao total externo.",
+      "gaps": "Lacunas ficam sem atribuição de custo. Contagens e latência são estimadas pela frequência das amostras, sem soma de faturamento."
+    },
+    "historicalImages": {
+      "source": "RELATORIO_EGRESS_MESA_V2.md, Fases A–C, roteiro de mídia com seis contas",
+      "original": 93207918,
+      "memoryOnly": 43259562,
+      "optimized": 9398820,
+      "persistentCold": 9398820,
+      "persistentWarm": 2414220,
+      "imageBodies": [
+        174,
+        48,
+        24,
+        24,
+        12
+      ],
+      "imageSignatures": [
+        175,
+        48,
+        24,
+        24,
+        12
+      ],
+      "repeatImageBodies": [
+        84,
+        0,
+        0,
+        0,
+        0
+      ],
+      "persistentWarmMapBodies": 0,
+      "persistentWarmDiskHits": 12,
+      "persistentWarmMemoryHits": 36,
+      "f5ImageBytes": 0,
+      "f5OtherDecodedBodies": 741510
+    },
+    "media": {
+      "off": {
+        "first": {
+          "downloadBytes": 6984600,
+          "signatures": 12,
+          "authorizations": 24,
+          "storageInfo": 24,
+          "hits": 12,
+          "downloads": 12,
+          "evictions": 0,
+          "persistentHits": 0,
+          "bytes": 6984600,
+          "objects": 12,
+          "pending": 0,
+          "concurrentConsumers": 24
+        },
+        "reopened": {
+          "downloadBytes": 6984600,
+          "signatures": 12,
+          "authorizations": 24,
+          "storageInfo": 24,
+          "hits": 12,
+          "downloads": 12,
+          "evictions": 0,
+          "persistentHits": 0,
+          "bytes": 6984600,
+          "objects": 12,
+          "pending": 0,
+          "concurrentConsumers": 24
+        }
+      },
+      "on": {
+        "first": {
+          "downloadBytes": 6984600,
+          "signatures": 12,
+          "authorizations": 24,
+          "storageInfo": 24,
+          "hits": 12,
+          "downloads": 12,
+          "evictions": 0,
+          "persistentHits": 0,
+          "bytes": 6984600,
+          "objects": 12,
+          "pending": 0,
+          "concurrentConsumers": 24
+        },
+        "reopened": {
+          "downloadBytes": 0,
+          "signatures": 0,
+          "authorizations": 24,
+          "storageInfo": 24,
+          "hits": 12,
+          "downloads": 0,
+          "evictions": 0,
+          "persistentHits": 12,
+          "bytes": 6984600,
+          "objects": 12,
+          "pending": 0,
+          "concurrentConsumers": 24
+        }
+      }
+    },
+    "sessions": {
+      "investigacao": {
+        "durationVirtualHours": 4,
+        "participants": {
+          "mestre": 1,
+          "jogador": 5
+        },
+        "steps": [
+          {
+            "source": "v3",
+            "action": "auth-login",
+            "times": 1,
+            "role": "mestre",
+            "scenario": "preflight explícito"
+          },
+          {
+            "source": "v3",
+            "action": "auth-login",
+            "times": 1,
+            "role": "mestre",
+            "scenario": "handler de login"
+          },
+          {
+            "source": "v3",
+            "action": "auth-refresh-de-sessao-auth",
+            "times": 1,
+            "role": "mestre",
+            "scenario": "refresh SDK com sessão sintética"
+          },
+          {
+            "source": "v3",
+            "action": "auth-login",
+            "times": 5,
+            "role": "jogador",
+            "scenario": "preflight explícito"
+          },
+          {
+            "source": "v3",
+            "action": "auth-login",
+            "times": 5,
+            "role": "jogador",
+            "scenario": "handler de login"
+          },
+          {
+            "source": "v3",
+            "action": "auth-refresh-de-sessao-auth",
+            "times": 5,
+            "role": "jogador",
+            "scenario": "refresh SDK com sessão sintética"
+          },
+          {
+            "source": "v3",
+            "action": "library-open",
+            "times": 1,
+            "scenario": "frio",
+            "role": "mestre"
+          },
+          {
+            "source": "v3",
+            "action": "library-open",
+            "times": 5,
+            "scenario": "frio",
+            "role": "jogador"
+          },
+          {
+            "source": "v3",
+            "action": "campaign-open",
+            "times": 1,
+            "scenario": "frio",
+            "role": "mestre"
+          },
+          {
+            "source": "v3",
+            "action": "campaign-open",
+            "times": 5,
+            "scenario": "frio",
+            "role": "jogador"
+          },
+          {
+            "source": "v3",
+            "action": "campaign-entities",
+            "times": 1,
+            "scenario": "frio",
+            "role": "mestre"
+          },
+          {
+            "source": "v3",
+            "action": "campaign-entities",
+            "times": 5,
+            "scenario": "frio",
+            "role": "jogador"
+          },
+          {
+            "source": "v3",
+            "action": "sheet-open",
+            "times": 1,
+            "scenario": "frio",
+            "role": "mestre"
+          },
+          {
+            "source": "v3",
+            "action": "sheet-open",
+            "times": 5,
+            "scenario": "frio",
+            "role": "jogador"
+          },
+          {
+            "source": "v3",
+            "action": "sheet-open",
+            "times": 3,
+            "scenario": "quente/remontagem",
+            "role": "mestre"
+          },
+          {
+            "source": "v3",
+            "action": "sheet-open",
+            "times": 15,
+            "scenario": "quente/remontagem",
+            "role": "jogador"
+          },
+          {
+            "source": "v3",
+            "action": "roll-skill",
+            "times": 8,
+            "scenario": "rolagem pessoal confirmada",
+            "role": "mestre"
+          },
+          {
+            "source": "edge",
+            "action": "dice-skill",
+            "times": 25,
+            "population": "jogador"
+          },
+          {
+            "source": "v3",
+            "action": "tabletop-drop",
+            "times": 12,
+            "scenario": "movimento confirmado",
+            "role": "mestre"
+          },
+          {
+            "source": "v3",
+            "action": "tabletop-drop",
+            "times": 45,
+            "scenario": "movimento confirmado",
+            "role": "jogador"
+          },
+          {
+            "source": "v3",
+            "action": "roll-history",
+            "times": 1,
+            "scenario": "primeiro consumidor",
+            "role": "mestre"
+          },
+          {
+            "source": "v3",
+            "action": "roll-history",
+            "times": 5,
+            "scenario": "primeiro consumidor",
+            "role": "jogador"
+          },
+          {
+            "source": "v3",
+            "action": "roll-receive",
+            "times": 20,
+            "scenario": "evento íntegro",
+            "role": "mestre"
+          },
+          {
+            "source": "v3",
+            "action": "roll-receive",
+            "times": 100,
+            "scenario": "evento íntegro",
+            "role": "jogador"
+          },
+          {
+            "source": "rt",
+            "action": "scene-delayed",
+            "times": 1
+          },
+          {
+            "source": "rt",
+            "action": "scene-same-batch",
+            "times": 2
+          },
+          {
+            "source": "queries",
+            "action": "inventory-mine-no-catalog",
+            "times": 1,
+            "temperature": "frio"
+          },
+          {
+            "source": "queries",
+            "action": "inventory-mine-no-catalog",
+            "times": 1,
+            "temperature": "quente"
+          },
+          {
+            "source": "queries",
+            "action": "inventory-catalog",
+            "times": 1,
+            "temperature": "frio"
+          },
+          {
+            "source": "queries",
+            "action": "inventory-catalog",
+            "times": 1,
+            "temperature": "quente"
+          },
+          {
+            "source": "queries",
+            "action": "npc-traverse",
+            "times": 1,
+            "temperature": "frio"
+          },
+          {
+            "source": "sql",
+            "action": "creation-revelar-pista",
+            "times": 4,
+            "role": "mestre",
+            "scenario": "SQL revelar pista para um jogador"
+          },
+          {
+            "source": "sql",
+            "action": "creation-abrir-pista",
+            "times": 12,
+            "role": "jogador",
+            "scenario": "SQL pista autorizada ao destinatário"
+          }
+        ],
+        "compare": {
+          "antes": {
+            "http": 214,
+            "rest": 106,
+            "rpc": 57,
+            "auth": 6,
+            "edge": 39,
+            "internalRest": 6,
+            "internalRpc": 84,
+            "internalAuth": 39,
+            "internalResponseBytes": 180474,
+            "responseBytes": 505824,
+            "requestBytes": 14001,
+            "httpJsonDecodedBytes": 1184454,
+            "rtInjectedBytes": 45600,
+            "edgeResponseBytes": 32067,
+            "authResponseBytes": 1446,
+            "databaseResponseBytes": 472311,
+            "internalRequestBytes": 29025,
+            "sqlCommands": 81,
+            "sqlReadCommands": 32,
+            "sqlWriteCommands": 49,
+            "sqlChangedRows": 102,
+            "sqlReturnedRows": 1349,
+            "scans": 1196,
+            "rtJoins": 24,
+            "rtInjectedMessages": 120,
+            "rtReceived": 39,
+            "wsFrameBytes": 18279,
+            "repeatedReads": 6,
+            "gzipFixtureWireBytes": 280238,
+            "dataCacheHits": 18,
+            "observedBodies": 519825,
+            "observedExternalBytesMix": 538104,
+            "fixtureMeanMs": 14.099,
+            "timingSamples": 284,
+            "mediaBytes": 9398820,
+            "completeWireBytes": null
+          },
+          "depois": {
+            "http": 201,
+            "rest": 93,
+            "rpc": 57,
+            "auth": 6,
+            "edge": 39,
+            "internalRest": 6,
+            "internalRpc": 84,
+            "internalAuth": 39,
+            "internalResponseBytes": 180149,
+            "responseBytes": 401783,
+            "requestBytes": 14001,
+            "httpJsonDecodedBytes": 737524,
+            "rtInjectedBytes": 45600,
+            "edgeResponseBytes": 32067,
+            "authResponseBytes": 1446,
+            "databaseResponseBytes": 368270,
+            "internalRequestBytes": 29025,
+            "sqlCommands": 74,
+            "sqlReadCommands": 25,
+            "sqlWriteCommands": 49,
+            "sqlChangedRows": 102,
+            "sqlReturnedRows": 709,
+            "scans": 1196,
+            "rtJoins": 24,
+            "rtInjectedMessages": 120,
+            "rtReceived": 39,
+            "wsFrameBytes": 18279,
+            "repeatedReads": 0,
+            "gzipFixtureWireBytes": 176887,
+            "dataCacheHits": 13,
+            "observedBodies": 415784,
+            "observedExternalBytesMix": 434063,
+            "fixtureMeanMs": 9.164,
+            "timingSamples": 284,
+            "mediaBytes": 9398820,
+            "completeWireBytes": null
+          }
+        },
+        "idle": {
+          "durationHours": 4,
+          "accountChecks": 1440,
+          "jsonAndResponseBytes": 192960,
+          "heartbeatAttempts": 3456,
+          "heartbeatBytes": null
+        },
+        "gaps": [
+          "Conversas orais sem atribuição de rede. Binários de NPCs e pistas cobertos apenas no roteiro histórico de mídia."
+        ]
+      },
+      "combate": {
+        "durationVirtualHours": 4,
+        "participants": {
+          "mestre": 1,
+          "jogador": 5
+        },
+        "steps": [
+          {
+            "source": "v3",
+            "action": "auth-refresh-de-sessao-auth",
+            "times": 1,
+            "role": "mestre",
+            "scenario": "refresh SDK com sessão sintética"
+          },
+          {
+            "source": "v3",
+            "action": "auth-refresh-de-sessao-auth",
+            "times": 5,
+            "role": "jogador",
+            "scenario": "refresh SDK com sessão sintética"
+          },
+          {
+            "source": "v3",
+            "action": "sheet-open",
+            "times": 1,
+            "scenario": "frio",
+            "role": "mestre"
+          },
+          {
+            "source": "v3",
+            "action": "sheet-open",
+            "times": 5,
+            "scenario": "frio",
+            "role": "jogador"
+          },
+          {
+            "source": "edge",
+            "action": "resource-pv",
+            "times": 32,
+            "population": "1 mestre"
+          },
+          {
+            "source": "edge",
+            "action": "resource-pv",
+            "times": 64,
+            "population": "1 jogador"
+          },
+          {
+            "source": "edge",
+            "action": "resource-pe",
+            "times": 8,
+            "population": "1 mestre"
+          },
+          {
+            "source": "edge",
+            "action": "resource-pe",
+            "times": 20,
+            "population": "1 jogador"
+          },
+          {
+            "source": "edge",
+            "action": "resource-sanidade",
+            "times": 4,
+            "population": "1 mestre"
+          },
+          {
+            "source": "edge",
+            "action": "resource-sanidade",
+            "times": 8,
+            "population": "1 jogador"
+          },
+          {
+            "source": "v3",
+            "action": "roll-manual",
+            "times": 30,
+            "scenario": "rolagem pessoal confirmada",
+            "role": "mestre"
+          },
+          {
+            "source": "edge",
+            "action": "dice-manual",
+            "times": 75,
+            "population": "jogador"
+          },
+          {
+            "source": "v3",
+            "action": "tabletop-drop",
+            "times": 18,
+            "scenario": "movimento confirmado",
+            "role": "mestre"
+          },
+          {
+            "source": "v3",
+            "action": "tabletop-drop",
+            "times": 60,
+            "scenario": "movimento confirmado",
+            "role": "jogador"
+          },
+          {
+            "source": "v3",
+            "action": "roll-history",
+            "times": 1,
+            "scenario": "primeiro consumidor",
+            "role": "mestre"
+          },
+          {
+            "source": "v3",
+            "action": "roll-history",
+            "times": 5,
+            "scenario": "primeiro consumidor",
+            "role": "jogador"
+          },
+          {
+            "source": "v3",
+            "action": "roll-receive",
+            "times": 40,
+            "scenario": "evento íntegro",
+            "role": "mestre"
+          },
+          {
+            "source": "v3",
+            "action": "roll-receive",
+            "times": 200,
+            "scenario": "evento íntegro",
+            "role": "jogador"
+          },
+          {
+            "source": "rt",
+            "action": "scene-same-batch",
+            "times": 1
+          },
+          {
+            "source": "queries",
+            "action": "inventory-mine-no-catalog",
+            "times": 1,
+            "temperature": "frio"
+          },
+          {
+            "source": "queries",
+            "action": "inventory-mine-no-catalog",
+            "times": 1,
+            "temperature": "quente"
+          },
+          {
+            "source": "rt",
+            "action": "combat-16",
+            "times": 1
+          },
+          {
+            "source": "rt",
+            "action": "token-visual",
+            "times": 8
+          },
+          {
+            "source": "edge",
+            "action": "combat-start",
+            "times": 1,
+            "population": "mestre"
+          },
+          {
+            "source": "edge",
+            "action": "dice-attack",
+            "times": 48,
+            "population": "jogador"
+          },
+          {
+            "source": "edge",
+            "action": "dice-critical",
+            "times": 24,
+            "population": "jogador"
+          },
+          {
+            "source": "sql",
+            "action": "combat-create",
+            "times": 1,
+            "role": "mestre",
+            "scenario": "SQL 16 participantes"
+          },
+          {
+            "source": "sql",
+            "action": "combat-registrar-iniciativa-de-jogador",
+            "times": 1,
+            "role": "mestre",
+            "scenario": "SQL lote de cinco iniciativas"
+          },
+          {
+            "source": "sql",
+            "action": "combat-alterar-ordem",
+            "times": 1,
+            "role": "mestre",
+            "scenario": "SQL"
+          },
+          {
+            "source": "sql",
+            "action": "combat-ocultar-status",
+            "times": 2,
+            "role": "mestre",
+            "scenario": "SQL ocultar status antes visível"
+          },
+          {
+            "source": "sql",
+            "action": "combat-revelar-status",
+            "times": 2,
+            "role": "mestre",
+            "scenario": "SQL"
+          },
+          {
+            "source": "sql",
+            "action": "combat-encerrar-combate",
+            "times": 1,
+            "role": "mestre",
+            "scenario": "SQL"
+          }
+        ],
+        "compare": {
+          "antes": {
+            "http": 451,
+            "rest": 47,
+            "rpc": 84,
+            "auth": 6,
+            "edge": 314,
+            "internalRest": 408,
+            "internalRpc": 492,
+            "internalAuth": 314,
+            "internalResponseBytes": 816352,
+            "responseBytes": 428106,
+            "requestBytes": 62631,
+            "httpJsonDecodedBytes": 754100,
+            "rtInjectedBytes": 91200,
+            "authResponseBytes": 1446,
+            "databaseResponseBytes": 245818,
+            "edgeResponseBytes": 180842,
+            "internalRequestBytes": 220246,
+            "sqlCommands": 664,
+            "sqlReadCommands": 458,
+            "sqlWriteCommands": 206,
+            "sqlChangedRows": 581,
+            "sqlReturnedRows": 1294,
+            "scans": 4925,
+            "rtJoins": 60,
+            "rtInjectedMessages": 240,
+            "rtReceived": 61,
+            "wsFrameBytes": 31965,
+            "repeatedReads": 0,
+            "gzipFixtureWireBytes": 101412,
+            "dataCacheHits": 6,
+            "observedBodies": 490737,
+            "observedExternalBytesMix": 522702,
+            "fixtureMeanMs": 24.231,
+            "timingSamples": 662,
+            "mediaBytes": 9398820,
+            "completeWireBytes": null
+          },
+          "depois": {
+            "http": 437,
+            "rest": 33,
+            "rpc": 84,
+            "auth": 6,
+            "edge": 314,
+            "internalRest": 0,
+            "internalRpc": 628,
+            "internalAuth": 314,
+            "internalResponseBytes": 791190,
+            "responseBytes": 271684,
+            "requestBytes": 62631,
+            "httpJsonDecodedBytes": 272202,
+            "rtInjectedBytes": 91200,
+            "authResponseBytes": 1446,
+            "databaseResponseBytes": 89396,
+            "edgeResponseBytes": 180842,
+            "internalRequestBytes": 234118,
+            "sqlCommands": 342,
+            "sqlReadCommands": 136,
+            "sqlWriteCommands": 206,
+            "sqlChangedRows": 581,
+            "sqlReturnedRows": 342,
+            "scans": 4915,
+            "rtJoins": 60,
+            "rtInjectedMessages": 240,
+            "rtReceived": 61,
+            "wsFrameBytes": 31965,
+            "repeatedReads": 0,
+            "gzipFixtureWireBytes": 0,
+            "dataCacheHits": 0,
+            "observedBodies": 334315,
+            "observedExternalBytesMix": 366280,
+            "fixtureMeanMs": 14.079,
+            "timingSamples": 662,
+            "mediaBytes": 9398820,
+            "completeWireBytes": null
+          }
+        },
+        "idle": {
+          "durationHours": 4,
+          "accountChecks": 1440,
+          "jsonAndResponseBytes": 192960,
+          "heartbeatAttempts": 3456,
+          "heartbeatBytes": null
+        },
+        "gaps": [
+          "Quatro rodadas virtuais. Passagem de turno, rituais, condições, ficha flutuante e ocultação de identidade têm validação funcional ou por código, sem custo isolado neste replay."
+        ]
+      },
+      "intensa": {
+        "durationVirtualHours": 4,
+        "participants": {
+          "mestre": 1,
+          "jogador": 5
+        },
+        "steps": [
+          {
+            "source": "v3",
+            "action": "auth-login",
+            "times": 1,
+            "role": "mestre",
+            "scenario": "preflight explícito"
+          },
+          {
+            "source": "v3",
+            "action": "auth-login",
+            "times": 1,
+            "role": "mestre",
+            "scenario": "handler de login"
+          },
+          {
+            "source": "v3",
+            "action": "auth-refresh-de-sessao-auth",
+            "times": 1,
+            "role": "mestre",
+            "scenario": "refresh SDK com sessão sintética"
+          },
+          {
+            "source": "v3",
+            "action": "auth-login",
+            "times": 5,
+            "role": "jogador",
+            "scenario": "preflight explícito"
+          },
+          {
+            "source": "v3",
+            "action": "auth-login",
+            "times": 5,
+            "role": "jogador",
+            "scenario": "handler de login"
+          },
+          {
+            "source": "v3",
+            "action": "auth-refresh-de-sessao-auth",
+            "times": 5,
+            "role": "jogador",
+            "scenario": "refresh SDK com sessão sintética"
+          },
+          {
+            "source": "v3",
+            "action": "library-open",
+            "times": 1,
+            "scenario": "frio",
+            "role": "mestre"
+          },
+          {
+            "source": "v3",
+            "action": "library-open",
+            "times": 5,
+            "scenario": "frio",
+            "role": "jogador"
+          },
+          {
+            "source": "v3",
+            "action": "sheet-open",
+            "times": 1,
+            "scenario": "frio",
+            "role": "mestre"
+          },
+          {
+            "source": "v3",
+            "action": "sheet-open",
+            "times": 5,
+            "scenario": "frio",
+            "role": "jogador"
+          },
+          {
+            "source": "v3",
+            "action": "sheet-open",
+            "times": 2,
+            "scenario": "F5 simulado por cache limpo",
+            "role": "mestre"
+          },
+          {
+            "source": "v3",
+            "action": "sheet-open",
+            "times": 10,
+            "scenario": "F5 simulado por cache limpo",
+            "role": "jogador"
+          },
+          {
+            "source": "v3",
+            "action": "sheet-open",
+            "times": 12,
+            "scenario": "quente/remontagem",
+            "role": "mestre"
+          },
+          {
+            "source": "v3",
+            "action": "sheet-open",
+            "times": 60,
+            "scenario": "quente/remontagem",
+            "role": "jogador"
+          },
+          {
+            "source": "phase1",
+            "action": "sheet-autosave-legitimate",
+            "times": 10,
+            "role": "mestre",
+            "scenario": "edição efetiva de nome"
+          },
+          {
+            "source": "phase1",
+            "action": "sheet-autosave-legitimate",
+            "times": 25,
+            "role": "jogador",
+            "scenario": "edição efetiva de nome"
+          },
+          {
+            "source": "edge",
+            "action": "resource-pv",
+            "times": 25,
+            "population": "1 mestre"
+          },
+          {
+            "source": "edge",
+            "action": "resource-pv",
+            "times": 60,
+            "population": "1 jogador"
+          },
+          {
+            "source": "edge",
+            "action": "resource-pe",
+            "times": 12,
+            "population": "1 mestre"
+          },
+          {
+            "source": "edge",
+            "action": "resource-pe",
+            "times": 40,
+            "population": "1 jogador"
+          },
+          {
+            "source": "edge",
+            "action": "resource-sanidade",
+            "times": 12,
+            "population": "1 mestre"
+          },
+          {
+            "source": "edge",
+            "action": "resource-sanidade",
+            "times": 25,
+            "population": "1 jogador"
+          },
+          {
+            "source": "v3",
+            "action": "roll-skill",
+            "times": 45,
+            "scenario": "rolagem pessoal confirmada",
+            "role": "mestre"
+          },
+          {
+            "source": "edge",
+            "action": "dice-skill",
+            "times": 120,
+            "population": "jogador"
+          },
+          {
+            "source": "v3",
+            "action": "tabletop-drop",
+            "times": 30,
+            "scenario": "movimento confirmado",
+            "role": "mestre"
+          },
+          {
+            "source": "v3",
+            "action": "tabletop-drop",
+            "times": 100,
+            "scenario": "movimento confirmado",
+            "role": "jogador"
+          },
+          {
+            "source": "v3",
+            "action": "roll-history",
+            "times": 1,
+            "scenario": "primeiro consumidor",
+            "role": "mestre"
+          },
+          {
+            "source": "v3",
+            "action": "roll-history",
+            "times": 5,
+            "scenario": "primeiro consumidor",
+            "role": "jogador"
+          },
+          {
+            "source": "v3",
+            "action": "roll-receive",
+            "times": 40,
+            "scenario": "evento íntegro",
+            "role": "mestre"
+          },
+          {
+            "source": "v3",
+            "action": "roll-receive",
+            "times": 200,
+            "scenario": "evento íntegro",
+            "role": "jogador"
+          },
+          {
+            "source": "rt",
+            "action": "scene-delayed",
+            "times": 3
+          },
+          {
+            "source": "rt",
+            "action": "scene-same-batch",
+            "times": 7
+          },
+          {
+            "source": "rt",
+            "action": "scene-recovery",
+            "times": 2
+          },
+          {
+            "source": "queries",
+            "action": "inventory-mine-no-catalog",
+            "times": 1,
+            "temperature": "frio"
+          },
+          {
+            "source": "queries",
+            "action": "inventory-mine-no-catalog",
+            "times": 3,
+            "temperature": "quente"
+          },
+          {
+            "source": "queries",
+            "action": "inventory-catalog",
+            "times": 1,
+            "temperature": "frio"
+          },
+          {
+            "source": "queries",
+            "action": "inventory-catalog",
+            "times": 3,
+            "temperature": "quente"
+          },
+          {
+            "source": "queries",
+            "action": "npc-traverse",
+            "times": 2,
+            "temperature": "frio"
+          },
+          {
+            "source": "phase1",
+            "action": "sheet-autosave",
+            "times": 12,
+            "role": "jogador",
+            "scenario": "rascunho retornou ao confirmado"
+          },
+          {
+            "source": "v3",
+            "action": "inventory-add",
+            "times": 10,
+            "role": "jogador",
+            "scenario": "inserção em fixture"
+          },
+          {
+            "source": "v3",
+            "action": "inventory-remove",
+            "times": 6,
+            "role": "jogador",
+            "scenario": "remoção em fixture"
+          },
+          {
+            "source": "phase1sql",
+            "action": "combat-edit",
+            "times": 1,
+            "role": "mestre",
+            "scenario": "só o título, 16 participantes"
+          },
+          {
+            "source": "sql",
+            "action": "creation-criar-pista",
+            "times": 3,
+            "role": "mestre",
+            "scenario": "SQL"
+          },
+          {
+            "source": "sql",
+            "action": "creation-editar-pista",
+            "times": 6,
+            "role": "mestre",
+            "scenario": "SQL"
+          },
+          {
+            "source": "sql",
+            "action": "npc-criar-npc",
+            "times": 2,
+            "role": "mestre",
+            "scenario": "SQL"
+          },
+          {
+            "source": "sql",
+            "action": "npc-editar-npc",
+            "times": 6,
+            "role": "mestre",
+            "scenario": "SQL"
+          }
+        ],
+        "compare": {
+          "antes": {
+            "http": 797,
+            "rest": 310,
+            "rpc": 130,
+            "auth": 6,
+            "edge": 345,
+            "internalRest": 528,
+            "internalRpc": 522,
+            "internalAuth": 345,
+            "internalResponseBytes": 1033222,
+            "responseBytes": 1154767,
+            "requestBytes": 100440,
+            "httpJsonDecodedBytes": 1861075,
+            "rtInjectedBytes": 91200,
+            "edgeResponseBytes": 175397,
+            "authResponseBytes": 1446,
+            "databaseResponseBytes": 977924,
+            "sqlCommands": 928,
+            "sqlReadCommands": 599,
+            "sqlWriteCommands": 329,
+            "sqlChangedRows": 801,
+            "sqlReturnedRows": 2204,
+            "scans": 6625,
+            "internalRequestBytes": 198180,
+            "rtJoins": 78,
+            "rtInjectedMessages": 240,
+            "rtReceived": 130,
+            "wsFrameBytes": 60930,
+            "repeatedReads": 18,
+            "gzipFixtureWireBytes": 357652,
+            "dataCacheHits": 48,
+            "observedBodies": 1255207,
+            "observedExternalBytesMix": 1316137,
+            "fixtureMeanMs": 21.945,
+            "timingSamples": 914,
+            "mediaBytes": 9398820,
+            "completeWireBytes": null
+          },
+          "depois": {
+            "http": 759,
+            "rest": 272,
+            "rpc": 130,
+            "auth": 6,
+            "edge": 345,
+            "internalRest": 6,
+            "internalRpc": 696,
+            "internalAuth": 345,
+            "internalResponseBytes": 1011478,
+            "responseBytes": 1033281,
+            "requestBytes": 94032,
+            "httpJsonDecodedBytes": 1395397,
+            "rtInjectedBytes": 91200,
+            "edgeResponseBytes": 175397,
+            "authResponseBytes": 1446,
+            "databaseResponseBytes": 856438,
+            "sqlCommands": 511,
+            "sqlReadCommands": 194,
+            "sqlWriteCommands": 317,
+            "sqlChangedRows": 741,
+            "sqlReturnedRows": 1151,
+            "scans": 6333,
+            "internalRequestBytes": 215928,
+            "rtJoins": 78,
+            "rtInjectedMessages": 240,
+            "rtReceived": 130,
+            "wsFrameBytes": 60930,
+            "repeatedReads": 0,
+            "gzipFixtureWireBytes": 253736,
+            "dataCacheHits": 32,
+            "observedBodies": 1127313,
+            "observedExternalBytesMix": 1188243,
+            "fixtureMeanMs": 14.915,
+            "timingSamples": 914,
+            "mediaBytes": 9398820,
+            "completeWireBytes": null
+          }
+        },
+        "idle": {
+          "durationHours": 4,
+          "accountChecks": 1440,
+          "jsonAndResponseBytes": 192960,
+          "heartbeatAttempts": 3456,
+          "heartbeatBytes": null
+        },
+        "gaps": [
+          "Duas reinicializações por perfil via fixture F5. Retorno de foco, painéis e custos de uploads não isolados."
+        ]
+      },
+      "quente": {
+        "durationVirtualHours": 4,
+        "participants": {
+          "mestre": 1,
+          "jogador": 5
+        },
+        "steps": [
+          {
+            "source": "v3",
+            "action": "auth-refresh-de-sessao-auth",
+            "times": 1,
+            "role": "mestre",
+            "scenario": "refresh SDK com sessão sintética"
+          },
+          {
+            "source": "v3",
+            "action": "auth-refresh-de-sessao-auth",
+            "times": 5,
+            "role": "jogador",
+            "scenario": "refresh SDK com sessão sintética"
+          },
+          {
+            "source": "v3",
+            "action": "library-open",
+            "times": 1,
+            "scenario": "frio",
+            "role": "mestre"
+          },
+          {
+            "source": "v3",
+            "action": "library-open",
+            "times": 5,
+            "scenario": "frio",
+            "role": "jogador"
+          },
+          {
+            "source": "v3",
+            "action": "sheet-open",
+            "times": 1,
+            "scenario": "frio",
+            "role": "mestre"
+          },
+          {
+            "source": "v3",
+            "action": "sheet-open",
+            "times": 5,
+            "scenario": "quente/remontagem",
+            "role": "mestre"
+          },
+          {
+            "source": "v3",
+            "action": "sheet-open",
+            "times": 5,
+            "scenario": "frio",
+            "role": "jogador"
+          },
+          {
+            "source": "v3",
+            "action": "sheet-open",
+            "times": 25,
+            "scenario": "quente/remontagem",
+            "role": "jogador"
+          },
+          {
+            "source": "v3",
+            "action": "roll-skill",
+            "times": 8,
+            "scenario": "rolagem pessoal confirmada",
+            "role": "mestre"
+          },
+          {
+            "source": "edge",
+            "action": "dice-skill",
+            "times": 25,
+            "population": "jogador"
+          },
+          {
+            "source": "v3",
+            "action": "tabletop-drop",
+            "times": 12,
+            "scenario": "movimento confirmado",
+            "role": "mestre"
+          },
+          {
+            "source": "v3",
+            "action": "tabletop-drop",
+            "times": 45,
+            "scenario": "movimento confirmado",
+            "role": "jogador"
+          },
+          {
+            "source": "v3",
+            "action": "roll-receive",
+            "times": 20,
+            "scenario": "evento íntegro",
+            "role": "mestre"
+          },
+          {
+            "source": "v3",
+            "action": "roll-receive",
+            "times": 100,
+            "scenario": "evento íntegro",
+            "role": "jogador"
+          },
+          {
+            "source": "rt",
+            "action": "scene-same-batch",
+            "times": 2
+          },
+          {
+            "source": "rt",
+            "action": "scene-recovery",
+            "times": 1
+          }
+        ],
+        "compare": {
+          "antes": {
+            "http": 157,
+            "rest": 61,
+            "rpc": 57,
+            "auth": 6,
+            "edge": 33,
+            "internalRest": 0,
+            "internalRpc": 66,
+            "internalAuth": 33,
+            "internalResponseBytes": 178440,
+            "responseBytes": 186364,
+            "requestBytes": 13593,
+            "httpJsonDecodedBytes": 186364,
+            "rtInjectedBytes": 45600,
+            "authResponseBytes": 1446,
+            "databaseResponseBytes": 153283,
+            "edgeResponseBytes": 31635,
+            "internalRequestBytes": 29025,
+            "sqlCommands": 45,
+            "sqlReadCommands": 0,
+            "sqlWriteCommands": 45,
+            "sqlChangedRows": 90,
+            "sqlReturnedRows": 45,
+            "scans": 1080,
+            "rtInjectedMessages": 120,
+            "rtJoins": 18,
+            "rtReceived": 26,
+            "wsFrameBytes": 12186,
+            "repeatedReads": 0,
+            "observedBodies": 199957,
+            "observedExternalBytesMix": 212143,
+            "fixtureMeanMs": 14.052,
+            "timingSamples": 261,
+            "mediaBytes": null,
+            "completeWireBytes": null
+          },
+          "depois": {
+            "http": 157,
+            "rest": 61,
+            "rpc": 57,
+            "auth": 6,
+            "edge": 33,
+            "internalRest": 0,
+            "internalRpc": 66,
+            "internalAuth": 33,
+            "internalResponseBytes": 178115,
+            "responseBytes": 186364,
+            "requestBytes": 13593,
+            "httpJsonDecodedBytes": 186364,
+            "rtInjectedBytes": 45600,
+            "authResponseBytes": 1446,
+            "databaseResponseBytes": 153283,
+            "edgeResponseBytes": 31635,
+            "internalRequestBytes": 29025,
+            "sqlCommands": 45,
+            "sqlReadCommands": 0,
+            "sqlWriteCommands": 45,
+            "sqlChangedRows": 90,
+            "sqlReturnedRows": 45,
+            "scans": 1080,
+            "rtInjectedMessages": 120,
+            "rtJoins": 18,
+            "rtReceived": 26,
+            "wsFrameBytes": 12186,
+            "repeatedReads": 0,
+            "observedBodies": 199957,
+            "observedExternalBytesMix": 212143,
+            "fixtureMeanMs": 9.25,
+            "timingSamples": 261,
+            "mediaBytes": null,
+            "completeWireBytes": null
+          }
+        },
+        "idle": {
+          "durationHours": 4,
+          "accountChecks": 1440,
+          "jsonAndResponseBytes": 192960,
+          "heartbeatAttempts": 3456,
+          "heartbeatBytes": null
+        },
+        "gaps": [
+          "Reabertura simulada pelo reinício do pool. IndexedDB nativo/F5 são verificações separadas. Contratos CORS e dispositivos reais aguardam homologação."
+        ]
+      }
+    },
+    "coverage": {
+      "inventory": 279,
+      "modules": 12,
+      "originalMeasured": 67,
+      "measured": 71,
+      "measuredIds": [
+        "ability-catalog",
+        "auth-idle",
+        "auth-login",
+        "auth-logout",
+        "auth-reconnect",
+        "auth-refresh-de-sessao-auth",
+        "auth-restore",
+        "auth-trocar-senha-obrigatoria",
+        "auth-validate",
+        "campaign-concluir-sessao",
+        "campaign-editar-campanha",
+        "campaign-entities",
+        "campaign-iniciar-sessao",
+        "campaign-open",
+        "campaign-planejar-sessao",
+        "campaign-roster",
+        "combat-alterar-ordem",
+        "combat-create",
+        "combat-edit",
+        "combat-encerrar-combate",
+        "combat-iniciar-combate",
+        "combat-initiative-list",
+        "combat-ocultar-status",
+        "combat-open",
+        "combat-plan-catalog",
+        "combat-plan-list",
+        "combat-registrar-iniciativa-de-jogador",
+        "combat-revelar-status",
+        "creation-abrir-pista",
+        "creation-criar-pista",
+        "creation-editar-pista",
+        "creation-enviar-imagem",
+        "creation-models",
+        "creation-revelar-pista",
+        "inventory-add",
+        "inventory-catalog",
+        "inventory-modification-catalog",
+        "inventory-open",
+        "inventory-remove",
+        "library-create",
+        "library-open",
+        "npc-abrir-editor-de-npc-narrativo",
+        "npc-atribuir-ficha-existente",
+        "npc-criar-npc",
+        "npc-editar-npc",
+        "npc-excluir-npc",
+        "origin-catalog",
+        "ritual-catalog",
+        "roll-history",
+        "roll-history-close",
+        "roll-manual",
+        "roll-receive",
+        "roll-rolar-ataque",
+        "roll-rolar-critico",
+        "roll-skill",
+        "sheet-autosave",
+        "sheet-open",
+        "sheet-pe",
+        "sheet-pv",
+        "sheet-san",
+        "tabletop-active-scene",
+        "tabletop-close",
+        "tabletop-drag",
+        "tabletop-drop",
+        "tabletop-flip",
+        "tabletop-map",
+        "tabletop-open",
+        "tabletop-resize",
+        "tabletop-return-scene",
+        "tabletop-rotate",
+        "tabletop-scene-change"
+      ],
+      "codeOnly": 201,
+      "codeOnlyIds": [
+        "admin-consultar-contas",
+        "admin-criar-conta",
+        "admin-executar-operacoes-de-manutencao",
+        "admin-executar-plano-privado-de-manutencao-local",
+        "admin-inspecionar-diagnosticos-autorizados",
+        "admin-inventariar-midias-por-metadados",
+        "admin-listar-midias",
+        "admin-planejar-contas-por-cli",
+        "admin-redefinir-senha-de-conta-administrada",
+        "admin-validar-aliases-por-cli",
+        "admin-verificar-arquivos-orfaos-sem-excluir",
+        "auth-abrir-configuracoes",
+        "auth-abrir-dashboard",
+        "auth-abrir-link-direto-rota-invalida",
+        "auth-abrir-menu",
+        "auth-abrir-o-site",
+        "auth-alterar-configuracoes-locais",
+        "auth-alterar-tema-se-disponivel",
+        "auth-atualizar-a-pagina",
+        "auth-fechar-menu",
+        "auth-recuperar-foco",
+        "auth-retornar-a-convite-apos-login",
+        "auth-retornar-ao-dashboard",
+        "auth-trocar-conta",
+        "campaign-abrir-biblioteca",
+        "campaign-abrir-central-do-mestre",
+        "campaign-aceitar-convite",
+        "campaign-alterar-capa",
+        "campaign-atribuir-personagem",
+        "campaign-busca-de-destinatario-de-convite",
+        "campaign-consultar-estado-de-exclusao",
+        "campaign-consultar-historico-de-acoes-de-campanha",
+        "campaign-consultar-historico-de-eventos-de-campanha",
+        "campaign-convidar-jogador",
+        "campaign-copiar-link-do-convite",
+        "campaign-criar-campanha",
+        "campaign-editar-anotacao-secreta",
+        "campaign-editar-resumo-de-sessao",
+        "campaign-excluir-campanha",
+        "campaign-remover-ficha-vinculada",
+        "campaign-remover-jogador",
+        "campaign-retomar-ou-cancelar-exclusao-de-campanha",
+        "campaign-retornar-personagem-a-biblioteca",
+        "campaign-revogar-ou-reativar-convite",
+        "combat-abrir-ficha-de-participante",
+        "combat-adicionar-equipe",
+        "combat-adicionar-participante",
+        "combat-alterar-arma",
+        "combat-aplicar-condicao",
+        "combat-aplicar-cura",
+        "combat-aplicar-dano",
+        "combat-atualizar-participante",
+        "combat-carregar-retratos",
+        "combat-compartilhar-identidade",
+        "combat-editar-pv-e-condicoes-de-criatura",
+        "combat-excluir-encontro-preparado",
+        "combat-expandir-equipe",
+        "combat-fechar-painel",
+        "combat-ler-cartoes-parciais-de-participantes",
+        "combat-mover-participante-entre-equipes",
+        "combat-ocultar-identidade",
+        "combat-recolher-equipe",
+        "combat-remover-equipe",
+        "combat-remover-participante",
+        "combat-rolar-iniciativa-de-npc",
+        "creation-abrir-conteudo-personalizado",
+        "creation-ampliar-imagem",
+        "creation-aprovar-ou-negar-compartilhamento",
+        "creation-carregar-miniatura",
+        "creation-criar-conteudo-personalizado",
+        "creation-criar-instancia-a-partir-de-modelo",
+        "creation-editar-conteudo-personalizado",
+        "creation-editar-efeito-personalizado",
+        "creation-editar-segredo-de-criacao",
+        "creation-excluir-criacao",
+        "creation-excluir-vinculo-de-imagem",
+        "creation-fechar-pista",
+        "creation-ocultar-pista",
+        "creation-solicitar-compartilhamento-de-criacao",
+        "creation-substituir-imagem",
+        "inventory-abrir-descricao-de-item",
+        "inventory-adicionar-municao",
+        "inventory-adicionar-protecao",
+        "inventory-ajustar-carregamento",
+        "inventory-alterar-arma-empunhada",
+        "inventory-alterar-quantidade",
+        "inventory-aplicar-maldicao",
+        "inventory-aplicar-modificacao",
+        "inventory-calcular-dano",
+        "inventory-consultar-outras-propriedades-de-arma",
+        "inventory-consumir-municao",
+        "inventory-desequipar-arma",
+        "inventory-equipar-arma",
+        "inventory-filtrar-catalogo",
+        "inventory-pesquisar-catalogo",
+        "inventory-realizar-ataque",
+        "inventory-remover-maldicao",
+        "inventory-remover-modificacao",
+        "library-abrir-personagem",
+        "library-alterar-retrato",
+        "library-alterar-tokens",
+        "library-atribuir-ficha-existente",
+        "library-baixar-backup-local-de-vinculo",
+        "library-carregar-galerias",
+        "library-carregar-personagens",
+        "library-editar-personagem",
+        "library-entrar-em-uma-campanha",
+        "library-excluir-personagem",
+        "library-fechar-personagem",
+        "library-inicializar-personagem-assistente",
+        "library-previa-do-assistente-de-criacao",
+        "library-reconciliar-vinculo-legado",
+        "npc-abrir-ficha-de-npc",
+        "npc-adicionar-criatura-ao-combate",
+        "npc-adicionar-retrato-de-criatura",
+        "npc-alterar-retrato",
+        "npc-alterar-tokens",
+        "npc-compartilhar-identidade",
+        "npc-copiar-ficha-pessoal-como-npc-completo",
+        "npc-criar-criatura",
+        "npc-editar-criatura",
+        "npc-excluir-criatura",
+        "npc-gerenciar-instancia-de-criatura",
+        "npc-ocultar-identidade",
+        "npc-ocultar-status",
+        "npc-revelar-status",
+        "ritual-abrir-aba-de-rituais",
+        "ritual-abrir-descricao",
+        "ritual-adicionar-habilidade",
+        "ritual-adicionar-ritual",
+        "ritual-alterar-afinidade",
+        "ritual-confirmar-progressao-nex",
+        "ritual-consultar-classes",
+        "ritual-consultar-habilidade",
+        "ritual-consultar-origens",
+        "ritual-consumir-pe",
+        "ritual-remover-ritual",
+        "ritual-rolar-dano",
+        "ritual-rolar-teste-de-ritual",
+        "roll-exibir-toast",
+        "roll-paginar-historico",
+        "roll-reconectar-historico-apos-perda-de-evento",
+        "roll-revalidar-acesso-ao-historico",
+        "roll-rolar-atributo",
+        "roll-rolar-com-consumo-de-recurso",
+        "roll-rolar-dano",
+        "roll-rolar-iniciativa-individual",
+        "roll-rolar-ritual",
+        "sheet-alterar-atributos",
+        "sheet-alterar-bloqueio",
+        "sheet-alterar-defesa",
+        "sheet-alterar-descricao",
+        "sheet-alterar-esquiva",
+        "sheet-alterar-informacoes-adicionais",
+        "sheet-alterar-nome",
+        "sheet-alterar-pericias",
+        "sheet-alterar-resistencia",
+        "sheet-alternar-abas",
+        "sheet-alternar-estados-de-token",
+        "sheet-aplicar-condicao",
+        "sheet-exportar-rascunho",
+        "sheet-fechar-ficha",
+        "sheet-realizar-evolucao-de-nex",
+        "sheet-recarregar-apos-conflito-de-revisao",
+        "sheet-remover-condicao",
+        "sheet-reopen",
+        "sheet-restaurar-efeitos-passivos",
+        "sheet-salvar-alteracoes-repetidas",
+        "sheet-utilizar-botoes-de-incremento-e-decremento",
+        "tabletop-abrir-e-recolher-paineis",
+        "tabletop-abrir-ficha-flutuante",
+        "tabletop-abrir-galeria-de-imagens",
+        "tabletop-abrir-opcoes-de-token",
+        "tabletop-abrir-seletor-de-tokens",
+        "tabletop-adicionar-token",
+        "tabletop-alterar-mapa",
+        "tabletop-alterar-pv-pe-e-san-dentro-do-tabletop",
+        "tabletop-alterar-token-base",
+        "tabletop-alterar-token-caido",
+        "tabletop-alterar-token-combate",
+        "tabletop-alterar-zoom",
+        "tabletop-compartilhar-identidade-de-token",
+        "tabletop-criar-cena",
+        "tabletop-definir-cena-atual",
+        "tabletop-deselecionar-token",
+        "tabletop-duplicar-cena",
+        "tabletop-editar-cena",
+        "tabletop-excluir-cena",
+        "tabletop-fechar-ficha-flutuante",
+        "tabletop-gerenciar-token-do-jogador",
+        "tabletop-limpar-midia-pendente",
+        "tabletop-mover-token-ao-soltar-com-conflito",
+        "tabletop-movimentar-camera",
+        "tabletop-ocultar-token",
+        "tabletop-reabrir-tabletop",
+        "tabletop-remover-token",
+        "tabletop-reordenar-cenas",
+        "tabletop-revelar-token",
+        "tabletop-selecionar-cena-preparada-como-mestre",
+        "tabletop-selecionar-token",
+        "tabletop-trocar-capa-de-cena"
+      ],
+      "unavailable": 7,
+      "unavailableIds": [
+        "admin-abrir-ferramentas-administrativas",
+        "admin-alterar-permissoes",
+        "admin-consultar-registros",
+        "combat-avancar-rodada",
+        "combat-passar-turno",
+        "library-duplicar-personagem-se-disponivel",
+        "sheet-alterar-pd-quando-aplicavel"
+      ],
+      "percent": 25.45,
+      "distinctScenarios": 331,
+      "scenarioRowsBySource": {
+        "v3Http": 138,
+        "v3Sql": 45,
+        "phase1Http": 11,
+        "phase1Sql": 5,
+        "phase2Aggregates": 64,
+        "phase3Transport": 27,
+        "phase3Sql": 15,
+        "phase4Edge": 17,
+        "phase4Sql": 28
+      }
+    },
+    "monthly": {
+      "sessionCosts": {
+        "investigacao": {
+          "storageBinary": 9398820,
+          "databaseDecodedObserved": 561230,
+          "storageMetadataDecodedObserved": 0,
+          "authDecodedObserved": 1446,
+          "edgeDecodedObserved": 32067,
+          "realtimeObserved": 18279,
+          "totalExternalObservableMix": 10011842
+        },
+        "combate": {
+          "storageBinary": 9398820,
+          "databaseDecodedObserved": 282356,
+          "storageMetadataDecodedObserved": 0,
+          "authDecodedObserved": 1446,
+          "edgeDecodedObserved": 180842,
+          "realtimeObserved": 31965,
+          "totalExternalObservableMix": 9895429
+        },
+        "intensa": {
+          "storageBinary": 18797640,
+          "databaseDecodedObserved": 1049398,
+          "storageMetadataDecodedObserved": 0,
+          "authDecodedObserved": 1446,
+          "edgeDecodedObserved": 175397,
+          "realtimeObserved": 60930,
+          "totalExternalObservableMix": 20084811
+        },
+        "quente": {
+          "storageBinary": 2414220,
+          "databaseDecodedObserved": 346243,
+          "storageMetadataDecodedObserved": 0,
+          "authDecodedObserved": 1446,
+          "edgeDecodedObserved": 31635,
+          "realtimeObserved": 12186,
+          "totalExternalObservableMix": 2805730
+        }
+      },
+      "forecast": {
+        "otimista": [
+          {
+            "sessions": 4,
+            "virtualHours": 16,
+            "storageBinary": 16641480,
+            "databaseDecodedObserved": 1599959,
+            "storageMetadataDecodedObserved": 0,
+            "authDecodedObserved": 5784,
+            "edgeDecodedObserved": 126972,
+            "realtimeObserved": 54837,
+            "totalExternalObservableMix": 18429032,
+            "marginTo1GB": 981570968,
+            "theoreticalUncachedFreeMargin": 4981570968,
+            "cachedBillingBytes": null,
+            "vercelWireBytes": null
+          },
+          {
+            "sessions": 8,
+            "virtualHours": 32,
+            "storageBinary": 26298360,
+            "databaseDecodedObserved": 2984931,
+            "storageMetadataDecodedObserved": 0,
+            "authDecodedObserved": 11568,
+            "edgeDecodedObserved": 253512,
+            "realtimeObserved": 103581,
+            "totalExternalObservableMix": 29651952,
+            "marginTo1GB": 970348048,
+            "theoreticalUncachedFreeMargin": 4970348048,
+            "cachedBillingBytes": null,
+            "vercelWireBytes": null
+          },
+          {
+            "sessions": 12,
+            "virtualHours": 48,
+            "storageBinary": 35955240,
+            "databaseDecodedObserved": 4369903,
+            "storageMetadataDecodedObserved": 0,
+            "authDecodedObserved": 17352,
+            "edgeDecodedObserved": 380052,
+            "realtimeObserved": 152325,
+            "totalExternalObservableMix": 40874872,
+            "marginTo1GB": 959125128,
+            "theoreticalUncachedFreeMargin": 4959125128,
+            "cachedBillingBytes": null,
+            "vercelWireBytes": null
+          },
+          {
+            "sessions": 16,
+            "virtualHours": 64,
+            "storageBinary": 45612120,
+            "databaseDecodedObserved": 5754875,
+            "storageMetadataDecodedObserved": 0,
+            "authDecodedObserved": 23136,
+            "edgeDecodedObserved": 506592,
+            "realtimeObserved": 201069,
+            "totalExternalObservableMix": 52097792,
+            "marginTo1GB": 947902208,
+            "theoreticalUncachedFreeMargin": 4947902208,
+            "cachedBillingBytes": null,
+            "vercelWireBytes": null
+          }
+        ],
+        "intermediario": [
+          {
+            "sessions": 4,
+            "virtualHours": 16,
+            "storageBinary": 37595280,
+            "databaseDecodedObserved": 1687172,
+            "storageMetadataDecodedObserved": 0,
+            "authDecodedObserved": 5784,
+            "edgeDecodedObserved": 425818,
+            "realtimeObserved": 100488,
+            "totalExternalObservableMix": 39814542,
+            "marginTo1GB": 960185458,
+            "theoreticalUncachedFreeMargin": 4960185458,
+            "cachedBillingBytes": null,
+            "vercelWireBytes": null
+          },
+          {
+            "sessions": 8,
+            "virtualHours": 32,
+            "storageBinary": 75190560,
+            "databaseDecodedObserved": 3374344,
+            "storageMetadataDecodedObserved": 0,
+            "authDecodedObserved": 11568,
+            "edgeDecodedObserved": 851636,
+            "realtimeObserved": 200976,
+            "totalExternalObservableMix": 79629084,
+            "marginTo1GB": 920370916,
+            "theoreticalUncachedFreeMargin": 4920370916,
+            "cachedBillingBytes": null,
+            "vercelWireBytes": null
+          },
+          {
+            "sessions": 12,
+            "virtualHours": 48,
+            "storageBinary": 112785840,
+            "databaseDecodedObserved": 5061516,
+            "storageMetadataDecodedObserved": 0,
+            "authDecodedObserved": 17352,
+            "edgeDecodedObserved": 1277454,
+            "realtimeObserved": 301464,
+            "totalExternalObservableMix": 119443626,
+            "marginTo1GB": 880556374,
+            "theoreticalUncachedFreeMargin": 4880556374,
+            "cachedBillingBytes": null,
+            "vercelWireBytes": null
+          },
+          {
+            "sessions": 16,
+            "virtualHours": 64,
+            "storageBinary": 150381120,
+            "databaseDecodedObserved": 6748688,
+            "storageMetadataDecodedObserved": 0,
+            "authDecodedObserved": 23136,
+            "edgeDecodedObserved": 1703272,
+            "realtimeObserved": 401952,
+            "totalExternalObservableMix": 159258168,
+            "marginTo1GB": 840741832,
+            "theoreticalUncachedFreeMargin": 4840741832,
+            "cachedBillingBytes": null,
+            "vercelWireBytes": null
+          }
+        ],
+        "conservador": [
+          {
+            "sessions": 4,
+            "virtualHours": 16,
+            "storageBinary": 75190560,
+            "databaseDecodedObserved": 4197592,
+            "storageMetadataDecodedObserved": 0,
+            "authDecodedObserved": 5784,
+            "edgeDecodedObserved": 701588,
+            "realtimeObserved": 243720,
+            "totalExternalObservableMix": 80339244,
+            "marginTo1GB": 919660756,
+            "theoreticalUncachedFreeMargin": 4919660756,
+            "cachedBillingBytes": null,
+            "vercelWireBytes": null
+          },
+          {
+            "sessions": 8,
+            "virtualHours": 32,
+            "storageBinary": 150381120,
+            "databaseDecodedObserved": 8395184,
+            "storageMetadataDecodedObserved": 0,
+            "authDecodedObserved": 11568,
+            "edgeDecodedObserved": 1403176,
+            "realtimeObserved": 487440,
+            "totalExternalObservableMix": 160678488,
+            "marginTo1GB": 839321512,
+            "theoreticalUncachedFreeMargin": 4839321512,
+            "cachedBillingBytes": null,
+            "vercelWireBytes": null
+          },
+          {
+            "sessions": 12,
+            "virtualHours": 48,
+            "storageBinary": 225571680,
+            "databaseDecodedObserved": 12592776,
+            "storageMetadataDecodedObserved": 0,
+            "authDecodedObserved": 17352,
+            "edgeDecodedObserved": 2104764,
+            "realtimeObserved": 731160,
+            "totalExternalObservableMix": 241017732,
+            "marginTo1GB": 758982268,
+            "theoreticalUncachedFreeMargin": 4758982268,
+            "cachedBillingBytes": null,
+            "vercelWireBytes": null
+          },
+          {
+            "sessions": 16,
+            "virtualHours": 64,
+            "storageBinary": 300762240,
+            "databaseDecodedObserved": 16790368,
+            "storageMetadataDecodedObserved": 0,
+            "authDecodedObserved": 23136,
+            "edgeDecodedObserved": 2806352,
+            "realtimeObserved": 974880,
+            "totalExternalObservableMix": 321356976,
+            "marginTo1GB": 678643024,
+            "theoreticalUncachedFreeMargin": 4678643024,
+            "cachedBillingBytes": null,
+            "vercelWireBytes": null
+          }
+        ]
+      },
+      "developmentRemoteBytes": 0,
+      "localTestsRemoteBytes": 0,
+      "unquantified": [
+        "Atividades remotas de desenvolvimento e homologação",
+        "Manutenção e aquisição avulsa",
+        "Cota de uploads e de armazenamento",
+        "Egress gerado por leituras dos novos uploads",
+        "Hits do CDN Supabase",
+        "Gateway/TLS/handshakes/heartbeats completos",
+        "Transferência e requisições Vercel"
+      ]
+    },
+    "matrixRowsAdded": 12
   }
 }

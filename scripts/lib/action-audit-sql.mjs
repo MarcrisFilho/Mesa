@@ -24,7 +24,7 @@ const migrations=new URL('../../supabase/migrations/',import.meta.url)
 const phase1Migration='20261210121000_encounter_title_only_update.sql'
 const phase4Migration='20261210122000_low_egress_edge_context.sql'
 
-export async function captureLocalSql({phase1,phase2,phase3,phase4}={}){
+export async function captureLocalSql({phase1,phase2,phase3,phase4,transition}={}){
   const db=new PGlite()
   const samples=[]
   const row=async(sql,args)=> (await db.query(sql,args)).rows[0]
@@ -62,7 +62,8 @@ export async function captureLocalSql({phase1,phase2,phase3,phase4}={}){
   try{
     await db.exec(setup)
     for(const file of (await readdir(migrations)).filter(file=>file.endsWith('.sql')&&
-      (phase1!=='before'||file!==phase1Migration)&&(!phase4?.before||file!==phase4Migration)).sort()){
+      (!transition&&phase1!=='before'||file!==phase1Migration)&&
+      (!transition&&!phase4?.before||file!==phase4Migration)).sort()){
       await db.exec(await readFile(new URL(file,migrations),'utf8'))
     }
     const campaign=id(10)
@@ -96,6 +97,7 @@ export async function captureLocalSql({phase1,phase2,phase3,phase4}={}){
     await db.query("insert into public.tabletop_scenes(id,campaign_id,name,status,visibility) values($1,$3,'Atual','active','campaign'),($2,$3,'Preparada','prepared','master')",[first,second,campaign])
     await db.query("insert into public.tabletop_tokens(id,scene_id,campaign_character_id,display_name,x,y) values($1,$2,$3,'Token',.2,.3)",[token,first,id(20)])
 
+    if(transition)return await transition({db,as,rpc,campaign,teams,first,second})
     if(phase2)return await phase2({db,as,rpc,measure,samples,campaign,sheet,teams})
     if(phase3)return await phase3({db,as,rpc,measure,samples,campaign,teams,first,second,token})
     if(phase4)return await phase4.run({db,as,rpc,measure,samples,campaign,teams,sheet})

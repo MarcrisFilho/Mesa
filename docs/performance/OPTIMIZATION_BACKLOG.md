@@ -72,3 +72,18 @@ A [comparação da Fase 3](../../RELATORIO_CONSUMO_MESA_V3.md#fase-3--realtime-r
 | Publicação | Fase 1 antes da migração da Fase 4. Publicação posterior apenas de `game-action`. Compensação de SQL validada localmente, com rollback da Edge primeiro |
 
 A [comparação da Fase 4](../../RELATORIO_CONSUMO_MESA_V3.md#fase-4--edge-functions-e-postgresql) encerra as correções prioritárias do V3. A linha hospedada, a experiência de sessão e o cache persistente ficam para homologação autorizada.
+
+## Pendências verificadas na Fase 5
+
+| Prioridade | Regra ou área | Evidência e condição de conclusão |
+| --- | --- | --- |
+| Antes de publicar | Homologação, E19 e E24 | Confirmar conta de mestre/jogador, visual, CORS, ficha, Realtime, permissões, desktop e mobile em Preview com flag desligada. Conferir saldo no painel antes de qualquer mídia |
+| Antes de publicar | Banco, Edge e rollback | Conferir histórico e ambiente remoto autorizado. Publicar após as duas migrações e a Edge `game-action`. Registrar a URL imutável de `e7de81a` e preservar `ALLOWED_ORIGINS` |
+| Próxima investigação comprovada | MESA-E10, recurso saturado | Comando válido de perda com PV 0 devolveu 0 → 0, com avanço de revisão e histórico. A ficha sofre uma atualização. Manter a trilha idempotente e estudar compatibilidade com consumidores que aguardam a próxima revisão antes de mudar o SQL |
+| Depois da homologação básica | Persistência | Android/iOS, múltiplas abas, revogação, F5 e reabertura real. A flag de produção permanece desligada até homologação específica |
+| Medir sob autorização | E16, latência e operações | Composição de encontro acrescenta 3 scans locais, e algumas amostras frias de catálogo/recurso aumentam latência. Medir p95 real, heap e conflitos com os fluxos necessários sem carga em produção |
+| Conforme uso observado | E04, E05, E14, E15 e E21 | Catálogo agrupado, lote de NPCs com 98.304 B de Base64 na fixture e coleções grandes. Reavaliar se os fluxos simples ficarem comprovadamente mais caros, conservando licença, permissões e cenário completo |
+| Conforme nova evidência | Repouso | 1.440 GETs de conta em quatro horas virtuais em seis abas preservam revogação. Avaliar alternativa só com equivalência comprovada, inclusive em volta de foco e reconexão |
+| Conforme janela de medição | Egress e cobertura | Medir os caminhos ainda indisponíveis quando identificados e observar painel Supabase/Vercel após janela controlada. Latência hospedada, passagem de turno, custos de rituais e transferência integral continuam sem atribuição de custo |
+
+[Consolidação e evidências](../../RELATORIO_FINAL_MESA_LOW_EGRESS.md) · [Matriz](ACTION_NETWORK_COSTS.csv)

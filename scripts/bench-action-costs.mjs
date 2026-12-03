@@ -226,7 +226,8 @@ if(option==='--check'){
   })
   const comparisons=JSON.parse(previous)
   let matrixText=matrix.text
-  const phases=[['phase1Comparison','Fase 1 / '],['phase2Comparison','Fase 2 / '],['phase3Comparison','Fase 3 / '],['phase4Comparison','Fase 4 / ']]
+  const phases=[['phase1Comparison','Fase 1 / '],['phase2Comparison','Fase 2 / '],['phase3Comparison','Fase 3 / '],
+    ['phase4Comparison','Fase 4 / '],['phase5Consolidation','Fase 5 / ']]
   if(phases.some(([key])=>comparisons[key])){
     const rows=(await readFile(matrixFile,'utf8')).trimEnd().split(/\r?\n/)
     assert.equal(rows[0],matrixText.split('\n',1)[0],'Colunas incompatíveis com a evidência comparativa.')

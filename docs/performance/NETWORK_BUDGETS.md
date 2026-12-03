@@ -106,6 +106,22 @@ A comparação dirigida usa `node scripts/bench-low-egress-phase3.mjs`. As entre
 
 `node scripts/bench-low-egress-phase4.mjs` reproduz o comparativo em adaptador local e PGlite. A [linha de base](NETWORK_BASELINE.json) diferencia corpos do navegador, tráfego interno, SQL, mutações publicadas e latência local. Os valores orientam regressões. A cobrança é medida no provedor em janela autorizada.
 
+## Orçamentos consolidados após a Fase 5
+
+Cada sessão usa um mestre e cinco jogadores por quatro horas virtuais. As referências abaixo preservam as definições e o escopo de cada amostra. Servem para detectar regressões de desenvolvimento.
+
+| Roteiro local | HTTP ativo | Corpos HTTP e frames locais sem mídia | Referência de mídia |
+| --- | ---: | ---: | --- |
+| Investigação | 201 | 434.063 B | Parcela histórica comparável de 9.398.820 B por passagem fria padrão |
+| Combate, 16 participantes | 437 | 366.280 B | Parcela histórica comparável de 9.398.820 B por passagem fria padrão |
+| Sessão intensa | 759 | 1.188.243 B | Parcela histórica de 9.398.820 B por passagem. Projeção conservadora usa duas |
+| Segunda sessão, dados ativos | 157 | 212.143 B | Ensaio próprio com 2 mapas e 6 perfis, 6.984.600 B desligada ou 0 B ligada na reabertura |
+| Repouso estabilizado | 1.440 GETs em seis abas | 192.960 B de corpos e 3.456 tentativas de heartbeat, bytes de controle indisponíveis | Nenhum mapa no roteiro de repouso |
+
+No controle de dois mapas elegíveis e seis perfis, uma primeira visita exige 12 corpos e 12 assinaturas, com 12 hits em memória durante o mesmo processo. A reabertura com persistência elegível tem 12 hits em disco, zero corpos e zero assinaturas. Ambas mantêm 24 autorizações e 24 verificações de metadados no adaptador. Segredos, versão e identidade atual são requisitos dos testes. O modo desligado exclui a leitura persistente. O contrato permanente cobre esses caminhos com testes de pool e de IndexedDB nativo.
+
+Execute `node scripts/bench-low-egress-phase5.mjs` para regenerar os números. Corpos HTTP, JSON decodificado, recorte gzip e frames têm colunas próprias. Egress faturado e wire integral exigem medição específica. [Relatório final](../../RELATORIO_FINAL_MESA_LOW_EGRESS.md) · [Linha de base](NETWORK_BASELINE.json)
+
 ## Como medir e revisar
 
 1. Identifique ação, papel, versão do código, dados, dispositivo, conexões e estado de cache. Isole a ação e registre também o repouso. Considere primeira visita, repetição, expiração, F5, reconexão, remontagem e retorno de foco quando forem relevantes.

@@ -575,3 +575,11 @@ npm test
 npm run build
 git diff --check
 ```
+
+## Fase 5 — Consolidação do benchmark e preparação de publicação
+
+A cobertura passou de 67 para **71 ações distintas medidas** dentre 279 em 12 módulos. Foram consolidados **331 cenários distintos**, com 201 ações somente por código e 7 indisponíveis. As 12 linhas novas da matriz registram os replays A–D e as quatro passagens de cache de mapa. O JSON preserva as amostras originais e inclui frequências, referências, escopos, cobertura e projeções em `phase5Consolidation`.
+
+As parcelas de corpos HTTP mais frames locais foram **538.104 → 434.063 B** na investigação, **522.702 → 366.280 B** no combate e **1.316.137 → 1.188.243 B** na sessão intensa. A reabertura sintética nos mesmos seis perfis transferiu **6.984.600 B** de mapas com persistência desligada e **0 B** ligada, com a mesma autorização e verificação de versão. O benchmark histórico de mídia, 93,21 → 9,40 MB a frio com as otimizações A/B, mantém seu roteiro e escopo próprios. O resultado consolidado inclui a projeção mensal e explicita as parcelas sem atribuição ao Egress faturado.
+
+As duas migrações e as duas compensações foram exercitadas em ordem sobre o mesmo banco PGlite. A referência `e7de81a` continuou compatível no caminho de recurso e de rolagem durante a transição. O teste reproduziu as escritas de recurso saturado em 0 → 0, registradas como MESA-E10 no backlog. Com **396 testes aprovados**, build e `git diff --check` aprovados, o candidato está pronto para começar a homologação. Produção permanece no deploy de referência. A flag de cache persistente deve seguir desligada para domingo. [Relatório final e runbook](RELATORIO_FINAL_MESA_LOW_EGRESS.md) · [Orçamentos](docs/performance/NETWORK_BUDGETS.md) · [Backlog](docs/performance/OPTIMIZATION_BACKLOG.md)
