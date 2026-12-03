@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import {setPrivateImageScope,clearPrivateImageCache} from '../lib/private-image-cache'
+import {createManagedAccountCheck} from '../lib/managed-account-check'
 export const AuthContext = createContext(null)
 export const useAuth = () => useContext(AuthContext)
 export function AuthProvider({ children }) {
@@ -9,54 +10,55 @@ export function AuthProvider({ children }) {
   const [account, setAccount] = useState(null)
   const [resolvedUser, setResolvedUser] = useState(null)
   const [accountError, setAccountError] = useState('')
-  const accountRequest = useRef(0)
   const accountScope = useRef('')
   const sessionUser = useRef('')
+  const restartAccount = useRef(false)
+  const applyAccount = useCallback((id,data,message) => {
+    const nextScope=data?JSON.stringify([data.user_id,data.role,data.active,data.must_change_password]):''
+    if(accountScope.current&&accountScope.current!==nextScope)clearPrivateImageCache()
+    accountScope.current=nextScope
+    setAccount(data);setAccountError(message);setResolvedUser(id)
+  }, [])
+  const [accountCheck] = useState(() => createManagedAccountCheck(supabase,applyAccount))
+  const reloadAccount=accountCheck.verify
   const userId = session?.user?.id
   useEffect(() => {
     let active = true, changed = false
+    const acceptSession = next => {
+      const id=next?.user?.id??''
+      const sameUser=id===sessionUser.current
+      if(!sameUser){
+        if(sessionUser.current)void supabase.realtime.disconnect()
+        accountScope.current=''
+      }
+      restartAccount.current=accountCheck.setSession(next)||(sameUser&&restartAccount.current)
+      sessionUser.current=id
+      setPrivateImageScope(id);setSession(next);setSessionLoading(false)
+    }
     supabase.auth.getSession().then(({data}) => {
-      if (active && !changed) { const next=data?.session?.user?.id??'';sessionUser.current=next;setPrivateImageScope(next);setSession(data?.session ?? null); setSessionLoading(false) }
+      if (active && !changed) acceptSession(data?.session ?? null)
     }).catch(() => { if (active && !changed) setSessionLoading(false) })
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, next) => {
       changed = true
-      if (active) {
-        const id=next?.user?.id??''
-        if(id!==sessionUser.current){
-          if(sessionUser.current)void supabase.realtime.disconnect()
-          sessionUser.current=id;accountScope.current=''
-        }
-        setPrivateImageScope(id);setSession(next);setSessionLoading(false)
-      }
+      if (active) acceptSession(next)
     })
-    return () => { active = false; subscription.unsubscribe() }
-  }, [])
-  const reloadAccount = useCallback(async (signal) => {
-    if (!userId) return
-    const request = ++accountRequest.current
-    try {
-      const {data,error} = await supabase.from('managed_accounts').select('*').eq('user_id',userId).abortSignal(signal).single()
-      if (signal?.aborted || request !== accountRequest.current) return
-      const nextScope=error?'':JSON.stringify([data?.user_id,data?.role,data?.active,data?.must_change_password])
-      if(accountScope.current&&accountScope.current!==nextScope)clearPrivateImageCache()
-      accountScope.current=nextScope
-      setAccount(error ? null : data)
-      setAccountError(error ? 'Conta indisponível. Consulte o administrador ou tente novamente.' : '')
-    } catch {
-      if (signal?.aborted || request !== accountRequest.current) return
-      setAccount(null); setAccountError('Não foi possível verificar sua autorização.')
-    } finally { if (!signal?.aborted && request === accountRequest.current) setResolvedUser(userId) }
-  }, [userId])
+    return () => { active = false; accountCheck.setSession(null); subscription.unsubscribe() }
+  }, [accountCheck])
   useEffect(() => {
     setAccount(null); setAccountError(''); setResolvedUser(null)
     if (!userId) return
-    const controller = new AbortController()
-    const refresh = () => { void reloadAccount(controller.signal) }
+    const refresh = () => { void reloadAccount() }
     refresh()
     window.addEventListener('focus',refresh)
+    window.addEventListener('online',refresh)
     const interval = window.setInterval(refresh,60000)
-    return () => { accountRequest.current++; controller.abort(); clearInterval(interval); window.removeEventListener('focus',refresh) }
+    return () => { clearInterval(interval); window.removeEventListener('focus',refresh); window.removeEventListener('online',refresh) }
   }, [userId,reloadAccount])
+  useEffect(() => {
+    if(!restartAccount.current)return
+    restartAccount.current=false
+    void reloadAccount()
+  }, [session?.access_token,session?.expires_at,reloadAccount])
   const loading = sessionLoading || Boolean(userId && resolvedUser !== userId)
   return <AuthContext.Provider value={{session,user:session?.user ?? null,account:account?.user_id === userId ? account : null,accountError,loading,reloadAccount}}>{children}</AuthContext.Provider>
 }

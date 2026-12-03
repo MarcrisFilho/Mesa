@@ -68,10 +68,10 @@ test('PostgreSQL local protege referências, valida autorização e registra aç
    auth:{getUser:async()=>({data:{user:{id:id(1)}}})},
    from:table=>{
     const filters={}
-    return {select(){return this},eq(field,value){filters[field]=value;return this},
+    return {select(fields){assert.equal(fields,'request_hash');return this},eq(field,value){filters[field]=value;return this},
      async maybeSingle(){
       assert.equal(table,'game_actions')
-      return {data:await one('select * from public.game_actions where actor_id=$1 and command_id=$2',[filters.actor_id,filters.command_id])}
+      return {data:await one('select request_hash from public.game_actions where actor_id=$1 and command_id=$2',[filters.actor_id,filters.command_id])}
      }}
    },
    async rpc(name,params){

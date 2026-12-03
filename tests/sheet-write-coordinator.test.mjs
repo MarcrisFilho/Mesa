@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {SheetWriteCoordinator} from '../src/lib/sheet-write-coordinator.js'
-import {emptySheet} from '../src/domain/character-sheet.js'
+import {emptySheet,prepareSheetSave} from '../src/domain/character-sheet.js'
 
 const waitFor=async predicate=>{for(let i=0;i<100;i++){if(predicate())return;await new Promise(resolve=>setTimeout(resolve,5))}throw new Error('Fila não terminou')}
 const fixture=()=>{const sheet=emptySheet();sheet.resources={pv:{current:20,max:30},pe:{current:10,max:12},sanidade:{current:15,max:20}};return {id:'character',revision:1,name:'Agente',concept:'',sheet_data:sheet}}
@@ -47,6 +47,49 @@ test('edições durante gravação geram nova versão sem resposta antiga sobres
   assert.equal(writer.snapshot().draft.name,'Segundo')
   assert.equal(saved.name,'Segundo')
   assert.equal(count,2)
+ }finally{writer.dispose()}
+})
+
+test('autosave descarta retorno ao valor confirmado após normalização e mantém comando de recurso pendente',async()=>{
+ const row=fixture()
+ row.sheet_data=prepareSheetSave(row,row).sheet_data
+ const {writer,calls}=make(row,{prepare:(draft,prior)=>{
+  const {name,concept,sheet_data}=prepareSheetSave(draft,prior)
+  return {name,concept,sheet_data}
+ }})
+ try{
+  writer.edit(draft=>{draft.name='Outro nome'})
+  writer.edit(draft=>{
+   draft.name=' Agente '
+   draft.sheet_data=Object.fromEntries(Object.entries(draft.sheet_data).reverse())
+  })
+  writer.enqueueResource('pv',-1,'Dano')
+  await writer.flush()
+  assert.deepEqual(calls.map(([kind])=>kind),['action'])
+  assert.equal(writer.base.name,'Agente')
+  assert.equal(writer.base.sheet_data.resources.pv.current,19)
+ }finally{writer.dispose()}
+})
+
+test('voltar ao valor anterior durante PATCH pendente grava a restauração após a confirmação',async()=>{
+ const row=fixture()
+ const revisions=[]
+ let release
+ const gate=new Promise(resolve=>{release=resolve})
+ const {writer}=make(row,{save:async(prior,payload)=>{
+  revisions.push(prior.revision)
+  if(revisions.length===1)await gate
+  return {...prior,...payload,revision:prior.revision+1}
+ }})
+ try{
+  writer.edit(draft=>{draft.name='Enviado'})
+  const saving=writer.pump()
+  writer.edit(draft=>{draft.name=row.name})
+  release()
+  await saving
+  await writer.flush()
+  assert.deepEqual(revisions,[1,2])
+  assert.equal(writer.base.name,row.name)
  }finally{writer.dispose()}
 })
 

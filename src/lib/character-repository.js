@@ -1,4 +1,8 @@
 import {cacheKey,cacheTime,currentQueryIdentity,fetchCached,guardedQuery,queryClient,setRevisionedRow} from './query-cache.js'
+const sheetSaveFields={
+ characters:'id,revision,updated_at,name,concept,sheet_data',
+ campaign_characters:'id,revision,updated_at,name,notes,sheet_data',
+}
 export class RevisionConflict extends Error { constructor(){super('A ficha mudou em outra aba, foi removida ou seu acesso foi revogado. Seu rascunho foi preservado. Recarregue para comparar.');this.name='RevisionConflict'} }
 export async function persistCharacterCreation(client,ownerId,draft,{verifyOnly=false}={}) {
  const query=verifyOnly
@@ -30,10 +34,13 @@ export function createCharacterRepository(client) {
   },
   async save(table,row,payload) {
    const scope=currentQueryIdentity()
-   const data=await checked(client.from(table).update(payload).eq('id',row.id).eq('revision',row.revision).select('*').maybeSingle())
+   const fields=sheetSaveFields[table]
+   const data=await checked(client.from(table).update(payload).eq('id',row.id).eq('revision',row.revision).select(fields??'*').maybeSingle())
    if(!data) throw new RevisionConflict()
-   updateCache(table,data,scope)
-   return data
+   // The revision-checked write returns the authoritative editable fields.
+   const saved=fields?{...row,...data}:data
+   updateCache(table,saved,scope)
+   return saved
   },
   async remove(table,row) {
    const scope=currentQueryIdentity()

@@ -16,9 +16,31 @@ export const campaignLinksQuery=(client,scope,id)=>({
  queryFn:guardedQuery(scope,({signal})=>value(abort(client.from('campaign_characters').select('id,campaign_id,owner_id,kind,name,notes,sheet_data,revision,link_state,source_character_id,source_creation_id,created_at,updated_at').eq('campaign_id',id).order('created_at'),signal)))
 })
 
+export const campaignRosterFields='id,name,kind,owner_id'
 export const campaignRosterSummaryQuery=(client,scope,id)=>({
  queryKey:cacheKey.campaignPart(scope,id,'roster-summary'),staleTime:cacheTime.sheet,
- queryFn:guardedQuery(scope,({signal})=>value(abort(client.from('campaign_characters').select('id,name,kind,owner_id').eq('campaign_id',id).order('created_at'),signal)))
+ queryFn:guardedQuery(scope,({signal})=>value(abort(client.from('campaign_characters').select(campaignRosterFields).eq('campaign_id',id).order('created_at'),signal)))
+})
+
+export const campaignCreatureFields='id,name,kind,source_creation_id'
+export const campaignCreaturesQuery=(client,scope,id)=>({
+ queryKey:cacheKey.campaignPart(scope,id,'creatures'),staleTime:cacheTime.sheet,
+ queryFn:guardedQuery(scope,({signal})=>value(abort(client.from('campaign_characters').select(campaignCreatureFields)
+  .eq('campaign_id',id).in('kind',['creature','other']).order('created_at'),signal)))
+})
+
+export const narrativeNpcFields='id,campaign_id,name,portrait_asset_id,token_asset_id,revision'
+export const narrativeNpcsQuery=(client,scope,id)=>({
+ queryKey:cacheKey.campaignPart(scope,id,'narrative-npcs'),staleTime:cacheTime.campaign,
+ queryFn:guardedQuery(scope,({signal})=>value(abort(client.from('narrative_npcs').select(narrativeNpcFields)
+  .eq('campaign_id',id).order('created_at',{ascending:false}),signal)))
+})
+
+export const entitySecretFields='id,notes,revision'
+export const entitySecretQuery=(client,scope,campaignId,entityId)=>({
+ queryKey:[...cacheKey.campaignPart(scope,campaignId,'entity-secret'),entityId],staleTime:0,
+ queryFn:guardedQuery(scope,({signal})=>value(abort(client.from('entity_secrets').select(entitySecretFields)
+  .eq('campaign_character_id',entityId),signal).maybeSingle()))
 })
 
 export function campaignEntitiesQuery(client,scope,id,freshLinks=false){
@@ -80,8 +102,9 @@ export function libraryQuery(client,scope,userId,mode){
  })}
 }
 
+export const officialItemFields='id,section,subgroup,name,data'
 const catalogTables={
- official_items:{table:'official_items',order:'name'},
+ official_items:{table:'official_items',order:'name',fields:officialItemFields},
  official_item_supplements_modification:{table:'official_item_supplements',order:'name',kind:'modification'},
  official_abilities:{table:'official_abilities',order:'name'},
  official_origins:{table:'official_origins',order:'name'},
@@ -91,8 +114,19 @@ export function catalogQuery(client,scope,name){
  const entry=catalogTables[name]
  if(!entry)throw new Error('Catálogo desconhecido.')
  return {queryKey:cacheKey.catalog(scope,name),staleTime:cacheTime.catalog,queryFn:guardedQuery(scope,({signal})=>{
-  let request=client.from(entry.table).select('*')
+  let request=client.from(entry.table).select(entry.fields??'*')
   if(entry.kind)request=request.eq('kind',entry.kind)
   return value(abort(request.order(entry.order),signal))
  })}
 }
+
+export const personalCharacterOptionsQuery=(client,scope,campaignId,userId)=>({
+ queryKey:cacheKey.campaignPart(scope,campaignId,'npc-character-options'),staleTime:0,
+ queryFn:guardedQuery(scope,({signal})=>{
+  const library=queryClient.getQueryState(cacheKey.library(scope,'jogador'))
+  if(library?.status==='success'&&!library.isInvalidated&&Date.now()-library.dataUpdatedAt<cacheTime.library){
+   return library.data.characters.map(({id,name})=>({id,name})).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'))
+  }
+  return value(abort(client.from('characters').select('id,name').eq('owner_id',userId).order('name'),signal))
+ })
+})

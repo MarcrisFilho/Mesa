@@ -1057,3 +1057,141 @@ A suíte completa aprovou **375/375 testes**. `npm run build` e `git diff --chec
 3. Para voltar à operação estável, mantenha `VITE_PERSIST_PRIVATE_IMAGES=false` em produção. Se necessário, gere Preview a partir de `codex/mesa-estavel-a-b` ou volte à implantação A+B conhecida na Vercel. A opção no menu corta a persistência no dispositivo e limpa as cópias da conta atual. Nenhuma das alternativas exige migração SQL ou publicação de Edge Functions. [Rollback na Vercel](https://vercel.com/docs/instant-rollback)
 
 Para quinta-feira **03/12** e sábado **05/12**, planeje até **100 MB por sessão**, **40 MB para homologação** e **150 MB de reserva**, com a Fase C desligada até o Preview ser aprovado. O último saldo conservador documentado era **433,53 MB**, com cerca de **43,53 MB de margem** acima desses 390 MB naquele momento. Duas rodadas comparáveis da Fase B representam cerca de **24,15 MB** em corpos locais. Se o Preview for homologado e as seis contas repetirem o mesmo roteiro no mesmo perfil do navegador, as duas sessões da Fase C correspondem a cerca de **17,17 MB** em corpos locais, incluindo metadados e sem contar o F5 de diagnóstico. Reconfirme o Usage antes das sessões. O perfil, os mapas usados e o comportamento dos jogadores podem mudar o volume.
+
+## Fase D — Preview e homologação final (02/12/2026)
+
+### Implantação, configuração e saldo
+
+O Preview está **Ready** na Vercel para o commit `0cb4394` no branch `codex/mesa-fase-d-preview`. Esse commit dispara o build com as variáveis exclusivas do branch. O conteúdo do aplicativo é idêntico ao commit da Fase C `4f79692`. O ambiente recebeu apenas as duas variáveis públicas do Supabase e `VITE_PERSIST_PRIVATE_IMAGES=false`. O primeiro build, de `4f79692`, foi gerado antes de adicionar essas variáveis. Use o alias do branch ou a implantação `0cb4394`. [Preview do Mesa](https://mesa-git-codex-mesa-fase-d-preview-marcrisfilhos-projects.vercel.app/) · [Implantação específica](https://vercel.com/marcrisfilhos-projects/mesa/FBbVpthqDiPRobCnB6gEzanYP4mj)
+
+A Vercel continua servindo a produção do branch `main` no commit `cf447a6`, implantação `2X4GqxboBMMLCSp7bDshtARN3gQR`. Nenhuma promoção, migração ou republicação de Edge Functions foi feita. [Implantação de produção preservada](https://vercel.com/marcrisfilhos-projects/mesa/2X4GqxboBMMLCSp7bDshtARN3gQR)
+
+A última leitura do Usage da organização, antes das sondas, mostrava **4,562 de 5 GB** de Egress e **0,112 de 5 GB** de Cached Egress. O saldo nominal de Egress é **438 MB**. Reservar 100 MB para 03/12, 100 MB para 05/12, 150 MB de operação e até 40 MB de homologação deixa **48 MB de margem** pela leitura do painel. O painel pode apresentar até uma hora de defasagem.
+
+### Homologação observada
+
+Na verificação inicial, o aplicativo serviu a tela de login no alias do Preview. A sonda sem credenciais encontrou um bloqueio de origem no login. A origem exata do alias não consta do `ALLOWED_ORIGINS` de `private-auth`. O preflight da mesma função para o domínio de produção funciona. A alteração aguardava autorização nessa primeira verificação. A leitura administrativa permitiu preservar o valor vigente, e a liberação posterior está registrada abaixo.
+
+| Verificação real | Resultado | Bytes de corpo do Supabase |
+| --- | --- | ---: |
+| `OPTIONS` de `private-auth` com origem do Preview | HTTP 403 sem autorização CORS | 94 |
+| Controle `OPTIONS` da mesma função com a origem de produção | HTTP 204 e a origem de produção autorizada | 0 |
+| `OPTIONS` do endpoint de assinatura do Storage com origem do Preview | HTTP 200 com `Access-Control-Allow-Origin: *` | 0 |
+| **Total das sondas HTTP** | **Zero GETs e zero corpos binários de mídia** | **94** |
+
+Os 94 B são corpos observados na sonda, sem cabeçalhos. O painel mede faturamento separadamente. O êxito do preflight de assinatura indica que o endpoint responde a CORS. O download de um objeto privado e sua conversão para `blob:` requerem login e ainda não foram exercitados nesse ambiente. A interface pública do Preview, as rotas de testagem local e os testes automatizados são verificações distintas da homologação autenticada. [Recibo privado das sondas](<C:/Users/Usuario/AppData/Local/MESA/maintenance/phase-d/preflight-2026-12-02.json>)
+
+| Pauta | Situação |
+| --- | --- |
+| Entrada do Preview e formulário de login | Formulário exibido. Autenticação bloqueada pelo `403` de origem. |
+| Campanha, retratos, miniaturas, mapas, transparência, tokens, capas e placeholders | Pendente em Preview com mestre e jogador. Nenhum aceite visual concedido a partir da bancada. |
+| Ficha normal/flutuante, combate, iniciativa, PV/PE/SAN, rolagens, movimento e aparências | Pendente em Preview. Execute alterações em dados de teste autorizados. |
+| Troca de cena, Realtime, identidades/status ocultos e escopos mestre/jogador | Pendente em Preview com duas sessões legítimas. |
+| GET cross-origin, Object URL, deduplicação e reuso após expiração | Pendente com mídia privada autorizada. O preflight de assinatura foi aprovado. |
+| Fase C, IndexedDB, F5, novo dia, nova aba, troca de conta, logout, revogação, offline, limpeza, opt-out e mobile | Evidência local da Fase C na seção anterior. Pendente o Preview com flag ligada após aceite de A+B. |
+| `npm test`, `npm run build` e `git diff --check` | **375/375**, build aprovado com flag desligada e diff limpo. Nenhuma funcionalidade acrescentada. |
+
+Roteiro de retomada. Após liberar a origem exata, confira `OPTIONS 204` com a origem do alias. Abra mestre e jogador em perfis separados e entre com contas autorizadas. No Network, mantenha cache normal, ative Preserve log e filtre por `/storage/v1/` ao acompanhar corpos e contagem de GETs. Para A+B, use uma campanha de teste autorizada ou uma leitura controlada de A Obsessão. Comece com um mapa ativo, uma ficha e um token. Reabra uma vez após 120 s, compare o tamanho transferido e as requisições de versão, volte à cena anterior e confira os placeholders em superfícies que deveriam mostrar imagem. Confirme a aparência e transparência nas escalas reais. Separe o teste de operações de jogo na mesa de teste. Verifique que o jogador não vê identidades/status ocultos. Some os corpos de respostas do Supabase dos dois perfis e interrompa antes de exceder 40 MB ou de reduzir o saldo abaixo de 350 MB.
+
+Somente após aprovação de A+B, altere `VITE_PERSIST_PRIVATE_IMAGES` para `true` no **Preview do branch `codex/mesa-fase-d-preview`** e gere novo build do branch. Use o mesmo alias para repetir o conjunto reduzido de validações com cache quente. Confirme a exclusão de retratos, tokens, NPCs e pistas do IndexedDB. Valide revogação entre abas, logout e troca de conta, falha de conexão e limpeza. Use um dispositivo móvel real para concluir o gate de compatibilidade. Para quinta-feira, mantenha **Fase C desligada**. O Preview atual ainda não reúne evidência para promoção.
+
+### Liberação da origem exata do Preview
+
+Em 02/12/2026, com autorização do proprietário, editei exclusivamente o secret `ALLOWED_ORIGINS` do projeto MESA no Supabase, seção **Edge Functions → Secrets**. A Edge Function `private-auth` lê a lista em `index.ts` e recusa origens fora da lista em `handler.js`. O SHA-256 remoto confirmou que o único valor anterior era `https://mesa-pi-lilac.vercel.app`. Mantive esse valor e acrescentei somente `https://mesa-git-codex-mesa-fase-d-preview-marcrisfilhos-projects.vercel.app`, sem wildcard. O SHA-256 remoto depois da mudança correspondeu ao valor com as duas origens. As configurações de RLS e CORS não foram desativadas.
+
+Usei a Supabase CLI administrativa já autenticada, com projeto explícito e um arquivo de configuração fora do repositório contendo somente `ALLOWED_ORIGINS`. A primeira chamada de gravação sem confirmação explícita da CLI não alterou o estado. A segunda passou com `--yes` depois de confirmar novamente o valor vigente. O secret entrou em vigor na função já implantada. [Secrets de Edge Functions](https://supabase.com/docs/guides/functions/secrets)
+
+~~~powershell
+$phaseD = Join-Path $env:LOCALAPPDATA 'MESA/maintenance/phase-d'
+supabase secrets set --remote=vksrkkaeeeadhvikohyl --env-file (Join-Path $phaseD 'allowed-origins-preview.env') --yes
+~~~
+
+Comando de rollback da configuração de origem após autorização, se o valor remoto continuar sendo exatamente o definido acima:
+
+~~~powershell
+$phaseD = Join-Path $env:LOCALAPPDATA 'MESA/maintenance/phase-d'
+supabase secrets set --remote=vksrkkaeeeadhvikohyl --env-file (Join-Path $phaseD 'allowed-origins-rollback.env') --yes
+~~~
+
+| Preflight real de `private-auth` após a mudança | Status | CORS | Corpo |
+| --- | ---: | --- | ---: |
+| Alias exato do Preview | 204 | O próprio alias | 0 B |
+| Origem de produção | 204 | A própria origem de produção | 0 B |
+| Origem externa de controle | 403 | Cabeçalho ausente | 94 B |
+
+Os 94 B referem-se ao corpo da sonda negativa. Somados à sonda anterior, são **188 B de corpos medidos e zero GETs de mídia**. O painel atualizado continuou mostrando **4,562 / 5 GB**, aproximadamente **438 MB** disponíveis. Permanecem reservados 100 MB por sessão, 150 MB para operação e até 40 MB para homologação. A margem nominal é 48 MB. [Recibo privado do preflight](<C:/Users/Usuario/AppData/Local/MESA/maintenance/phase-d/preflight-after-allowlist.json>)
+
+O bloqueio de CORS no endpoint de login foi resolvido. A retomada da homologação autenticada foi feita com sessões abertas pelo proprietário no [Preview](https://mesa-git-codex-mesa-fase-d-preview-marcrisfilhos-projects.vercel.app/), uma de mestre e outra de jogador em perfis isolados. A flag permanece `false` no Preview. O commit continua `0cb4394` e a produção permanece em `cf447a6`. A promoção segue condicionada ao aceite da homologação e à aprovação final.
+
+### Homologação autenticada do frontend A+B
+
+O mestre e o jogador abriram sessões autenticadas no alias do Preview, respectivamente na janela normal e em uma janela privada. A sessão de mestre mostrava a navegação de campanhas. A sessão de jogador exibiu o personagem atribuído, a miniatura de Wilian e a capa de A Obsessão. A ficha normal de Wilian abriu com o retrato renderizado e os campos de perícias e recursos.
+
+No perfil de jogador, mantive o cache normal do navegador e filtrei o Network pelo domínio do Supabase. Até voltar da ficha à biblioteca, o DevTools marcou **157.930 B transferidos** e **366.481 B de recursos** para as **25 requisições** filtradas. O registro inclui a atividade capturada desde a abertura do Network, e o tamanho transferido inclui cabeçalhos. Somadas separadamente, as sondas de CORS anteriores mediram **188 B de corpos**. O saldo de referência continua sendo **438 MB**, com 350 MB reservados e teto de homologação de 40 MB. A medição não inclui eventual tráfego posterior ao encerramento do controle do navegador.
+
+O controle do Brave no Windows foi interrompido durante a abertura do Tabletop porque a ferramenta não conseguiu determinar a URL com confiança. Mapas, tokens em cena, ficha flutuante, combate, Realtime, ocultação de identidade, GETs binários cross-origin, Object URLs, reuso em memória e duplicação de downloads ainda aguardavam aceite manual quando a verificação assistida foi encerrada. A validação de permissões nesta rodada se limita à navegação visível de cada perfil. A capa, a miniatura e a ficha normal observadas não apresentaram falhas visuais. A Fase C segue desativada. Nesse momento, a produção ainda servia `cf447a6` e a publicação aguardava o aceite manual documentado abaixo.
+
+### Promoção e rollback
+
+Após a homologação autenticada e autorização de produção, confirme a implantação e o SHA testados, a flag de Production ausente ou `false` e a origem de produção ainda aceita pelo Supabase. Em **Deployments**, abra ações do Preview aprovado e selecione **Promote to Production**. Confira o ambiente da confirmação, conclua a verificação da conta se solicitada e aguarde o novo build com as variáveis de produção. Confirme `Ready`, o domínio `mesa-pi-lilac.vercel.app` e o SHA. Faça o login e uma checagem curta como mestre e jogador. Evite disparar simultaneamente um segundo build pelo branch `main`. [Promoção na Vercel](https://vercel.com/docs/deployments/promoting-a-deployment)
+
+Para desfazer a publicação, selecione **Instant Rollback** na implantação anterior `2X4GqxboBMMLCSp7bDshtARN3gQR` em **Deployments**. Confira o domínio ativo, o SHA `cf447a6` e o preflight de produção. Isso reverte somente o frontend. O estado de mídia aplicado na Fase B tem rollback individual e procedimentos próprios. Para continuar com um frontend A+B sem incluir o código C, gere outro Preview a partir do ponto local `6ab590c` e homologue-o antes de qualquer promoção. [Instant Rollback](https://vercel.com/docs/instant-rollback)
+
+Comandos para conferir o SHA publicado no Preview:
+
+~~~powershell
+git fetch origin
+git rev-parse origin/codex/mesa-fase-d-preview
+git diff 4f79692 origin/codex/mesa-fase-d-preview --check
+git ls-remote origin refs/heads/main
+~~~
+
+Comandos opcionais para gerar um Preview isolado de restauração A+B, caso seja necessário e autorizado:
+
+~~~powershell
+git switch --create codex/mesa-restauracao-a-b 6ab590c
+git push --set-upstream origin codex/mesa-restauracao-a-b
+~~~
+
+O `push` acima pode disparar um Preview automático. Use variáveis de Preview próprias para esse branch. A promoção e o rollback do domínio de produção são operações no painel da Vercel. [Deploy pelo Git](https://vercel.com/docs/git)
+
+
+### Aceite da homologação manual
+
+Em 02/12/2026, o proprietário aprovou os testes funcionais manuais das Fases A e B no Preview `0cb4394`, nas contas de mestre e jogador, com a Fase C desativada. O aceite cobre imagens, mapas, tokens, fichas, combate, Realtime, permissões e o reaproveitamento de imagens em memória.
+
+| Evidência do DevTools relatada pelo proprietário | Mestre | Jogador |
+| --- | ---: | ---: |
+| Downloads integrais do mapa Bar Bode Rouco | 1 | 1 |
+| Tamanho do download integral | 626 KB | 626 KB |
+| Demais requisições observadas | ≈ 1,1 KB cada | ≈ 1,1 KB cada |
+
+Os dois perfis entraram e saíram do Tabletop várias vezes e repetiram o fluxo após mais de cinco minutos. Cada perfil reaproveitou a imagem sem outro download integral. Os dois downloads integrais somam aproximadamente **1,252 MB** no DevTools. A contagem das requisições menores e o Egress total da janela manual não foram informados. Com o aceite funcional e de rede, o proprietário autorizou a publicação em produção com o cache persistente desativado.
+
+### Publicação definitiva e encerramento
+
+Em 02/12/2026, o `main` remoto recebeu o commit aprovado `0cb4394` por fast-forward. A Vercel reaproveitou o deploy de Preview associado ao SHA e o domínio oficial continuou servindo o build anterior. O commit de publicação `e7de81a` recebeu um SHA novo, com árvore Git idêntica à aprovada. `git diff --exit-code 0cb4394 e7de81a` confirmou a identidade dos arquivos antes do envio ao `main`. [Comportamento de builds da Vercel](https://vercel.com/docs/project-configuration/project-settings#ignored-build-step)
+
+Às 15h19 BRT, as rotas `/` e `/app` do domínio oficial retornaram HTTP 200 com o novo bundle `/assets/index-Bmrmebmw.js`. O JavaScript também retornou 200, aponta para o projeto Supabase esperado e confirma o cache persistente desativado. A configuração compilada não contém `VITE_PERSIST_PRIVATE_IMAGES` e a ativação exige o valor textual `true`. A homologação autenticada de mestre e jogador foi feita pelo proprietário no Preview. A verificação no domínio oficial cobriu as rotas, o bundle e o preflight de autenticação. [MESA em produção](https://mesa-pi-lilac.vercel.app/) · [Recibo privado da publicação](<C:/Users/Usuario/AppData/Local/MESA/maintenance/phase-d/production-release-2026-12-02.json>)
+
+Após a verificação do frontend, a Supabase CLI alterou apenas `ALLOWED_ORIGINS`, removendo a origem temporária do Preview. O digest remoto voltou ao valor anterior à homologação. Às 15h20 BRT, o preflight de `private-auth` retornou **204 com o cabeçalho CORS exato** para o domínio oficial e **403 sem cabeçalho CORS** para o Preview. Permissões, RLS e Edge Functions permaneceram intactas. [Recibo privado do preflight](<C:/Users/Usuario/AppData/Local/MESA/maintenance/phase-d/preflight-after-preview-removal.json>)
+
+A verificação de encerramento fez **zero downloads de mídia do Supabase**. O preflight positivo teve corpo vazio e o negativo transferiu 94 B de corpo. As sondas de CORS da Fase D documentadas acima somam 282 B de corpos. Os valores dos downloads manuais e da captura assistida permanecem registrados separadamente, com seus respectivos escopos de medição.
+
+| Egress no painel da organização, todos os projetos | Usado | Franquia | Disponível aproximado | Excedente |
+| --- | ---: | ---: | ---: | ---: |
+| Sem cache | 4,56 GB | 5 GB | 440 MB | 0 GB |
+| Com cache | 0,11 GB | 5 GB | 4,89 GB | 0 GB |
+
+Leitura da captura enviada pelo proprietário em 02/12/2026, no ciclo de 06/11 a 06/12/2026. O painel exibe valores arredondados e atualização horária. O saldo sem cache comporta as reservas de **100 MB para 03/12**, **100 MB para 05/12** e **150 MB operacionais**. A margem nominal é de aproximadamente **50 MB** mesmo descontando, por prudência, os **40 MB integrais** do teto de homologação.
+
+A validação do mesmo conteúdo de código registrou **375 testes aprovados** em `npm test` e build aprovado em `npm run build`, com persistência desativada. `git diff --check` passou no encerramento.
+
+O frontend anterior permanece como ponto de rollback em `cf447a6`, com a tag Git local `mesa-fase-d-rollback-cf447a6`. Para reverter o domínio, abra a implantação anterior em **Deployments** e selecione **Instant Rollback**. Depois confirme o domínio e o preflight de produção. O rollback do frontend preserva a configuração de origem de produção e os 14 assets da Fase B. [Implantação anterior](https://vercel.com/marcrisfilhos-projects/mesa/2X4GqxboBMMLCSp7bDshtARN3gQR) · [Instant Rollback da Vercel](https://vercel.com/docs/instant-rollback)
+
+~~~powershell
+git ls-remote origin refs/heads/main
+git diff --exit-code 0cb4394 e7de81a
+git show -s mesa-fase-d-rollback-cf447a6
+git diff --check
+~~~

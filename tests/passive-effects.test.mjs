@@ -191,7 +191,10 @@ test('Edge Functions usam as mesmas fontes passivas da ficha para perícia e má
  const calls=[]
  const admin={auth:{getUser:async()=>({data:{user:{id:actor}}})},from:table=>{
   const query={select(){return this},eq(){return this},single:async()=>({data:table==='managed_accounts'?{active:true,must_change_password:false,role:'player'}:{id:character,owner_id:actor,revision:1,sheet_data:s}}),maybeSingle:async()=>({data:null}),limit:async()=>({data:rows})};return query
- },rpc:async(name,args)=>{calls.push({name,args});return {data:{id:crypto.randomUUID(),result:args.p_result}}}}
+ },rpc:async(name,args)=>{
+  if(name==='load_resource_action_context_v1')return {data:{status:'ready',row:{revision:1,sheet_data:s},instances:rows}}
+  calls.push({name,args});return {data:{id:crypto.randomUUID(),result:args.p_result}}
+ }}
  const request=body=>new Request('https://mesa.test',{method:'POST',headers:{authorization:'Bearer token',origin:'https://mesa.test'},body:JSON.stringify({command_id:crypto.randomUUID(),character_id:character,...body})})
  const dice=createDiceHandler({admin,allowedOrigins:['https://mesa.test']})
  const roll=await dice(request({type:'skill',visibility:'personal',skill_id:skill(s,'Investigação').id}))

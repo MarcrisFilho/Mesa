@@ -46,7 +46,7 @@ export async function applyEquipmentCommand(admin, actor, body, {die} = {}) {
  }
 
  const hash = await digest(body)
- const {data:prior,error:priorError} = await admin.from('game_actions').select('*').eq('actor_id',actor).eq('command_id',body.command_id).maybeSingle()
+ const {data:prior,error:priorError} = await admin.from('game_actions').select('request_hash').eq('actor_id',actor).eq('command_id',body.command_id).maybeSingle()
  if(priorError) return outcome(503,'Histórico de recursos indisponível.')
  if(prior && prior.request_hash!==hash) return outcome(409,'Comando já utilizado.')
  const profile = equipmentProfile(instance,sheet,instances)

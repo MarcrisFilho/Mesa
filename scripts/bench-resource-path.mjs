@@ -43,7 +43,10 @@ const fakeAdmin=()=>{
   from:table=>{const query={select:()=>query,eq:()=>query,limit:async()=>{await delay(roundTripMs);return {data:rows[table]}},
    single:async()=>{await delay(roundTripMs);return {data:rows[table]}},
    maybeSingle:async()=>{await delay(roundTripMs);return {data:rows[table]}}};return query},
-  rpc:async()=>{await delay(roundTripMs);return {data:{id,after_value:15,result:{total:10}}}}}
+  rpc:async name=>{await delay(roundTripMs)
+   if(name==='load_resource_action_context_v1')return {data:{status:'ready',row:rows.characters,instances:[]}}
+   return {data:{id,after_value:15,result:{total:10}}}
+  }}
 }
 const handlerSamples=async(create,body,options={})=>{
  const times=[]

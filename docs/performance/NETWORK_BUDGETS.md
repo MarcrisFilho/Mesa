@@ -35,6 +35,77 @@ Uma operação principal descreve o comando do cliente no caminho do usuário. L
 
 As contagens verificadas pelas fixtures detectam regressões no roteiro medido. Metas de HTTP total, bytes e latência de ações com cobertura parcial ficam informativas até existir uma linha de base. A cobertura atual não mede produção por ação, fan-out real, latência por dispositivo ou bytes faturados.
 
+## Linha de base da auditoria V3
+
+Use `node scripts/bench-action-costs.mjs --check` para comparar o contrato do [adaptador local](NETWORK_BASELINE.json) com a referência. A [matriz](ACTION_NETWORK_COSTS.csv) distingue medição local, evidência parcial, estimativa e dado indisponível. Os números abaixo são por ação na fixture. Compare sempre o mesmo cenário.
+
+| Cenário | Referência observada | O que investigar se mudar |
+| --- | --- | --- |
+| Ficha pessoal fria / quente / montagens concorrentes | 1 GET / 0 / 1 GET | Chave, deduplicação, revisão e expiração |
+| Biblioteca, primeira leitura | 2 GET para jogador, 1 GET para mestre no helper | Projeções, duplicação e chamadas indiretas fora do helper |
+| Elenco de 6 vínculos frio / quente | 2 GET com originais em lote / 0 | N+1 ou troca de chave |
+| Alterar PV/PE/SAN pelo coordenador | 1 Edge, 0 releituras do cliente de ficha na confirmação normal | Regressão de reconciliação. Contabilizar REST, Auth e RPC internos separadamente |
+| Rolar perícia no caminho consolidado | 1 Edge. 2 RPC e 1 Auth internos na fixture | Conservar autoridade, contexto e idempotência |
+| Arrastar e soltar token | 0 durante o gesto. 1 RPC na soltura normal | Tratar conflito e reenvio idempotente em cenários próprios |
+| Histórico com painel e ficha para mesmo escopo | 1 GET e 1 inscrição para o primeiro. 0 adicionais para outro consumidor do mesmo tamanho | Preservar regras de visibilidade e refresh de recuperação |
+| Mapa sintético frio / quente | 1 consulta de versão + 1 assinatura + 1 GET frio. 1 consulta de versão e 0 binários quente | Manter autorização e versionamento |
+| Catálogo integral de itens | 106 linhas e 70.859 B em SQL local | Separar mudanças de dados, forma do JSON e custo por detalhes |
+| Encontro com 16 participantes, só mudar título | 37 linhas modificadas no SQL local | Débito registrado no backlog. O alvo é preservar composição e manter revisão |
+
+O contrato controla regressões reproduzíveis dos componentes exercitados. Metas de tráfego real continuam orientativas. Uma correspondência local não fecha orçamento do navegador completo, Egress faturado, polling em segundo plano ou fan-out do servidor.
+
+## Orçamentos medidos após a Fase 1
+
+| Ação na fixture | Referência após a correção |
+| --- | --- |
+| Autosave após voltar ao estado confirmado | 0 PATCH, 0 B de corpos cliente e zero escrita disparada |
+| Autosave efetivo de nome | 1 PATCH, 641 B de corpo recebido e 0 GET adicional |
+| Conta, validação isolada ou gatilhos equivalentes simultâneos | 1 GET, 134 B de corpo no adaptador. A próxima consulta após o término volta a validar |
+| Editar só o título, 16 participantes | 1 RPC de gravação, 1 atualização SQL e 0 inserções ou exclusões de composição |
+| Reenviar título e composição equivalentes | 0 mutações SQL. Revisão preservada |
+
+`node scripts/bench-low-egress-phase1.mjs` repete as comparações. As referências detalhadas estão em `phase1Comparison` da [linha de base](NETWORK_BASELINE.json). Os corpos de HTTP e JSON SQL têm escopos diferentes. Os valores são para a fixture e orientam regressões de desenvolvimento.
+
+## Orçamentos medidos após a Fase 2
+
+| Ação na fixture | Referência após a correção | Quando pode haver leitura adicional |
+| --- | --- | --- |
+| Abrir ficha ou Meus Itens com catálogo fechado | 0 GET do catálogo oficial de itens. O custo do inventário segue seu fluxo próprio | Abertura explícita da subaba Itens |
+| Itens, busca, filtro e dez detalhes | 1 GET e 67.948 B de JSON para 106 linhas a frio. 0 GET para busca, para os detalhes e na revisita quente | Catálogo stale na entrada da subaba ou revalidação explícita |
+| Criaturas, visíveis ao mestre | 1 GET projetado da aba, sem fichas integrais ou segredos. 0 GET na revisita válida | Invalidação granular ou expiração. Duplicar lê a ficha-alvo autorizada |
+| Abrir segredo de criatura | 1 GET projetado por editor efetivamente aberto e 0 para os fechados | Nova montagem exige autorização e versão atuais |
+| Tabletop ↔ lista de NPCs simples | 1 GET de NPCs compartilhado no mesmo escopo válido. O lote de metadados de imagens continua independente | Mutação, expiração ou recuperação autorizada do Tabletop |
+| Seletor de NPC com ficha | 0 GET enquanto fechado. Aberto, 0 GET adicional com Biblioteca pessoal fresca ou 1 GET de `id,name` | Montagem nova com cache pessoal vencido, ausente ou invalidado |
+| Elenco, ficha e combate | Elenco mecânico usa 2 GETs agrupados, com 0 em revisita válida. Ficha individual usa 1 GET a frio. Remontar combate mantém 1 RPC autorizada | A consulta de participantes por RPC tem orçamento próprio. Revalidações de mecânicas seguem seus contratos |
+
+`node scripts/bench-low-egress-phase2.mjs` confere os cenários a frio e a quente. A [linha de base](NETWORK_BASELINE.json) registra HTTP, RPC, SQL, linhas, JSON, Base64, transferência observável e cache por papel e população. Os números são metas locais para regressões de desenvolvimento. Para Egress de cobrança, a fonte segue sendo a medição do provedor no período autorizado.
+
+## Orçamentos medidos após a Fase 3
+
+| Ação na fixture | Referência após a correção | Condição de reconsulta |
+| --- | --- | --- |
+| Aviso de cena tardio | 0 GET adicional por cliente quando a revisão já foi confirmada sob RLS. Na troca com seis clientes, 6 releituras e 2.773 B de corpos evitados | Revisão nova ou desconhecida, evento incompleto, aviso da campanha ou recuperação |
+| Abrir, voltar e recuperar a sessão do Tabletop | Entrada e reinscrição mantêm leitura autorizada. Foco, online e reconexão próximos usam o mesmo grupo de 100 ms | Nova montagem, perda de eventos ou mudança de permissões |
+| Alterar estado visual de um token entre 16 | 1 PATCH autorizado e 0 GET da lista inteira para confirmar. Corpo de 412 B no cenário | Inserção ou operação que não confirme a linha aplicável, revisão concorrente ou evento incompleto |
+| Mover token | 0 chamadas no gesto, 1 RPC na soltura e 0 novas escritas no reenvio idempotente | Revisão concorrente exige reconciliação |
+| Limpeza de mídia | Dois gatilhos concorrentes por cliente e escopo compartilham 1 listagem. Fila vazia encerra a operação. Edição sem retirar mapa ou capa faz 0 listagens | Operação que enfileira mídia durante a limpeza pede reconsulta. Recovery em nova entrada ou retorno online continua |
+| Repouso estabilizado | 1 GET de conta a cada 60 s por aba. Heartbeat padrão de 25 s por socket conectado | Renovação Auth, foco, reconexão e throttling têm comportamento próprio |
+
+A comparação dirigida usa `node scripts/bench-low-egress-phase3.mjs`. As entregas e bytes WebSocket de dados ficaram iguais nos cenários comparáveis. O ganho foi observado nos GETs e nas chamadas de manutenção. Os números da [linha de base](NETWORK_BASELINE.json) separam corpos HTTP, quadros locais, SQL, projeções de tempo virtual e Egress faturado.
+
+## Orçamentos medidos após a Fase 4
+
+| Ação na fixture | Referência após a correção | Proteção conservada |
+| --- | --- | --- |
+| Alterar PV, PE ou SAN de ficha própria | 1 Edge, 0 REST internos, 2 RPCs e 1 Auth. Antes eram 3 REST e 1 RPC, com o mesmo Auth | Autorização no contexto e na escrita. Revisão, cálculo no servidor e histórico confirmado |
+| Contexto de recurso de NPC da própria campanha | 1 RPC de contexto. No SQL local, 4 → 1 comandos de topo e 4 scans nos dois caminhos | Mestre da campanha ou vínculo autorizado, conforme o alvo. Inventário limitado com falha ao exceder |
+| Reenviar uma rolagem confirmada | 1 RPC de contexto e 1 Auth. 1.184 B de resposta interna no cenário | Mesma conta atual e mesmo hash de comando. Reenvio válido faz 0 escritas |
+| Iniciar combate de 16 participantes | 1 Edge, 2 RPCs e 1 Auth. 36.082 B de JSON SQL no contexto e 322 scans na confirmação | Reserva, revisões, hash de inventário, autorização e resultados mecânicos |
+| Reconhecer comando de equipamento já gravado | 1 leitura projetada de `request_hash`, 85 B de JSON na fixture | Histórico e conflitos por hash preservados |
+| Validar conta no repouso | 1 GET a cada 60 s por aba autenticada. 1.440 GETs em seis abas em quatro horas virtuais | Leitura em voo compartilhada na mesma credencial. Revalidação independente do refresh Auth |
+
+`node scripts/bench-low-egress-phase4.mjs` reproduz o comparativo em adaptador local e PGlite. A [linha de base](NETWORK_BASELINE.json) diferencia corpos do navegador, tráfego interno, SQL, mutações publicadas e latência local. Os valores orientam regressões. A cobrança é medida no provedor em janela autorizada.
+
 ## Como medir e revisar
 
 1. Identifique ação, papel, versão do código, dados, dispositivo, conexões e estado de cache. Isole a ação e registre também o repouso. Considere primeira visita, repetição, expiração, F5, reconexão, remontagem e retorno de foco quando forem relevantes.

@@ -1,4 +1,5 @@
 import { useCallback,useEffect,useId,useMemo,useRef,useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft,ChevronDown,Link2,Plus,RotateCcw,Settings2,Trash2,X } from 'lucide-react'
 import { validateDocument } from '../../domain/contracts'
 import { createCharacterRepository } from '../../lib/character-repository'
@@ -112,8 +113,10 @@ function InstanceEditor({row,client,editable,onSave,onRemove,busy,models,kind,sh
   {linksOpen&&editable&&<ItemLinks data={data} models={linkModels} update={update} onClose={()=>setLinksOpen(false)}/>}
  </>
 }
-export default function ContentPanel({client,target,campaignId,kind,rules,sheet,calculationKey=sheet,change,editable,onChanged,beforeWrite,onEquipment,sharedInstances,onRitualRoll,ritualRolling,ritualVisibility}) {
- const [rows,setRows]=useState([]),[models,setModels]=useState([]),[catalog,setCatalog]=useState([]),[abilities,setAbilities]=useState([]),[origins,setOrigins]=useState([]),[rituals,setRituals]=useState([]),[catalogError,setCatalogError]=useState(''),[view,setView]=useState('mine'),[busy,setBusy]=useState(false),[error,setError]=useState(''),[modelId,setModelId]=useState(''),[uncertain,setUncertain]=useState(false),[loading,setLoading]=useState(true)
+export default function ContentPanel({client,target,campaignId,kind,active,rules,sheet,calculationKey=sheet,change,editable,onChanged,beforeWrite,onEquipment,sharedInstances,onRitualRoll,ritualRolling,ritualVisibility}) {
+ const [rows,setRows]=useState([]),[models,setModels]=useState([]),[abilities,setAbilities]=useState([]),[origins,setOrigins]=useState([]),[rituals,setRituals]=useState([]),[catalogError,setCatalogError]=useState(''),[view,setView]=useState('mine'),[busy,setBusy]=useState(false),[error,setError]=useState(''),[modelId,setModelId]=useState(''),[uncertain,setUncertain]=useState(false),[loading,setLoading]=useState(true)
+ const itemCatalog=useQuery({...catalogQuery(client,currentQueryIdentity(),'official_items'),
+  enabled:active&&kind==='inventory'&&view==='catalog',refetchOnReconnect:false})
  const ritualRoll=onRitualRoll?{start:onRitualRoll,busy:ritualRolling,visibility:ritualVisibility}:null
  const [ritualFilters,setRitualFilters]=useState({element:'Todos',circle:0,search:''})
  const [draft,setDraft]=useState({name:'',type:TYPES[kind][0],description:'',element:'',cost:null,prerequisites:''})
@@ -125,10 +128,6 @@ export default function ContentPanel({client,target,campaignId,kind,rules,sheet,
    fetchCached(contentModelsQuery(client,scope,campaignId),{fresh})
   ])
   setRows(items);setModels(models??[]);setUncertain(false)
-  if(kind==='inventory') {
-   try{const items=await fetchCached(catalogQuery(client,currentQueryIdentity(),'official_items'));setCatalog(items??[]);setCatalogError('')}
-   catch{setCatalogError('Catálogo oficial indisponível. O inventário existente continua acessível.');setCatalog([])}
-  }
   if(kind==='abilities') {
    try{const scope=currentQueryIdentity(),[abilities,origins]=await Promise.all([
     fetchCached(catalogQuery(client,scope,'official_abilities')),
@@ -140,7 +139,7 @@ export default function ContentPanel({client,target,campaignId,kind,rules,sheet,
    try{const result=await fetchCached(catalogQuery(client,currentQueryIdentity(),'official_rituals'));setRituals(result??[]);setCatalogError('')}
    catch{setCatalogError('Catálogo de rituais indisponível. Seus rituais existentes continuam acessíveis.');setRituals([])}
   }
- },[client,column,id,campaignId])
+ },[client,column,id,campaignId,kind])
  useEffect(()=>{
   if(kind!=='inventory'||!sharedInstances?.length)return
   const byId=new Map(sharedInstances.map(row=>[row.id,row]))
@@ -219,7 +218,10 @@ export default function ContentPanel({client,target,campaignId,kind,rules,sheet,
   </div>
   {error&&<div role="alert" className="notice notice-error">{error}</div>}
   {['inventory','abilities','rituals'].includes(kind)&&<div className="item-catalog-tabs" role="group" aria-label={kind==='inventory'?'Itens do inventário':kind==='rituals'?'Rituais da ficha':'Habilidades da ficha'}><button type="button" aria-pressed={view==='catalog'} onClick={()=>setView('catalog')}>{kind==='inventory'?'Itens':'Catálogo'}</button><button type="button" aria-pressed={view==='mine'} onClick={()=>setView('mine')}>{kind==='inventory'?'Meus Itens':kind==='rituals'?'Meus Rituais':'Minhas Habilidades'}</button></div>}
-  {kind==='inventory'&&view==='catalog'&&<>{catalogError&&<p role="status" className="notice">{catalogError}</p>}<OfficialItemCatalog items={catalog} skills={sheet.skills} editable={editable} busy={busy||loading||uncertain} onAdd={addOfficial}/></>}
+  {kind==='inventory'&&view==='catalog'&&<>
+   {itemCatalog.isError&&<p role="status" className="notice">Catálogo oficial indisponível. O inventário existente continua acessível.</p>}
+   {itemCatalog.isPending?<p className="hint" role="status">Carregando itens…</p>:<OfficialItemCatalog items={itemCatalog.data??[]} skills={sheet.skills} editable={editable} busy={busy||loading||uncertain} onAdd={addOfficial}/>}
+  </>}
   {kind==='abilities'&&view==='catalog'&&<>{catalogError&&<p role="status" className="notice">{catalogError}</p>}<OfficialAbilityCatalog abilities={abilities} origins={origins} sheet={sheet} editable={editable} busy={busy||loading||uncertain} onAdd={addManualCatalog}/></>}
   {kind==='rituals'&&view==='catalog'&&<>{catalogError&&<p role="status" className="notice">{catalogError}</p>}<OfficialRitualCatalog rows={rituals} sheet={sheet} instances={rows} editable={editable} busy={busy||loading||uncertain} roll={ritualRoll} onClaim={claimRitual} onManual={(row,element)=>addManualCatalog(row,'rituals',element)}/></>}
   {(!['inventory','abilities','rituals'].includes(kind)||view==='mine')&&<>

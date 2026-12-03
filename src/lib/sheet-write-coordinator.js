@@ -7,6 +7,14 @@ const withoutResourceCurrents=row=>{
 }
 const resourceOnlyChange=(a,b)=>withoutResourceCurrents(a)===withoutResourceCurrents(b)
 
+function sameJson(a,b) {
+ if(a===b)return true
+ if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false
+ if(Array.isArray(a)&&a.length!==b.length)return false
+ const keys=Object.keys(a)
+ return keys.length===Object.keys(b).length&&keys.every(key=>Object.hasOwn(b,key)&&sameJson(a[key],b[key]))
+}
+
 // One writer per open sheet. Field snapshots and resource commands share a queue;
 // each resource retry keeps its command ID so an uncertain response stays idempotent.
 export class SheetWriteCoordinator {
@@ -55,8 +63,10 @@ export class SheetWriteCoordinator {
    if(this.dirty) {
     const snapshot=structuredClone(this.draft),sequence=this.sequence,prior=this.base
     const payload=this.prepare(snapshot,prior)
-    const saved=await this.save(prior,payload)
-    this.base=saved;this.onSaved?.(saved)
+    const changed=Object.entries(payload).some(([key,value])=>!sameJson(value,prior[key]))
+    const saved=changed?await this.save(prior,payload):prior
+    this.base=saved
+    if(changed)this.onSaved?.(saved)
     if(sequence===this.sequence){this.draft=this.adapt(saved);this.dirty=false}
     else {
      // Keep edits made while the request was in flight; the next pass saves them.

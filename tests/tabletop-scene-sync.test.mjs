@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {cleanupSceneImages,createSceneRequestGate,readActiveScene,subscribeSceneChanges} from '../src/lib/tabletop-scene-sync.js'
+import {cleanupSceneImages,createSceneNoticeQueue,createSceneRequestGate,readActiveScene,requestSceneImageCleanup,sceneImageWasReplaced,subscribeSceneChanges} from '../src/lib/tabletop-scene-sync.js'
 
 function channelClient(){
  const registrations=[];let callback,removed=0,channelOptions
@@ -65,4 +65,119 @@ test('a limpeza só confirma arquivos após o Storage responder com sucesso',asy
  failure=null
  await cleanupSceneImages(client)
  assert.deepEqual(finished,[paths])
+})
+
+function noticeClock(){
+ let next=0
+ const timers=new Map()
+ return {setTimeout(handler){timers.set(++next,handler);return next},
+  clearTimeout(timer){timers.delete(timer)},flush(){for(const [id,handler] of timers){timers.delete(id);handler()}}}
+}
+
+const sceneNotice=(id,revision,extras={})=>({new:{id,campaign_id:'mesa',revision},...extras})
+
+test('avisos de cena comprovados por revisão são descartados antes e depois do agrupamento',()=>{
+ const clock=noticeClock(),calls=[]
+ let scenes=[{id:'a',campaign_id:'mesa',revision:2}]
+ const queue=createSceneNoticeQueue({campaignId:'mesa',getScenes:()=>scenes,onFlush:flags=>calls.push(flags),clock})
+ queue.notify('scene',sceneNotice('a',1))
+ queue.notify('scene',sceneNotice('a',2))
+ clock.flush()
+ assert.deepEqual(calls,[])
+ queue.notify('scene',sceneNotice('b',3))
+ queue.notify('scene',sceneNotice('b',2))
+ scenes=[{id:'b',campaign_id:'mesa',revision:3}]
+ clock.flush()
+ assert.deepEqual(calls,[])
+ queue.notify('scene',sceneNotice('b',4))
+ queue.notify('scene',sceneNotice('b',3))
+ clock.flush()
+ assert.deepEqual(calls,[{recover:false,verifyCampaign:false}])
+ queue.notify('scene',sceneNotice('b',4))
+ clock.flush()
+ assert.equal(calls.length,2,'uma leitura que não avançou a revisão não cobre avisos posteriores')
+ assert.deepEqual(scenes,[{id:'b',campaign_id:'mesa',revision:3}])
+})
+
+test('edição sem retirada de mapa ou capa não agenda limpeza de mídia',()=>{
+ const before={name:'Cena',map_asset_id:'old',cover_asset_id:null}
+ assert.equal(sceneImageWasReplaced(before,{...before,name:'Outro nome'}),false)
+ assert.equal(sceneImageWasReplaced(before,{...before,cover_asset_id:'new-cover'}),false)
+ assert.equal(sceneImageWasReplaced(before,{...before,map_asset_id:null}),true)
+ assert.equal(sceneImageWasReplaced(before,{...before,map_asset_id:'replacement'}),true)
+})
+
+test('reconexão, foco, campanha, RLS e sinais incompletos mantêm a conferência',()=>{
+ const clock=noticeClock(),calls=[]
+ const scenes=[{id:'b',campaign_id:'mesa',revision:4},{id:'c',campaign_id:'outra',revision:40}]
+ const queue=createSceneNoticeQueue({campaignId:'mesa',getScenes:()=>scenes,onFlush:flags=>calls.push(flags),clock})
+ queue.notify('scene',sceneNotice('b',3))
+ queue.notify('campaign')
+ queue.notify('online')
+ queue.notify('focus')
+ queue.notify('reconnect')
+ clock.flush()
+ assert.deepEqual(calls,[{recover:true,verifyCampaign:true}])
+ for(const payload of [sceneNotice('b',3,{errors:['incompleto']}),sceneNotice('c',3),{new:{id:'b',revision:4}},undefined]){
+  queue.notify('scene',payload)
+  clock.flush()
+ }
+ assert.equal(calls.length,5)
+ queue.notify('campaign')
+ clock.flush()
+ assert.deepEqual(calls.at(-1),{recover:false,verifyCampaign:true})
+ queue.notify('reconnect')
+ queue.close()
+ queue.notify('campaign')
+ clock.flush()
+ assert.equal(calls.length,6)
+})
+
+test('limpeza compartilha a operação em voo e faz uma releitura após uma mutação confirmada',async()=>{
+ const steps=[],queued=[]
+ const client={
+  rpc(name,args){
+   steps.push(name)
+   if(name==='pending_tabletop_images')return {limit:n=>new Promise(resolve=>{
+    assert.equal(n,100);queued.push(rows=>resolve({data:rows.map(object_path=>({object_path})),error:null}))
+   })}
+   assert.equal(name,'finish_tabletop_image_cleanup')
+   assert.deepEqual(args,{p_paths:['fixture/new.webp']})
+   return {error:null}
+  },
+  storage:{from:()=>({async remove(paths){steps.push('storage');assert.deepEqual(paths,['fixture/new.webp']);return {error:null}}})},
+ }
+ const options={isCurrent:()=>true}
+ const first=requestSceneImageCleanup(client,'master',options)
+ await Promise.resolve()
+ const online=requestSceneImageCleanup(client,'master',options)
+ assert.equal(online,first)
+ const updated=requestSceneImageCleanup(client,'master',{...options,rescan:true})
+ const deleted=requestSceneImageCleanup(client,'master',{...options,rescan:true})
+ assert.equal(updated,deleted)
+ queued.shift()([])
+ await first
+ while(!queued.length)await Promise.resolve()
+ queued.shift()(['fixture/new.webp'])
+ await updated
+ assert.deepEqual(steps,['pending_tabletop_images','pending_tabletop_images','storage','finish_tabletop_image_cleanup'])
+})
+
+test('troca de conta interrompe a limpeza entre listagem e remoção',async()=>{
+ let release,identity='a'
+ const calls=[]
+ const client={
+  rpc(name){calls.push([identity,name]);return {limit:()=>new Promise(resolve=>{release=resolve})}},
+  storage:{from:()=>{throw new Error('Storage não deveria ser acionado')}},
+ }
+ const previous=requestSceneImageCleanup(client,'a',{isCurrent:()=>identity==='a'})
+ await Promise.resolve()
+ identity='b'
+ release({data:[{object_path:'fixture/private.webp'}],error:null})
+ await previous
+ const current=requestSceneImageCleanup(client,'b',{isCurrent:()=>identity==='b'})
+ await Promise.resolve()
+ release({data:[],error:null})
+ await current
+ assert.deepEqual(calls,[['a','pending_tabletop_images'],['b','pending_tabletop_images']])
 })

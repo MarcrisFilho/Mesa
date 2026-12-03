@@ -10,14 +10,14 @@ import ImageUploadEditor from '../components/ImageUploadEditor'
 import PrivateImage from '../components/PrivateImage'
 import {usePrivateAssets} from '../components/usePrivateAssets.js'
 import {assetsById,campaignMediaScope,invalidatePrivateAsset,invalidatePrivateAssetMetadata,peekAssetById,revokePrivateImageContext} from '../lib/private-image-cache'
-import {cleanupSceneImages,createSceneRequestGate,readActiveScene,subscribeSceneChanges} from '../lib/tabletop-scene-sync'
+import {createSceneNoticeQueue,createSceneRequestGate,readActiveScene,requestSceneImageCleanup,saveTabletopRow,sceneImageWasReplaced,subscribeSceneChanges} from '../lib/tabletop-scene-sync'
 import {errorMessage} from '../lib/utils'
 import {calculateResource} from '../domain/rules/character-calculations'
 import {mergeCampaignEntityRows,mergeTeamStatusRows,patchCampaignTeamVitals,patchOriginalLinkRows,patchTeamStatusRow} from '../lib/campaign-character-links'
 import {clampZoom,wheelCamera,zoomCameraAt} from '../lib/tabletop-camera'
 import {applyTokenChange,clampTokenSize,mergeTokenSnapshot,tokenTransform} from '../lib/tabletop-token-motion'
-import {cacheKey,cacheScope,dropCampaignAccess,fetchCached,guardedQuery,queryClient} from '../lib/query-cache'
-import {campaignEntitiesQuery,campaignQuery} from '../lib/mesa-queries'
+import {cacheKey,cacheScope,currentQueryIdentity,dropCampaignAccess,fetchCached,guardedQuery,queryClient} from '../lib/query-cache'
+import {campaignEntitiesQuery,campaignQuery,narrativeNpcsQuery} from '../lib/mesa-queries'
 import {createCharacterRepository} from '../lib/character-repository'
 import {uploadPrivateAsset} from '../lib/image-upload.js'
 import {tokenGallery,tokenImageId,isDown as isSheetDown} from '../domain/rules/character-token.js'
@@ -172,9 +172,7 @@ export default function TabletopPage(){
   const rows=await fetchRoster(fresh)
   if(request===generation.current)setEntities(old=>mergeCampaignEntityRows(rows,old))
  },[fetchRoster])
- const fetchNpcs=useCallback(fresh=>fetchCached({queryKey:cacheKey.campaignPart(scope,id,'tabletop-npcs'),staleTime:30_000,
-  queryFn:guardedQuery(scope,({signal})=>result(supabase.from('narrative_npcs').select('id,campaign_id,name,portrait_asset_id,token_asset_id,revision').eq('campaign_id',id).abortSignal(signal)))
- },{fresh}),[scope,id])
+ const fetchNpcs=useCallback(fresh=>fetchCached(narrativeNpcsQuery(supabase,scope,id),{fresh}),[scope,id])
  const clearPlayerScene=useCallback(()=>{
   for(const assetId of sceneAssetIds.current)invalidatePrivateAssetMetadata(assetId)
   revokePrivateImageContext(campaignMediaScope(id,'scene:'+currentSceneRef.current),undefined,{retainBytes:true})
@@ -229,7 +227,7 @@ export default function TabletopPage(){
 
  // Eventos são somente avisos; cada cliente consulta novamente as linhas autorizadas.
  useEffect(()=>{
-  let timer,rosterTimer,alive=true,started=false,subscribed=false,shouldRecover=false,checkCampaign=false,lastJoin=0
+  let rosterTimer,alive=true,started=false,subscribed=false,lastJoin=0
   const start=()=>{if(alive&&!started){started=true;void load()}}
   const fallback=setTimeout(start,180)
   const rosterChanged=()=>{clearTimeout(rosterTimer);rosterTimer=setTimeout(()=>{if(alive)void loadRoster().catch(()=>{})},100)}
@@ -262,20 +260,17 @@ export default function TabletopPage(){
    if(!original?.sheet_data||!original.name||original.owner_id!==user.id||!Number.isFinite(Number(original.revision))||event.errors?.length){rosterChanged();return}
    patchRoster(rows=>patchOriginalLinkRows(rows,original))
   }
-  const changed=source=>{
-   if(!alive)return
-   if(!started){start();return}
-   shouldRecover||=source==='online'||source==='reconnect'||source==='focus'
-   checkCampaign||=source==='campaign'
-   clearTimeout(timer)
-   timer=setTimeout(()=>{
-    const recover=shouldRecover,verifyCampaign=checkCampaign;shouldRecover=false;checkCampaign=false
+  const sceneNotices=createSceneNoticeQueue({campaignId:id,getScenes:()=>scenesRef.current,onFlush:({recover,verifyCampaign})=>{
     if(recover){
      const sceneBefore=currentSceneRef.current
      void load(true).then(ok=>{if(alive&&ok&&sceneBefore===currentSceneRef.current)void refreshSceneRef.current(true).catch(()=>{})})
     }else if(masterRef.current)void load(false,!verifyCampaign)
     else void checkActive()
-   },100)
+  }})
+  const changed=(source,event)=>{
+   if(!alive)return
+   if(!started){start();return}
+   sceneNotices.notify(source,event)
   }
   const unsubscribe=subscribeSceneChanges(supabase,{campaignId:id,userId:user.id,master:hasMasterRole,onChange:changed,onLink,onOriginal,onStatus:status=>{
    if(!alive||status!=='SUBSCRIBED')return
@@ -286,7 +281,7 @@ export default function TabletopPage(){
   const focus=()=>{if(Date.now()-lastSync.current>=15_000)changed('focus')}
   const online=()=>{if(Date.now()-lastJoin>=1000)changed('online')}
   window.addEventListener('focus',focus);window.addEventListener('online',online)
-  return()=>{alive=false;generation.current++;activeCheck.current.invalidate();clearTimeout(timer);clearTimeout(rosterTimer);clearTimeout(fallback);window.removeEventListener('focus',focus);window.removeEventListener('online',online);void unsubscribe()}
+  return()=>{alive=false;generation.current++;activeCheck.current.invalidate();sceneNotices.close();clearTimeout(rosterTimer);clearTimeout(fallback);window.removeEventListener('focus',focus);window.removeEventListener('online',online);void unsubscribe()}
  },[id,user.id,load,loadRoster,checkActive,hasMasterRole,scope])
 
  const refreshScene=useCallback(async(recover=false)=>{
@@ -416,7 +411,11 @@ export default function TabletopPage(){
   catch(cause){setError(errorMessage(cause));return false}
   finally{lock.current=false;setBusy(false)}
  }
- const save=async(table,row,patch)=>{const updated=await result(supabase.from(table).update(patch).eq('id',row.id).eq('revision',row.revision).select('*').maybeSingle());if(!updated)throw new Error('O registro mudou em outra sessão. Recarregue e tente novamente.');return updated}
+ const save=(table,row,patch)=>saveTabletopRow(supabase,table,row,patch)
+ const updateToken=async(token,patch)=>{
+  const updated=await save('tabletop_tokens',token,patch)
+  if(updated.scene_id===currentSceneRef.current&&currentQueryIdentity()===scope)recordTokenChange(updated.id,updated,false)
+ }
  const selectToken=token=>{setSelected(token.id);setPanel('tokens')}
  const gestures=useTokenGestures({client:supabase,sceneId,currentScene:currentSceneRef,world,drag,pan,camera:cameraRef,canMove,busy,
   onSelect:selectToken,onClear:clearSelection,onRow:(tokenId,row)=>recordTokenChange(tokenId,row,false),onError:setError,onRefresh:refreshScene})
@@ -456,20 +455,23 @@ export default function TabletopPage(){
   const updated=await result(supabase.rpc('choose_my_tabletop_token',{p_token:token.id,p_choice:choice,p_revision:token.revision}))
   recordTokenChange(updated.id,updated,false);await loadRoster();await loadTeam()
  },'Aparência atualizada na ficha e no mapa.')}
- function cleanupImages(report=false){
-  void cleanupSceneImages(supabase).catch(()=>{if(report)setError('A limpeza de arquivos ficou pendente. O Tabletop tentará novamente.')})
- }
+ const cleanupImages=useCallback(({report=false,rescan=false}={})=>{
+  const isCurrent=()=>currentQueryIdentity()===scope
+  void requestSceneImageCleanup(supabase,scope,{isCurrent,rescan}).catch(()=>{
+   if(report&&isCurrent())setError('A limpeza de arquivos ficou pendente. O Tabletop tentará novamente.')
+  })
+ },[scope])
  useEffect(()=>{if(!master)return
   const retry=()=>cleanupImages()
   retry();window.addEventListener('online',retry)
   return()=>window.removeEventListener('online',retry)
- },[master,id])
+ },[master,id,cleanupImages])
  async function withSceneUploads(operation){
   const staged=[]
   try{return await operation(staged)}
   catch(cause){
    await Promise.allSettled(staged.map(assetId=>result(supabase.rpc('discard_tabletop_upload',{p_campaign:id,p_asset:assetId}))))
-   cleanupImages()
+   cleanupImages({rescan:true})
    throw cause
   }
  }
@@ -496,14 +498,16 @@ export default function TabletopPage(){
  function closeSceneEditor(){if(!busy){setModal('');setDraft(null)}}
  async function editScene(event){event.preventDefault()
   const {item,name,description,initial_zoom,cover,map}=draft
+  let retiredImage=false
   const ok=await run(()=>withSceneUploads(async staged=>{
    const coverPatch=cover===undefined?{}:{cover_asset_id:cover?(await storeSceneImage(cover,'scene_cover',staged)).id:null}
    const mapPatch=map===undefined?{}:map?await mapFields(map,staged):{map_asset_id:null}
    const updated=await save('tabletop_scenes',item,{name:name.trim(),description,initial_zoom:Number(initial_zoom),...coverPatch,...mapPatch})
+   retiredImage=sceneImageWasReplaced(item,updated)
    updateScene(updated)
    if(map&&currentSceneRef.current===item.id)setMapPreview({assetId:updated.map_asset_id,blob:map.blob})
   }))
-  if(ok){setModal('');setDraft(null);cleanupImages(true)}
+  if(ok){setModal('');setDraft(null);if(retiredImage)cleanupImages({report:true,rescan:true})}
  }
  async function createScene(event){event.preventDefault();let created
   await run(()=>withSceneUploads(async staged=>{
@@ -534,9 +538,9 @@ export default function TabletopPage(){
  async function saveTokenImage(token,prepared){const {blob}=prepared
   const asset=await result(supabase.from('media_assets').insert({campaign_id:id,slot:'token',visibility:'private',mime_type:blob.type,byte_size:blob.size}).select('*').single())
   let uploaded;try{uploaded=await uploadPrivateAsset(supabase,asset,prepared)}catch{throw new Error('Envio não confirmado; a reserva da imagem foi preservada para conferência.')}
-  await save('tabletop_tokens',token,{image_asset_id:asset.id})
+  await updateToken(token,{image_asset_id:asset.id})
   invalidatePrivateAsset(tokenImages[token.image_asset_id]);setTokenImages(previous=>({...previous,[asset.id]:uploaded}));setTokenPreview({assetId:asset.id,blob})
-  await loadAvailableImages();await refreshScene()
+  await loadAvailableImages()
  }
  async function removeScene(){
   const target=sceneToDelete
@@ -547,7 +551,7 @@ export default function TabletopPage(){
    setScenes(rows=>rows.filter(row=>row.id!==target.id))
    if(target.status==='active'||currentSceneRef.current===target.id){sceneGeneration.current.invalidate();setSceneId('');setScene(null);setTokens([])}
   },undefined,true)
-  if(ok)cleanupImages(true)
+  if(ok)cleanupImages({report:true,rescan:true})
  }
  async function duplicateScene(item){
   const ok=await run(async()=>{
@@ -632,11 +636,11 @@ export default function TabletopPage(){
      {entity&&<><div className="tt-resources">{[['pv','PV'],['pe','PE'],['sanidade','SAN']].map(([key,label])=><span key={key}>{label} <strong>{number(entity.sheet_data?.resources?.[key]?.current)??'—'}</strong>/{instances?resourceMax(entity.sheet_data,key,instances):'—'}</span>)}</div><button type="button" className="tt-open-sheet" onClick={()=>setSheetWindowId(entity.id)}>Abrir ficha</button><p>Condições: {(entityTeam?.conditions??entity.sheet_data?.conditions)?.map(condition=>condition.label??condition.id).join(', ')||'Nenhuma'}</p></>}
      {master&&<details className="tt-panel"><summary>Configurar token</summary>
       <label>Nome do token<input maxLength={120} value={tokenNameDraft} disabled={!currentToken.name_visible} onChange={event=>setTokenNameDraft(event.target.value)}/></label>
-      <button type="button" className="btn btn-outline" disabled={busy||!currentToken.name_visible||!tokenNameDraft.trim()||tokenNameDraft.trim()===currentToken.display_name} onClick={()=>void run(async()=>{await save('tabletop_tokens',currentToken,{display_name:tokenNameDraft.trim()});await refreshScene()})}>Salvar nome</button>
+      <button type="button" className="btn btn-outline" disabled={busy||!currentToken.name_visible||!tokenNameDraft.trim()||tokenNameDraft.trim()===currentToken.display_name} onClick={()=>void run(async()=>{await updateToken(currentToken,{display_name:tokenNameDraft.trim()})})}>Salvar nome</button>
       <label className="tt-check"><input type="checkbox" disabled={busy} checked={currentToken.visibility==='campaign'} onChange={()=>void toggleTokenVisibility(currentToken)}/>Visível aos jogadores</label>
-      {(entity||currentNpc)&&<label className="tt-check"><input type="checkbox" checked={currentToken.name_visible} onChange={()=>void run(async()=>{await save('tabletop_tokens',currentToken,{name_visible:!currentToken.name_visible,display_name:currentToken.name_visible?'Desconhecido':currentNpc?.name??entity?.name??currentToken.display_name});await refreshScene()})}/>Mostrar nome</label>}
-      <label>Estado visual<select value={currentToken.visual_state} onChange={event=>void run(async()=>{await save('tabletop_tokens',currentToken,{visual_state:event.target.value});await refreshScene()})}><option value="normal">Normal</option><option value="wounded">Ferido</option><option value="down">Caído</option><option value="marked">Marcado</option></select></label>
-      {entity?.kind!=='player_character'&&<><label>Imagem existente<select value={currentToken.image_asset_id??''} onChange={event=>void run(async()=>{await save('tabletop_tokens',currentToken,{image_asset_id:event.target.value||null});await refreshScene()})}><option value="">Sem imagem personalizada</option>{availableImages.filter(asset=>!currentToken.campaign_character_id||asset.slot==='token').map(asset=><option value={asset.id} key={asset.id}>{asset.slot==='portrait'?'Retrato':'Token'} · {new Date(asset.created_at).toLocaleDateString('pt-BR')} · {asset.id.slice(0,8)}</option>)}</select></label><ImageUploadEditor profile="token" label="Enviar imagem do computador" disabled={busy} onConfirm={uploadTokenImage}/></>}
+      {(entity||currentNpc)&&<label className="tt-check"><input type="checkbox" checked={currentToken.name_visible} onChange={()=>void run(async()=>{await updateToken(currentToken,{name_visible:!currentToken.name_visible,display_name:currentToken.name_visible?'Desconhecido':currentNpc?.name??entity?.name??currentToken.display_name})})}/>Mostrar nome</label>}
+      <label>Estado visual<select value={currentToken.visual_state} onChange={event=>void run(async()=>{await updateToken(currentToken,{visual_state:event.target.value})})}><option value="normal">Normal</option><option value="wounded">Ferido</option><option value="down">Caído</option><option value="marked">Marcado</option></select></label>
+      {entity?.kind!=='player_character'&&<><label>Imagem existente<select value={currentToken.image_asset_id??''} onChange={event=>void run(async()=>{await updateToken(currentToken,{image_asset_id:event.target.value||null})})}><option value="">Sem imagem personalizada</option>{availableImages.filter(asset=>!currentToken.campaign_character_id||asset.slot==='token').map(asset=><option value={asset.id} key={asset.id}>{asset.slot==='portrait'?'Retrato':'Token'} · {new Date(asset.created_at).toLocaleDateString('pt-BR')} · {asset.id.slice(0,8)}</option>)}</select></label><ImageUploadEditor profile="token" label="Enviar imagem do computador" disabled={busy} onConfirm={uploadTokenImage}/></>}
       <button type="button" className="btn btn-outline" disabled={busy} onClick={()=>void removeToken(currentToken)}>Remover token</button>
      </details>}
     </section>}

@@ -75,64 +75,29 @@ export function createGameActionHandler({ admin, allowedOrigins = [] }) {
         return reply(400, 'Ficha inválida.')
       }
 
-      const table = personal ? 'characters' : 'campaign_characters'
-      const id = personal ?? campaignCharacter
-      // public.characters has NO campaign_id. Select only columns that exist.
-      const fields = personal
-        ? 'id,owner_id,revision,sheet_data'
-        : 'id,owner_id,campaign_id,revision,sheet_data'
-      const column = personal ? 'character_id' : 'campaign_character_id'
-      const [accountResult, sheetResult, instanceResult] = await Promise.all([
-        admin.from('managed_accounts').select('active,must_change_password,role').eq('user_id', actor).single(),
-        admin.from(table).select(fields).eq('id', id).single(),
-        admin.from('content_instances').select('id,data').eq(column, id).limit(MAX_INSTANCES_PER_SHEET + 1)
-      ])
-      const {data:account,error:accountError}=accountResult
-      if(accountError||!account?.active||account.must_change_password)return reply(403,'Conta indisponível.')
-      const {data:row,error}=sheetResult
-      if (error || !row) return reply(404, 'Ficha indisponível.')
-      const {data:instances,error:instanceError}=instanceResult
-      if(instanceError)return reply(503,'Itens indisponíveis.')
-
-      if (personal && row.owner_id !== actor) {
-        if (!['admin', 'master'].includes(account.role)) return reply(403, 'Sem permissão.')
-        const { data:links,error:linkError } = await admin.from('campaign_characters').select('campaign_id').eq('source_character_id',personal).eq('owner_id',row.owner_id).eq('link_state','live')
-        if(linkError||!links?.length)return reply(403,'Sem permissão.')
-        const {data:campaigns,error:campaignError}=await admin.from('campaigns').select('id').eq('owner_id',actor).in('id',links.map(link=>link.campaign_id)).limit(1)
-        if(campaignError||!campaigns?.length)return reply(403,'Sem permissão.')
+      const { data: context, error: contextError } = await admin.rpc('load_resource_action_context_v1', {
+        p_actor: actor, ...(personal ? {p_personal: personal} : {p_campaign_character: campaignCharacter})
+      })
+      if (contextError || !context) return reply(503, 'Dados da ação indisponíveis.')
+      if (context.status === 'account') return reply(403, 'Conta indisponível.')
+      if (context.status === 'sheet') return reply(404, 'Ficha indisponível.')
+      if (context.status === 'campaign') return reply(404, 'Campanha indisponível.')
+      if (context.status === 'forbidden') return reply(403, 'Sem permissão.')
+      if (context.status !== 'ready' || !context.row || !Array.isArray(context.instances)) {
+        return reply(503, 'Dados da ação indisponíveis.')
       }
-
-      if (campaignCharacter) {
-        const { data: campaign, error: campaignError } = await admin
-          .from('campaigns')
-          .select('owner_id')
-          .eq('id', row.campaign_id)
-          .single()
-        if (campaignError || !campaign) return reply(404, 'Campanha indisponível.')
-
-        const master = campaign.owner_id === actor && ['admin', 'master'].includes(account.role)
-        if (!master) {
-          if (row.owner_id !== actor) return reply(403, 'Sem permissão.')
-          const { data: membership, error: membershipError } = await admin
-            .from('campaign_members')
-            .select('user_id')
-            .eq('campaign_id', row.campaign_id)
-            .eq('user_id', actor)
-            .maybeSingle()
-          if (membershipError || !membership) return reply(403, 'Sem permissão.')
-        }
-      }
+      const { row, instances } = context
 
       if (!validateDocument('sheet', row.sheet_data)) {
         return reply(422, 'Ficha incompatível.')
       }
 
       // Fail closed: do not compute a maximum from a silently truncated inventory.
-      if ((instances?.length ?? 0) > MAX_INSTANCES_PER_SHEET) {
+      if (instances.length > MAX_INSTANCES_PER_SHEET) {
         return reply(422, 'Inventário muito grande para cálculo seguro. Necessária paginação.')
       }
 
-      const maximum = calculateResource(row.sheet_data, body.resource, instances ?? []).effective
+      const maximum = calculateResource(row.sheet_data, body.resource, instances).effective
       if (!Number.isFinite(maximum) || maximum < 0
         || !Number.isFinite(row.sheet_data.resources?.[body.resource]?.current)) {
         return reply(422, 'Recurso sem valores válidos.')

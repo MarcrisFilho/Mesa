@@ -1,7 +1,8 @@
 import test,{after} from 'node:test'
 import assert from 'node:assert/strict'
 import {cacheKey,dropCampaignAccess,fetchCached,guardedQuery,queryClient,revisionedQuery,setQueryIdentity,setRevisionedRow} from '../src/lib/query-cache.js'
-import {campaignEntitiesQuery,contentModelsQuery,libraryQuery,sheetQuery} from '../src/lib/mesa-queries.js'
+import {campaignCreaturesQuery,campaignEntitiesQuery,contentModelsQuery,entitySecretQuery,libraryQuery,narrativeNpcsQuery,personalCharacterOptionsQuery,sheetQuery} from '../src/lib/mesa-queries.js'
+import {createCharacterRepository,RevisionConflict} from '../src/lib/character-repository.js'
 
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 queryClient.setDefaultOptions({queries:{gcTime:0,retry:false}})
@@ -52,6 +53,35 @@ test('carregamento de ficha usa o cache sem cancelar a própria consulta',async(
  assert.equal(requests,1)
 })
 
+test('confirmação reduzida mantém ficha autoritativa e metadados no cache sem GET',async()=>{
+ const scope='cache-save-projection';setQueryIdentity(scope)
+ for(const [table,textField] of [['characters','concept'],['campaign_characters','notes']]){
+  const prior={id:'fixture',owner_id:'owner',created_at:'creation',revision:9,[textField]:'texto',sheet_data:{pv:9}}
+  const data={id:prior.id,name:'Nome confirmado',revision:10,updated_at:'server',[textField]:'Texto confirmado',sheet_data:{pv:8}}
+  let response=data,writes=0
+  const client={from(actual){
+   assert.equal(actual,table)
+   const filters=[]
+   const query={
+    update(value){assert.equal(value.name,'Nome enviado');writes++;return query},
+    eq(column,value){filters.push([column,value]);return query},
+    select(fields){assert.equal(fields,`id,revision,updated_at,name,${textField},sheet_data`);return query},
+    async maybeSingle(){assert.deepEqual(filters,[['id',prior.id],['revision',prior.revision]]);return {data:response,error:null}},
+   }
+   return query
+  }}
+  const repository=createCharacterRepository(client)
+  const saved=await repository.save(table,prior,{name:'Nome enviado'})
+  const key=cacheKey.sheet(scope,table,prior.id)
+  assert.deepEqual(saved,{...prior,...data})
+  assert.deepEqual(queryClient.getQueryData(key),saved)
+  assert.equal(writes,1)
+  response=null
+  await assert.rejects(repository.save(table,prior,{name:'Nome enviado'}),RevisionConflict)
+  assert.deepEqual(queryClient.getQueryData(key),saved)
+ }
+})
+
 test('projeção da biblioteca preserva o retrato e nunca preenche o cache de edição',async()=>{
  const scope='cache-cards';setQueryIdentity(scope)
  const card={id:'a',name:'Agente',revision:3,portrait_asset_id:'portrait'}
@@ -69,6 +99,54 @@ test('projeção da biblioteca preserva o retrato e nunca preenche o cache de ed
  assert.equal(queryClient.getQueryData(cacheKey.sheet(scope,'characters','a')),undefined)
  assert.deepEqual(await fetchCached(sheetQuery(client,scope,'characters','a')),full)
  assert.equal(fullReads,1)
+})
+
+test('seletor de NPC reaproveita somente a biblioteca pessoal válida do mesmo escopo',async()=>{
+ const scope='cache-npc-options';setQueryIdentity(scope)
+ const library=cacheKey.library(scope,'jogador')
+ const reads=[]
+ const client={from(table){
+  const query={
+   select(fields){reads.push([table,fields]);return query},eq(column,id){reads.push([column,id]);return query},
+   order(){return query},abortSignal(){return query},
+   then(resolve){return Promise.resolve({data:[{id:'authorized',name:'Ficha atual'}],error:null}).then(resolve)}
+  }
+  return query
+ }}
+ queryClient.setQueryData(library,{characters:[{id:'cached',name:'Ficha em memória',concept:'fora do seletor'}]})
+ const options=personalCharacterOptionsQuery(client,scope,'campaign','user')
+ assert.deepEqual(await fetchCached(options),[{id:'cached',name:'Ficha em memória'}])
+ assert.deepEqual(reads,[])
+ await queryClient.invalidateQueries({queryKey:library,exact:true})
+ assert.deepEqual(await fetchCached(options),[{id:'authorized',name:'Ficha atual'}])
+ assert.deepEqual(reads,[['characters','id,name'],['owner_id','user']])
+})
+
+test('projeções de criaturas e NPCs e consulta explícita de segredo têm escopo revogável',async()=>{
+ const scope='cache-master-lists';setQueryIdentity(scope)
+ const reads=[]
+ const client={from(table){
+  const fields={}
+  const query={
+   select(value){fields.projection=value;return query},eq(column,value){fields[column]=value;return query},
+   in(column,value){fields[column]=value;return query},order(){return query},abortSignal(){return query},
+   then(resolve){reads.push([table,fields]);return Promise.resolve({data:[],error:null}).then(resolve)},
+   async maybeSingle(){reads.push([table,fields]);return {data:{id:'secret',notes:'text',revision:1},error:null}}
+  }
+  return query
+ }}
+ const creatures=campaignCreaturesQuery(client,scope,'campaign')
+ const npc=narrativeNpcsQuery(client,scope,'campaign')
+ const secret=entitySecretQuery(client,scope,'campaign','creature')
+ await Promise.all([fetchCached(creatures),fetchCached(npc),fetchCached(npc)])
+ assert.deepEqual(reads,[
+  ['campaign_characters',{projection:'id,name,kind,source_creation_id',campaign_id:'campaign',kind:['creature','other']}],
+  ['narrative_npcs',{projection:'id,campaign_id,name,portrait_asset_id,token_asset_id,revision',campaign_id:'campaign'}],
+ ])
+ assert.deepEqual(await fetchCached(secret),{id:'secret',notes:'text',revision:1})
+ assert.deepEqual(reads.at(-1),['entity_secrets',{projection:'id,notes,revision',campaign_character_id:'creature'}])
+ dropCampaignAccess(scope,'campaign','user')
+ for(const options of [creatures,npc,secret])assert.equal(queryClient.getQueryData(options.queryKey),undefined)
 })
 
 test('três painéis compartilham modelos de conteúdo e recarga explícita consulta o servidor',async()=>{

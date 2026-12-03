@@ -6,28 +6,30 @@ import {useAuth} from '../../context/AuthContext'
 import {supabase} from '../../lib/supabase'
 import {assetsById,invalidatePrivateAsset} from '../../lib/private-image-cache'
 import {uploadPrivateAsset} from '../../lib/image-upload.js'
+import {narrativeNpcFields,narrativeNpcsQuery} from '../../lib/mesa-queries.js'
+import {fetchCached} from '../../lib/query-cache.js'
 import './narrative-npcs.css'
 
 const blank={name:'',portrait:null,token:null,usePortrait:false,removePortrait:false,removeToken:false}
 const result=async query=>{const {data,error}=await query;if(error)throw error;return data}
 
-export default function NarrativeNpcPanel({campaignId,open,setOpen,createRequest}){
+export default function NarrativeNpcPanel({campaignId,scope,open,setOpen,createRequest}){
  const {user}=useAuth(),[rows,setRows]=useState([]),[images,setImages]=useState({}),[editing,setEditing]=useState(null)
  const [previews,setPreviews]=useState({})
  const [draft,setDraft]=useState(blank),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
  const lock=useRef(false),lastCreate=useRef(createRequest)
- async function load(){const list=await result(supabase.from('narrative_npcs').select('*').eq('campaign_id',campaignId).order('created_at',{ascending:false}))
+ async function load(){const list=await fetchCached(narrativeNpcsQuery(supabase,scope,campaignId),{fresh:true})
   setRows(list??[])
   const ids=(list??[]).flatMap(row=>[row.portrait_asset_id,row.token_asset_id]).filter(Boolean)
   setImages(ids.length?await assetsById(supabase,user.id,ids):{})
  }
  useEffect(()=>{let alive=true
-  result(supabase.from('narrative_npcs').select('*').eq('campaign_id',campaignId).order('created_at',{ascending:false}))
+  fetchCached(narrativeNpcsQuery(supabase,scope,campaignId))
    .then(async list=>{if(!alive)return;setRows(list??[]);const ids=(list??[]).flatMap(row=>[row.portrait_asset_id,row.token_asset_id]).filter(Boolean)
     const found=ids.length?await assetsById(supabase,user.id,ids):{};if(alive)setImages(found)})
    .catch(cause=>{if(alive)setError(cause.message)})
   return()=>{alive=false}
- },[campaignId,user.id])
+ },[campaignId,scope,user.id])
  function begin(row=null){setEditing(row);setDraft({...blank,name:row?.name??''});setError('');setNotice('');setOpen(true)}
  useEffect(()=>{if(createRequest!==lastCreate.current){lastCreate.current=createRequest;begin()}},[createRequest])
  function cancel(){setOpen(false);setEditing(null);setDraft(blank);setError('')}
@@ -43,7 +45,7 @@ export default function NarrativeNpcPanel({campaignId,open,setOpen,createRequest
   lock.current=true;setBusy(true);setError('');setNotice('')
   let row=editing,created=false
   try{
-   if(!row){row=await result(supabase.from('narrative_npcs').insert({campaign_id:campaignId,name}).select('*').single());created=true}
+   if(!row){row=await result(supabase.from('narrative_npcs').insert({campaign_id:campaignId,name}).select(narrativeNpcFields).single());created=true}
    const patch={}
    if(row.name!==name)patch.name=name
    if(draft.removePortrait)patch.portrait_asset_id=null
@@ -54,9 +56,10 @@ export default function NarrativeNpcPanel({campaignId,open,setOpen,createRequest
     if(!portraitId)throw new Error('Selecione uma foto antes de reutilizá-la no token.')
     patch.token_asset_id=portraitId
    }
-   if(Object.keys(patch).length){const updated=await result(supabase.from('narrative_npcs').update(patch).eq('id',row.id).eq('revision',row.revision).select('*').maybeSingle())
+   if(Object.keys(patch).length){const updated=await result(supabase.from('narrative_npcs').update(patch).eq('id',row.id).eq('revision',row.revision).select(narrativeNpcFields).maybeSingle())
     if(!updated)throw new Error('O NPC foi alterado em outra sessão. Recarregue antes de salvar.');row=updated}
-   invalidatePrivateAsset(images[editing?.portrait_asset_id]);invalidatePrivateAsset(images[editing?.token_asset_id])
+   if(Object.hasOwn(patch,'portrait_asset_id'))invalidatePrivateAsset(images[editing?.portrait_asset_id])
+   if(Object.hasOwn(patch,'token_asset_id'))invalidatePrivateAsset(images[editing?.token_asset_id])
    await load();cancel();setNotice(created?'NPC criado.':'NPC atualizado.')
   }catch(cause){
    if(created){await load().catch(()=>{});setEditing(row);setDraft(value=>({...value,name:row.name,portrait:null,token:null}));setNotice('O NPC foi criado sem concluir todas as imagens. Abra-o na lista para conferir antes de tentar novamente.')}
