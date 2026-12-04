@@ -1,7 +1,7 @@
 import {memo,useEffect,useRef} from 'react'
 import {ArrowLeftRight,RefreshCw,UserRound} from 'lucide-react'
 import PrivateImage from '../PrivateImage'
-import {persistentImagesEnabled,revokePersistedSceneMap} from '../../lib/private-image-cache'
+import {expandedPrivateImagesEnabled,persistentImagesEnabled,revokePersistedSceneMap} from '../../lib/private-image-cache'
 
 const percent=value=>String(Number(value)*100)+'%'
 
@@ -38,16 +38,20 @@ export const TabletopToken=memo(function TabletopToken({token,x,y,size,rotation=
  </div>
 })
 
-const TabletopMap=memo(function TabletopMap({scene,asset,mediaScope,pendingBlob,onPreviewLoaded}){
+const TabletopMap=memo(function TabletopMap({scene,asset,mediaScope,master,pendingBlob,onPreviewLoaded}){
  const isShared=scene.visibility==='campaign'
+ const retainAsMaster=master&&expandedPrivateImagesEnabled()
  const previous=useRef(null)
  useEffect(()=>{
   const old=previous.current
-  if(persistentImagesEnabled()&&old?.shared&&old.id&&old.context===mediaScope&&(!isShared||old.id!==scene.map_asset_id))
+  if(persistentImagesEnabled()&&old?.eligible&&old.id&&old.context===mediaScope&&
+     (old.id!==scene.map_asset_id||!isShared&&!retainAsMaster))
    revokePersistedSceneMap(old.context,old.id)
-  previous.current={shared:isShared,id:scene.map_asset_id,context:mediaScope}
- },[mediaScope,scene.map_asset_id,isShared])
- const persistentScene=isShared&&scene.status==='active'&&scene.campaign_id?{id:scene.id,campaignId:scene.campaign_id}:undefined
+  previous.current={eligible:isShared||retainAsMaster,id:scene.map_asset_id,context:mediaScope}
+ },[mediaScope,scene.map_asset_id,isShared,retainAsMaster])
+ const shared=isShared&&scene.status==='active'
+ const persistentScene=(shared||retainAsMaster)&&scene.campaign_id?
+  {id:scene.id,campaignId:scene.campaign_id,shared,master:retainAsMaster}:undefined
  return scene.map_asset_id?<PrivateImage mediaScope={mediaScope} persistentScene={persistentScene} asset={asset?.id===scene.map_asset_id?asset:null}
   pendingBlob={pendingBlob} onPreviewLoaded={onPreviewLoaded} className="tt-map" alt={'Mapa da cena '+scene.name}
   loading="eager" fetchPriority="high" draggable={false}
@@ -55,10 +59,10 @@ const TabletopMap=memo(function TabletopMap({scene,asset,mediaScope,pendingBlob,
   :<div className="tt-fallback">{scene.name}<small>Mapa ainda não definido</small></div>
 })
 
-export const TabletopWorld=memo(function TabletopWorld({scene,fit,camera,mapAsset,mediaScope='scene:'+scene.id,mapPreview,tokenItems,handlers,world}){
+export const TabletopWorld=memo(function TabletopWorld({scene,fit,camera,mapAsset,mediaScope='scene:'+scene.id,master,mapPreview,tokenItems,handlers,world}){
  return <div className="tt-world" ref={world} style={{width:fit?scene.width*fit:0,height:fit?scene.height*fit:0,
   '--tt-inverse-zoom':1/camera.zoom,transform:'translate('+camera.x+'px,'+camera.y+'px) scale('+camera.zoom+')'}}>
-  <TabletopMap mediaScope={mediaScope} scene={scene} asset={mapAsset} pendingBlob={mapPreview?.assetId===scene.map_asset_id?mapPreview.blob:null}
+  <TabletopMap mediaScope={mediaScope} master={master} scene={scene} asset={mapAsset} pendingBlob={mapPreview?.assetId===scene.map_asset_id?mapPreview.blob:null}
    onPreviewLoaded={handlers.current.clearMapPreview}/>
   {tokenItems.map(item=><TabletopToken key={item.token.id} {...item} mediaScope={mediaScope} handlers={handlers}/>)}
  </div>

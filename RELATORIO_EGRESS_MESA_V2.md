@@ -1195,3 +1195,7 @@ git diff --exit-code 0cb4394 e7de81a
 git show -s mesa-fase-d-rollback-cf447a6
 git diff --check
 ~~~
+
+## Medição local da Fase C2
+
+A expansão está preparada para homologação local, sob flag independente, com a Fase C ainda ativa em produção. Em uma reabertura de seis perfis simulados, os binários caíram de **6.205.384 B** para **1.447.000 B**, com **33 downloads integrais a menos** e **4.759.403 B** de economia líquida, incluindo os metadados da fixture. A primeira carga manteve os mesmos bytes de imagem. A medição não consumiu mídia do Supabase. [Escopo, benchmark e rollback](RELATORIO_FINAL_MESA_LOW_EGRESS.md#35-fase-c2-expansão-controlada)

@@ -31,6 +31,7 @@ Use este checklist para qualquer alteração em rede, banco, Storage, Realtime, 
 - [ ] Rever emissão, projeção, filtros, reutilização, cleanup e reconexão dos canais Realtime.
 - [ ] Confirmar validações internas, payloads, retries e respostas de Edge Functions e Auth. Preservar verificações de conta.
 - [ ] Registrar necessidade e custo de exceções. Manter segredos e dados privados fora de logs e evidências.
+- [ ] Quando persistir mídia, confirmar o vínculo preciso sob RLS e a versão atual antes de reutilizar bytes. Conferir revogação, descarte, contadores locais e o fallback com a expansão desligada.
 
 ## Testes de regressão
 

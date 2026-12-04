@@ -543,3 +543,62 @@ A promoção reativou a atribuição automática de domínios da Vercel. Restaur
 Retirei apenas a origem temporária da Fase C de `ALLOWED_ORIGINS`, com os demais secrets e as origens anteriores preservados. `private-auth`, `game-action` e `dice-roll` retornaram **204** para a origem oficial e **403** para a origem removida. A ativação dispensou migrações e republicações de Edge. O deploy anterior `dpl_6LqneYQ7CCtBJGV6Dsu1nofyv2TE` continua `READY` como retorno com a persistência desligada. [Domínio oficial](https://mesa-pi-lilac.vercel.app/app) · [Deploy de retorno](https://vercel.com/marcrisfilhos-projects/mesa/6LqneYQ7CCtBJGV6Dsu1nofyv2TE)
 
 **Impacto de recursos.** A verificação inicial no domínio oficial leu 35.305 bytes de HTML e JavaScript servidos pela Vercel, sem baixar mapas. Os preflights de produção retornaram zero byte de corpo e os três preflights de recusa do Preview somaram 164 bytes. A última captura de cobrança da rodada, em 04/12, mostrou aproximadamente **410 MB sem cache** e **4,89 GB com cache** disponíveis. Esses valores são da janela do painel do Supabase. O total da navegação manual em desktop e celular não foi informado.
+
+## 35. Fase C2: expansão controlada
+
+### Retenção e autorização
+
+A reprodução local visitou três mapas como mestre, um ativo compartilhado e dois de preparação. Na Fase C, somente o ativo compartilhado passava pela regra de persistência. Na Fase C2, os três passam quando a leitura atual da cena sob RLS confirma o vínculo do mapa e a propriedade da campanha. Se os mapas visitados forem todos ativos ao longo da passagem, podem existir mais entradas em disco. O menu antigo mantinha a última leitura enquanto permanecia aberto, então esse contador também podia divergir do IndexedDB. O menu agora reage às gravações e remoções confirmadas, inclusive entre abas, e calcula os totais por categoria usando somente metadados locais.
+
+Trocar a cena visualizada pelo mestre não exclui a anterior. Um mapa substituído, removido ou cuja versão mudou é invalidado. Para o jogador, uma leitura atual que confirme a perda da cena compartilhada retira o contexto anterior. A revalidação de cada leitura no IndexedDB consulta o vínculo atual e a versão do objeto no Storage. Uma falha transitória impede o uso naquele momento e não significa revogação definitiva. RLS, bucket privado e duração das assinaturas foram preservados.
+
+| Mídia | Critério |
+| --- | --- |
+| Mapas | Mestre da campanha pode conservar ativos, privados e de preparação. Jogador usa somente a cena ativa e compartilhada confirmada. |
+| Retratos próprios | Binário da ficha pessoal, com proprietário, slot e caminho conferidos. |
+| Tokens próprios | Prévia integral Base, Combate e Caído da ficha pessoal. Miniaturas e cartões compactos preservam o comportamento anterior. |
+| Equipamento | Integrais já solicitados no detalhe ou na Criação. Exige Criação acessível, tipo elegível e o último asset confirmado. |
+| NPC e criatura do mestre | Retrato e token já solicitados no editor de NPC narrativo. Exige propriedade da campanha e vínculo exato do campo no NPC. Imagens das Criações privadas de NPCs e criaturas também exigem a visibilidade privada e o asset vigente dessa Criação. |
+| Capas e apresentação | Seguem o fluxo de miniaturas embutidas. Gravar essas miniaturas repetiria bytes já incluídos no JSON. |
+| Retratos compartilhados, tokens de terceiros, retratos e tokens de NPCs ou criaturas revelados | Permanecem no fluxo em memória. Um acesso por ficha, cena ou combate pode depender de políticas diferentes, inclusive ocultação de identidade. |
+| Pistas e documentos secretos | Exclusivamente em memória. |
+
+A chave de disco inclui usuário, contexto, id, caminho e variante integral. Provas de autorização distintas em memória não compartilham trabalho em voo. Mapas com autorização atual para o mesmo usuário e a mesma cena podem aproveitar os bytes já gravados. Controle transacional por conta bloqueia a reinserção de respostas antigas. Logout, troca de conta, alterações de papel, perda de campanha, remoções e substituições observadas usam a invalidação existente. Conteúdo removido de outro dispositivo só pode ser identificado localmente quando chegam os eventos ou ocorre nova validação. Qualquer arquivo que já tenha sido copiado pelo proprietário do dispositivo pode permanecer fora do controle da aplicação.
+
+O teto de **40 MB e 80 objetos** em dispositivos com até 4 GB de memória também vale quando a memória é desconhecida. Nos demais, o teto é **100 MB e 200 objetos**. Cada teto vale para o dispositivo como um todo. O IndexedDB faz LRU sem alterar arquivos no Storage. O descarte de disco preserva as imagens em uso pelo pool da aba atual. A memória de outras abas tem seu próprio ciclo de vida. O menu mostra somente os registros da conta atual. Exceder a quota ou não dispor de IndexedDB mantém o caminho autorizado em memória.
+
+### Benchmark local
+
+Execute `node scripts/bench-private-images-c2.mjs`. A fixture usa um mestre, cinco jogadores, tamanhos medidos dos mapas Bar Bode Rouco e Hospital e conteúdos sintéticos para as demais imagens. O caminho percorre fichas, trocas de mapas, capas, retratos, tokens, combate, NPCs e equipamento. O recorte contabiliza os corpos de imagem e as respostas simuladas de metadados, incluindo a miniatura embutida.
+
+| Modo | Downloads | Imagens (B) | Metadados (B) | Autorizações / versões | REST | Hits de disco / memória | Disco (B), seis perfis | Descartes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| C1, frio | 50 | 9.958.480 | 151.486 | 6 / 50 | 112 | 0 / 0 | 3.753.096 | 0 |
+| C1, mesma aba | 0 | 0 | 149.084 | 6 / 50 | 62 | 0 / 50 | 3.753.096 | 0 |
+| C1, reabertura | 44 | 6.205.384 | 151.228 | 6 / 50 | 106 | 6 / 0 | 3.753.096 | 0 |
+| C2, frio | 50 | 9.958.480 | 152.072 | 39 / 50 | 145 | 0 / 0 | 8.511.480 | 0 |
+| C2, mesma aba | 0 | 0 | 149.670 | 39 / 50 | 95 | 0 / 50 | 8.511.480 | 0 |
+| C2, segunda sessão, F5 ou reabertura | 11 | 1.447.000 | 150.209 | 39 / 50 | 106 | 39 / 0 | 8.511.480 | 0 |
+
+A economia líquida foi de **4.759.403 B por reabertura do roteiro de seis perfis**, com 33 downloads a menos. A primeira visita acrescentou 586 B de metadados. Na reabertura, as validações adicionais substituíram assinaturas e a quantidade de requisições permaneceu igual. Na amostra de execução, o replay de reabertura passou de aproximadamente 47 ms para 12 ms no adaptador. A latência de rede e de dispositivos reais não foi medida. A fixture em memória não mede a quota física do navegador, exercitada à parte no teste de IndexedDB nativo. Esses dados não representam Egress faturado.
+
+Os filtros de vínculo seguem o contrato de filtros embutidos com junção interna do PostgREST. A autorização no banco permanece nos predicados RLS existentes. [Filtros de relações no PostgREST](https://docs.postgrest.org/en/stable/references/api/resource_embedding.html#top-level-filtering)
+
+### Homologação e rollback
+
+1. Em ambiente local e com dados de teste, habilite `VITE_PERSIST_PRIVATE_IMAGES=true` e `VITE_PERSIST_PRIVATE_IMAGES_C2=true`. Como mestre, abra as três cenas da fixture, incluindo uma de preparação. Confirme que o menu aberto atualiza contagem e espaço. Retorne a uma cena anterior e verifique o reuso.
+2. Como jogador, confira apenas a cena ativa compartilhada, seus retratos e tokens próprios e um equipamento acessível. Com mestre em outra aba, substitua e revogue o mapa e oculte um token ou NPC observado. Confirme ausência de bytes persistentes para conteúdo transitório ou secreto e bloqueio da versão anterior.
+3. Faça F5, feche e reabra, alterne conta, teste logout, limpeza e IndexedDB indisponível. Repita em desktop e celular na homologação de navegador real.
+4. Gere novo build com `VITE_PERSIST_PRIVATE_IMAGES=true` e `VITE_PERSIST_PRIVATE_IMAGES_C2=false` para voltar à Fase C. Ao entrar, o build descarta entradas exclusivas da expansão. O ponto Git anterior está em `mesa-c2-base` (`731022c`). Em rollback para um build que antecede a expansão, use **Conta → Armazenamento local → Limpar cache local** para retirar dados já armazenados no perfil.
+
+Nenhuma alteração remota, migração ou Edge Function depende desta implementação. O caminho de produção permanece no build anterior. Os testes de navegador real em celular e a verificação do contrato das consultas no Preview ficam para uma homologação autorizada.
+
+O `npm test` terminou com **400 aprovados, zero falhas e zero ignorados**. A suíte executou o IndexedDB nativo em Chromium local, incluindo troca de papel, quota, remoção de versões obsoletas, isolamento e invalidação entre conexões. O SQL histórico empregado pela fixture foi lido com os finais de linha LF do Git numa cópia de teste isolada. `npm run build` passou com a Fase C ativa e com a C2 ligada e desligada. `git diff --check` passou e as 32 regras foram conferidas linha a linha.
+
+### Arquivos da Fase C2
+
+- Cache e autorização em `src/lib/private-image-policy.js`, `src/lib/private-image-cache.js`, `src/lib/private-image-memory.js`, `src/lib/private-image-persistence.js` e `src/context/AuthContext.jsx`.
+- Renderização e armazenamento local em `src/components/PrivateImage.jsx`, `src/components/LocalImageStorage.jsx`, `src/components/tabletop/TabletopWorld.jsx` e `src/pages/TabletopPage.jsx`.
+- Pontos de consumo em `CharacterPortrait.jsx`, `TokenPanel.jsx`, `ContentImage.jsx`, `ContentPanel.jsx`, `CreationImage.jsx` e `NarrativeNpcPanel.jsx`.
+- Flag em `.env.example`, regressões em `tests/private-image-persistence.test.mjs` e benchmark em `scripts/bench-private-images-c2.mjs`.
+- Atualizações em `RELATORIO_FINAL_MESA_LOW_EGRESS.md`, `RELATORIO_EGRESS_MESA_V2.md` e nos documentos `MESA_LOW_EGRESS.md`, `NETWORK_BUDGETS.md` e `OPTIMIZATION_CHECKLIST.md`.

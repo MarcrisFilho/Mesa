@@ -124,6 +124,8 @@ Execute `node scripts/bench-low-egress-phase5.mjs` para regenerar os números. C
 
 ## Como medir e revisar
 
+Na Fase C2, `node scripts/bench-private-images-c2.mjs` compara seis perfis locais com a mesma navegação. A partir da segunda sessão, o roteiro mediu **6.205.384 B → 1.447.000 B** em imagens e **106 → 106** requisições do adaptador. O fluxo trocou 33 assinaturas por 33 verificações do vínculo sob RLS. Na carga fria, a expansão acrescentou essas 33 verificações sem download extra. Os números excluem tráfego público, WebSocket, headers HTTP e cobrança do Supabase. [Relatório da Fase C2](../../RELATORIO_FINAL_MESA_LOW_EGRESS.md#35-fase-c2-expansão-controlada)
+
 1. Identifique ação, papel, versão do código, dados, dispositivo, conexões e estado de cache. Isole a ação e registre também o repouso. Considere primeira visita, repetição, expiração, F5, reconexão, remontagem e retorno de foco quando forem relevantes.
 2. Registre HTTP por método e destino, cancelamentos, retries, corpos e transferência observável. Registre Storage por metadados, assinatura, corpo integral ou parcial, upload e reuso. Um retorno com metadados autorizados e zero corpo integral cumpre a meta de reaproveitamento.
 3. Registre separadamente REST/RPC do cliente, SQL e escritas no servidor, Edge Functions e Auth, eventos e bytes WebSocket, fan-out e refetches. Compare Egress de cobrança apenas quando a fonte e a janela de cobrança permitirem. Use a mesma unidade e o mesmo roteiro ao comparar.

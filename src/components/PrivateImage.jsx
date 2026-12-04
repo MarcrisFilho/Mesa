@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState,useSyncExternalStore} from 'react'
 import {useAuth} from '../context/AuthContext'
 import {supabase} from '../lib/supabase'
-import {acquirePrivateImage,imageThumbnail,markImageVariantFailed,persistentImagesEnabled,renewSignedImage,subscribeImagePersistence,watchPrivateImage} from '../lib/private-image-cache'
+import {acquirePrivateImage,imagePersistencePolicy,imageThumbnail,markImageVariantFailed,persistentImagesEnabled,renewSignedImage,subscribeImagePersistence,watchPrivateImage} from '../lib/private-image-cache'
 
 export function useNearImage(marker,lazy){
  const [visible,setVisible]=useState(!lazy)
@@ -17,13 +17,14 @@ export function useNearImage(marker,lazy){
  return visible||!lazy
 }
 
-export default function PrivateImage({asset,variant='full',compact=false,mediaScope='',persistentScene,alt='',fallback=null,pendingBlob=null,onPreviewLoaded,...props}){
+export default function PrivateImage({asset,variant='full',compact=false,mediaScope='',persistentScene,persistentMedia,alt='',fallback=null,pendingBlob=null,onPreviewLoaded,...props}){
  const {user,account,session}=useAuth(),userId=user?.id,authorized=Boolean(userId&&account?.active&&!account.must_change_password)
  const persistenceEnabled=useSyncExternalStore(subscribeImagePersistence,persistentImagesEnabled)
- const persistentMap=Boolean(persistentScene&&persistenceEnabled)
+ const policy=persistenceEnabled?imagePersistencePolicy(userId,account?.role,mediaScope,asset,persistentScene,persistentMedia):null
+ const persistentMap=Boolean(policy)
  const sessionExpiry=persistentMap&&session?.expires_at?1000*session.expires_at:Infinity
  const [verification,setVerification]=useState(0)
- const identity=JSON.stringify([userId,account?.role,authorized,mediaScope,asset?.id,asset?.object_path,asset?.byte_size,asset?.mime_type,variant,compact,persistentMap,verification])
+ const identity=JSON.stringify([userId,account?.role,authorized,mediaScope,asset?.id,asset?.object_path,asset?.byte_size,asset?.mime_type,variant,compact,policy?.key,verification])
  const [state,setState]=useState(null),[preview,setPreview]=useState(null)
  const attempt=useRef(null),marker=useRef(null),visible=useNearImage(marker,props.loading==='lazy')
  const current=state?.identity===identity&&state.thumbnail===asset?.thumbnail_data?state:null
@@ -82,7 +83,7 @@ export default function PrivateImage({asset,variant='full',compact=false,mediaSc
    request.loading=true
    try{
     const result=await acquirePrivateImage(supabase,userId,mediaScope,asset,{
-     cachedOnly:compact,signal:controller.signal,onInvalidated:invalidate,persistentScene
+     cachedOnly:compact,signal:controller.signal,onInvalidated:invalidate,persistentScene,persistentMedia,role:account?.role
     })
     if(controller.signal.aborted||Date.now()>=sessionExpiry){result?.release?.();return}
     request.release=result?.release
@@ -120,7 +121,7 @@ export default function PrivateImage({asset,variant='full',compact=false,mediaSc
    request.release?.()
    if(attempt.current===request)attempt.current=null
   }
- },[identity,userId,authorized,mediaScope,asset?.id,asset?.object_path,asset?.thumbnail_data,variant,compact,visible,persistentMap,persistentScene?.id,persistentScene?.campaignId,sessionExpiry])
+ },[identity,userId,authorized,mediaScope,asset?.id,asset?.object_path,asset?.thumbnail_data,variant,compact,visible,persistentMap,sessionExpiry])
 
  useEffect(()=>{
   if(!previewUrl||!url||!authorized||!visible)return

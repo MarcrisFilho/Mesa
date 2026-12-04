@@ -9,7 +9,8 @@ import {prepareTabletopMap} from '../lib/tabletop-map'
 import ImageUploadEditor from '../components/ImageUploadEditor'
 import PrivateImage from '../components/PrivateImage'
 import {usePrivateAssets} from '../components/usePrivateAssets.js'
-import {assetsById,campaignMediaScope,invalidatePrivateAsset,invalidatePrivateAssetMetadata,peekAssetById,revokePrivateImageContext} from '../lib/private-image-cache'
+import {assetsById,campaignMediaScope,expandedPrivateImagesEnabled,invalidatePrivateAsset,invalidatePrivateAssetMetadata,peekAssetById,revokePrivateImageContext} from '../lib/private-image-cache'
+import {obsoleteSceneImages} from '../lib/private-image-policy'
 import {createSceneNoticeQueue,createSceneRequestGate,readActiveScene,requestSceneImageCleanup,saveTabletopRow,sceneImageWasReplaced,subscribeSceneChanges} from '../lib/tabletop-scene-sync'
 import {errorMessage} from '../lib/utils'
 import {calculateResource} from '../domain/rules/character-calculations'
@@ -43,6 +44,10 @@ function revokeRemovedTokenImages(previous,next,context){
  const removed=new Set(previous.filter(token=>!currentIds.has(token.id))
   .flatMap(token=>[token.image_asset_id,token.automatic_image_asset_id]).filter(Boolean))
  for(const assetId of removed)if(!visibleAssets.has(assetId))revokePrivateImageContext(context,assetId)
+}
+function reconcileSceneImages(previous,next,master){
+ if(!expandedPrivateImagesEnabled())return
+ for(const {context,id} of obsoleteSceneImages(previous,next,{master}))revokePrivateImageContext(context,id)
 }
 const resourceMax=(sheet,key,instances)=>{try{return calculateResource(sheet,key,instances).effective??'—'}catch{return '—'}}
 const ordered=rows=>[...rows].sort((a,b)=>a.sort_order-b.sort_order||new Date(b.created_at)-new Date(a.created_at))
@@ -175,7 +180,7 @@ export default function TabletopPage(){
  const fetchNpcs=useCallback(fresh=>fetchCached(narrativeNpcsQuery(supabase,scope,id),{fresh}),[scope,id])
  const clearPlayerScene=useCallback(()=>{
   for(const assetId of sceneAssetIds.current)invalidatePrivateAssetMetadata(assetId)
-  revokePrivateImageContext(campaignMediaScope(id,'scene:'+currentSceneRef.current),undefined,{retainBytes:true})
+  revokePrivateImageContext(campaignMediaScope(id,'scene:'+currentSceneRef.current),undefined,{retainBytes:!expandedPrivateImagesEnabled()})
   sceneGeneration.current.invalidate();setScene(null);setTokens([]);setTokenImages({})
  },[id])
 
@@ -191,6 +196,7 @@ export default function TabletopPage(){
    if(request!==generation.current)return true
    const list=ordered(sceneRows??[]),active=list.find(item=>item.status==='active')
    const priorActive=activeSceneRef.current
+   if(owns||currentSceneRef.current===(active?.id??''))reconcileSceneImages(scenesRef.current,list,owns)
    if(!owns&&currentSceneRef.current&&currentSceneRef.current!==(active?.id??''))clearPlayerScene()
    setCampaign(current);setScenes(list)
    if(!scenesOnly){setEntities(old=>mergeCampaignEntityRows(roster,old));setNpcs(narrativeNpcs??[]);lastSync.current=Date.now()}
@@ -218,6 +224,8 @@ export default function TabletopPage(){
     // Require a new RLS-checked asset row before using any cached signed URL again.
     clearPlayerScene();setSceneId(next)
    }else if(active){
+    if(Number(active.revision)>=Number(scenesRef.current[0]?.revision??0))
+     reconcileSceneImages(scenesRef.current,[active],false)
     setScene(current=>current?.id===next&&Number(current.revision)<Number(active.revision)?active:current)
    }
    activeSceneRef.current=next
@@ -624,7 +632,7 @@ export default function TabletopPage(){
   {loading?<Spinner/>:!campaign?<p className="tt-toast" role="alert">{error||'Campanha indisponível.'}</p>:<>{error&&!modal&&!sceneToDelete&&<p role="alert" className="tt-toast">{toast}</p>}
    <main className="tt-main"><div className={'tt-stage'+(sidebarOpen?'':' is-collapsed')}><div className="tt-viewport" ref={viewport}
      onDragStart={event=>event.preventDefault()} onPointerDown={startPan} onPointerMove={movePan} onPointerUp={endPan} onPointerCancel={endPan} onLostPointerCapture={endPan}>
-     {scene?<TabletopWorld mediaScope={campaignMediaScope(id,'scene:'+scene.id)} scene={scene} fit={fit} camera={camera} mapAsset={mapAsset} mapPreview={mapPreview}
+     {scene?<TabletopWorld mediaScope={campaignMediaScope(id,'scene:'+scene.id)} master={master} scene={scene} fit={fit} camera={camera} mapAsset={mapAsset} mapPreview={mapPreview}
       tokenItems={tokenItems} handlers={renderHandlers} world={world}/>
       :<div className="tt-empty">{master?(scenes.length?'Selecione uma cena na aba Cenas.':'Crie uma cena na aba Cenas para começar.'):'O mestre ainda não iniciou uma cena.'}</div>}
     </div>

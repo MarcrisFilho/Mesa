@@ -1,21 +1,28 @@
 import {createPrivateImageMemory} from './private-image-memory.js'
 import {createPrivateImagePersistence,privateDiskLimits} from './private-image-persistence.js'
+import {campaignMediaScope,checkPrivateImagePolicy,privateImagePolicy} from './private-image-policy.js'
+export {campaignMediaScope}
 
 // URLs assinadas permanecem exclusivamente em memória.
 const metadata=new Map(),signed=new Map(),libraries=new Map(),failedTransforms=new Map(),pendingMetadata=new Map(),pendingSigned=new Map()
 const imageListeners=new Set()
 const limitedMemory=(globalThis.navigator?.deviceMemory??8)<=4
 const diskFlag=import.meta.env?.VITE_PERSIST_PRIVATE_IMAGES==='true'
+const expandedFlag=import.meta.env?.VITE_PERSIST_PRIVATE_IMAGES_C2==='true'
 const diskLimits=privateDiskLimits(globalThis.navigator?.deviceMemory)
-const disk=createPrivateImagePersistence(diskLimits)
 const devicePreference='mesa-private-images-disabled'
 const crossTabEvent='mesa-private-image-revocation'
 const preferenceListeners=new Set()
-const persistentCounts={sceneChecks:0}
+const diskListeners=new Set()
+const persistentCounts={sceneChecks:0,mediaChecks:0}
 let optedOut=false
 if(diskFlag){try{optedOut=globalThis.localStorage.getItem(devicePreference)==='1'}catch{/* Storage blocked */}}
 let revocations
 if(diskFlag){try{revocations=new BroadcastChannel(crossTabEvent)}catch{/* Storage events are the fallback. */}}
+const disk=createPrivateImagePersistence({...diskLimits,onChange(){
+ notifyDisk()
+ if(diskFlag)broadcast({diskChanged:true})
+}})
 const memory=createPrivateImageMemory({disk,maxBytes:(limitedMemory?24:40)*1024*1024,maxObjects:limitedMemory?80:120,onStored(entry){
  for(const listener of imageListeners){
   if(listener.user===entry.user&&listener.context===entry.context&&listener.id===entry.id)
@@ -23,25 +30,31 @@ const memory=createPrivateImageMemory({disk,maxBytes:(limitedMemory?24:40)*1024*
  }
 }})
 const META_TTL=60_000,SIGNED_TTL=105_000,LIBRARY_TTL=60_000
-let scope='',generation=0
+let scope='',scopeRole='',generation=0
 
 export const persistentImagesEnabled=()=>diskFlag&&!optedOut
+export const expandedPrivateImagesEnabled=()=>diskFlag&&expandedFlag
 export const subscribeImagePersistence=listener=>{preferenceListeners.add(listener);return ()=>preferenceListeners.delete(listener)}
+export const subscribeImageDisk=listener=>{diskListeners.add(listener);return ()=>diskListeners.delete(listener)}
 const notifyPreference=()=>{for(const listener of preferenceListeners)listener()}
+function notifyDisk(){for(const listener of diskListeners)listener()}
 const matchesRevocation=(entry,{user,context,campaign,id})=>entry.user===user&&
  (!context||entry.context===context)&&(!campaign||entry.context===campaign||entry.context.startsWith(campaign+':'))&&(!id||entry.id===id)
-function revokeDisk(user,filter={}){
- if(!diskFlag||!user)return
- const event={user,...filter}
- // The database generation prevents in-flight writes in other tabs from restoring deleted data.
- void disk.purge(user,filter)
+function broadcast(event){
  if(revocations){revocations.postMessage(event);return}
  try{
   globalThis.localStorage.setItem(crossTabEvent,JSON.stringify({...event,nonce:crypto.randomUUID()}))
   globalThis.localStorage.removeItem(crossTabEvent)
  }catch{/* Storage blocked */}
 }
+function revokeDisk(user,filter={}){
+ if(!diskFlag||!user)return
+ // Incrementa a geração no IndexedDB para impedir restauração por outra aba.
+ void disk.purge(user,filter)
+ broadcast({user,...filter})
+}
 function receiveRevocation(message){
+ if(message?.diskChanged){notifyDisk();return}
  if(message?.user&&message.user===scope)invalidateMedia(entry=>matchesRevocation(entry,message))
 }
 if(revocations)revocations.onmessage=event=>receiveRevocation(event.data)
@@ -82,8 +95,16 @@ export function setPrivateImageScope(next){
  if(scope===(next??''))return
  const previous=scope
  scope=next??''
+ scopeRole=''
  clearMemoryCaches()
  revokeDisk(previous)
+ if(diskFlag&&scope&&!expandedFlag)void disk.purge(scope,{expanded:true})
+}
+export function reconcilePrivateImageRole(user,role){
+ if(!expandedPrivateImagesEnabled()||!ensureScope(user)||!role||scopeRole===role)return
+ scopeRole=role
+ // A sessão anterior pode ter sido encerrada com o navegador fechado.
+ void disk.purge(user,{otherRolesThan:role})
 }
 export function clearPrivateImageCache(){
  clearMemoryCaches()
@@ -95,32 +116,33 @@ function clearMemoryCaches(){
  invalidateMedia(()=>true)
 }
 function ensureScope(userId){if(!userId||scope!==userId)return false;return true}
-const metaKey=(column,id,slot)=>`${column}:${id}:${slot}`
+const metaKey=(column,id,slot,withCreation=false)=>`${column}:${id}:${slot}${withCreation?':creation':''}`
 const assetKey=(id,thumbnail=true)=>thumbnail?'asset:'+id:'asset-full:'+id
-export function peekLatestAsset(userId,column,id,slot){
+export function peekLatestAsset(userId,column,id,slot,{withCreation=false}={}){
  if(!ensureScope(userId))return undefined
- return valid(metadata,metaKey(column,id,slot))?.value
+ return valid(metadata,metaKey(column,id,slot,withCreation))?.value
 }
 export function peekAssetById(userId,id,{thumbnail=true}={}){
  if(!ensureScope(userId))return undefined
  const rich=valid(metadata,assetKey(id))
  return (rich??(!thumbnail&&valid(metadata,assetKey(id,false))))?.value
 }
-export async function latestAsset(client,userId,column,id,slot){
+export async function latestAsset(client,userId,column,id,slot,{withCreation=false}={}){
  if(!ensureScope(userId))return null
- const key=metaKey(column,id,slot),cached=valid(metadata,key)
+ const key=metaKey(column,id,slot,withCreation),cached=valid(metadata,key)
  if(cached)return cached.value
  const pending=pendingMetadata.get(key)
- if(pending){await pending;return peekLatestAsset(userId,column,id,slot)??null}
+ if(pending){await pending;return peekLatestAsset(userId,column,id,slot,{withCreation})??null}
  const epoch=generation
  const promise=(async()=>{
-  const {data,error}=await client.from('media_assets').select('id,object_path,mime_type,byte_size,thumbnail_data').eq(column,id).eq('slot',slot).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(1)
+  const fields='id,object_path,mime_type,byte_size,thumbnail_data'+(withCreation?',creations(campaign_id)':'')
+  const {data,error}=await client.from('media_assets').select(fields).eq(column,id).eq('slot',slot).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(1)
   if(error)throw error
   const value=data?.[0]??null
   if(epoch===generation&&pendingMetadata.get(key)===promise)bounded(metadata,key,{value,until:Date.now()+META_TTL},250)
  })()
  pendingMetadata.set(key,promise)
- try{await promise;return peekLatestAsset(userId,column,id,slot)??null}
+ try{await promise;return peekLatestAsset(userId,column,id,slot,{withCreation})??null}
  finally{if(pendingMetadata.get(key)===promise)pendingMetadata.delete(key)}
 }
 export async function latestAssets(client,userId,column,ids,slot){
@@ -220,19 +242,23 @@ export function acquirePrivateImage(client,user,context,asset,options={}){
  if(!ensureScope(user)||!client||!asset?.object_path)return Promise.resolve(null)
  const sign=version=>signedImage(client,user,asset,'full',context,version)
  if(!context)return options.cachedOnly?Promise.resolve(null):sign().then(url=>url?{url}:null)
- const scene=options.persistentScene
- const enabled=Boolean(scene&&persistentImagesEnabled()&&context===campaignMediaScope(scene.campaignId,'scene:'+scene.id))
- const authorize=enabled?async signal=>{
+ const policy=persistentImagesEnabled()?imagePersistencePolicy(user,options.role,context,asset,options.persistentScene,options.persistentMedia):null
+ const authorize=policy?async signal=>{
   if(globalThis.navigator?.onLine===false||!ensureScope(user))return false
-  persistentCounts.sceneChecks++
-  const {data,error,status}=await client.from('tabletop_scenes').select('id').eq('id',scene.id).eq('campaign_id',scene.campaignId)
-   .eq('map_asset_id',asset.id).eq('status','active').eq('visibility','campaign').abortSignal(signal).maybeSingle()
+  persistentCounts[options.persistentScene?'sceneChecks':'mediaChecks']++
+  const state=await checkPrivateImagePolicy(policy,client,asset,signal)
   if(signal.aborted||!ensureScope(user))return false
-  if(!error&&!data||[401,403,404].includes(status)||error?.code==='42501')revokeDisk(user,{context,id:asset.id})
-  return !error&&data?.id===scene.id
+  if(state==='denied')revokeDisk(user,{context,id:asset.id})
+  return state==='allowed'
  }:undefined
  return memory.acquire({...options,user,context,asset,storage:client.storage.from('mesa-images'),sign,authorize,
-  allowDisk:()=>enabled&&persistentImagesEnabled()&&ensureScope(user),onDenied:enabled?()=>revokeDisk(user,{context,id:asset.id}):undefined})
+  policyKey:policy?.key,sharedDiskKey:policy?.sharedDiskKey,
+  diskCategory:policy?{category:policy.category,expanded:policy.expanded,role:options.role}:undefined,
+  allowDisk:()=>Boolean(policy&&persistentImagesEnabled()&&ensureScope(user)),
+  onDenied:policy?()=>revokeDisk(user,{context,id:asset.id}):undefined})
+}
+export function imagePersistencePolicy(user,role,context,asset,scene,media){
+ return privateImagePolicy({user,role,context,asset,scene,media,expanded:expandedPrivateImagesEnabled()})
 }
 export function privateImageMemoryStats(){return {...memory.stats(),...persistentCounts}}
 
@@ -253,7 +279,6 @@ function invalidateMedia(matches,options){
  memory.invalidate(matches,options)
  for(const listener of imageListeners)if(matches(listener))listener.invalidate()
 }
-export const campaignMediaScope=(id,area='')=>area?'campaign:'+id+':'+area:'campaign:'+id
 export function revokePrivateCampaignImages(id){
  const context=campaignMediaScope(id)
  metadata.clear();pendingMetadata.clear()
@@ -264,7 +289,7 @@ export function revokePrivateImageContext(context,id,{retainBytes=false}={}){
  if(!context)return
  if(id)invalidatePrivateAssetMetadata(id)
  invalidateMedia(entry=>entry.context===context&&(!id||entry.id===id),{retainBytes})
- if(!retainBytes&&context.includes(':scene:'))revokeDisk(scope,{context,id})
+ if(!retainBytes&&(context.includes(':scene:')||expandedPrivateImagesEnabled()))revokeDisk(scope,{context,id})
 }
 export function invalidatePrivateAssetMetadata(id){
  if(!id)return
@@ -276,7 +301,10 @@ export function invalidatePrivateAssetMetadata(id){
 export function invalidatePrivateAsset(asset,{column,id,slot}={}){
  invalidatePrivateAssetMetadata(asset?.id)
  if(asset?.id){invalidateMedia(entry=>entry.id===asset.id);revokeDisk(scope,{id:asset.id})}
- if(column&&id&&slot){metadata.delete(metaKey(column,id,slot));pendingMetadata.delete(metaKey(column,id,slot))}
+ if(column&&id&&slot)for(const withCreation of [false,true]){
+  const key=metaKey(column,id,slot,withCreation)
+  metadata.delete(key);pendingMetadata.delete(key)
+ }
 }
 export function markImageVariantFailed(asset,variant){
  if(asset&&variant!=='full')bounded(failedTransforms,variantKey(asset,variant),{value:asset.thumbnail_data,until:Date.now()+300_000},120)

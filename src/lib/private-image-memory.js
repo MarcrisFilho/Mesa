@@ -62,7 +62,7 @@ export function createPrivateImageMemory({
     const {data,error}=await storage.info(asset.object_path)
     if(signal.aborted)return null
     if(error&&denied(error)){if(previous)discard(key,previous);job.onDenied?.();return null}
-    if(!error)current=description(data)
+    if(!error){current=description(data);if(!current&&data?.isDeleteMarker)job.onDenied?.()}
    }catch(error){
     if(signal.aborted)return null
     if(denied(error)){if(previous)discard(key,previous);job.onDenied?.();return null}
@@ -70,7 +70,7 @@ export function createPrivateImageMemory({
   }
   if(signal.aborted)return null
   if(scoped&&!current){if(previous)discard(key,previous);return null}
-  if(previous&&entries.get(key)===previous&&current?.version===previous.version){
+  if(previous&&entries.get(key)===previous&&current?.version===previous.version&&current.etag===previous.etag){
    clearTimeout(previous.timer)
    if(!previous.url)previous.url=createUrl(previous.blob)
    counts.hits++
@@ -128,8 +128,10 @@ export function createPrivateImageMemory({
    if(signal.aborted)return null
    const result=remember(key,job,current,blob)
    if(canPersist&&job.allowDisk?.()){
-    const identity={user:job.user,context:job.context,id:job.id}
-    void disk.put(job.diskKey,identity,diskEpoch,stamp,blob,signal).catch(()=>{})
+    const identity={user:job.user,context:job.context,id:job.id,...job.diskCategory}
+    void disk.put(job.diskKey,identity,diskEpoch,stamp,blob,signal,{
+     protectedKeys:new Set([...entries.values()].filter(entry=>entry.consumers.size||entry.waiters).map(entry=>entry.diskKey))
+    }).catch(()=>{})
    }
    return result
   }catch(error){
@@ -142,7 +144,7 @@ export function createPrivateImageMemory({
  }
 
  function remember(key,job,current,blob){
-  const entry={blob,url:createUrl(blob),version:current.version,lastUsed:Date.now(),
+  const entry={blob,url:createUrl(blob),version:current.version,etag:current.etag,diskKey:job.diskKey,lastUsed:Date.now(),
    consumers:new Map(),waiters:job.waiters,user:job.user,context:job.context,id:job.id}
   entries.set(key,entry)
   bytes+=blob.size
@@ -160,16 +162,19 @@ export function createPrivateImageMemory({
   prune()
  }
 
- async function acquire({user,context,asset,storage,sign,cachedOnly=false,signal,onInvalidated,authorize,allowDisk,onDenied}){
+ async function acquire({user,context,asset,storage,sign,cachedOnly=false,signal,onInvalidated,authorize,allowDisk,onDenied,
+  policyKey='',sharedDiskKey=false,diskCategory}){
   if(signal?.aborted)return null
-  const diskKey=keyFor(user,context,asset)
+  const baseKey=keyFor(user,context,asset)
+  const guardedKey=policyKey?JSON.stringify([baseKey,policyKey]):baseKey
+  const diskKey=sharedDiskKey?baseKey:guardedKey
   // A request with a scene guard must never join a request made without that guard.
-  const key=authorize?'scene-map:'+diskKey:diskKey
+  const key=authorize?'guarded:'+guardedKey:guardedKey
   prune()
   let job=pending.get(key)
   if(cachedOnly&&!job&&!entries.has(key))return null
   if(!job){
-   job={controller:new AbortController(),user,context,id:asset.id,diskKey,waiters:0,authorize,allowDisk,onDenied}
+   job={controller:new AbortController(),user,context,id:asset.id,diskKey,diskCategory,waiters:0,authorize,allowDisk,onDenied}
    pending.set(key,job)
    job.promise=new Promise((resolve,reject)=>{
     queue.push({job,resolve,reject,run:()=>load(key,job,storage,asset,sign)})

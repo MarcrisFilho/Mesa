@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import {setPrivateImageScope,clearPrivateImageCache} from '../lib/private-image-cache'
+import {setPrivateImageScope,clearPrivateImageCache,expandedPrivateImagesEnabled,reconcilePrivateImageRole} from '../lib/private-image-cache'
 import {createManagedAccountCheck} from '../lib/managed-account-check'
 export const AuthContext = createContext(null)
 export const useAuth = () => useContext(AuthContext)
@@ -15,7 +15,9 @@ export function AuthProvider({ children }) {
   const restartAccount = useRef(false)
   const applyAccount = useCallback((id,data,message) => {
     const nextScope=data?JSON.stringify([data.user_id,data.role,data.active,data.must_change_password]):''
-    if(accountScope.current&&accountScope.current!==nextScope)clearPrivateImageCache()
+    const blocked=data&&(!data.active||data.must_change_password)
+    if(accountScope.current!==nextScope&&(accountScope.current||blocked&&expandedPrivateImagesEnabled()))clearPrivateImageCache()
+    if(data&&!blocked)reconcilePrivateImageRole(id,data.role)
     accountScope.current=nextScope
     setAccount(data);setAccountError(message);setResolvedUser(id)
   }, [])

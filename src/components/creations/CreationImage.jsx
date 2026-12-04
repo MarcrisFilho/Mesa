@@ -3,6 +3,7 @@ import ImageUploadEditor from '../ImageUploadEditor'
 import PrivateImage from '../PrivateImage'
 import {loadCreationImages,uploadCreationImage,removeCreationImage} from '../../lib/creation-images'
 import {invalidatePrivateAsset} from '../../lib/private-image-cache'
+import {equipmentImageType} from '../../lib/private-image-policy'
 
 export default function CreationImage({client,row,editable}){
  const [assets,setAssets]=useState([]),[uploadedAsset,setUploadedAsset]=useState(null),[previewBlob,setPreviewBlob]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false)
@@ -15,7 +16,10 @@ export default function CreationImage({client,row,editable}){
  async function remove(asset){if(!window.confirm('Remover esta imagem? A Criação continuará salva.'))return;setBusy(true);setError('')
   try{await removeCreationImage(client,asset);invalidatePrivateAsset(asset,{column:'creation_id',id:row.id,slot:'image'});await load()}catch(cause){setError(cause.message)}finally{setBusy(false)}
  }
- return <section className="creation-image"><div className="creation-image-frame"><PrivateImage asset={assets[0]} mediaScope={(row.campaign_id?'campaign:'+row.campaign_id+':':'')+'creation:'+row.id} pendingBlob={uploadedAsset?.id===assets[0]?.id?previewBlob:null} onPreviewLoaded={()=>setPreviewBlob(null)} alt={'Imagem de '+row.document.name} fallback={<span>Sem imagem</span>}/></div>
+ const privateCreation=row.campaign_id&&row.visibility==='private'&&['npc','creature'].includes(row.document.type)
+ const kind=equipmentImageType(row.document.type)?'equipment':privateCreation?'privateCreation':null
+ const persistentMedia=kind?{kind,id:row.id,campaignId:row.campaign_id}:undefined
+ return <section className="creation-image"><div className="creation-image-frame"><PrivateImage asset={assets[0]} mediaScope={(row.campaign_id?'campaign:'+row.campaign_id+':':'')+'creation:'+row.id} persistentMedia={persistentMedia} pendingBlob={uploadedAsset?.id===assets[0]?.id?previewBlob:null} onPreviewLoaded={()=>setPreviewBlob(null)} alt={'Imagem de '+row.document.name} fallback={<span>Sem imagem</span>}/></div>
   {error&&<p role="alert" className="notice notice-error">{error}</p>}
   {editable&&<><ImageUploadEditor profile="creation" label="Selecionar imagem" disabled={busy} onConfirm={upload}/>
    <details><summary>Imagens anteriores ({assets.length})</summary><button type="button" className="btn btn-outline" disabled={busy} onClick={load}>Recarregar imagens</button>

@@ -4,7 +4,7 @@ import ImageUploadEditor from '../ImageUploadEditor'
 import PrivateImage from '../PrivateImage'
 import {useAuth} from '../../context/AuthContext'
 import {supabase} from '../../lib/supabase'
-import {assetsById,invalidatePrivateAsset} from '../../lib/private-image-cache'
+import {assetsById,campaignMediaScope,expandedPrivateImagesEnabled,invalidatePrivateAsset,revokePrivateImageContext} from '../../lib/private-image-cache'
 import {uploadPrivateAsset} from '../../lib/image-upload.js'
 import {narrativeNpcFields,narrativeNpcsQuery} from '../../lib/mesa-queries.js'
 import {fetchCached} from '../../lib/query-cache.js'
@@ -71,6 +71,7 @@ export default function NarrativeNpcPanel({campaignId,scope,open,setOpen,createR
    if(!window.confirm(`Excluir “${row.name}” e ${tokens.length} token(s) vinculado(s)? As imagens permanecem reservadas para limpeza da campanha.`))return
    lock.current=true;setBusy(true);setError('')
    await result(supabase.from('narrative_npcs').delete().eq('id',row.id))
+   if(expandedPrivateImagesEnabled())revokePrivateImageContext(campaignMediaScope(campaignId,'npc:'+row.id))
    await load();if(editing?.id===row.id)cancel();setNotice('NPC excluído da campanha.')
   }catch(cause){setError(cause.message)}finally{lock.current=false;setBusy(false)}
  }
@@ -81,11 +82,11 @@ export default function NarrativeNpcPanel({campaignId,scope,open,setOpen,createR
    <div className="section-toolbar"><h3>{editing?'Editar NPC':'Criar NPC'}</h3><button type="button" className="btn btn-outline" disabled={busy} onClick={cancel}>Cancelar</button></div>
    <label>Nome do NPC<input className="form-control" required maxLength={90} value={draft.name} onChange={event=>setDraft(value=>({...value,name:event.target.value}))}/></label>
    <div className="narrative-npc-images">
-    <div><span>Foto de perfil</span>{editing?.portrait_asset_id&&!draft.removePortrait&&<PrivateImage asset={images[editing.portrait_asset_id]} mediaScope={'campaign:'+campaignId+':npc:'+editing.id} variant="portrait" pendingBlob={previews[editing.portrait_asset_id]} onPreviewLoaded={()=>setPreviews(old=>({...old,[editing.portrait_asset_id]:null}))} alt={'Foto de '+editing.name} fallback={<UserRound aria-hidden="true"/>}/>}
+    <div><span>Foto de perfil</span>{editing?.portrait_asset_id&&!draft.removePortrait&&<PrivateImage asset={images[editing.portrait_asset_id]} mediaScope={'campaign:'+campaignId+':npc:'+editing.id} persistentMedia={{kind:'npc',id:editing.id,campaignId,slot:'portrait'}} variant="portrait" pendingBlob={previews[editing.portrait_asset_id]} onPreviewLoaded={()=>setPreviews(old=>({...old,[editing.portrait_asset_id]:null}))} alt={'Foto de '+editing.name} fallback={<UserRound aria-hidden="true"/>}/>}
      <ImageUploadEditor profile="portrait" label={draft.portrait?'Trocar foto preparada':'Selecionar foto (opcional)'} disabled={busy} onConfirm={prepared=>setDraft(value=>({...value,portrait:prepared,removePortrait:false}))}/>
      {draft.portrait&&<small>Foto preparada para envio.</small>}{editing?.portrait_asset_id&&!draft.removePortrait&&<button type="button" className="btn btn-outline" onClick={()=>setDraft(value=>({...value,portrait:null,removePortrait:true,usePortrait:false}))}>Remover foto</button>}
     </div>
-    <div><span>Token do tabletop</span>{editing?.token_asset_id&&!draft.removeToken&&<PrivateImage asset={images[editing.token_asset_id]} mediaScope={'campaign:'+campaignId+':npc:'+editing.id} variant="token" pendingBlob={previews[editing.token_asset_id]} onPreviewLoaded={()=>setPreviews(old=>({...old,[editing.token_asset_id]:null}))} alt={'Token de '+editing.name} fallback={<UserRound aria-hidden="true"/>}/>}
+    <div><span>Token do tabletop</span>{editing?.token_asset_id&&!draft.removeToken&&<PrivateImage asset={images[editing.token_asset_id]} mediaScope={'campaign:'+campaignId+':npc:'+editing.id} persistentMedia={{kind:'npc',id:editing.id,campaignId,slot:'token'}} variant="token" pendingBlob={previews[editing.token_asset_id]} onPreviewLoaded={()=>setPreviews(old=>({...old,[editing.token_asset_id]:null}))} alt={'Token de '+editing.name} fallback={<UserRound aria-hidden="true"/>}/>}
      <ImageUploadEditor profile="token" label={draft.token?'Trocar token preparado':'Selecionar token (opcional)'} disabled={busy||draft.usePortrait} onConfirm={prepared=>setDraft(value=>({...value,token:prepared,removeToken:false,usePortrait:false}))}/>
      {draft.token&&<small>Token preparado para envio.</small>}{editing?.token_asset_id&&!draft.removeToken&&<button type="button" className="btn btn-outline" onClick={()=>setDraft(value=>({...value,token:null,removeToken:true,usePortrait:false}))}>Remover token personalizado</button>}
     </div>

@@ -13,7 +13,7 @@ export function privateDiskLimits(deviceMemory){
 function browserDatabase(){try{return globalThis.indexedDB}catch{return undefined}}
 
 export function createPrivateImagePersistence({indexedDB=browserDatabase(),subtle=globalThis.crypto?.subtle,
- maxBytes=100_000_000,maxObjects=200,clock=Date.now}={}){
+ maxBytes=100_000_000,maxObjects=200,clock=Date.now,onChange=()=>{}}={}){
  let connection
  function open(){
   if(!indexedDB||!subtle)return Promise.resolve(null)
@@ -49,10 +49,11 @@ export function createPrivateImagePersistence({indexedDB=browserDatabase(),subtl
    // Keep the rejection handled if a request fails before awaiting completion.
    done.catch(()=>{})
    const [records,blobs,epochs]=stores.map(name=>tx.objectStore(name))
-   let value
-   try{value=await work({records,blobs,epochs})}
+   let value,changed=false
+   try{value=await work({records,blobs,epochs,markChanged:()=>{changed=true}})}
    catch(error){try{tx.abort()}catch{/* already closed */}throw error}
    await done
+   if(changed)onChange()
    return value
   }catch{return null}
  }
@@ -68,72 +69,90 @@ export function createPrivateImagePersistence({indexedDB=browserDatabase(),subtl
 
  function begin(user){return use('readonly',({epochs})=>epoch(epochs,user))}
  async function get(key,user,generation,current,signal){
-  const result=await use('readwrite',async({records,blobs,epochs})=>{
+  const result=await use('readwrite',async({records,blobs,epochs,markChanged})=>{
    if(signal?.aborted||await epoch(epochs,user)!==generation)return null
    const row=await request(records.get(key))
    if(row?.user!==user)return null
    if(!compatible(row,current)){
-    if(row.checkedAt<=current.checkedAt)remove(records,blobs,key)
+    if(row.checkedAt<=current.checkedAt){remove(records,blobs,key);markChanged()}
     return null
    }
    const blob=await request(blobs.get(key))
-   if(!validBlob(blob,current)){remove(records,blobs,key);return null}
+   if(!validBlob(blob,current)){remove(records,blobs,key);markChanged();return null}
    records.put({...row,usedAt:clock()})
    return {row,blob}
   })
   if(!result||signal?.aborted)return null
   const matches=await digest(result.blob).then(value=>value===result.row.digest,()=>false)
   if(!matches){
-   await use('readwrite',async({records,blobs})=>{
+   await use('readwrite',async({records,blobs,markChanged})=>{
     const currentRow=await request(records.get(key))
-    if(currentRow?.digest===result.row.digest&&currentRow.version===result.row.version)remove(records,blobs,key)
+    if(currentRow?.digest===result.row.digest&&currentRow.version===result.row.version){remove(records,blobs,key);markChanged()}
    })
    return null
   }
   return await begin(user)===generation&&!signal?.aborted?result.blob:null
  }
 
- async function put(key,identity,generation,current,blob,signal){
+ async function put(key,identity,generation,current,blob,signal,{protectedKeys=new Set()}={}){
   if(!validBlob(blob,current)||signal?.aborted)return false
   const hash=await digest(blob).catch(()=>null)
   if(!hash||signal?.aborted)return false
-  return Boolean(await use('readwrite',async({records,blobs,epochs})=>{
+  return Boolean(await use('readwrite',async({records,blobs,epochs,markChanged})=>{
    if(await epoch(epochs,identity.user)!==generation||signal?.aborted)return false
-   const rows=await account(records,identity.user)
+   // IndexedDB é compartilhado por todas as contas da origem. O mesmo teto
+   // vale por dispositivo, mesmo se uma aba tiver sido fechada antes do logout.
+   const rows=await request(records.getAll())
    const prior=rows.find(row=>row.key===key)
-   if(signal?.aborted||prior&&!compatible(prior,current)&&prior.checkedAt>current.checkedAt)return false
-   const other=rows.filter(row=>row.key!==key).sort((a,b)=>a.usedAt-b.usedAt)
+   const obsolete=rows.filter(row=>row.user===identity.user&&row.context===identity.context&&row.id===identity.id&&!compatible(row,current))
+   if(signal?.aborted||obsolete.some(row=>row.checkedAt>current.checkedAt))return false
+   const obsoleteKeys=new Set(obsolete.map(row=>row.key))
+   const other=rows.filter(row=>row.key!==key&&!obsoleteKeys.has(row.key)).sort((a,b)=>a.usedAt-b.usedAt)
    let bytes=other.reduce((sum,row)=>sum+row.bytes,0)+blob.size
    let objects=other.length+1
+   const evicted=[]
    for(const row of other){
     if(bytes<=maxBytes&&objects<=maxObjects)break
-    remove(records,blobs,row.key);bytes-=row.bytes;objects--
+    if(protectedKeys.has(row.key))continue
+    evicted.push(row.key);bytes-=row.bytes;objects--
    }
+   if(bytes>maxBytes||objects>maxObjects)return false
+   for(const oldKey of new Set([...obsoleteKeys,...evicted]))remove(records,blobs,oldKey)
    const row={key,...identity,version:current.version,etag:current.etag,bytes:blob.size,mime:blob.type,
     checkedAt:current.checkedAt,usedAt:clock(),digest:hash}
    if(!compatible(prior,current)||prior.digest!==hash)blobs.put(blob,key)
    records.put(row)
+   if(evicted.length||obsoleteKeys.size||!prior||prior.bytes!==row.bytes||prior.category!==row.category)markChanged()
    return true
   }))
  }
 
- function purge(user,{context,campaign,id}={}){
+ function purge(user,{context,campaign,id,expanded,otherRolesThan}={}){
   if(!user)return Promise.resolve(false)
-  return use('readwrite',async({records,blobs,epochs})=>{
+  return use('readwrite',async({records,blobs,epochs,markChanged})=>{
    const next=await epoch(epochs,user)+1
    const rows=await account(records,user)
+   const removed=rows.filter(row=>(!context||row.context===context)&&(!campaign||row.context===campaign||row.context.startsWith(campaign+':'))&&
+    (!id||row.id===id)&&(expanded===undefined||Boolean(row.expanded)===expanded)&&
+    (otherRolesThan===undefined||row.role&&row.role!==otherRolesThan))
+   if(otherRolesThan!==undefined&&!removed.length)return true
    epochs.put(next,user)
-   for(const row of rows){
-    if((!context||row.context===context)&&(!campaign||row.context.startsWith(campaign+':'))&&(!id||row.id===id))
-     remove(records,blobs,row.key)
-   }
+   for(const row of removed)remove(records,blobs,row.key)
+   if(removed.length)markChanged()
    return true
   })
  }
  async function stats(user){
   if(!user)return null
   const rows=await use('readonly',({records})=>account(records,user))
-  return rows?{bytes:rows.reduce((sum,row)=>sum+row.bytes,0),objects:rows.length,maxBytes,maxObjects}:null
+  if(!rows)return null
+  const categories={}
+  let bytes=0
+  for(const row of rows){
+   const group=categories[row.category??'maps']??={bytes:0,objects:0}
+   group.bytes+=row.bytes;group.objects++;bytes+=row.bytes
+  }
+  return {bytes,objects:rows.length,categories,maxBytes,maxObjects}
  }
 
  return {begin,get,put,purge,stats}
