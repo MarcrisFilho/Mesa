@@ -654,3 +654,79 @@ npx vercel inspect https://mesa-pi-lilac.vercel.app --scope marcrisfilhos-projec
 ```
 
 **Impacto de recursos.** A verificação da publicação leu **39.994 bytes** de HTML e JavaScript servidos pela Vercel, sem baixar mídia. Os preflights de produção tiveram corpo vazio e os três preflights de recusa do Preview totalizaram 164 bytes. A última leitura de faturamento recebida nesta fase indicou **400 MB sem cache** e **4,89 GB com cache** disponíveis no ciclo de 06/11 a 06/12.
+
+## Melhorias locais de jogabilidade, fichas e Tabletop
+
+O trabalho parte do `main` remoto `7678926`, conferido no GitHub. A tag local `mesa-jogabilidade-base` e o deploy C2 `dpl_ADC4tTwVQqwGyaMCgUbprQByciQf` são os pontos de retorno. A rodada é local. As 32 regras MESA LOW EGRESS e as duas flags da C2 permanecem como na base.
+
+- **Fichas.** A fila de gravação pertence à sessão autenticada. Fechar ou trocar de página desmonta a tela imediatamente e a fila confirma as alterações em segundo plano. Uma ficha reaberta observa a mesma fila; edição de conteúdo e comandos de recurso usam as revisões confirmadas. O navegador só recebe aviso de saída quando há uma gravação real pendente. A tela exibe falhas que exigem ação e conserva o rascunho durante a sessão. A saída da conta encerra o processamento daquela identidade.
+- **Tokens vinculados.** A origem do problema era a restrição do teste de PV a fichas de jogadores no SQL que escolhe a imagem. O estado visual agora acompanha PV de NPCs e criaturas com ficha. SAN mantém a regra anterior de jogadores. A queda usa a imagem Caída autorizada ou o efeito visual existente. A recuperação volta à aparência configurada. A atualização usa a linha do token e preserva geometria, identidade, visibilidade e vínculo. Os PV particulares de uma instância de combate continuam independentes dos PV da ficha da criatura.
+- **Ocultação.** No Tabletop, o mestre abre **Ferramentas → Ocultação de áreas**. **Desenhar** cria um retângulo, **Editar** permite selecionar, mover, redimensionar, revelar, ocultar novamente ou excluir e **Mover câmera** permite ajustar o enquadramento também por toque. Há até 64 áreas por cena, inclusive sobrepostas. Jogadores veem preto opaco, o mestre vê o mapa sob a camada escura e tokens autorizados ficam acima. A ocultação é visual e o navegador mantém o mapa integral para renderizá-lo.
+
+### Impacto de recursos
+
+| Operação | HTTP adicional | Gravações | Imagem do mapa |
+|---|---:|---:|---:|
+| Entrada, F5 ou reconexão da cena | 1 leitura projetada de ocultação | 0 | cache e consultas de mapa já existentes |
+| Prévia, arraste, redimensionamento em curso ou cancelamento | 0 | 0 | 0 novos downloads |
+| Confirmação de criação, movimento, tamanho, revelar, ocultar ou excluir | 1 RPC para o mestre | até 1 linha da cena | 0 novos downloads |
+| Atualização recebida por Realtime | 0 | 0 | 0 novos downloads |
+| Conflito de revisão | 1 leitura de recuperação após a RPC recusada | 0 | 0 novos downloads |
+| Queda ou recuperação na ficha | 0 chamadas adicionais para o estado visual | até 1 atualização derivada por token afetado na transação existente | 0 novos downloads do mapa |
+
+A ocorrência de Realtime da ocultação usa o canal da cena. O JSON compacto de uma fixture mediu **187 bytes para uma área** e **7.243 bytes para 64 áreas**, antes de cabeçalhos, compressão e envelope de Realtime. A fixture de renderização confirmou a mesma Blob URL e a mesma contagem de downloads do mapa ao editar a ocultação. A troca do asset de um token usa os caches já existentes e pode baixar o binário específico quando estiver ausente nos caches. Esta rodada não mediu transferência faturada do Supabase.
+
+### Validação local e arquivos
+
+`npm test` aprovou **411 testes**, sem falhas ou ignorados. `npm run build` passou com as duas flags da C2 definidas como `true`. `git diff --check` passou.
+
+A suíte local cobre a desmontagem e a reabertura da ficha, concorrência, tentativas de recuperação, isolamento entre contas, deduplicação, queda e recuperação de tokens, transformações, autorização PostgreSQL, gestos, persistência por cena, revisões e reaproveitamento da Blob URL. A cadeia de migrações e o SQL de compensação foram executados em PostgreSQL local. A fixture histórica de contratos usou os finais de linha LF do blob Git para evitar diferenças introduzidas pelo checkout do Windows. O arquivo publicado permanece idêntico no Git.
+
+- **Fichas e sessão.** `src/components/character`, `src/components/creatures`, `PrivateServices.jsx`, `SheetSaveNotices.jsx`, `TabletopEncounter.jsx`, `TabletopSheetWindow.jsx`, `query-cache.js`, `session-sheet-writers.js` e `sheet-write-coordinator.js`.
+- **Tabletop.** `TabletopPage.jsx`, `tabletop.css`, `TabletopWorld.jsx`, `TabletopFog.jsx`, `tabletop-fog.js` e `tabletop-token-motion.js`.
+- **Banco e testes.** As duas migrações em `supabase/migrations`, a compensação em `supabase/rollbacks` e cinco arquivos em `tests`.
+
+Ficam para a homologação em ambiente de teste a passagem em navegador real com mestre e jogador, a edição por toque e a recepção Realtime entre dois dispositivos.
+
+### Sequência para publicação futura
+
+1. Revise o candidato na branch local `codex/mesa-jogabilidade-tabletop`. Confirme o projeto Supabase, a configuração de atribuição manual do domínio da Vercel, o deploy estável e os backups. Homologue primeiro em ambiente de teste com mestre e jogador, usando mapa existente. Confirme fechamento e reabertura de fichas, queda e recuperação, edição com toque, troca de cena e atualização Realtime.
+2. Compare o histórico com o relatório de reconciliação e execute o dry run padrão. O resultado esperado, partindo da baseline registrada, contém somente `20261210123000_linked_token_down_state.sql` e `20261210124000_tabletop_scene_fog.sql`, nessa ordem. Qualquer diferença exige conferência antes de aplicar. A cadeia e a compensação do estado Caído já foram verificadas no PostgreSQL local.
+
+```powershell
+npx --yes supabase@3.4.0 migration list --remote=$env:MESA_SUPABASE_REF
+npx --yes supabase@3.4.0 db push --remote=$env:MESA_SUPABASE_REF --dry-run --skip-vault
+```
+
+3. Após aprovação específica, aplique as duas migrações na ordem do dry run e confirme um novo dry run vazio. Prepare o artefato de produção com as duas flags habilitadas e com `--skip-domain`. Valide-o e obtenha aprovação antes de promover. Sincronize o GitHub por fast-forward depois de verificar que o push preservará o domínio oficial. A etapa dispensa republicação de Edge Functions.
+
+```powershell
+npx --yes supabase@3.4.0 db push --remote=$env:MESA_SUPABASE_REF --skip-vault
+npx --yes supabase@3.4.0 db push --remote=$env:MESA_SUPABASE_REF --dry-run --skip-vault
+npx vercel deploy --prod --skip-domain --build-env VITE_PERSIST_PRIVATE_IMAGES=true --build-env VITE_PERSIST_PRIVATE_IMAGES_C2=true --project mesa --scope marcrisfilhos-projects
+```
+
+Na janela aprovada de promoção, defina `$mesaDeploy` como o ID do artefato de produção já validado.
+
+```powershell
+npx vercel inspect $mesaDeploy --scope marcrisfilhos-projects
+npx vercel promote $mesaDeploy --scope marcrisfilhos-projects
+```
+
+Na branch homologada, confirme a atribuição manual do domínio e a ancestralidade antes de atualizar o GitHub. Prossiga com o push somente se `merge-base` retornar 0.
+
+```powershell
+git fetch origin main
+git merge-base --is-ancestor origin/main HEAD
+git push origin HEAD:main
+```
+
+O último histórico remoto documentado contém 42 versões e inclui a baseline de retenção com exceção. A conferência de destino, histórico e dry run remoto ficam para a janela autorizada. A exceção de retenção e a preservação dos 91 ataques e das cinco referências continuam fora do escopo. [Histórico e exceção](RELATORIO_RECONCILIACAO_MIGRACOES.md#fechamento-após-a-promoção)
+
+### Rollback
+
+Retorne primeiro o domínio ao deploy C2 conhecido. A versão anterior ignora a nova camada e as áreas permanecem no banco. Se for preciso restaurar também o comportamento visual anterior dos tokens, faça backup e use o SQL local de `supabase/rollbacks/20261210123000_linked_token_down_state.sql` para preparar uma migração compensatória versionada, com revisão e autorização específicas. Ela restaura os resolvedores anteriores e remove apenas a coluna derivada de queda. O histórico aplicado e as áreas ficam disponíveis para uma retomada.
+
+```powershell
+npx vercel rollback dpl_ADC4tTwVQqwGyaMCgUbprQByciQf --scope marcrisfilhos-projects
+```

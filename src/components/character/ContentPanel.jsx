@@ -1,3 +1,4 @@
+import useSessionSheetWriter from './useSessionSheetWriter.js'
 import { useCallback,useEffect,useId,useMemo,useRef,useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft,ChevronDown,Link2,Plus,RotateCcw,Settings2,Trash2,X } from 'lucide-react'
@@ -56,21 +57,18 @@ function ItemLinks({data,models,update,onClose}) {
  </dialog>
 }
 
-function InstanceEditor({row,client,editable,onSave,onRemove,busy,models,kind,sheet,rows,ritual,attack,onEquipment,ritualRoll}) {
- const [data,setData]=useState(row.data),[dirty,setDirty]=useState(false),[saveError,setSaveError]=useState(''),[resave,setResave]=useState(0)
+function InstanceEditor({row,client,editable,saveInstance,onCommitted,onRemove,refresh,busy,models,kind,sheet,rows,ritual,attack,onEquipment,ritualRoll}) {
+ const [writer,view]=useSessionSheetWriter(['content_instances',row.id],{
+  row,draft:row.data,adapt:saved=>saved.data,save:saveInstance,
+  prepare:data=>{
+   if(!validateDocument('instance',data))throw new Error('Dados inválidos. Rascunho do item preservado.')
+   return {data}
+  },
+ })
+ const {draft:data,dirty,error:saveError,conflict}=view
  const [linksOpen,setLinksOpen]=useState(false)
- const version=useRef(0),saving=useRef(false),saveRef=useRef(onSave)
- saveRef.current=onSave
- useEffect(()=>{if(saving.current||dirty)return;setData(row.data);setSaveError('')},[row])
- useEffect(()=>{if(!dirty)return;const warn=e=>{e.preventDefault();e.returnValue=''};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn)},[dirty])
- useEffect(()=>{if(!dirty||busy||saving.current||saveError)return
-  const timer=setTimeout(async()=>{if(saving.current)return;saving.current=true;const serial=version.current
-   try{const ok=await saveRef.current(row,data);if(ok&&serial===version.current)setDirty(false);else if(!ok)setSaveError('Não foi possível salvar o item. Tente novamente.')}
-   catch(cause){setSaveError(cause.message)}finally{saving.current=false;if(serial!==version.current)setResave(value=>value+1)}
-  },450)
-  return()=>clearTimeout(timer)
- },[data,dirty,busy,saveError,row,resave])
- const update=patch=>{version.current++;setSaveError('');setData(d=>({...d,...patch}));setDirty(true)}
+ useEffect(()=>{if(view.base.revision>row.revision)onCommitted(view.base)},[view.base,row.revision,onCommitted])
+ const update=patch=>writer.edit(draft=>Object.assign(draft,patch))
  const content=data.snapshot
  const catalogItem=(()=>{try{return ['weapon','equipment','item'].includes(content.type)?JSON.parse(content.mechanics.extensions?.catalog_json??'null'):null}catch{return null}})()
  const item=kind==='inventory'?inventoryItemSummary({...row,data},sheet,rows,attack):null
@@ -99,9 +97,9 @@ function InstanceEditor({row,client,editable,onSave,onRemove,busy,models,kind,sh
   {content.mechanics.properties?.prerequisites_text&&<p>Pré-requisitos: {content.mechanics.properties.prerequisites_text}</p>}
   {(content.mechanics.prerequisites?.length??0)>0&&<details><summary>Pré-requisitos estruturados</summary><pre>{JSON.stringify(content.mechanics.prerequisites,null,2)}</pre></details>}
   <fieldset disabled={!editable}>{content.origin?.id?.startsWith('manual-catalog-')&&<><TextField label="Nome nesta ficha" maxLength={120} value={content.name} onChange={value=>update({snapshot:{...content,name:value}})}/><TextField multiline label="Descrição nesta ficha" maxLength={10000} value={content.description} onChange={value=>update({snapshot:{...content,description:value}})}/></>}<div className="sheet-pair"><NumberField label="Quantidade" min={0} max={1000000} step={1} value={data.quantity} onChange={v=>update({quantity:v})}/><CheckField label="Equipado" value={data.equipped} onChange={v=>update({equipped:v})}/></div><TextField label="Estado" maxLength={2000} value={data.state.description} onChange={v=>update({state:{...data.state,description:v}})}/><TextField multiline label="Observações da instância" value={data.notes} onChange={v=>update({notes:v})}/>
-   {editable&&<div className="btn-row">{canManageLinks&&<button type="button" className="btn btn-outline" onClick={()=>setLinksOpen(true)}><Link2 size={14}/> Vínculos</button>}{saveError&&<button type="button" className="btn btn-outline" onClick={()=>setSaveError('')}>Tentar novamente</button>}<button type="button" className="btn btn-outline" disabled={!dirty} onClick={()=>{setData(row.data);setDirty(false);setSaveError('')}}>Descartar alterações</button><button type="button" className="icon-action" title={`Remover ${content.name}`} aria-label={`Remover ${content.name}`} onClick={()=>onRemove(row)}><Trash2 size={16}/></button></div>}
+   {editable&&<div className="btn-row">{canManageLinks&&<button type="button" className="btn btn-outline" onClick={()=>setLinksOpen(true)}><Link2 size={14}/> Vínculos</button>}{saveError&&<button type="button" className="btn btn-outline" disabled={conflict} onClick={()=>writer.retry()}>Tentar novamente</button>}<button type="button" className="btn btn-outline" disabled={!dirty||view.busy} onClick={()=>{writer.discard();if(conflict)void refresh()}}>Descartar alterações</button><button type="button" className="icon-action" title={`Remover ${content.name}`} aria-label={`Remover ${content.name}`} disabled={writer.pending} onClick={()=>onRemove(view.base)}><Trash2 size={16}/></button></div>}
   </fieldset>
-  {dirty&&<p className="hint" role="status">{saveError?saveError:'Salvando item…'}</p>}
+  {saveError&&<p className="notice notice-error" role="alert">{saveError}</p>}
   {[['modifications','Modificações'],['curses','Maldições']].filter(([key])=>data[key].filter(customOnly).length>0).map(([k,label])=><p className="hint" key={k}>{label}: {data[k].filter(customOnly).map(c=>c.name).join(', ')}</p>)}
 
   {effects.length>0&&<details><summary>Efeitos ({effects.length})</summary>{effects.map((source,i)=><div className="sheet-entry" key={`${source.instanceId}:${source.effect.id}:${i}`}><p className="hint">{source.name} · {source.effect.target.kind}:{source.effect.target.key} · {source.effect.operation} {source.effect.value??'dados'} · {source.active?'ativo':'inativo'}{source.remaining!=null?` · ${source.remaining} restantes`:''}</p>{editable&&<div className="btn-row"><button type="button" className="btn btn-outline" disabled={busy||source.ended||source.remaining===0} onClick={()=>control(source,'active')}>{source.active?'Desativar':'Ativar'}</button>{['round','turn'].includes(source.effect.duration.unit)&&<button type="button" className="btn btn-outline" disabled={busy||source.ended||source.remaining===0||!Number.isInteger(source.remaining??source.effect.duration.amount)} onClick={()=>control(source,'remaining')}>Avançar duração</button>}<button type="button" className="btn btn-outline" disabled={busy||source.ended} onClick={()=>control(source,'ended')}>Encerrar</button></div>}</div>)}</details>}
@@ -113,7 +111,7 @@ function InstanceEditor({row,client,editable,onSave,onRemove,busy,models,kind,sh
   {linksOpen&&editable&&<ItemLinks data={data} models={linkModels} update={update} onClose={()=>setLinksOpen(false)}/>}
  </>
 }
-export default function ContentPanel({client,target,campaignId,kind,active,rules,sheet,calculationKey=sheet,change,editable,onChanged,beforeWrite,onEquipment,sharedInstances,onRitualRoll,ritualRolling,ritualVisibility}) {
+export default function ContentPanel({client,target,campaignId,kind,active,rules,sheet,calculationKey=sheet,change,editable,onChanged,beforeWrite,onEquipment,saveInstance,acceptInstance,sharedInstances,onRitualRoll,ritualRolling,ritualVisibility}) {
  const [rows,setRows]=useState([]),[models,setModels]=useState([]),[abilities,setAbilities]=useState([]),[origins,setOrigins]=useState([]),[rituals,setRituals]=useState([]),[catalogError,setCatalogError]=useState(''),[view,setView]=useState('mine'),[busy,setBusy]=useState(false),[error,setError]=useState(''),[modelId,setModelId]=useState(''),[uncertain,setUncertain]=useState(false),[loading,setLoading]=useState(true)
  const itemCatalog=useQuery({...catalogQuery(client,currentQueryIdentity(),'official_items'),
   enabled:active&&kind==='inventory'&&view==='catalog',refetchOnReconnect:false})
@@ -239,10 +237,7 @@ export default function ContentPanel({client,target,campaignId,kind,active,rules
   {ritualCards&&!loading&&visible.length>0&&<RitualFilters filters={ritualFilters} onChange={(key,value)=>setRitualFilters(current=>({...current,[key]:value}))} label="Buscar nos meus rituais" includeReality count={matchedRituals.size}/>}
   {matchedRituals?.size===0&&visible.length>0&&<p className="hint">Nenhum ritual encontrado.</p>}
   <div className={ritualCards?'ritual-card-list':'sheet-content-list'}>
-  {visible.map(row=><div key={row.id} hidden={Boolean(matchedRituals&&!matchedRituals.has(row.id))}><InstanceEditor row={row} client={client} editable={editable} busy={busy} models={models} kind={kind} onEquipment={onEquipment} attack={attacks?.get(row.id)} sheet={sheet} rows={rows} ritual={ritualCards?.get(row.id)} ritualRoll={ritualRoll} onSave={(r,data)=>{
-   if(!validateDocument('instance',data)){setError('Dados inválidos. Rascunho do item preservado.');return false}
-   return run(async()=>{const saved=await createCharacterRepository(client).save('content_instances',r,{data});setRows(rows=>rows.map(row=>row.id===saved.id?saved:row))})
-  }} onRemove={r=>{if(window.confirm('Remover esta instância? O modelo original será preservado.'))run(async()=>{await createCharacterRepository(client).remove('content_instances',r);setRows(rows=>rows.filter(row=>row.id!==r.id))})}}/></div>)}
+  {visible.map(row=><div key={row.id} hidden={Boolean(matchedRituals&&!matchedRituals.has(row.id))}><InstanceEditor row={row} client={client} editable={editable} busy={busy} models={models} kind={kind} onEquipment={onEquipment} attack={attacks?.get(row.id)} sheet={sheet} rows={rows} ritual={ritualCards?.get(row.id)} ritualRoll={ritualRoll} saveInstance={saveInstance} onCommitted={saved=>{setRows(entries=>entries.map(item=>item.id===saved.id&&item.revision<saved.revision?saved:item));acceptInstance(saved)}} refresh={()=>load(true)} onRemove={r=>{if(window.confirm('Remover esta instância? O modelo original será preservado.'))run(async()=>{await createCharacterRepository(client).remove('content_instances',r);setRows(rows=>rows.filter(row=>row.id!==r.id))})}}/></div>)}
   </div>
   </>}
  </section>

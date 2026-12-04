@@ -10,50 +10,47 @@ import {uploadCharacterToken,uploadPortrait} from '../../lib/portrait-storage'
 import {beginRollTrace} from '../../lib/roll-latency.js'
 import {ATTRIBUTES} from '../../domain/rules/registry.js'
 import {CREATURE_ATTRIBUTES,CREATURE_RESISTANCES,CREATURE_TESTS,creatureDocument,creatureTestExpression,validateCreature} from '../../domain/rules/creature-sheet'
+import {createCharacterRepository} from '../../lib/character-repository.js'
+import useSessionSheetWriter from '../character/useSessionSheetWriter.js'
 import CreatureInstanceResources from './CreatureInstanceResources'
 import './creature-sheet.css'
 
-const result=async query=>{const {data,error}=await query;if(error)throw error;return data}
 const numberValue=value=>value===''?null:Number(value)
 const numberInput=(value,change,min=0,disabled=false)=><input type="number" min={min} max="1000000" disabled={disabled} className="form-control" value={value??''} onChange={event=>change(numberValue(event.target.value))}/>
 const textInput=(value,change)=><input className="form-control" value={value??''} onChange={event=>change(event.target.value)}/>
 
 export default function CreatureSheet({row,client,editable,campaignId,embedded,encounterInstance,onSaveInstance}){
- const {user}=useAuth(),[doc,setDoc]=useState(()=>creatureDocument(row)),[tab,setTab]=useState('status'),[edit,setEdit]=useState(false)
- const [status,setStatus]=useState('salvo'),[error,setError]=useState(''),[rollNotice,setRollNotice]=useState(null),[images,setImages]=useState({})
+ const {user}=useAuth(),[tab,setTab]=useState('status'),[edit,setEdit]=useState(false)
+ const [error,setError]=useState(''),[rollNotice,setRollNotice]=useState(null),[images,setImages]=useState({})
  const [attributeSecret,setAttributeSecret]=useState(true)
- const rollSequence=useRef(0)
- const base=useRef(row),draft=useRef(doc),version=useRef(0),saving=useRef(false),timer=useRef(null)
+ const rollSequence=useRef(0),table='campaign_characters'
+ const [writer,view]=useSessionSheetWriter([table,row.id],{
+  row,draft:creatureDocument(row),adapt:creatureDocument,delay:650,
+  prepare:(snapshot,prior)=>{
+   validateCreature(snapshot)
+   const source=prior.sheet_data??{},modules=source.modules??{}
+   const sheet_data={...source,modules:{...modules,creature_v1:snapshot,token_state_v1:{...modules.token_state_v1,normal_asset_id:snapshot.tokenId??null}}}
+   return {name:snapshot.name.trim(),sheet_data}
+  },
+  save:(prior,payload)=>createCharacterRepository(client).save(table,prior,payload),
+ })
+ const doc=view.draft
  useEffect(()=>{let active=true;const ids=[doc.portraitId,doc.tokenId].filter(Boolean)
   assetsById(client,user.id,ids).then(found=>{if(active)setImages(found)}).catch(cause=>{if(active)setError(cause.message)})
   return()=>{active=false}
  },[client,user.id,doc.portraitId,doc.tokenId])
- function change(updater){const next=structuredClone(draft.current);updater(next);draft.current=next;setDoc(next);version.current++;setStatus('salvando');setError('')}
- async function persist(){if(saving.current||!version.current)return;saving.current=true
-  const snapshot=structuredClone(draft.current),savedVersion=version.current
-  try{validateCreature(snapshot)
-   const source=base.current.sheet_data??{},modules=source.modules??{}
-   const sheet_data={...source,modules:{...modules,creature_v1:snapshot,token_state_v1:{...modules.token_state_v1,normal_asset_id:snapshot.tokenId??null}}}
-   const saved=await result(client.from('campaign_characters').update({name:snapshot.name.trim(),sheet_data}).eq('id',row.id).eq('campaign_id',campaignId).eq('revision',base.current.revision).select('*').maybeSingle())
-   if(!saved)throw Error('A ficha foi alterada em outra sessão. Recarregue antes de tentar novamente.')
-   base.current=saved
-   if(version.current===savedVersion)setStatus('salvo')
-  }catch(cause){setStatus('erro');setError(cause.message)}finally{saving.current=false;if(version.current!==savedVersion&&status!=='erro')queueMicrotask(()=>void persist())}
- }
- useEffect(()=>{if(status!=='salvando')return;clearTimeout(timer.current);timer.current=setTimeout(()=>void persist(),650);return()=>clearTimeout(timer.current)},[doc,status])
- useEffect(()=>{const before=event=>{if(status==='salvando'||status==='erro'){event.preventDefault();event.returnValue=''}};window.addEventListener('beforeunload',before);return()=>window.removeEventListener('beforeunload',before)},[status])
- useEffect(()=>{const guard=event=>{if(status==='salvo')return;const link=event.target.closest?.('a[href]');if(link&&new URL(link.href).origin===location.origin&&!window.confirm('A ficha ainda tem alterações pendentes. Sair e manter o rascunho apenas nesta tela?')){event.preventDefault();event.stopPropagation()}};document.addEventListener('click',guard,true);return()=>document.removeEventListener('click',guard,true)},[status])
+ function change(updater){writer.edit(updater);setError('')}
  async function upload(kind,prepared){if(!editable)return
   try{const asset=kind==='portrait'?await uploadPortrait(client,{campaign_character_id:row.id},prepared):await uploadCharacterToken(client,{campaign_character_id:row.id},prepared)
    setImages(old=>({...old,[asset.id]:asset}));change(next=>{next[kind==='portrait'?'portraitId':'tokenId']=asset.id})
-  }catch(cause){setError(cause.message);setStatus('erro')}
+  }catch(cause){setError(cause.message)}
  }
  function showRoll(event){setRollNotice({...event,sequence:++rollSequence.current,shownAt:Date.now()})}
  async function throwDice(label,request){const commandId=crypto.randomUUID(),trace=beginRollTrace(commandId);flushSync(()=>{setError('');showRoll({pending:true,name:label})});trace.visual()
   try{
-   if(saving.current||version.current&&status!=='salvo')throw Error('Aguarde o salvamento da ficha antes de rolar.')
+   await writer.flush()
    trace.request()
-   const {data,error:rpcError,response}=await client.functions.invoke('dice-roll',{body:{command_id:commandId,campaign_id:campaignId,visibility:'master',...request,...(request.campaign_character_id?{expected_revision:Number(base.current.revision)}:{})}})
+   const {data,error:rpcError,response}=await client.functions.invoke('dice-roll',{body:{command_id:commandId,campaign_id:campaignId,visibility:'master',...request,...(request.campaign_character_id?{expected_revision:Number(writer.base.revision)}:{})}})
    trace.confirmed(response)
    if(rpcError)throw rpcError
    if(!data?.result)throw Error('Rolagem não confirmada. Consulte o histórico antes de tentar novamente.')
@@ -69,8 +66,8 @@ export default function CreatureSheet({row,client,editable,campaignId,embedded,e
  const numeric=(label,value,onChange,min=0,disabled=false)=><label>{label}{numberInput(value,onChange,min,disabled)}</label>
  const testFields=(name,test,onChange)=><div className="creature-test" key={name}><strong>{name}</strong><div className="creature-test-fields">{numeric('Dados fixos',test?.dice??null,v=>onChange('dice',v),1,Boolean(test?.attribute))}{numeric('Faces',test?.sides??20,v=>onChange('sides',v),2)}{numeric('Bônus',test?.bonus??0,v=>onChange('bonus',v),-1000000)}{numeric('Modificador',test?.modifier??0,v=>onChange('modifier',v),-1000000)}<label>Atributo dos dados<select className="form-select" value={test?.attribute??''} onChange={event=>onChange('attribute',event.target.value)}><option value="">Dados fixos</option>{CREATURE_ATTRIBUTES.map(key=><option key={key} value={key}>{key.toUpperCase()}</option>)}</select></label>{numeric('Dados extras',test?.extraDice??0,v=>onChange('extraDice',v),0,!test?.attribute)}</div><small>{(()=>{try{return creatureTestExpression(test,doc.attributes)+' · melhor dado'}catch{return 'Configure os dados para rolar'}})()}</small></div>
  const legacy=!row.sheet_data?.modules?.creature_v1
- return <div className="creature-sheet">{!embedded&&<Link className="back-link" to={`/campanhas/${campaignId}`}>← Voltar à campanha</Link>}<header className="creature-heading"><div><span className="eyebrow">{encounterInstance?'AMEAÇA · COMBATE':'AMEAÇA · CAMPANHA'}</span><h1>{encounterInstance?.name??doc.name}</h1>{!encounterInstance&&<small role="status" className={status==='salvando'?'status-saving':status==='erro'?'status-error':undefined}>{status==='erro'?'Erro ao salvar':status==='salvando'?'Salvando…':'Salvo'}{status==='erro'&&<button className="btn btn-outline" onClick={()=>{setStatus('salvando');void persist()}}>Tentar novamente</button>}</small>}</div>{editable&&<button className="btn btn-outline" onClick={()=>setEdit(value=>!value)}>{edit?'Fechar editor':'Editar ficha'}</button>}</header>
- {error&&<p className="notice notice-error" role="alert">{error}</p>}{legacy&&<p className="notice">Ficha anterior preservada. Configure os dados da ameaça ao editar; nenhum valor foi preenchido automaticamente.</p>}
+ return <div className="creature-sheet">{!embedded&&<Link className="back-link" to={`/campanhas/${campaignId}`}>← Voltar à campanha</Link>}<header className="creature-heading"><div><span className="eyebrow">{encounterInstance?'AMEAÇA · COMBATE':'AMEAÇA · CAMPANHA'}</span><h1>{encounterInstance?.name??doc.name}</h1></div>{editable&&<button className="btn btn-outline" onClick={()=>setEdit(value=>!value)}>{edit?'Fechar editor':'Editar ficha'}</button>}</header>
+ {(error||view.error)&&<p className="notice notice-error" role="alert">{view.error||error}{view.error&&!view.conflict&&<button type="button" className="btn btn-outline" onClick={()=>writer.retry()}>Tentar novamente</button>}</p>}{legacy&&<p className="notice">Ficha anterior preservada. Configure os dados da ameaça ao editar; nenhum valor foi preenchido automaticamente.</p>}
  <div className="creature-overview"><div className="creature-portrait"><PrivateImage asset={images[doc.portraitId]} mediaScope={'campaign:'+campaignId+':npc:'+row.id} variant="portrait" alt={`Retrato de ${doc.name}`} fallback={<span>Sem retrato</span>}/>{editable&&edit&&<ImageUploadEditor profile="portrait" label="Trocar retrato" onConfirm={prepared=>upload('portrait',prepared)}/>}</div><div><strong>{doc.type||'Tipo pendente'} · {doc.size||'Tamanho pendente'} · VD {doc.vd??'—'}</strong><p>{doc.elements||'Elementos não configurados'}</p>
  {encounterInstance?<CreatureInstanceResources instance={encounterInstance} onSave={onSaveInstance}/>:
  <div className="creature-hp"><span>PV {doc.hp.current??'—'} / {doc.hp.max??'—'}</span>{editable&&[-5,-1,1,5].map(delta=><button type="button" key={delta} onClick={()=>change(next=>{next.hp.current=Math.max(0,(Number(next.hp.current)||0)+delta)})}>{delta>0?'+':''}{delta}</button>)}</div>}</div></div>

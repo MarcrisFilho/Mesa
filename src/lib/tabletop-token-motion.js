@@ -8,6 +8,14 @@ export function tokenTransform(token){
  return {x:Number(token.x),y:Number(token.y),size:Number(token.size),rotation:Number(token.rotation??0),flipped:Boolean(token.flipped)}
 }
 
+export function tabletopTokenAppearance(token,teamMember){
+ const down=Boolean(token.campaign_character_id&&(token.automatic_down??teamMember?.down))
+ return {
+  assetId:(down||teamMember)?token.automatic_image_asset_id??token.image_asset_id:token.image_asset_id??token.automatic_image_asset_id,
+  state:down?'down':token.visual_state,
+ }
+}
+
 export function tokenGesturePatch(gesture,clientX,clientY){
  const {mode,startX,startY,origin,bounds,zoom,base,corner}=gesture
  const dx=clientX-startX,dy=clientY-startY

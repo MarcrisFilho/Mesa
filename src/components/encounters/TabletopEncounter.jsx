@@ -20,15 +20,15 @@ export default function TabletopEncounter({client,scope,campaignId,userId,master
  const [startTarget,setStartTarget]=useState('')
  const startLock=useRef(false)
  const [busy,setBusy]=useState(''),[problem,setProblem]=useState(''),[confirm,setConfirm]=useState(false),[sheet,setSheet]=useState(null)
- const [pendingCreature,setPendingCreature]=useState(null)
+ const [pendingCreatures,setPendingCreatures]=useState(new Map())
  const [pendingStatuses,setPendingStatuses]=useState(new Map()),[cardError,setCardError]=useState('')
  const [pendingIdentities,setPendingIdentities]=useState(new Set())
  const statusLocks=useRef(new Set())
  const openParticipantSheet=useCallback(item=>setSheet(item.id),[])
  const showOrder=()=>{setOrder(true);setFront('order')}
  const visible=encounter?participantCards(encounter,team).map(item=>
-  item.id===pendingCreature?.id||pendingStatuses.has(item.id)?{...item,card:{...item.card,
-   ...(item.id===pendingCreature?.id?pendingCreature.card:{}),
+  pendingCreatures.has(item.id)||pendingStatuses.has(item.id)?{...item,card:{...item.card,
+   ...pendingCreatures.get(item.id),
    ...(pendingStatuses.has(item.id)?{statuses_visible:pendingStatuses.get(item.id)}:{})}}:item):[]
  const openSheet=master&&sheet&&visible.find(item=>item.id===sheet)
  const mediaScope=`campaign:${campaignId}:encounter:${encounter?.id??''}`
@@ -89,17 +89,17 @@ export default function TabletopEncounter({client,scope,campaignId,userId,master
   }catch(cause){setProblem(errorMessage(cause));void refresh()}
   finally{setBusy('')}
  }
- async function saveCreature({revision,current,max,conditions}){
-  setPendingCreature({id:openSheet.id,card:{pv_current:current,pv_max:max,
-   conditions:conditions.map((label,index)=>({id:String(index),label}))}})
+ async function saveCreature(participantId,{revision,current,max,conditions}){
+  setPendingCreatures(previous=>new Map(previous).set(participantId,{pv_current:current,pv_max:max,
+   conditions:conditions.map((label,index)=>({id:String(index),label}))}))
   try{
    const card=await encounterRpc(client,'update_encounter_creature_v2',{
-    p_campaign:campaignId,p_participant:openSheet.id,p_revision:revision,p_current:current,p_max:max,p_conditions:conditions
+    p_campaign:campaignId,p_participant:participantId,p_revision:revision,p_current:current,p_max:max,p_conditions:conditions
    })
    patchCard(card)
    return card.card
   }catch(cause){await refresh();throw cause}
-  finally{setPendingCreature(null)}
+  finally{setPendingCreatures(previous=>{const next=new Map(previous);next.delete(participantId);return next})}
  }
 
  const toggleStatus=useCallback(async participant=>{
@@ -177,7 +177,7 @@ export default function TabletopEncounter({client,scope,campaignId,userId,master
   {encounter&&master&&order&&<EncounterInitiatives mediaScope={mediaScope} key={encounter.id} encounter={encounter} participants={visible} images={images}
    front={front==='order'} onFocus={()=>setFront('order')} onClose={()=>setOrder(false)} onSave={saveInitiatives}/>}
   {openSheet&&<TabletopSheetWindow key={openSheet.id} characterId={openSheet.campaign_character_id} campaignId={campaignId}
-   instance={openSheet.kind==='creature'?openSheet.card:undefined}
+   instance={openSheet.kind==='creature'?{...openSheet.card,participant_id:openSheet.id}:undefined}
    onSaveInstance={saveCreature} onClose={()=>setSheet(null)}/>}
   {encounter&&master&&confirm&&<Modal className="tt-modal encounter-confirm" ariaLabel="Encerrar combate" onClose={()=>{if(!busy)setConfirm(false)}}>
    <h2>Encerrar combate?</h2><p>O encontro “{encounter.title}” ficará disponível para consulta na Central do Mestre.</p>

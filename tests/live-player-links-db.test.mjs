@@ -287,7 +287,12 @@ test('ingresso cria vínculo, edição usa original e remoção preserva ficha',
   const npcSheet={...sheet,resources:{...sheet.resources,pv:{current:0,max:10},sanidade:{current:0,max:10}},modules:{...sheet.modules,token_state_v1:{normal_asset_id:npcNormal.id,down_asset_id:npcDown.id}}}
   await db.query('update public.campaign_characters set sheet_data=$1 where id=$2',[npcSheet,npc.id])
   const npcToken=await one("insert into public.tabletop_tokens(scene_id,campaign_character_id,display_name) values($1,$2,'Figura') returning id",[scene.id,npc.id])
-  assert.equal((await one('select automatic_image_asset_id from public.tabletop_tokens where id=$1',[npcToken.id])).automatic_image_asset_id,npcNormal.id)
+  assert.deepEqual(await one('select automatic_image_asset_id,automatic_down from public.tabletop_tokens where id=$1',[npcToken.id]),
+   {automatic_image_asset_id:npcDown.id,automatic_down:true})
+  npcSheet.resources.pv.current=6
+  await db.query('update public.campaign_characters set sheet_data=$1 where id=$2',[npcSheet,npc.id])
+  assert.deepEqual(await one('select automatic_image_asset_id,automatic_down from public.tabletop_tokens where id=$1',[npcToken.id]),
+   {automatic_image_asset_id:npcNormal.id,automatic_down:false})
   const freeImage=await one("insert into public.media_assets(campaign_id,slot,visibility,mime_type,byte_size) values($1,'token','private','image/png',100) returning id,object_path",[id(10)])
   const sharedImage=await one("insert into public.media_assets(campaign_id,slot,visibility,mime_type,byte_size) values($1,'token','private','image/png',100) returning id",[id(10)])
   const otherImage=await one("insert into public.media_assets(campaign_id,slot,visibility,mime_type,byte_size) values($1,'token','private','image/png',100) returning id",[id(14)])

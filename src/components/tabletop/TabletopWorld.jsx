@@ -1,11 +1,12 @@
 import {memo,useEffect,useRef} from 'react'
 import {ArrowLeftRight,RefreshCw,UserRound} from 'lucide-react'
 import PrivateImage from '../PrivateImage'
+import TabletopFog from './TabletopFog.jsx'
 import {expandedPrivateImagesEnabled,persistentImagesEnabled,revokePersistedSceneMap} from '../../lib/private-image-cache'
 
 const percent=value=>String(Number(value)*100)+'%'
 
-export const TabletopToken=memo(function TabletopToken({token,x,y,size,rotation=0,flipped=false,asset,mediaScope,selected,canMove,tokenBase,pendingBlob,handlers}){
+export const TabletopToken=memo(function TabletopToken({token,x,y,size,rotation=0,flipped=false,asset,visualState,mediaScope,selected,canMove,tokenBase,pendingBlob,handlers}){
  const fallback=token.narrative_npc_id?<UserRound aria-hidden="true"/>:<span>{(token.name_visible?token.display_name:'?').slice(0,1).toUpperCase()}</span>
  const label=token.name_visible?token.display_name:'Token desconhecido'
  const gestureHandlers={
@@ -19,7 +20,7 @@ export const TabletopToken=memo(function TabletopToken({token,x,y,size,rotation=
   <button type="button" className={'tt-token-hit'+(canMove?' movable':'')} {...gestureHandlers}
    onPointerDown={event=>handlers.current.startToken(event,token)}
    onClick={event=>{if(event.detail===0)handlers.current.selectToken(token)}} aria-label={label} title={label}>
-   <span className={'tt-token-art tt-'+token.visual_state}>
+   <span className={'tt-token-art tt-'+(visualState??token.visual_state)}>
     {asset?<PrivateImage asset={asset} mediaScope={mediaScope} variant="token" pendingBlob={pendingBlob} onPreviewLoaded={handlers.current.clearTokenPreview} alt="" loading="eager" fetchPriority={selected?'high':'auto'} draggable={false} onDragStart={event=>event.preventDefault()} fallback={fallback}/>:fallback}
    </span>
   </button>
@@ -59,11 +60,12 @@ const TabletopMap=memo(function TabletopMap({scene,asset,mediaScope,master,pendi
   :<div className="tt-fallback">{scene.name}<small>Mapa ainda não definido</small></div>
 })
 
-export const TabletopWorld=memo(function TabletopWorld({scene,fit,camera,mapAsset,mediaScope='scene:'+scene.id,master,mapPreview,tokenItems,handlers,world}){
+export const TabletopWorld=memo(function TabletopWorld({scene,fit,camera,mapAsset,mediaScope='scene:'+scene.id,master,mapPreview,tokenItems,handlers,world,fog}){
  return <div className="tt-world" ref={world} style={{width:fit?scene.width*fit:0,height:fit?scene.height*fit:0,
   '--tt-inverse-zoom':1/camera.zoom,transform:'translate('+camera.x+'px,'+camera.y+'px) scale('+camera.zoom+')'}}>
   <TabletopMap mediaScope={mediaScope} master={master} scene={scene} asset={mapAsset} pendingBlob={mapPreview?.assetId===scene.map_asset_id?mapPreview.blob:null}
    onPreviewLoaded={handlers.current.clearMapPreview}/>
+  {fog&&<TabletopFog key={scene.id+':'+fog.mode} master={master} {...fog}/>}
   {tokenItems.map(item=><TabletopToken key={item.token.id} {...item} mediaScope={mediaScope} handlers={handlers}/>)}
  </div>
 })

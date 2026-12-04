@@ -1,6 +1,7 @@
 import {QueryClient} from '@tanstack/react-query'
 import {revokePrivateCampaignImages} from './private-image-cache.js'
 import {closeRollHistories,revalidateCampaignRollHistory} from './roll-history.js'
+import {sessionSheetWriters} from './session-sheet-writers.js'
 export {cacheScope} from './cache-identity.js'
 
 export const queryClient=new QueryClient({defaultOptions:{queries:{staleTime:20_000,gcTime:10*60_000,retry:1,refetchOnWindowFocus:false}}})
@@ -20,6 +21,7 @@ let identity=''
 export function setQueryIdentity(next){
  if(identity===next)return
  closeRollHistories(identity)
+ sessionSheetWriters.close(identity)
  identity=next
  queryClient.clear()
 }

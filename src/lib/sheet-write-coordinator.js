@@ -1,5 +1,7 @@
 import { changeCurrent } from '../domain/rules/character-calculations.js'
-const sameSheetContent=(a,b)=>a.name===b.name&&a.concept===b.concept&&a.notes===b.notes&&JSON.stringify(a.sheet_data)===JSON.stringify(b.sheet_data)
+const sameSheetContent=(a,b)=>a.sheet_data&&b.sheet_data
+ ?a.name===b.name&&a.concept===b.concept&&a.notes===b.notes&&sameJson(a.sheet_data,b.sheet_data)
+ :sameJson(a.data,b.data)
 const withoutResourceCurrents=row=>{
  const sheet=structuredClone(row.sheet_data)
  for(const resource of Object.values(sheet.resources??{}))if(resource)delete resource.current
@@ -15,24 +17,28 @@ function sameJson(a,b) {
  return keys.length===Object.keys(b).length&&keys.every(key=>Object.hasOwn(b,key)&&sameJson(a[key],b[key]))
 }
 
-// One writer per open sheet. Field snapshots and resource commands share a queue;
+// One writer per sheet in the authenticated session. Field snapshots and resource commands share a queue;
 // each resource retry keeps its command ID so an uncertain response stays idempotent.
 export class SheetWriteCoordinator {
  constructor({row,draft,prepare,save,load,act,adapt,onChange,onSaved,delay=450}) {
   Object.assign(this,{base:row,draft,prepare,save,load,act,adapt,onChange,onSaved,delay})
   this.dirty=false;this.queue=[];this.busy=false;this.blocked=false;this.conflict=false
   this.error='';this.sequence=0;this.timer=null;this.closed=false;this.pauseCount=0;this.waiters=[]
+  this.external=Promise.resolve();this.externalCount=0;this.refreshNeeded=false
  }
- snapshot() { return {base:this.base,draft:this.draft,dirty:this.dirty,queue:[...this.queue],busy:this.busy,error:this.error,conflict:this.conflict,status:this.error?'error':this.dirty||this.queue.length||this.busy?'saving':'saved'} }
+ get writesPending(){return Boolean(this.dirty||this.queue.length||this.busy)}
+ get pending(){return Boolean(this.writesPending||this.pauseCount||this.externalCount)}
+ snapshot() { return {base:this.base,draft:this.draft,dirty:this.dirty,queue:[...this.queue],busy:this.busy,pending:this.pending,error:this.error,conflict:this.conflict,status:this.error?'error':this.writesPending?'saving':'saved'} }
  emit() {
   if(this.closed)return
   this.onChange(this.snapshot())
   if(this.blocked||this.conflict){for(const waiter of this.waiters.splice(0))waiter.reject(new Error(this.error))}
-  else if(!this.dirty&&!this.queue.length&&!this.busy){for(const waiter of this.waiters.splice(0))waiter.resolve()}
+  else if(!this.writesPending&&!this.refreshNeeded){for(const waiter of this.waiters.splice(0))waiter.resolve()}
  }
  edit(fn,{immediate=false}={}) {
   if(this.closed)return
   const next=structuredClone(this.draft);fn(next)
+  if(sameJson(this.draft,next))return
   this.draft=next;this.dirty=true;this.sequence++
   if(!this.conflict){this.error='';this.blocked=false;this.schedule(immediate?0:this.delay)}
   this.emit()
@@ -57,21 +63,27 @@ export class SheetWriteCoordinator {
  }
  async pump() {
   if(this.closed||this.busy||this.blocked||this.conflict||this.pauseCount)return
-  if(!this.dirty&&!this.queue.length)return
+  if(!this.writesPending&&!this.refreshNeeded)return
   this.busy=true;this.emit()
   try {
-   if(this.dirty) {
+   if(this.refreshNeeded){
+    const latest=await this.load()
+    if(this.closed)return
+    this.refreshNeeded=false
+    if(!this.rebase(latest,{local:true}))return
+   }else if(this.dirty) {
     const snapshot=structuredClone(this.draft),sequence=this.sequence,prior=this.base
     const payload=this.prepare(snapshot,prior)
     const changed=Object.entries(payload).some(([key,value])=>!sameJson(value,prior[key]))
     const saved=changed?await this.save(prior,payload):prior
+    if(this.closed)return
     this.base=saved
     if(changed)this.onSaved?.(saved)
     if(sequence===this.sequence){this.draft=this.adapt(saved);this.dirty=false}
     else {
      // Keep edits made while the request was in flight; the next pass saves them.
-     for(const [key,resource] of Object.entries(saved.sheet_data.resources??{}))
-      if(JSON.stringify(snapshot.sheet_data.resources?.[key])===JSON.stringify(this.draft.sheet_data.resources?.[key]))
+     for(const [key,resource] of Object.entries(saved.sheet_data?.resources??{}))
+      if(this.draft.sheet_data?.resources?.[key]&&sameJson(snapshot.sheet_data?.resources?.[key],this.draft.sheet_data.resources[key]))
        this.draft.sheet_data.resources[key]=structuredClone(resource)
     }
    } else {
@@ -81,11 +93,14 @@ export class SheetWriteCoordinator {
      // A resposta pode ter se perdido após o commit, ou outra sessão pode
      // ter avançado a revisão. O mesmo ID torna o reenvio seguro.
      let latest
+     if(this.closed)return
      try{latest=await this.load()}catch{throw cause}
+     if(this.closed)return
      if(latest.revision<=this.base.revision)throw cause
      if(!this.rebase(latest))throw new Error(this.error)
      result=await this.act(op)
     }
+    if(this.closed)return
     if(!result?.id)throw new Error('Ação não confirmada. Tente novamente com o mesmo comando.')
     const current=this.base.sheet_data.resources?.[op.key]?.current
     const revision=Number(result.resulting_revision)
@@ -95,6 +110,7 @@ export class SheetWriteCoordinator {
      ...this.base,revision,sheet_data:{...this.base.sheet_data,resources:{...this.base.sheet_data.resources,
       [op.key]:{...this.base.sheet_data.resources[op.key],current:Number(result.after_value)}}}
     }:await this.load()
+    if(this.closed)return
     if(!saved)throw new Error('Ação confirmada, mas a ficha não pôde ser recarregada.')
     const prior=this.base
     this.base=saved
@@ -106,27 +122,53 @@ export class SheetWriteCoordinator {
       if(this.draft.sheet_data.resources?.[key])this.draft.sheet_data.resources[key].current=resource.current
     }
     this.queue.shift()
+    this.onSaved?.(saved)
    }
    if(!this.conflict)this.error=''
-  } catch(cause) { this.fail(cause.message??'Não foi possível salvar.',this.conflict||cause.name==='RevisionConflict') }
+  } catch(cause) { if(!this.closed)this.fail(cause.message??'Não foi possível salvar.',this.conflict||cause.name==='RevisionConflict') }
   finally {
    this.busy=false;this.emit()
-   if(!this.blocked&&!this.conflict&&(this.dirty||this.queue.length))this.schedule(0)
+   if(!this.blocked&&!this.conflict&&(this.writesPending||this.refreshNeeded))this.schedule(0)
   }
  }
  fail(message,conflict=false) { this.error=message;this.blocked=true;this.conflict=conflict;this.emit() }
+ requireRefresh() {
+  if(this.closed)return
+  this.refreshNeeded=true;this.schedule(0)
+ }
  retry() { if(this.conflict)return;this.blocked=false;this.error='';this.emit();this.schedule(0) }
  flush() {
   if(this.blocked||this.conflict)return Promise.reject(new Error(this.error))
-  if(!this.dirty&&!this.queue.length&&!this.busy)return Promise.resolve()
+  if(!this.writesPending&&!this.refreshNeeded)return Promise.resolve()
   return new Promise((resolve,reject)=>{this.waiters.push({resolve,reject});this.schedule(0)})
  }
- pause() {this.pauseCount++;return()=>{this.pauseCount=Math.max(0,this.pauseCount-1);if(this.dirty||this.queue.length)this.schedule(0)}}
- rebase(saved) {
+ discard({includeResourceCommands=false}={}) {
+  if(this.busy||this.externalCount||this.pauseCount||this.queue.length&&!includeResourceCommands)return false
+  clearTimeout(this.timer)
+  if(this.dirty)this.draft=this.adapt(this.base)
+  this.queue.length=0
+  this.dirty=false;this.blocked=false;this.conflict=false;this.error=''
+  this.emit();return true
+ }
+ pause() {this.pauseCount++;return()=>{this.pauseCount=Math.max(0,this.pauseCount-1);if(this.writesPending||this.refreshNeeded)this.schedule(0)}}
+ runExternal(work){
+  this.externalCount++
+  const result=this.external.then(async()=>{
+   if(this.closed)throw new Error('Sessão da ficha encerrada.')
+   await this.flush()
+   if(this.closed)throw new Error('Sessão da ficha encerrada.')
+   const release=this.pause()
+   try{return await work()}finally{release()}
+  }).finally(()=>{this.externalCount--;this.emit()})
+  this.external=result.catch(()=>{})
+  return result
+ }
+ rebase(saved,{local=false}={}) {
+  if(this.closed)return false
   if(saved.revision<=this.base.revision)return true
   if(!sameSheetContent(saved,this.base)) {
-   if(this.dirty||this.queue.length||this.busy){
-    if(!resourceOnlyChange(saved,this.base)||Object.keys(saved.sheet_data.resources??{}).some(key=>
+   if(this.dirty||this.queue.length||this.busy&&!local){
+    if(!this.draft.sheet_data||!saved.sheet_data||!this.base.sheet_data||!resourceOnlyChange(saved,this.base)||Object.keys(saved.sheet_data.resources??{}).some(key=>
      this.draft.sheet_data.resources?.[key]?.current!==this.base.sheet_data.resources?.[key]?.current)){
      this.fail('A ficha mudou em outra sessão. Exporte o rascunho e recarregue para comparar.',true);return false
     }

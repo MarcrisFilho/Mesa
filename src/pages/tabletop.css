@@ -28,6 +28,30 @@
 .tt-viewport:active{cursor:grabbing}
 .tt-world{position:relative;box-shadow:0 12px 45px #000a;border:1px solid #65606a;transform-origin:center;touch-action:none;background:#24242a;flex:none}
 .tt-map{width:100%;height:100%;object-fit:contain;position:absolute;inset:0;pointer-events:none;user-select:none}
+.tt-fog-mask,.tt-fog-editor{position:absolute;inset:0}
+.tt-fog-mask{z-index:1;pointer-events:none;overflow:hidden}
+.tt-fog-mask.pending,.tt-fog-mask>div{background:#000}
+.tt-fog-mask>div,.tt-fog-outline,.tt-fog-handle{position:absolute}
+.tt-fog-master>div{background:#0008}
+.tt-fog-editor{z-index:4;touch-action:none}
+.tt-fog-draw{cursor:crosshair}
+.tt-fog-outline{border:max(1px,calc(1px * var(--tt-inverse-zoom))) solid #e8ddcfa3}
+.tt-fog-outline.revealed{border-style:dashed}
+.tt-fog-outline.selected{border-color:#ffdf9b;z-index:1}
+.tt-fog-edit .tt-fog-outline{cursor:move}
+.tt-fog-handle{width:calc(22px * var(--tt-inverse-zoom));height:calc(22px * var(--tt-inverse-zoom));transform:translate(-50%,-50%);display:grid;place-items:center}
+.tt-fog-handle::after{content:"";width:35%;height:35%;background:#ffdf9b;border:1px solid #302319}
+.tt-fog-handle.n,.tt-fog-handle.ne,.tt-fog-handle.nw{top:0}
+.tt-fog-handle.s,.tt-fog-handle.se,.tt-fog-handle.sw{top:100%}
+.tt-fog-handle.e,.tt-fog-handle.se,.tt-fog-handle.ne{left:100%}
+.tt-fog-handle.w,.tt-fog-handle.sw,.tt-fog-handle.nw{left:0}
+.tt-fog-handle.n,.tt-fog-handle.s{left:50%;cursor:ns-resize}
+.tt-fog-handle.e,.tt-fog-handle.w{top:50%;cursor:ew-resize}
+.tt-fog-handle.ne,.tt-fog-handle.sw{cursor:nesw-resize}
+.tt-fog-handle.nw,.tt-fog-handle.se{cursor:nwse-resize}
+.tt-fog-tools{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.75rem}
+.tt-fog-tools .hint{width:100%;margin-block:.2rem}
+.tt-fog-tools button[aria-pressed="true"],.tt-tool-list button[aria-pressed="true"]{border-color:#ffdf9b;color:#ffdf9b}
 .tt-fallback{position:absolute;inset:0;display:grid;place-content:center;text-align:center;font-size:2rem;color:#c4b9b0;background:linear-gradient(125deg,#26232a,#15161b)}
 .tt-fallback small{font-size:.9rem}
 .tt-empty{color:#b8b6bd;text-align:center;padding:24px}

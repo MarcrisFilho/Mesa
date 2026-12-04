@@ -6,14 +6,17 @@ import TestRenderer,{act} from 'react-test-renderer'
 import {createServer} from 'vite'
 
 const storageFixture='mesa-test:storage'
+const modalFixture='mesa-test:modal'
 const vite=await createServer({server:{middlewareMode:true},appType:'custom',optimizeDeps:{noDiscovery:true},
  envPrefix:'MESA_TEST_',plugins:[{
   name:'mesa-fixture-storage',
   enforce:'pre',
-  resolveId(id){
+  resolveId(id,importer){
+   if(id==='../UI'&&importer?.endsWith('/TabletopSheetWindow.jsx'))return '\0'+modalFixture
    if(id===storageFixture||/(?:^|\/)lib\/supabase(?:\.js)?$/.test(id))return '\0'+storageFixture
   },
   load(id){
+   if(id==='\0'+modalFixture)return 'export const Modal=()=>null, Spinner=()=>null'
    if(id!=='\0'+storageFixture)return
    return `
     export const calls=[]
@@ -65,7 +68,7 @@ test('Meu personagem agrupa ações e variações; Caído fica separado',()=>{
  assert.doesNotMatch(down,/aria-pressed="true"[^>]*>Exploração/)
 })
 
-test('lista de cenas pede só a capa e mudanças mecânicas reutilizam o mapa aberto',async()=>{
+test('lista de cenas pede só a capa e mudanças mecânicas ou de ocultação reutilizam o mapa aberto',async()=>{
  const [{TabletopWorld},{SceneList},{AuthContext},cache,{calls}]=await Promise.all([
   vite.ssrLoadModule('/src/components/tabletop/TabletopWorld.jsx'),
   vite.ssrLoadModule('/src/components/tabletop/SceneCards.jsx'),
@@ -81,12 +84,15 @@ test('lista de cenas pede só a capa e mudanças mecânicas reutilizam o mapa ab
  const auth={user:{id:'fixture-master'},account:{active:true,role:'master'}}
  const handlers={current:{}}
  const world={current:null}
- const render=hp=>createElement(AuthContext.Provider,{value:auth},createElement(Fragment,null,
+ const render=(hp,fog)=>createElement(AuthContext.Provider,{value:auth},createElement(Fragment,null,
   createElement('output',null,hp),
   createElement(SceneList,{scenes:[live,inactive],sceneId:live.id,
    assets:{[map.id]:map,[unused.id]:unused,[cover.id]:cover},campaignId:'fixture'}),
   createElement(TabletopWorld,{scene:{...live},mapAsset:map,camera:{x:0,y:0,zoom:1},fit:1,
-   mediaScope:'campaign:fixture:scene:active',handlers,world,tokenItems:[]})
+   mediaScope:'campaign:fixture:scene:active',handlers,world,fog,tokenItems:[{
+    token:{id:'npc',display_name:'NPC',name_visible:true,visibility:'campaign',visual_state:'normal'},
+    x:.2,y:.2,size:1,tokenBase:30,
+   }]})
  ))
  const previousAct=globalThis.IS_REACT_ACT_ENVIRONMENT
  globalThis.IS_REACT_ACT_ENVIRONMENT=true
@@ -105,6 +111,15 @@ test('lista de cenas pede só a capa e mudanças mecânicas reutilizam o mapa ab
   const downloads=cache.privateImageMemoryStats().downloads
   assert.equal(downloads,1)
   for(const hp of [19,18,17])await act(async()=>{renderer.update(render(hp))})
+  const area={x:0,y:0,width:.6,height:.6,hidden:true}
+  const fog={areas:{room:area},loaded:true}
+  const layered=markup(TabletopWorld,{scene:{...live,map_asset_id:null},camera:{x:0,y:0,zoom:1},handlers,world,fog,tokenItems:[{
+   token:{id:'npc',display_name:'NPC',name_visible:true,visual_state:'normal'},x:.2,y:.2,tokenBase:30,
+  }]})
+  assert.ok(layered.indexOf('tt-fog-mask')<layered.indexOf('class="tt-token"'))
+  assert.doesNotMatch(layered,/tt-fog-editor/)
+  await act(async()=>{renderer.update(render(17,fog))})
+  await act(async()=>{renderer.update(render(17,{...fog,areas:{room:{...area,hidden:false}}}))})
   assert.deepEqual(calls,initialCalls)
   assert.equal(cache.privateImageMemoryStats().downloads,downloads)
   assert.equal(renderer.root.findAllByType('img').find(image=>image.props.className==='tt-map')?.props.src,initialMap)
@@ -113,6 +128,42 @@ test('lista de cenas pede só a capa e mudanças mecânicas reutilizam o mapa ab
   cache.setPrivateImageScope('')
   globalThis.IS_REACT_ACT_ENVIRONMENT=previousAct
  }
+})
+
+test('prévia do arraste escreve uma vez no fim, e cancelar não escreve',async()=>{
+ const {default:TabletopFog}=await vite.ssrLoadModule('/src/components/tabletop/TabletopFog.jsx')
+ const previous=globalThis.IS_REACT_ACT_ENVIRONMENT
+ globalThis.IS_REACT_ACT_ENVIRONMENT=true
+ const writes=[],props={areas:{},master:true,mode:'draw',revision:3,onSelect(){},onSave(...args){writes.push(args)}}
+ const currentTarget={getBoundingClientRect:()=>({left:20,top:30,width:200,height:100}),setPointerCapture(){}}
+ const event=(type,clientX,clientY)=>({type,clientX,clientY,currentTarget,target:{dataset:{}},button:0,isPrimary:true,pointerId:1,stopPropagation(){},preventDefault(){}})
+ let renderer
+ try{
+  await act(async()=>{renderer=TestRenderer.create(createElement(TabletopFog,props))})
+  const editor=renderer.root.findByProps({'aria-label':'Editor de ocultação'})
+  await act(async()=>{editor.props.onPointerDown(event('pointerdown',40,50))})
+  for(const x of [60,70,80])await act(async()=>{editor.props.onPointerMove(event('pointermove',x,80))})
+  assert.equal(writes.length,0)
+  assert.ok(renderer.root.findAll(node=>node.props.className==='tt-fog-outline').length)
+  await act(async()=>{editor.props.onPointerUp(event('pointerup',80,80))})
+  assert.deepEqual(writes.map(([,area,revision])=>[area,revision]),[[{x:.1,y:.2,width:.2,height:.3,hidden:true},3]])
+  await act(async()=>{editor.props.onPointerDown(event('pointerdown',40,50));editor.props.onPointerCancel(event('pointercancel',80,80))})
+  assert.equal(writes.length,1)
+ }finally{
+  if(renderer)await act(async()=>{renderer.unmount()})
+  globalThis.IS_REACT_ACT_ENVIRONMENT=previous
+ }
+})
+
+test('voltar da ficha flutuante, fechar pelo botão ou dispensar o modal não pede confirmação',async()=>{
+ const {default:TabletopSheetWindow}=await vite.ssrLoadModule('/src/components/tabletop/TabletopSheetWindow.jsx')
+ let closed=0
+ const modal=TabletopSheetWindow({characterId:'npc',campaignId:'campaign',onClose:()=>closed++})
+ const [bar,body]=modal.props.children.props.children
+ modal.props.onClose()
+ bar.props.children[1].props.onClick()
+ body.props.children.props.children.props.onClose()
+ assert.equal(closed,3)
 })
 
 test.after(async()=>{await vite.close()})
