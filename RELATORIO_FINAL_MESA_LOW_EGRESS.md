@@ -264,7 +264,7 @@ A ordenação é dada pelos timestamps e pela dependência da Edge nova em `load
 
 ## 25. Publicação futura e homologação manual
 
-**Estado em 04/12/2026.** O frontend baseado em `15b3044` está em produção com a Fase C ativa. A homologação aprovou desktop, celular, atualização de versão e revogação de acesso. A origem temporária do Preview da Fase C foi removida. As 42 entradas do histórico remoto foram reconciliadas na publicação anterior. `game-action` v11 e `dice-roll` v16 permanecem ativas. O deploy de `15b3044` com a persistência desligada está disponível para rollback. [Ativação da Fase C](#34-ativação-definitiva-da-fase-c) · [Deploy de produção](https://vercel.com/marcrisfilhos-projects/mesa/J2TTnqP1Swy7HtfUV6Xq3ETbrdvB)
+**Estado em 04/12/2026.** O frontend `323db68` está em produção com as duas flags de persistência ativas. A Fase C2 passou pelos testes automatizados e foi publicada por autorização explícita com a homologação manual adicional pendente. A origem temporária do Preview foi removida. O deploy anterior, com persistência restrita à Fase C, continua disponível para rollback. [Publicação da Fase C2](#37-publicação-da-fase-c2) · [Deploy de produção](https://vercel.com/marcrisfilhos-projects/mesa/ADC4tTwVQqwGyaMCgUbprQByciQf)
 
 Os comandos seguintes são para uma janela autorizada. Use PowerShell com a CLI Supabase que aceita `--remote=<ref>` e a CLI Vercel autenticadas. `MESA_SUPABASE_REF` é a referência do projeto da etapa em execução. Defina-a primeiro para um Supabase isolado com dados de homologação autorizados, quando disponível no plano atual. Confira a URL pública Supabase das configurações de build de Preview da Vercel. Para produção, troque explicitamente a referência e confira as configurações de Production. Se houver somente o backend oficial, começar com checklist local e usar o backend oficial para o candidato exige aprovação da alteração das duas migrations e da Edge. Não usar o projeto oficial como laboratório por conveniência.
 
@@ -602,3 +602,55 @@ O `npm test` terminou com **400 aprovados, zero falhas e zero ignorados**. A su�
 - Pontos de consumo em `CharacterPortrait.jsx`, `TokenPanel.jsx`, `ContentImage.jsx`, `ContentPanel.jsx`, `CreationImage.jsx` e `NarrativeNpcPanel.jsx`.
 - Flag em `.env.example`, regressões em `tests/private-image-persistence.test.mjs` e benchmark em `scripts/bench-private-images-c2.mjs`.
 - Atualizações em `RELATORIO_FINAL_MESA_LOW_EGRESS.md`, `RELATORIO_EGRESS_MESA_V2.md` e nos documentos `MESA_LOW_EGRESS.md`, `NETWORK_BUDGETS.md` e `OPTIMIZATION_CHECKLIST.md`.
+
+## 36. Preview de homologação da Fase C2
+
+Em 04/12/2026, o candidato local `323db680ccf5d5ba1def22869862f5f6982ae99e` foi empacotado a partir de `mesa-c2-base` (`731022c`). Os 17 arquivos de código, teste e benchmark do candidato conferiram com a cópia da suíte de 400 testes. As **32 regras MESA LOW EGRESS** foram comparadas linha a linha. A Vercel concluiu o build do Preview com `VITE_PERSIST_PRIVATE_IMAGES=true` e `VITE_PERSIST_PRIVATE_IMAGES_C2=true`. O domínio oficial permaneceu no deploy estável de Fase C `dpl_J2TTnqP1Swy7HtfUV6Xq3ETbrdvB` e respondeu 200 com seu bundle original. O candidato segue na branch local `codex/mesa-c2-preview`. [Preview protegido](https://mesa-926aoiwf7-marcrisfilhos-projects.vercel.app/) · [Build](https://vercel.com/marcrisfilhos-projects/mesa/Dz573DZ3YtktuZXhthAf54WDczci) · [Deploy estável](https://vercel.com/marcrisfilhos-projects/mesa/J2TTnqP1Swy7HtfUV6Xq3ETbrdvB)
+
+Somente a origem exata `https://mesa-926aoiwf7-marcrisfilhos-projects.vercel.app` foi adicionada à lista anterior de `ALLOWED_ORIGINS`. A Vercel exigiu autenticação para abrir o Preview. `private-auth`, `game-action` e `dice-roll` retornaram 204 para as origens exatas de produção e do Preview novo, e 403 para a origem removida na Fase C. Os demais secrets conferiram pelos digests. A autorização CORS permite alcançar as funções. A sessão, o vínculo de mídia e sua versão continuam sendo verificados antes de reutilizar o conteúdo.
+
+Os **12 testes dirigidos** de cache, IndexedDB nativo, autorização, RLS, cenas e vínculos passaram novamente no checkout validado. As fixtures confirmaram que uma recusa de acesso impede a leitura persistente, que uma versão anterior não pode voltar após a substituição e que papel, quota e invalidação mantêm o escopo. A desativação isolada foi validada localmente com a Fase C ativa e a C2 desligada. A passagem com contas reais no Preview, incluindo celular, permanece pendente.
+
+### Orçamento e verificações de autorização
+
+A captura Supabase **All projects** mostrou **4,60 GB usados de 5 GB sem cache** e **0,11 GB de 5 GB com cache**, sem excedente, no ciclo de **06/11 a 06/12/2026**. O saldo estimado é de **400 MB sem cache** e **4,89 GB com cache**. O limite conjunto da homologação é de **15 MB**, com **150 MB de reserva operacional**, **100 MB para domingo** e **135 MB de margem** pelo painel. A verificação técnica do Preview dispensou transferência de imagens. As respostas autorizadas de preflight tiveram corpo vazio e as recusas da origem antiga totalizaram 164 bytes.
+
+Na fixture fria de seis perfis, as **33 verificações extras de autorização** elevaram o total de **112 a 145 requisições** e acrescentaram **586 bytes de JSON medidos**, sem aumento nos bytes de imagem. Esse custo não inclui headers, latência real nem tempo do PostgreSQL. Na reabertura, as 33 verificações tomaram o lugar de 33 assinaturas, mantendo **106 requisições** e com **4.759.403 bytes líquidos economizados** no roteiro. As chamadas equivalentes simultâneas compartilham a operação em voo. A autorização e a versão são verificadas a cada reaproveitamento relevante, sem polling de imagens.
+
+### Passagem manual curta
+
+1. **Mestre, desktop.** Abra o Tabletop de uma campanha de teste. Com **Conta → Armazenamento local** aberto, visite um mapa compartilhado e dois mapas já existentes de preparação. Volte ao primeiro. Confira o crescimento de **Mapas** e o reuso sem novo download integral. Na mesma passagem, abra um retrato próprio, a prévia integral de um token próprio, um equipamento e uma mídia do editor de NPC ou criatura privada. Confira as categorias que receberam um binário. Miniaturas embutidas continuam no fluxo existente.
+2. **Jogador, desktop.** Abra apenas a cena compartilhada e uma mídia própria. Em dados de teste, troque a versão do mapa e depois retire o compartilhamento, oculte um token ou NPC e verifique que a versão antiga e a mídia ocultada ou revogada somem. Faça logout ou alterne para outro usuário na mesma origem. Confirme que a conta seguinte vê apenas seus próprios registros e recursos autorizados.
+3. **Celular e rede.** Com perfil autorizado, abra um mapa e uma categoria nova. Faça um F5 e uma reabertura no mesmo perfil, conferindo os reusos. Em desktop, use o painel Network para anotar, numa única passagem fria e numa quente, quantidade e bytes de downloads integrais, consultas de vínculo e versão, assinaturas e **Transferido**. Some desktop e celular e interrompa ao atingir 15 MB. Verifique o limite exibido. A quota e o descarte perto do teto já foram exercitados na fixture nativa, sem preencher o dispositivo no Preview.
+
+Compartilhe apenas resultados e contagens. Use ativos existentes em campanha de teste, com o menor número de cargas frias necessário. A restauração da Fase C original foi testada com `VITE_PERSIST_PRIVATE_IMAGES=true` e `VITE_PERSIST_PRIVATE_IMAGES_C2=false`. Como a segunda variável é de build, o teste de desativação isolada usa o build local de fallback, mantendo um único Preview autorizado.
+
+### Procedimento de publicação
+
+Após aprovação manual e autorização final, confirme o saldo, o candidato homologado, o deploy de retorno e a atribuição manual de domínios na Vercel. Sincronize por fast-forward com o GitHub somente após rever o estado do `main`. Prepare um build de produção sem atribuir o domínio e confira as duas flags e os artefatos antes de promover.
+
+```powershell
+npx vercel deploy --prod --skip-domain --build-env VITE_PERSIST_PRIVATE_IMAGES=true --build-env VITE_PERSIST_PRIVATE_IMAGES_C2=true --project mesa --scope marcrisfilhos-projects
+npx vercel inspect $env:MESA_VERCEL_C2_DEPLOYMENT --scope marcrisfilhos-projects
+npx vercel promote $env:MESA_VERCEL_C2_DEPLOYMENT --scope marcrisfilhos-projects
+npx vercel inspect https://mesa-pi-lilac.vercel.app --scope marcrisfilhos-projects
+```
+
+Valide o domínio e uma passagem curta de mestre e jogador. Preserve a atribuição manual se a promoção reativá-la e retire a origem temporária somente após concluir o uso do Preview. O retorno imediato é `npx vercel rollback dpl_J2TTnqP1Swy7HtfUV6Xq3ETbrdvB --scope marcrisfilhos-projects`. Esse deploy mantém a Fase C. O ponto Git anterior é `mesa-c2-base`. Quando o retorno for feito por novo build, a C2 pode permanecer desligada mantendo a persistência da Fase C. A operação efetiva está registrada abaixo.
+
+## 37. Publicação da Fase C2
+
+Em 04/12/2026, o proprietário autorizou publicar a C2 sem concluir a passagem manual adicional no Preview. Essa passagem com mestre e jogador em desktop e celular ficou pendente. A validação da publicação usou a suíte local de **400 testes**, seguida da execução de **49 testes dirigidos** no candidato exato, todos aprovados. O recorte cobriu autorização sob RLS, revogação, isolamento entre contas, versão, retomada de cenas, IndexedDB e limites.
+
+O build de produção de `323db680ccf5d5ba1def22869862f5f6982ae99e` ficou pronto com `VITE_PERSIST_PRIVATE_IMAGES=true` e `VITE_PERSIST_PRIVATE_IMAGES_C2=true`. Os **45 artefatos versionados por conteúdo** conferiram com o Preview. A Vercel manteve o deploy estável durante o build e atribuiu o domínio somente após a promoção explícita de `dpl_ADC4tTwVQqwGyaMCgUbprQByciQf`. [Deploy da C2](https://vercel.com/marcrisfilhos-projects/mesa/ADC4tTwVQqwGyaMCgUbprQByciQf)
+
+O domínio oficial retornou **200** para `/app` e para o bundle `/assets/index-JWX53cKu.js` do Preview. A atribuição automática de domínios permaneceu desativada. Retirei somente a origem temporária da C2 de `ALLOWED_ORIGINS`, com as demais origens e secrets preservados. Os três preflights de produção retornaram **204** com a origem exata e os três do Preview removido retornaram **403**. Esta publicação usou o backend existente, sem executar migrações ou republicar Edge Functions.
+
+O deploy de Fase C `dpl_J2TTnqP1Swy7HtfUV6Xq3ETbrdvB` permanece **READY** para retorno. O ponto Git `mesa-c2-base` permanece em `731022c`. A integração do candidato e do registro de publicação no `main` usa fast-forward com a atribuição manual de domínios. As 32 linhas das regras MESA LOW EGRESS conferem com a base.
+
+```powershell
+npx vercel rollback dpl_J2TTnqP1Swy7HtfUV6Xq3ETbrdvB --scope marcrisfilhos-projects
+npx vercel inspect https://mesa-pi-lilac.vercel.app --scope marcrisfilhos-projects
+```
+
+**Impacto de recursos.** A verificação da publicação leu **39.994 bytes** de HTML e JavaScript servidos pela Vercel, sem baixar mídia. Os preflights de produção tiveram corpo vazio e os três preflights de recusa do Preview totalizaram 164 bytes. A última leitura de faturamento recebida nesta fase indicou **400 MB sem cache** e **4,89 GB com cache** disponíveis no ciclo de 06/11 a 06/12.
