@@ -2,7 +2,7 @@
 
 **04/12/2026 · Supabase CLI 3.4.0 · Projeto Mesa `vksrkkaeeeadhvikohyl`**
 
-**Atualização operacional.** O histórico remoto tem **42 entradas** e confere com os arquivos locais. A retenção foi registrada por baseline com exceção aprovada. As duas migrações LOW EGRESS foram efetivamente aplicadas e o dry run padrão posterior ficou vazio. `game-action` v11 e `dice-roll` v16 estão ativas. O frontend oficial foi promovido para `15b3044` em 04/12/2026, com a persistência desligada e o deploy de `e7de81a` disponível para rollback. [Conclusão do backend](#conclusão-do-histórico-e-do-backend) · [Publicação e rollback](RELATORIO_FINAL_MESA_LOW_EGRESS.md#32-publicação-definitiva)
+**Atualização operacional.** As **42 entradas** do histórico remoto foram conferidas na publicação LOW EGRESS. A retenção foi registrada por baseline com exceção aprovada. As duas migrações LOW EGRESS foram aplicadas e o dry run padrão posterior ficou vazio. `game-action` v11 e `dice-roll` v16 permanecem ativas. A Fase C foi ativada em 04/12/2026 com o mesmo código de aplicação do candidato `15b3044`. O deploy de `15b3044` com a persistência desligada permanece disponível para rollback. [Conclusão do backend](#conclusão-do-histórico-e-do-backend) · [Ativação da Fase C](RELATORIO_FINAL_MESA_LOW_EGRESS.md#34-ativação-definitiva-da-fase-c)
 
 ## Decisão inicial
 
@@ -294,3 +294,5 @@ A baseline com exceção, os recibos anteriores e as compensações SQL continua
 ## Fechamento após a promoção
 
 A Vercel confirmou o frontend `15b3044` no domínio oficial em 04/12/2026. O proprietário validou a aplicação com mestre e jogador e confirmou a persistência desligada. A origem temporária do Preview foi removida, com preflight **204** na origem oficial e **403** na origem removida. A consulta após a promoção retornou **42 versões locais e remotas idênticas**, sem pendências, e confirmou a preservação dos **91 ataques combinados**, das **91 proteções contra reenvio** e das **cinco referências legadas**, com digests idênticos aos anteriores. A promoção do frontend manteve a baseline com exceção e os recibos de reconciliação. A divergência de retenção continua registrada para manutenção independente. [Publicação definitiva](RELATORIO_FINAL_MESA_LOW_EGRESS.md#32-publicação-definitiva)
+
+A ativação posterior da Fase C, em 04/12/2026, alterou a flag de build no frontend e retirou a origem temporária específica dessa homologação. O histórico e as Edge Functions foram preservados. A baseline, os registros protegidos e os rascunhos locais de retenção permanecem fora do procedimento de ativação. [Ativação e rollback da Fase C](RELATORIO_FINAL_MESA_LOW_EGRESS.md#34-ativação-definitiva-da-fase-c)

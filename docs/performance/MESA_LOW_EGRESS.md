@@ -60,7 +60,7 @@ Priorize WebP quando a economia e a qualidade forem demonstradas. Preserve PNG q
 
 Preserve o carregamento eficiente da Fase A, os assets otimizados da Fase B e a implementação da Fase C. O cache em memória usa deduplicação de Promises, reutilização de bytes, Object URLs, versionamento, controle de concorrência e invalidação granular. Use usuário, campanha, contexto, variante e versão na identidade do cache. URLs assinadas são temporárias. Antes de exibir bytes reutilizados, siga os controles atuais de autorização e versão do resolvedor.
 
-A persistência IndexedDB da Fase C permanece desativada em produção. Quando avaliada em ambiente controlado, preserve o escopo implementado para mapas elegíveis de cenas compartilhadas, a autorização e a validação de versão. Qualquer ampliação de escopo exige análise específica de segurança. Revogação, troca de conta e logout exigem limpeza ou invalidação compatível com a política de cada camada, inclusive de trabalho em voo e Object URLs.
+A persistência IndexedDB da Fase C está ativa em produção para mapas elegíveis de cenas compartilhadas. Preserve a autorização e a validação de versão antes do reaproveitamento. Qualquer ampliação de escopo exige análise específica de segurança. Revogação, troca de conta e logout exigem limpeza ou invalidação compatível com a política de cada camada, inclusive de trabalho em voo e Object URLs.
 
 Avalie cache frio, quente e expirado, reconexão, F5, remontagem, troca de conta, logout, revogação, substituição de conteúdo e pressão de capacidade. Mantenha as revalidações necessárias para segurança e consistência.
 
