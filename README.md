@@ -8,7 +8,7 @@ Siga **[AUTH_PRIVADA.md](docs/AUTH_PRIVADA.md)**: arquitetura, sete contas ofici
 
 **As migrações 001, 002 e 003 já foram aplicadas manualmente pelo proprietário. Não as reexecute nem altere retroativamente.** O proprietário informou que a publicação e as sete contas estão funcionando. A identificação interna usa aliases + de um Gmail pessoal configurado apenas no ambiente administrativo. Não repetir provisionamento/login/link da CLI.
 
-A [fundação da Etapa 02](docs/FUNDACAO_ETAPA_02.md) está aplicada: contratos versionados, Criações, instâncias e imagens privadas. O histórico remoto registra 001–004; não reaplicar. A [Etapa 03](docs/FICHA_ETAPA_03.md) entrega o editor compartilhado de fichas, com validação local e homologação real pendente.
+A [fundação da Etapa 02](docs/FUNDACAO_ETAPA_02.md) está aplicada, incluindo contratos versionados, Criações, instâncias e imagens privadas. O histórico remoto registra `001`, `002`, `003` e `20261105120000`. A [Etapa 03](docs/FICHA_ETAPA_03.md) entrega o editor compartilhado de fichas, com validação local e homologação real pendente.
 
 A tela inicial oferece username/senha. Cadastro público e alternância livre de papéis foram substituídos por contas administradas pelo proprietário e roles admin/master/player. Cada conta tem biblioteca própria. O mestre edita a cópia de campanha, preservando o original do jogador. A senha temporária precisa ser trocada antes de acessar dados de jogo.
 
@@ -29,6 +29,25 @@ npm run accounts:plan
 ```
 
 O provisionamento real exige credenciais administrativas locais, terminal interativo e autorização do proprietário. Veja o procedimento completo em AUTH_PRIVADA.md. Nunca colocar service_role, secret key ou senhas em variáveis VITE_, no frontend, Git ou logs.
+
+## Publicação de migrações Supabase
+
+1. Versione toda mudança SQL em `supabase/migrations`. Use uma versão nova para corrigir arquivos publicados e preserve os arquivos anteriores. Uma execução manual excepcional exige registrar o arquivo exato, projeto, resultado, evidência e reconciliação da versão antes da próxima publicação.
+2. Defina o projeto de destino, as versões autorizadas em ordem e as dependências de SQL, Edge Functions e frontend. Preserve o deploy estável, exporte o histórico e o esquema relevante com acesso restrito e prepare o rollback antes de alterar o ambiente.
+3. Compare o histórico com a cadeia local e faça um dry run antes de qualquer `db push`. Pare se houver versão inesperada, arquivo alterado ou lacuna de histórico. Um código de saída 0 comprova a execução do dry run. A lista precisa coincidir com as versões aprovadas.
+4. Para reconciliar versões, compare efeitos sobreviventes e backfills por arquivo. `migration repair` altera somente o histórico. A execução exige autorização específica e prova individual para cada versão. Uma reconciliação de dados confirmada usa procedimento próprio.
+5. Depois de autorizado, publique banco, Edge Functions e frontend na ordem de dependência registrada. Valide o estado intermediário com o frontend estável e registre o novo estado do ambiente.
+
+Com Supabase CLI 3.4.0, defina `MESA_SUPABASE_REF` para o destino aprovado. Os comandos abaixo fazem parte de uma janela de pré-publicação autorizada.
+
+```powershell
+npx --yes supabase@3.4.0 migration list --remote=$env:MESA_SUPABASE_REF
+npx --yes supabase@3.4.0 db push --remote=$env:MESA_SUPABASE_REF --dry-run --skip-vault
+```
+
+É viável automatizar a comparação das versões no terminal ou num job manual, usando o JSON da CLI e uma lista explícita no plano de cada release. A verificação deve falhar se o projeto, as versões, a ordem ou a leitura forem inesperados. Ela deve usar acesso de leitura, executar apenas sob demanda e encerrar antes de qualquer escrita. Pode ser integrada à infraestrutura existente, sem sondagem contínua e sem serviço pago. A aprovação humana continua necessária para divergências e reparações históricas.
+
+O [relatório de reconciliação](RELATORIO_RECONCILIACAO_MIGRACOES.md) documenta o bloqueio atual. As referências de etapas antigas abaixo descrevem o que mudou e as dependências, sob as regras de publicação acima. [Guia de migrações do Supabase](https://supabase.com/docs/guides/deployment/database-migrations) · [Referência da CLI](https://supabase.com/docs/reference/cli/supabase-migration-list)
 
 ## Escopo e documentação
 
@@ -79,7 +98,7 @@ Planeje encontros em **Central do Mestre → Combate** e execute-os em **Tableto
 - As gravações passam por RPCs restritas ao mestre. O índice parcial e a reserva temporária de início impedem encontros e rolagens concorrentes. A Edge Function usa a regra da ficha e persiste os dados rolados em lote. As iniciativas digitadas pelo mestre são salvas enquanto ele preenche a ordem.
 - Jogadores acompanham uma projeção com participantes autorizados. Retratos seguem as políticas de Storage do MESA. O Tabletop recebe atualizações de ciclo de vida e de cartões em um canal por campanha. PV, PE e SAN de personagens vinculados vêm de `tabletop_team_status`. Os valores recebidos atualizam os cartões diretamente. Uma reconexão confere o estado no servidor.
 
-Para publicar manualmente, confirme que as migrações anteriores, até `20261206120000_media_maintenance_rpc.sql`, estão aplicadas no projeto de destino. Execute [20261207120000_encounter_combat_v2.sql](supabase/migrations/20261207120000_encounter_combat_v2.sql) no SQL Editor do Supabase. Depois publique `dice-roll` com `supabase functions deploy dice-roll --project-ref <ref-do-projeto>`. Publique o frontend por último.
+A ordem desta etapa é [20261207120000_encounter_combat_v2.sql](supabase/migrations/20261207120000_encounter_combat_v2.sql) após a cadeia até `20261206120000_media_maintenance_rpc.sql`, seguida de `dice-roll` e frontend. Consulte [Publicação de migrações Supabase](#publicação-de-migrações-supabase) para decidir o que ainda precisa ser aplicado no destino.
 
 ## Personalização de equipamentos
 
@@ -89,6 +108,4 @@ Energética, Antielemento e os demais efeitos ligados a um ataque têm ação pr
 
 ### Publicação manual
 
-1. Confira o projeto de destino e a sequência até `20261209120000_encounter_identity_visibility.sql`. Aplique uma vez a [migração de personalização](supabase/migrations/20261210120000_equipment_customization.sql).
-2. Republique `game-action` e `dice-roll` com `supabase functions deploy <função> --project-ref <ref-do-projeto>`.
-3. Publique o frontend e confira uma ficha vinculada com uma arma personalizada, uma ação de PE e um item que altere o máximo de PV ou PE com status visível e oculto.
+Na publicação original da etapa, a [migração de personalização](supabase/migrations/20261210120000_equipment_customization.sql) sucede `20261209120000_encounter_identity_visibility.sql`. As duas Edges da etapa, `game-action` e `dice-roll`, vêm depois do SQL e antes do frontend. Em cada release, siga a [verificação de histórico](#publicação-de-migrações-supabase) e publique somente os componentes que o plano exige. O aceite funcional usa ficha vinculada, arma personalizada, uma ação de PE e um item que altera o máximo de PV ou PE, com status visível e oculto.

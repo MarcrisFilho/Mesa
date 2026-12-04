@@ -264,6 +264,8 @@ A ordenação é dada pelos timestamps e pela dependência da Edge nova em `load
 
 ## 25. Publicação futura e homologação manual
 
+**Estado em 04/12/2026.** O frontend `15b3044` está em produção, com a persistência desligada e a validação de mestre e jogador concluída no domínio oficial. A origem temporária do Preview foi removida. As 42 entradas do histórico remoto conferem com os arquivos locais. `game-action` v11 e `dice-roll` v16 estão ativas. O deploy de `e7de81a` está disponível para rollback. [Publicação definitiva](#32-publicação-definitiva) · [Deploy de produção](https://vercel.com/marcrisfilhos-projects/mesa/6LqneYQ7CCtBJGV6Dsu1nofyv2TE)
+
 Os comandos seguintes são para uma janela autorizada. Use PowerShell com a CLI Supabase que aceita `--remote=<ref>` e a CLI Vercel autenticadas. `MESA_SUPABASE_REF` é a referência do projeto da etapa em execução. Defina-a primeiro para um Supabase isolado com dados de homologação autorizados, quando disponível no plano atual. Confira a URL pública Supabase das configurações de build de Preview da Vercel. Para produção, troque explicitamente a referência e confira as configurações de Production. Se houver somente o backend oficial, começar com checklist local e usar o backend oficial para o candidato exige aprovação da alteração das duas migrations e da Edge. Não usar o projeto oficial como laboratório por conveniência.
 
 ```powershell
@@ -291,7 +293,7 @@ Selecione o projeto `mesa` no link da Vercel e anote a URL imutável Ready. Se o
 supabase secrets set --remote=$env:MESA_SUPABASE_REF --env-file $env:MESA_PREVIEW_ORIGINS_FILE
 ```
 
-Antes de começar, abra **Supabase → Usage → All projects**. Anote ciclo, timestamp e Egress sem/com cache. Use até 40 MB para homologação e preserve 150 MB operacionais. Desconte também os 100 MB de cada sessão ainda reservada em 03/12 e 05/12 e planeje 100 MB para 06/12 no ciclo em que a sessão efetivamente ocorrer. Se o saldo não sustentar os compromissos daquele ciclo, adie a homologação. Faça uma passagem de mestre e jogador em desktop e uma checagem dirigida no mobile, com dados de teste e um só mapa conhecido para validar reuso.
+Antes de começar, abra **Supabase → Usage → All projects**. Anote ciclo, timestamp e Egress sem/com cache. Quinta e sábado foram cancelados. A alocação preventiva dos 420 MB observados é 10 MB para a reconciliação, 40 MB para homologação, 100 MB para a única sessão de 06/12, 150 MB operacionais e 120 MB adicionais. Preserve a reserva de domingo até que o painel confirme a virada da franquia. Se o saldo não sustentar os compromissos, adie a homologação. Faça uma passagem de mestre e jogador em desktop e uma checagem dirigida no mobile, com dados de teste e um só mapa conhecido para validar reuso.
 
 1. Em perfis isolados, faça login e abra a mesma campanha. Compare retratos, miniaturas, capas, alpha, mapas e posição/escala/rotação dos tokens. Confirme os estados Base, Combate e Caído sem placeholders indevidos.
 2. Abra ficha normal e flutuante. Consulte inventário, catálogo e ritual. Faça uma edição de rascunho que volta ao valor original e uma mudança real. Verifique um PATCH válido e nenhum PATCH do rascunho equivalente.
@@ -356,3 +358,176 @@ supabase secrets set --remote=$env:MESA_SUPABASE_REF --env-file $env:MESA_STABLE
 Homologue primeiro com cache persistente desligado. Publique somente após o proprietário confirmar desktop, mobile, papéis, Realtime, qualidade visual, saldo de Egress e o ponto de rollback hospedado. Se esse período de teste não couber antes de 06/12, use a versão já estável `e7de81a`. A ativação de IndexedDB fica para uma janela própria depois da homologação em celular e de revogação em múltiplas abas.
 
 **Impacto de recursos da Fase 5.** Nenhuma mudança de comportamento de rede da aplicação. Benchmark com dados e loopback locais, documentação operacional, SQL compensatório preparado e teste de transição. Nenhum deploy, chamada administrativa, download privado ou alteração de ambiente remoto nesta etapa.
+
+## 28. Pré-homologação e reconciliação em 03–04/12/2026
+
+`main` e o domínio oficial permanecem na versão estável `e7de81a`, com rollback para o deploy identificado na pré-homologação. O Preview de `15b3044` ficou Ready. A liberação exata de CORS retornou 204 para produção e Preview, manteve 403 para outra origem e fez o `private-auth` alcançar a validação de método via Preview. A alteração preservou as opções de autenticação e a lista anterior de origens. O login real requer os perfis do proprietário. [Deploy estável](https://vercel.com/marcrisfilhos-projects/mesa/CMjGnq4x1ML8SbTvfodDf7mmLVmU) · [Deploy do candidato](https://vercel.com/marcrisfilhos-projects/mesa/3GBnaL3gRDabiRvTjKXdNpqaq22K)
+
+| Egress no ciclo de 06/11 a 06/12, captura de 03/12 | Uso | Margem nominal |
+| --- | ---: | ---: |
+| Sem cache | 4,58 GB de 5 GB | 420 MB |
+| Com cache | 0,11 GB de 5 GB | 4,89 GB |
+
+O histórico inicial registrava quatro versões. A reconstrução local comparou 36 migrações antigas individualmente. Após as aprovações, 31 foram registradas por comprovação, quatro por equivalência e uma por baseline com exceção de retenção. As duas migrações LOW EGRESS foram efetivamente aplicadas depois dessa reconciliação. O histórico tem **42 entradas** e o dry run padrão posterior ficou vazio. O backend preservou os 91 ataques combinados e as cinco referências legadas. [Classificação, recibos e rollback histórico](RELATORIO_RECONCILIACAO_MIGRACOES.md#conclusão-do-histórico-e-do-backend)
+
+## 29. Backend definitivo e roteiro enxuto de homologação
+
+O proprietário autorizou as duas migrações após as verificações de saldo e histórico. A primeira atualizou somente o caminho de título em `save_encounter_v2`. A segunda instalou o contexto autorizado de recurso e atualizou o contexto e início do combate sem quebrar os contratos SQL existentes. `game-action` passou de v10 para v11 com verificação de JWT. `dice-roll` segue v15. O domínio oficial mantém o bundle de `e7de81a`. A persistência continua desligada em produção e a configuração do Preview foi preservada. Valide-a no artefato protegido, com a sessão autorizada da Vercel, antes de homologar. [Preview](https://mesa-git-codex-mesa-fase-d-preview-marcrisfilhos-projects.vercel.app/) · [Artefato do candidato](https://vercel.com/marcrisfilhos-projects/mesa/3GBnaL3gRDabiRvTjKXdNpqaq22K)
+
+| Etapa manual | Aceite esperado |
+| --- | --- |
+| Entrar como mestre e jogador em dois perfis desktop | Login e campanha corretos. Cada perfil vê apenas suas fichas, inventário e informações autorizadas. |
+| Editar uma ficha de teste e remontá-la | Autosave sem mudança efetiva não dispara PATCH. Uma edição real sobrevive à remontagem. Inventário e efeitos de equipamento continuam coerentes. |
+| Validar PV, PE e SAN com uma alteração reversível de cada recurso | O servidor confirma a mudança, a ficha e o Tabletop convergem e uma tentativa sem autorização é recusada. |
+| Abrir um mapa conhecido, mover um token e alternar a cena | O segundo perfil recebe a atualização por Realtime. A reentrada no Tabletop reutiliza o blob em memória na mesma sessão. Em DevTools, preserve a lista de requests e aceite um corpo integral por perfil e versão, com revalidações leves. |
+| Abrir e editar um encontro de teste | Editar só o título mantém IDs, participantes, equipes e ordem. Uma mudança intencional de composição funciona. Iniciativa, rolagem, estado dos cartões e ocultação de identidade e status respeitam mestre e jogador. |
+| Repetir um percurso curto no celular, nos dois papéis | Login, ficha, mapa, token, combate e atualização do outro perfil funcionam sem regressão visual. |
+
+A homologação continua sob o teto de 40 MB. Use um mapa e fichas de teste, registre bytes de corpos separados da leitura de cobrança e pause se houver duplicação, divergência de permissão ou consumo inesperado. Na captura de 04/12 o saldo era aproximadamente 420 MB sem cache e 4,89 GB com cache. Preserve 150 MB operacionais, 100 MB para domingo e o orçamento de homologação. Nenhum download adicional de mapa foi feito para esta publicação do backend.
+
+Se a Edge precisar de rollback, use o pacote de `e7de81a` preservado no diretório privado da publicação. O comando a seguir é contingência. Em caso de divergência SQL, use a sequência de compensações da seção anterior. A configuração CORS e as referências de mídia ficam intactas.
+
+```powershell
+$env:MESA_SUPABASE_REF = 'vksrkkaeeeadhvikohyl'
+$mesaRetorno = Join-Path $env:LOCALAPPDATA 'MESA/maintenance/migration-reconciliation-2026-12-04/backend-release-20261204-093426/game-action-rollback-e7de81a'
+npx --yes supabase@3.4.0 functions deploy game-action --remote=$env:MESA_SUPABASE_REF --use-api --workdir $mesaRetorno
+```
+
+O backend foi validado por testes locais dirigidos, comparação de catálogo, integridade dos dados preservados, preflight e recusa sem JWT. A troca do frontend oficial ainda depende do aceite manual no Preview. [Evidências e recibos](RELATORIO_RECONCILIACAO_MIGRACOES.md#conclusão-do-histórico-e-do-backend)
+
+## 30. Verificação antes da promoção
+
+**Resultado em 04/12/2026.** O proprietário informou que `15b3044` passou na homologação manual com mestre e jogador, em desktop e celular. A verificação adicional solicitada antes da promoção encontrou incompatibilidade funcional na rolagem auxiliar de rituais. A promoção foi interrompida. `/app` continua em HTTP 200 com o bundle de `e7de81a`. A origem do Preview permanece autorizada para o reteste. [Preview de homologação](https://mesa-git-codex-mesa-fase-d-preview-marcrisfilhos-projects.vercel.app/) · [Deploy estável](https://vercel.com/marcrisfilhos-projects/mesa/CMjGnq4x1ML8SbTvfodDf7mmLVmU)
+
+O candidato envia `type: 'ritual'`, a versão e a fórmula, de acordo com o fluxo de ficha. A consulta ao ambiente confirmou `dice-roll` v15 com a mesma versão e data de atualização de sua captura arquivada. Esse handler corresponde ao arquivo Git de `9a6d077`. O handler executado localmente com autenticação de fixture recusou com **HTTP 400** tanto um ritual oficial do catálogo quanto uma instância salva na ficha, antes da consulta de contexto e da escrita. O handler de `15b3044` respondeu **HTTP 200** nos mesmos casos em fixture. Os cinco testes dirigidos de rituais passaram, incluindo versões, permissões e idempotência. A diferença já existe no backend compartilhado pelos dois frontends. O SQL da Fase 4 mantém os contratos de persistência, e a aceitação do pedido `ritual` depende do código da Edge. [Componente e pedido](src/components/character/CharacterSheet.jsx) · [Handler do candidato](supabase/functions/dice-roll/handler.js) · [Testes de rituais](tests/ritual-rolls.test.mjs)
+
+**Correção necessária.** Em autorização adicional, republicar somente `dice-roll` a partir de `15b3044`, preservando JWT e origens cadastradas. O ramo já existe nesse commit. Antes da operação, preserve a versão hospedada v15 e prepare o retorno ao pacote correspondente. Após publicar, teste no Preview a rolagem de um ritual de catálogo e de um ritual salvo na ficha. Confirme a recusa de fórmula fora da versão, o bloqueio ao jogador em uma rolagem ocultada pelo mestre e o registro único no histórico. Nenhuma migração é necessária para essa correção. Só retome o plano de promoção após o aceite dirigido.
+
+O domínio oficial continua servindo o artefato estável já verificado com persistência desligada. O build local de `15b3044` com a flag `false` já passou e a configuração do Preview foi preservada. O alias protegido continua exigindo login Vercel para leitura independente da flag no artefato hospedado. Confirme novamente a variável ausente ou `false` no deployment aprovado antes da promoção.
+
+A última captura fornecida em 04/12 informa **4,58 GB de 5 GB sem cache**, **0,11 GB de 5 GB com cache** e zero excedente. A margem estimada permanece **420 MB** e **4,89 GB**, respectivamente. Trata-se da leitura mais recente recebida. Antes de uma próxima janela de publicação, confirme novamente o painel e as reservas de 150 MB operacionais, 100 MB para domingo e 40 MB para homologação. O último dry run padrão do backend ficou vazio. A verificação anterior preservou os 91 ataques combinados e as cinco referências legadas. Nesta etapa houve somente leituras de metadados, uma sondagem do frontend e testes locais, sem downloads de mídia ou alterações remotas.
+
+## 31. Republicação dirigida da dice-roll
+
+Em 04/12/2026, sob autorização específica, publiquei exclusivamente `dice-roll` do candidato `15b3044`. O Supabase confirmou **v16, ACTIVE, verify_jwt=true**. As listas antes e depois mostram as mesmas versões, estados, verificações de JWT e datas de atualização para todas as outras funções, inclusive `game-action` v11. As configurações de CORS e permissões foram preservadas. Nas duas origens autorizadas, o preflight retornou **HTTP 204** com a origem exata. Um POST sem JWT retornou **HTTP 401**.
+
+O handler de rolagens, as dependências compartilhadas, a configuração Supabase e o pedido de ritual enviado pela ficha conferem entre `15b3044` e `e7de81a`. O handler e o entrypoint recuperados da v16 conferem com `15b3044` após normalização de finais de linha. **19 testes dirigidos passaram** com o handler recuperado e fixtures locais. A suíte cobre ritual oficial do catálogo, instância salva na ficha, permissões de mestre e jogador, registro único, perícia, ataque, dano, criaturas e regras de combate. No reteste autenticado, o proprietário confirmou com mestre e jogador as rolagens de ritual do catálogo, ritual salvo na ficha e rolagem comum. Cada resultado apareceu uma vez no histórico. [Preview](https://mesa-git-codex-mesa-fase-d-preview-marcrisfilhos-projects.vercel.app/)
+
+A leitura após a publicação confirmou **91 ataques combinados**, **91 proteções contra reenvio** e **cinco referências legadas de mídia**, com os mesmos digests de antes da troca da função. A listagem conferiu as 42 versões remotas com os arquivos locais, sem divergências, após o dry run anterior vazio. A baseline com exceção permanece vigente.
+
+O domínio oficial respondeu **HTTP 200** em `/app`, com o bundle de `e7de81a`. O Preview protegido respondeu **HTTP 302** para autenticação da Vercel. O build local confirma persistência desligada com `VITE_PERSIST_PRIVATE_IMAGES=false`. A captura do painel da Vercel confirma que a variável está limitada ao branch de Preview, com o valor mascarado. Para verificar o build hospedado, abra **Conta → Armazenamento local** no Preview e aguarde o fim da consulta. A caixa **Cache persistente neste dispositivo** deve ficar desmarcada e desabilitada. A CLI aguarda autenticação na Vercel. A origem temporária continua autorizada para concluir a validação. Retire-a após publicar e validar o domínio oficial, preservando as demais origens. [Deploy estável](https://vercel.com/marcrisfilhos-projects/mesa/CMjGnq4x1ML8SbTvfodDf7mmLVmU)
+
+Após o aceite, siga o build de produção sem atribuir o domínio, com a flag definida como `false`, e valide o artefato antes de promover. A promoção direta de um Preview reconstruiria o candidato com as variáveis de produção. [Procedimento de publicação](#25-publicação-futura-e-homologação-manual) · [Promoção na Vercel](https://vercel.com/docs/deployments/promoting-a-deployment)
+
+### Rollback da dice-roll
+
+O pacote privado de `9a6d077` contém configuração, função e dependências. O handler e o entrypoint recuperados da v15 conferem com esse commit. A extração da CLI parou em um import fora da pasta de funções. O rollback usa o código-fonte Git verificado. O SHA-256 do ZIP é `E92555B558B8CB3A57E6AF2740E708EBD3C420C7500E1074B686AD6C6B648BB1`. O recibo `deployment-verified.json`, as listas de versões e a evidência de preservação ficam junto do pacote.
+
+```powershell
+$env:MESA_SUPABASE_REF = 'vksrkkaeeeadhvikohyl'
+$mesaDiceRollback = Join-Path $env:LOCALAPPDATA 'MESA/maintenance/migration-reconciliation-2026-12-04/backend-release-20261204-093426/dice-roll-release-20261204-122946/dice-roll-rollback-9a6d077'
+npx --yes supabase@3.4.0 functions deploy dice-roll --remote=$env:MESA_SUPABASE_REF --use-api --workdir $mesaDiceRollback
+npx --yes supabase@3.4.0 functions list --remote=$env:MESA_SUPABASE_REF
+```
+
+Confira a revisão ativa com `verify_jwt=true`, o preflight exato e uma rolagem comum autenticada. O rollback retorna ao código da v15, que recusa os dois fluxos auxiliares de rituais. Se a falha estiver restrita ao frontend, restaure o deploy de `e7de81a` mantendo a função v16. [Rollback do frontend](#26-rollback)
+
+**Impacto de recursos.** As sondagens da função retornaram 79 bytes em corpos de resposta, sem transferir mídia. Esse número mede somente os corpos das respostas HTTP desses testes. A captura de 04/12/2026 em **All projects**, no ciclo de **06/11 a 06/12/2026**, mostrou **4,59 GB usados de 5 GB sem cache** e **0,11 GB de 5 GB com cache**, com zero excedente. Restavam aproximadamente **410 MB sem cache** e **4,89 GB com cache**. Após 150 MB de reserva operacional, 100 MB para domingo e 40 MB para homologação, a margem estimada é de **120 MB**.
+
+## 32. Publicação definitiva
+
+Em 04/12/2026, o proprietário confirmou que a caixa **Cache persistente neste dispositivo** estava desmarcada e desabilitada no Preview de `15b3044` e autorizou a promoção. O build partiu do Git `15b30440cdda1e0741cf99cd24ad45143c823989`, com SHA-256 do arquivo-fonte `FE63F13936DD16C19A8E16C89C7CE4CAD3AA0ED75E72360C3B5EB6E32CAFD65B`. A Vercel concluiu o build de produção com `VITE_PERSIST_PRIVATE_IMAGES=false` e `--skip-domain`. O domínio oficial ainda apontava para `e7de81a` antes da promoção. A Vercel depois confirmou o deploy `dpl_6LqneYQ7CCtBJGV6Dsu1nofyv2TE` como `READY` no domínio oficial. O branch `main` permaneceu em `e7de81a` porque a publicação foi feita pela CLI. [Produção](https://mesa-pi-lilac.vercel.app/app) · [Deploy e logs](https://vercel.com/marcrisfilhos-projects/mesa/6LqneYQ7CCtBJGV6Dsu1nofyv2TE)
+
+O domínio oficial respondeu **HTTP 200** em `/app` e serviu o bundle `/assets/index-Bvc0YouT.js` anunciado no build da Vercel. O bundle apresentou os mesmos indicadores de persistência desativada que o build local com a flag `false`. O proprietário validou no domínio oficial, com mestre e jogador, login, fichas, Tabletop, mapas, tokens, combate, rituais e sincronização Realtime. A opção de cache persistente ficou desmarcada e desabilitada. O proprietário relatou que não identificou regressões nessa passagem.
+
+Retirei somente a origem temporária do Preview de `ALLOWED_ORIGINS`. A comparação de digests confirmou a restauração da lista original e a preservação dos demais secrets. Os preflights de `private-auth`, `game-action` e `dice-roll` confirmaram **204** com a origem exata de produção e **403** para a origem removida. A retirada usou a configuração de secrets do Supabase, sem republicação de Edge Functions. Os recibos da promoção, do domínio e da retirada de origem ficam na pasta privada da publicação de `dice-roll`.
+
+Foram aprovados **396 testes do candidato**, com 395 no pacote isolado e o teste de publicação e rollback no checkout Git de `15b3044`. O teste de sincronização de contratos passou após restaurar, somente na cópia de teste, os finais de linha LF do blob Git. A exportação do Windows havia convertido esse arquivo para CRLF. O teste de rollback precisa do histórico Git, ausente no pacote de código-fonte. O build local, o build da Vercel e `git diff --check` passaram.
+
+A consulta após a promoção confirmou **42 versões de migração**, sem pendências, e os mesmos digests para **91 ataques combinados**, **91 proteções contra reenvio** e **cinco referências legadas**. A intervenção no frontend dispensou migrações e republicações de Edge.
+
+### Rollback do frontend publicado
+
+O deploy `dpl_CMjGnq4x1ML8SbTvfodDf7mmLVmU` de `e7de81a` permanece `READY`. O rollback troca o domínio de volta para esse deploy. As funções do backend e o histórico de migrações são independentes dessa troca.
+
+```powershell
+npx vercel rollback dpl_CMjGnq4x1ML8SbTvfodDf7mmLVmU --scope marcrisfilhos-projects
+npx vercel inspect https://mesa-pi-lilac.vercel.app --scope marcrisfilhos-projects
+```
+
+Confira o ID de `e7de81a` no domínio, a persistência desligada e o preflight da origem oficial. [Deploy anterior](https://vercel.com/marcrisfilhos-projects/mesa/CMjGnq4x1ML8SbTvfodDf7mmLVmU) · [Rollback na Vercel](https://vercel.com/docs/cli/rollback)
+
+**Impacto de recursos.** A verificação do domínio leu **34.137 bytes** de HTML e JavaScript, servidos pela Vercel. Os preflights para produção retornaram zero byte de corpo. Os três preflights de recusa do Preview totalizaram **164 bytes** de corpo. A verificação técnica dispensou download de mídia. A última leitura de faturamento recebida em 04/12, no ciclo de 06/11 a 06/12, foi de **aproximadamente 410 MB disponíveis sem cache** e **4,89 GB com cache**, com zero excedente e margem de 120 MB após os 290 MB reservados.
+
+## 33. Sincronização do Git e homologação da Fase C
+
+### Integração da versão homologada
+
+Em 04/12/2026, o domínio oficial aponta para `15b3044`. O `origin/main` aponta para `e7de81a`, ancestral de `15b3044`. O `main` local aponta para `cf447a6`. A branch local `codex/mesa-sync-main` foi preparada em `15b3044` e o ensaio de push confirmou o fast-forward de `e7de81a` a `15b3044`.
+
+Os commits `67fafd9`, `22fc738` e `15b3044` já incluem as regras, as migrações das fases LOW EGRESS, as fixtures, os testes e a documentação versionada. Não há commit posterior ao candidato nos refs inspecionados. As revisões posteriores de `AGENTS.md`, `README.md`, deste relatório, do backlog e do relatório de reconciliação estão nos arquivos locais. Os SQLs corretivos de retenção e seus testes ficam nos arquivos de reconciliação, fora de `supabase/migrations`. No checkout anterior, 50 arquivos locais conferem com `15b3044` após normalização de finais de linha. Há duas versões locais diferentes do relatório final e do backlog. Preserve as duas até revisar as diferenças. As cópias privadas dos dois checkouts estão na pasta da homologação Fase C, em `git-preservation`.
+
+A configuração da Vercel informava que a criação de deploys pela integração Git e os eventos de dispatch estavam desativados, com zero deploy hooks. Ainda assim, o fast-forward autorizado de `e7de81a` para `15b3044` gerou um deploy Git do mesmo commit e trocou o domínio oficial. O rollback restaurou o deploy homologado `dpl_6LqneYQ7CCtBJGV6Dsu1nofyv2TE`, com o mesmo hash de bundle e a persistência desligada. O `origin/main` permaneceu em `15b3044`. Depois do rollback, a API da Vercel confirmou a atribuição automática de domínios desativada. Para futuras integrações, confira a atribuição automática e o ID oficial antes e após o push. Use os dois checkouts atuais como fonte de evidência e versione a documentação e a reconciliação em commit separado.
+
+```powershell
+git fetch origin
+git rev-parse --short origin/main
+git rev-parse --short codex/mesa-sync-main
+git merge-base --is-ancestor origin/main codex/mesa-sync-main
+git push --dry-run origin refs/heads/codex/mesa-sync-main:refs/heads/main
+# Após aprovação, somente com ancestralidade confirmada e o push simulado com sucesso.
+git push origin refs/heads/codex/mesa-sync-main:refs/heads/main
+git ls-remote origin refs/heads/main
+npx vercel inspect https://mesa-pi-lilac.vercel.app --scope marcrisfilhos-projects
+```
+
+O procedimento acima é o registro do fast-forward concluído em 04/12. Se `origin/main` apontar para outro commit em uma integração futura, examine sua ancestralidade e preserve as mudanças antes de atualizar a referência. [Git na Vercel](https://vercel.com/docs/git) · [Efeito do rollback na atribuição de domínios](https://vercel.com/docs/instant-rollback)
+
+### Preview e medição
+
+O Preview protegido de `15b3044` está `READY` com `VITE_PERSIST_PRIVATE_IMAGES=true` definido somente no build. Os dois valores públicos de conexão do Supabase vieram da configuração do Preview homologado. O primeiro build protegido de preparação ficou sem esses valores de branch e não recebeu autorização CORS. Somente o endereço definitivo foi adicionado a `ALLOWED_ORIGINS`. Os preflights de `private-auth`, `game-action` e `dice-roll` retornaram 204 para produção e para o novo Preview, e 403 para a origem temporária antiga. A proteção da Vercel exigiu autenticação. Produção permanece no deploy `dpl_6LqneYQ7CCtBJGV6Dsu1nofyv2TE`, com a persistência desligada. [Preview Fase C](https://mesa-3nicveqnv-marcrisfilhos-projects.vercel.app/) · [Deploy](https://vercel.com/marcrisfilhos-projects/mesa/4aiE5UW8runBkuBojRpUggAB5jkk)
+
+Os **46 testes dirigidos** passaram. São 43 testes de cache, sincronização e Tabletop, mais três testes SQL locais de RLS, visibilidade e vínculos. A cobertura incluiu IndexedDB nativo, autorização e versão antes do reuso, isolamento de conta, revogação durante leitura, fallback, invalidação e LRU. A fixture de um mapa de **625.516 B**, tamanho publicado do Bar Bode Rouco, retornou os números abaixo. Os totais são corpos do mapa no adaptador local.
+
+| Cenário local | Downloads integrais | Bytes de mapa | Assinaturas | Autorização / versão | Reusos persistentes | Bytes de mapa na fixture |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Reabertura com a flag desligada | 1 | 625.516 | 1 | 1 / 1 | 0 | 0 |
+| Primeira abertura com a flag ligada | 1 | 625.516 | 1 | 1 / 1 | 0 | 625.516 |
+| Reabertura com a flag ligada | 0 | 0 | 0 | 1 / 1 | 1 | 625.516 |
+
+### Evidência do desktop hospedado
+
+O proprietário confirmou no Preview **um download integral** do mapa Bar Bode Rouco, de aproximadamente **626 KB**, e **zero novos downloads integrais após cinco F5**. Após fechar e reabrir o navegador, o mesmo mapa foi reaproveitado. O IndexedDB apresentou **um blob WebP de exatamente 625.516 bytes** em `blobs` e o registro correspondente em `records`. As requisições auxiliares ficaram na ordem de **1 KB por resposta**. A passagem não forneceu o total HTTP nem a contagem de autorizações e verificações de versão.
+
+O fluxo de persistência continua limitado a mapas de cenas ativas compartilhadas. O componente de mapa é o único chamador que fornece o contexto de cena persistente. A leitura exige sessão atual, confirmação da cena e vínculo do mapa sob RLS, seguida da confirmação da versão no Storage. Faltam duas verificações com acesso real no Preview. No celular, confirmar persistência após reabertura e os controles de desativar e limpar. Em campanha de teste, com mestre e jogador, trocar o mapa e retirar o compartilhamento para confirmar que a versão anterior e o mapa revogado deixam de aparecer na conta do jogador. A ativação de produção permanece condicionada a essas verificações.
+
+**Impacto de recursos.** O limite conjunto da rodada é de **15 MB**. A captura de 04/12 enviada para esta homologação mostra **4,59 GB de 5 GB usados sem cache** e **0,11 GB de 5 GB usados com cache**, sem excedente. O saldo aproximado é de **410 MB sem cache** e **4,89 GB com cache** no ciclo de 06/11 a 06/12. Depois de reservar **150 MB operacionais**, **100 MB para domingo** e **15 MB para a rodada**, a margem estimada é de **145 MB**. A verificação técnica até aqui baixou zero imagens. Os preflights autorizados retornaram zero byte de corpo. As três recusas da origem antiga somaram 164 bytes de corpo.
+
+### Roteiro manual hospedado
+
+1. Use o Preview protegido, com mestre e jogador, em desktop e celular. Trabalhe com uma cena compartilhada elegível e um mapa otimizado já existente, de preferência o Bar Bode Rouco. Use uma campanha de teste para alterar visibilidade, vínculo ou mapa. Em **Conta → Armazenamento local**, confirme que a opção está habilitada e marcada. Em um perfil persistente de teste, use **Limpar cache local** e abra o Tabletop.
+2. No DevTools, registre o total **Transferido** da etapa e as requisições ao Supabase. Para medir o cache da aplicação, deixe **Disable cache** ativo enquanto o DevTools estiver aberto. Separe binários pelo tipo e tamanho, assinaturas pelas rotas de Storage, autorização pela leitura de `tabletop_scenes` e versão pela consulta de metadados do objeto. Conte somente as chamadas atribuíveis à etapa. Em **Application → IndexedDB → mesa-private-images-v1 → records**, anote quantidade e campo `bytes`. Registre também o espaço mostrado em **Armazenamento local**.
+3. Após a carga fria, faça F5 e reabra o navegador mantendo o mesmo perfil e a mesma sessão. Aguarde mais de dois minutos desde a assinatura original antes da última reabertura. Espere a imagem correta, zero novo corpo integral na mesma versão e verificações de autorização e versão. Confirme que a entrada do mapa permanece e que a lista de registros não ganha retratos, tokens, NPCs ou pistas.
+4. No perfil de teste de mestre, alterne a cena de teste para outra versão ou mapa já existente. Confira no jogador que só a versão atual aparece. Abra uma segunda aba, revogue o acesso ou retire o compartilhamento da cena de teste e verifique que o mapa fica indisponível. Confira isolamento em outra campanha, troca de conta e logout. Restaure os vínculos de teste após a verificação.
+5. Pelo aplicativo, limpe o cache ou desative a opção em uma aba. Confirme a limpeza no painel e a propagação à outra aba. Em perfil descartável, bloqueie o armazenamento local ou teste com IndexedDB indisponível. O mapa autorizado deve continuar carregando sem criar persistência. A quota de 40 MB/80 objetos ou 100 MB/200 objetos, conforme o dispositivo, foi exercitada por fixture. Confira o limite exibido no dispositivo, sem preencher o cache hospedado.
+6. Pare quando a soma observada de desktop e celular atingir 15 MB, se o saldo ameaçar as reservas ou se um mapa revogado ou antigo aparecer. Envie somente contagens por passagem, bytes, espaço local e resultado. Preserve URLs assinadas e dados de sessão no dispositivo.
+
+Para cada passagem, registre **dispositivo, papel, cenário, downloads integrais, bytes de mídia, transferência HTTP total, autorizações, verificações de versão, assinaturas, reusos persistentes e bytes em disco**. O Egress faturado vem do painel do Supabase e tem janela própria.
+
+### Ativação e retorno
+
+Após validar a matriz hospedada e receber autorização específica, gere um build de produção do código homologado com `--prod --skip-domain --build-env VITE_PERSIST_PRIVATE_IMAGES=true`. Valide o build pronto, confirme o ponto de retorno e então promova esse deploy de produção. Um Preview promovido diretamente seria reconstruído com as variáveis de produção. Após aceitar o domínio oficial, retire somente a origem temporária da Fase C, comparando antes a lista ativa com o recibo privado. [Promoção e rebuild na Vercel](https://vercel.com/docs/deployments/promoting-a-deployment)
+
+```powershell
+npx vercel deploy --prod --skip-domain --build-env VITE_PERSIST_PRIVATE_IMAGES=true --project mesa --scope marcrisfilhos-projects
+npx vercel inspect $env:MESA_VERCEL_PHASE_C_DEPLOYMENT --scope marcrisfilhos-projects
+npx vercel promote $env:MESA_VERCEL_PHASE_C_DEPLOYMENT --scope marcrisfilhos-projects
+npx vercel inspect https://mesa-pi-lilac.vercel.app --scope marcrisfilhos-projects
+```
+
+Para retomar imediatamente o build desligado de `15b3044`, use o deploy estável já verificado e confira o domínio. Em dispositivos usados para a homologação, limpe o armazenamento local pelo próprio Preview antes de tirar sua origem, quando houver acesso. [Deploy estável com flag desligada](https://vercel.com/marcrisfilhos-projects/mesa/6LqneYQ7CCtBJGV6Dsu1nofyv2TE)
+
+```powershell
+npx vercel rollback dpl_6LqneYQ7CCtBJGV6Dsu1nofyv2TE --scope marcrisfilhos-projects
+npx vercel inspect https://mesa-pi-lilac.vercel.app --scope marcrisfilhos-projects
+```

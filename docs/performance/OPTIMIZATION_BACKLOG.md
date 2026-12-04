@@ -87,3 +87,14 @@ A [comparação da Fase 4](../../RELATORIO_CONSUMO_MESA_V3.md#fase-4--edge-funct
 | Conforme janela de medição | Egress e cobertura | Medir os caminhos ainda indisponíveis quando identificados e observar painel Supabase/Vercel após janela controlada. Latência hospedada, passagem de turno, custos de rituais e transferência integral continuam sem atribuição de custo |
 
 [Consolidação e evidências](../../RELATORIO_FINAL_MESA_LOW_EGRESS.md) · [Matriz](ACTION_NETWORK_COSTS.csv)
+
+## Retenção de ataques combinados
+
+**Estado.** Manutenção separada, com preservação dos resultados existentes. A versão histórica `20261202120000` foi registrada somente por baseline com exceção aprovada em 04/12/2026. O registro não certifica a execução integral do SQL histórico. Os **91 ataques combinados**, seus tombstones e os cinco ponteiros de mídia da ficha legada permaneceram intactos na publicação do backend. A correção futura deve manter o conjunto protegido contra expiração indevida.
+
+- **Causa e efeito funcional.** O handler omite `isCritical` para o ataque que já contém dano combinado. A comparação da função de retenção retorna `NULL`, e o resultado não expira no limite esperado. Os 91 comandos têm tombstones com hashes correspondentes, preservando a proteção contra reenvio. O resultado de jogo continua íntegro e disponível às leituras autorizadas.
+- **Armazenamento e Egress.** O recorte tem 121.568 B de tamanho composto das linhas. Em medida separada, os valores `result` somam 102.906 B. Os números não incluem o custo físico completo de índices, TOAST e páginas. A representação completa como JSON soma 270.473 B, uma referência para uma leitura integral eventual. A interface consulta o histórico com limite, cinco por padrão, e nenhum aumento de Egress foi medido.
+- **Correção preparada e risco de expiração.** A proposta altera só o ramo provado de ataques combinados com tombstone correspondente. Ela foi testada localmente e continuou fora de produção. Se ativada na forma atual, a próxima rolagem no mesmo escopo pode expirar resultados existentes. A futura migração independente precisa acrescentar e testar a proteção explícita do conjunto preservado antes da autorização de execução.
+- **Limite do rollback.** A compensação restaura a definição anterior da função de retenção. Recuperar resultados já expirados exigiria um plano de dados com cópia verificável e checagem de referências e idempotência. A aprovação do histórico por baseline não autoriza a ativação do SQL nem a expiração dos 91 resultados.
+
+O SQL corretivo, a compensação e o teste da proposta permanecem como rascunhos locais da manutenção de retenção. [Evidência e baseline registrada](../../RELATORIO_RECONCILIACAO_MIGRACOES.md#conclusão-do-histórico-e-do-backend)
