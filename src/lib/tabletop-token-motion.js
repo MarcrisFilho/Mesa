@@ -11,10 +11,12 @@ export function tokenTransform(token){
 export function tabletopTokenAppearance(token,teamMember){
  const down=Boolean(token.campaign_character_id&&(token.automatic_down??teamMember?.down))
  return {
-  assetId:(down||teamMember)?token.automatic_image_asset_id??token.image_asset_id:token.image_asset_id??token.automatic_image_asset_id,
+  assetId:token.manual_image_asset_id??((down||teamMember)?token.automatic_image_asset_id??token.image_asset_id:token.image_asset_id??token.automatic_image_asset_id),
   state:down?'down':token.visual_state,
  }
 }
+
+export const tabletopVariantFile=token=>token.manual_variant_image_key??(token.manual_image_asset_id?null:token.variant_image_key)
 
 export function tokenGesturePatch(gesture,clientX,clientY){
  const {mode,startX,startY,origin,bounds,zoom,base,corner}=gesture

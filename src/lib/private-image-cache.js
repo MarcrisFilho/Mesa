@@ -248,14 +248,13 @@ export function acquirePrivateImage(client,user,context,asset,options={}){
   persistentCounts[options.persistentScene?'sceneChecks':'mediaChecks']++
   const state=await checkPrivateImagePolicy(policy,client,asset,signal)
   if(signal.aborted||!ensureScope(user))return false
-  if(state==='denied')revokeDisk(user,{context,id:asset.id})
-  return state==='allowed'
+  return state==='unavailable'?null:state==='allowed'
  }:undefined
  return memory.acquire({...options,user,context,asset,storage:client.storage.from('mesa-images'),sign,authorize,
   policyKey:policy?.key,sharedDiskKey:policy?.sharedDiskKey,
   diskCategory:policy?{category:policy.category,expanded:policy.expanded,role:options.role}:undefined,
   allowDisk:()=>Boolean(policy&&persistentImagesEnabled()&&ensureScope(user)),
-  onDenied:policy?()=>revokeDisk(user,{context,id:asset.id}):undefined})
+  onDenied:policy?()=>{revokeDisk(user,{context,id:asset.id});options.onDenied?.()}:undefined})
 }
 export function imagePersistencePolicy(user,role,context,asset,scene,media){
  return privateImagePolicy({user,role,context,asset,scene,media,expanded:expandedPrivateImagesEnabled()})

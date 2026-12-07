@@ -52,7 +52,7 @@ function Portrait({entry,images,campaign}){
 }
 
 export default function TabletopMasterPanel({client,campaign,user,scene,tokens,entities,npcs,team,teamPortraits,
- selection,onSelect,detail,onDetail,busy,onLocate,onRemove,onOpenSheet,onAdd,sheetOpen,tokenSettings,freeForm}){
+ selection,onSelect,detail,onDetail,busy,onLocate,onRemove,onOpenSheet,onAdd,sheetOpen,tokenSettings,freeForm,onAppearance}){
  const [mode,setMode]=useState('scene'),[filter,setFilter]=useState('all'),[search,setSearch]=useState('')
  const [players,setPlayers]=useState({})
  const [removal,setRemoval]=useState(null)
@@ -154,8 +154,9 @@ export default function TabletopMasterPanel({client,campaign,user,scene,tokens,e
     .map(([key,label])=><button type="button" aria-current={detail===key?'page':undefined} key={key} onClick={()=>onDetail(key)}>{label}</button>)}</nav>
    <div className="tt-master-detail-scroll" key={selected.key}>
     {detail==='tokens'?<>
-     {selected.kind==='player'&&record&&!record.link_error&&<CharacterTokenVariants client={client} user={user} link={record.id} master textOnly masterPanel
-      appearanceKey={JSON.stringify([token?.variant_image_key,token?.automatic_image_asset_id,selected.down])}/>}
+     {record&&!record.link_error&&<CharacterTokenVariants client={client} user={user} link={record.id} master textOnly masterPanel
+      token={token?.id} availability={selected.kind==='player'} onInstanceChange={onAppearance}
+      appearanceKey={JSON.stringify([token?.image_asset_id,token?.manual_image_asset_id,token?.manual_variant_image_key,token?.variant_image_key,token?.automatic_image_asset_id,selected.down])}/>}
      {token&&tokenSettings(token)}
     </>:record&&!record.link_error?(!sheetOpen&&<Suspense fallback={<Spinner/>}>
      {record.kind==='creature'?<CreatureSheet key={record.id} row={record} client={client} campaignId={campaign} editable compactSection={detail}/>:

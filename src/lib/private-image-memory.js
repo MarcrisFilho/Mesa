@@ -68,9 +68,12 @@ export function createPrivateImageMemory({
   const diskEpoch=scoped&&disk?await disk.begin(job.user).catch(()=>null):null
   if(signal.aborted)return null
   if(scoped){
-   const allowed=await scoped(signal).catch(()=>false)
+   const allowed=await scoped(signal).catch(()=>null)
    if(signal.aborted)return null
-   if(!allowed){if(previous)discard(key,previous);return null}
+   if(!allowed){
+    if(allowed===false){if(previous)discard(key,previous);job.onDenied?.()}
+    return null
+   }
   }
   // A Storage info request is made as the current user. Concurrent consumers share it.
   let current
@@ -86,7 +89,7 @@ export function createPrivateImageMemory({
    }
   }
   if(signal.aborted)return null
-  if(scoped&&!current){if(previous)discard(key,previous);return null}
+  if(scoped&&!current)return null
   if(previous&&entries.get(key)===previous&&current?.version===previous.version&&current.etag===previous.etag){
    clearTimeout(previous.timer)
    if(!previous.url)previous.url=createUrl(previous.blob)

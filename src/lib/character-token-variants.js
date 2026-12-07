@@ -3,17 +3,21 @@ import {validateImageFile} from './portrait-storage.js'
 const requests=new WeakMap(), subscriptions=new WeakMap()
 async function result(query){const {data,error}=await query;if(error)throw error;return data}
 
-export function listCharacterTokenVariants(client,user,link,character,masterPanel=false){
+export function listCharacterTokenVariants(client,user,link,character,masterPanel=false,token=null){
  let pending=requests.get(client)
  if(!pending){pending=new Map();requests.set(client,pending)}
- const key=JSON.stringify([user,link,character,masterPanel])
- if(!pending.has(key))pending.set(key,result(masterPanel?client.rpc('list_master_tabletop_token_catalogue',{p_link:link}):client.rpc('list_character_token_variants',{
+ const key=JSON.stringify([user,link,character,masterPanel,token])
+ if(!pending.has(key))pending.set(key,result(masterPanel?client.rpc('list_tabletop_token_appearances',{p_link:link,p_token:token}):client.rpc('list_character_token_variants',{
   p_link:link||null,p_character:character||null,
  })).finally(()=>pending.delete(key)))
  return pending.get(key)
 }
 
 export const listTabletopMasterCharacters=(client,campaign)=>result(client.rpc('list_tabletop_master_characters',{p_campaign:campaign}))
+
+export const setTabletopInstanceAppearance=(client,token,entry)=>result(client.rpc('set_tabletop_instance_appearance',{
+ p_token:token,p_key:entry?.legacy_key??null,p_variant:entry?.id??null
+}))
 
 export function subscribeCharacterTokenVariants(client,user,listener){
  let byUser=subscriptions.get(client)

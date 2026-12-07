@@ -18,7 +18,6 @@ import {patchCampaignTeamVitals} from '../lib/campaign-character-links'
 import {cacheKey,cacheScope,cacheTime,dropCampaignAccess,fetchCached,guardedQuery,queryClient} from '../lib/query-cache'
 import {campaignCreaturesQuery,campaignEntitiesQuery,campaignQuery,campaignRosterSummaryQuery,entitySecretFields,entitySecretQuery,pendingCampaignDeletionsQuery,sheetQuery} from '../lib/mesa-queries'
 import {useRollHistory} from '../lib/use-roll-history'
-import {listenResourceActions} from '../lib/resource-events'
 import {uploadPrivateAsset} from '../lib/image-upload.js'
 import './campaign-center.css'
 
@@ -162,6 +161,12 @@ export default function CampaignPage(){
     return [item]
    }))
   })
+  if(isMaster)channel.on('postgres_changes',{event:'INSERT',schema:'public',table:'game_actions',filter:'campaign_id=eq.'+id},event=>{
+   if(!alive)return
+   const row=event.new
+   if(row?.id&&row.campaign_id===id&&row.campaign_character_id&&row.before_value!=null)mergeHistory('actions',row)
+   else reconcileHistory('actions')
+  })
   channel.subscribe(status=>{if(alive&&status==='SUBSCRIBED'){if(subscribed)refresh();subscribed=true}})
   function mergeHistory(name,row){
    const key=cacheKey.campaignPart(scope,id,name),state=queryClient.getQueryState(key)
@@ -170,13 +175,10 @@ export default function CampaignPage(){
    queryClient.setQueryData(key,old=>old?[row,...old.filter(item=>item.id!==row.id)]
     .sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)||b.id.localeCompare(a.id)).slice(0,100):undefined)
   }
-  const stopActions=listenResourceActions(scope,row=>{
-   if(row?.campaign_id===id&&row.campaign_character_id&&row.before_value!=null)mergeHistory('actions',row)
-   else if(!row||row.campaign_id===id)reconcileHistory('actions')
-  })
+
   const focus=()=>{if(Date.now()-lastRead.current>=20_000)refresh()}
   window.addEventListener('focus',focus);window.addEventListener('online',refresh)
-  return()=>{alive=false;clearTimeout(timer);for(const pending of historyTimers.values())clearTimeout(pending);stopActions();window.removeEventListener('focus',focus);window.removeEventListener('online',refresh);void supabase.removeChannel(channel)}
+  return()=>{alive=false;clearTimeout(timer);for(const pending of historyTimers.values())clearTimeout(pending);window.removeEventListener('focus',focus);window.removeEventListener('online',refresh);void supabase.removeChannel(channel)}
  },[campaignReady,id,user.id,isMaster,load,scope])
 
  const run=async(fn,message,refresh='base')=>{

@@ -11,9 +11,12 @@ export const sheetQuery=(client,scope,table,id)=>revisionedQuery(scope,cacheKey.
 export const campaignQuery=(client,scope,id)=>revisionedQuery(scope,cacheKey.campaign(scope,id),cacheTime.campaign,
  signal=>value(abort(client.from('campaigns').select('*').eq('id',id).single(),signal)))
 
-export const campaignLinksQuery=(client,scope,id)=>({
- queryKey:cacheKey.campaignPart(scope,id,'links'),staleTime:cacheTime.sheet,
- queryFn:guardedQuery(scope,({signal})=>value(abort(client.from('campaign_characters').select('id,campaign_id,owner_id,kind,name,notes,sheet_data,revision,link_state,source_character_id,source_creation_id,created_at,updated_at').eq('campaign_id',id).order('created_at'),signal)))
+export const campaignLinksQuery=(client,scope,id,owner=null)=>({
+ queryKey:owner?[...cacheKey.campaignPart(scope,id,'links'),owner]:cacheKey.campaignPart(scope,id,'links'),staleTime:cacheTime.sheet,
+ queryFn:guardedQuery(scope,({signal})=>{
+  const rows=client.from('campaign_characters').select('id,campaign_id,owner_id,kind,name,notes,sheet_data,revision,link_state,source_character_id,source_creation_id,created_at,updated_at').eq('campaign_id',id).order('created_at')
+  return value(abort(owner?rows.eq('owner_id',owner):rows,signal))
+ })
 })
 
 export const campaignRosterFields='id,name,kind,owner_id'
@@ -43,10 +46,10 @@ export const entitySecretQuery=(client,scope,campaignId,entityId)=>({
   .eq('campaign_character_id',entityId),signal).maybeSingle()))
 })
 
-export function campaignEntitiesQuery(client,scope,id,freshLinks=false){
- const key=cacheKey.campaignPart(scope,id,'entities')
+export function campaignEntitiesQuery(client,scope,id,freshLinks=false,owner=null){
+ const key=owner?[...cacheKey.campaignPart(scope,id,'entities'),owner]:cacheKey.campaignPart(scope,id,'entities')
  return {queryKey:key,staleTime:cacheTime.sheet,queryFn:guardedQuery(scope,async({signal})=>{
-  const rows=await fetchCached(campaignLinksQuery(client,scope,id),{fresh:freshLinks})
+  const rows=await fetchCached(campaignLinksQuery(client,scope,id,owner),{fresh:freshLinks})
   const hydrated=await hydrateCampaignCharacters(client,rows??[],signal)
   return mergeCampaignEntityRows(hydrated,queryClient.getQueryData(key)??[])
  })}

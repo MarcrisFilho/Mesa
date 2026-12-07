@@ -1,60 +1,127 @@
-import {useEffect,useRef,useState} from 'react'
-import {Dices,Map,Swords,Users,X} from 'lucide-react'
+import {useEffect,useRef} from 'react'
+import {Dices,Map,RotateCcw,Swords,Users,X} from 'lucide-react'
 import './master-window.css'
 
 const tabs=[['scenes','Cena',Map],['characters','Personagens',Users],['combat','Combate',Swords],['dice','Dados',Dices]]
 const margin=8
-function clamp(point,frame){
- const rect=frame.getBoundingClientRect()
+const coordinates=['x','y','width','height']
+
+function savedGeometry(key){
+ try{
+  const value=JSON.parse(localStorage.getItem(key))
+  return value&&coordinates.every(name=>Number.isFinite(value[name]))&&value.width>0&&value.height>0?value:null
+ }catch{return null}
+}
+
+function limits(frame){
  const topbar=frame.closest('.shell-tabletop')?.querySelector('.topbar')
  const top=Math.max(margin,(topbar?.getBoundingClientRect().bottom??0)+4)
- return {
-  x:Math.max(margin,Math.min(point.x,window.innerWidth-rect.width-margin)),
-  y:Math.max(top,Math.min(point.y,window.innerHeight-rect.height-margin)),
+ const right=window.innerWidth-margin,bottom=window.innerHeight-margin
+ return {top,right,bottom,minWidth:Math.min(550,right-margin),minHeight:Math.min(360,bottom-top)}
+}
+
+function fit(value,frame){
+ const {top,right,bottom,minWidth,minHeight}=limits(frame)
+ const width=Math.min(right-margin,Math.max(minWidth,value.width))
+ const height=Math.min(bottom-top,Math.max(minHeight,value.height))
+ return {width,height,x:Math.max(margin,Math.min(value.x,right-width)),y:Math.max(top,Math.min(value.y,bottom-height))}
+}
+
+function paint(frame,value){
+ if(value)frame.style.right='auto'
+ else frame.style.removeProperty('right')
+ for(const name of coordinates){
+  if(value)frame.style.setProperty('--mp-'+name,Math.round(value[name])+'px')
+  else frame.style.removeProperty('--mp-'+name)
  }
 }
 
-export default function MasterWindow({open,scene,tab,onTab,onClose,children,opener,live}){
- const frame=useRef(null),bar=useRef(null),gesture=useRef(null)
- const [position,setPosition]=useState(null)
+export default function MasterWindow({open,scene,tab,onTab,onClose,children,opener,live,viewer}){
+ const frame=useRef(null),gesture=useRef(null),animation=useRef(0),saved=useRef(null)
+ const storageKey='mesa.tabletop.master-window.v21.'+viewer
  useEffect(()=>{
   if(!open)return
-  const resize=()=>setPosition(point=>point&&clamp(point,frame.current))
+  const element=frame.current
+  saved.current=savedGeometry(storageKey)
+  const resize=()=>paint(element,saved.current?fit(saved.current,element):null)
   const close=event=>{
-   if(event.key==='Escape'&&frame.current.contains(document.activeElement)&&!event.defaultPrevented&&!document.querySelector('dialog[open]')){
+   if(event.key==='Escape'&&element.contains(document.activeElement)&&!event.defaultPrevented&&!document.querySelector('dialog[open]')){
     event.preventDefault()
     onClose()
    }
   }
   window.addEventListener('resize',resize)
   window.addEventListener('keydown',close)
-  frame.current.focus({preventScroll:true})
   resize()
+  element.focus({preventScroll:true})
   return()=>{
+   cancelAnimationFrame(animation.current)
+   animation.current=0
    gesture.current=null
    window.removeEventListener('resize',resize)
    window.removeEventListener('keydown',close)
    opener.current?.focus({preventScroll:true})
   }
- },[open,onClose,opener])
- function start(event){
-  if(!event.isPrimary||event.button!==0||event.target.closest('button'))return
-  const rect=frame.current.getBoundingClientRect()
-  gesture.current={id:event.pointerId,x:event.clientX-rect.left,y:event.clientY-rect.top}
-  bar.current.setPointerCapture(event.pointerId)
+ },[open,onClose,opener,storageKey])
+
+ function save(value){
+  saved.current=value
+  paint(frame.current,value)
+  try{
+   if(value)localStorage.setItem(storageKey,JSON.stringify(value))
+   else localStorage.removeItem(storageKey)
+  }catch{/* A janela também funciona sem armazenamento local. */}
+ }
+
+ function start(event,resize){
+  if(!event.isPrimary||event.button!==0||!resize&&event.target.closest('button'))return
+  const {x,y,width,height}=frame.current.getBoundingClientRect()
+  gesture.current={id:event.pointerId,origin:{x,y,width,height},startX:event.clientX,startY:event.clientY,resize}
+  event.currentTarget.setPointerCapture(event.pointerId)
+ }
+ function getNext(event,active){
+  const dx=event.clientX-active.startX,dy=event.clientY-active.startY
+  if(!active.resize)return fit({...active.origin,x:active.origin.x+dx,y:active.origin.y+dy},frame.current)
+  const {right,bottom,minWidth,minHeight}=limits(frame.current),{origin}=active
+  const width=Math.min(right-origin.x,Math.max(minWidth,origin.width+dx))
+  const height=Math.min(bottom-origin.y,Math.max(minHeight,origin.height+dy))
+  return fit({...origin,width,height},frame.current)
  }
  function move(event){
   const active=gesture.current
-  if(active?.id===event.pointerId)setPosition(clamp({x:event.clientX-active.x,y:event.clientY-active.y},frame.current))
+  if(active?.id!==event.pointerId)return
+  active.next=getNext(event,active)
+  if(!animation.current)animation.current=requestAnimationFrame(()=>{
+   animation.current=0
+   if(gesture.current===active)paint(frame.current,active.next)
+  })
  }
- function finish(event){if(gesture.current?.id===event.pointerId)gesture.current=null}
+ function finish(event){
+  const active=gesture.current
+  if(active?.id!==event.pointerId)return
+  gesture.current=null
+  cancelAnimationFrame(animation.current)
+  animation.current=0
+  if(event.type==='pointerup')save(getNext(event,active))
+  else paint(frame.current,saved.current?fit(saved.current,frame.current):null)
+ }
+ function resizeByKey(event){
+  const steps={ArrowLeft:[-24,0],ArrowRight:[24,0],ArrowUp:[0,-24],ArrowDown:[0,24]}
+  const step=steps[event.key]
+  if(!step)return
+  event.preventDefault()
+  const {x,y,width,height}=frame.current.getBoundingClientRect()
+  save(fit({x,y,width:width+step[0],height:height+step[1]},frame.current))
+ }
  if(!open)return null
- return <section id="tt-master-window" className="tt-master-window" role="dialog" aria-labelledby="tt-master-title"
-  ref={frame} tabIndex={-1} style={position?{left:position.x,top:position.y,right:'auto'}:undefined}>
-  <header className="tt-master-bar" ref={bar} onPointerDown={start} onPointerMove={move}
-   onPointerUp={event=>{move(event);finish(event)}} onPointerCancel={finish} onLostPointerCapture={finish}>
+ const drag={onPointerMove:move,onPointerUp:finish,onPointerCancel:finish,onLostPointerCapture:finish}
+ return <section id="tt-master-window" className="tt-master-window" role="dialog" aria-labelledby="tt-master-title" ref={frame} tabIndex={-1}>
+  <header className="tt-master-bar" onPointerDown={event=>start(event,false)} {...drag}>
    <div><h2 id="tt-master-title">Painel do Mestre</h2><span className="tt-master-scene"><Map size={13}/>{scene?.name??'Sem cena'}</span></div>
-   <button type="button" className="tt-master-icon" aria-label="Fechar Painel do Mestre" title="Fechar" onClick={onClose}><X size={20}/></button>
+   <div className="tt-master-window-actions">
+    <button type="button" className="tt-master-icon" aria-label="Restaurar tamanho e posição do Painel do Mestre" title="Restaurar janela" onClick={()=>save(null)}><RotateCcw size={16}/></button>
+    <button type="button" className="tt-master-icon" aria-label="Fechar Painel do Mestre" title="Fechar" onClick={onClose}><X size={20}/></button>
+   </div>
   </header>
   <nav className="tt-master-nav" aria-label="Seções do Painel do Mestre">
    {tabs.map(([key,label,Icon])=><button type="button" key={key} aria-current={tab===key?'page':undefined} onClick={()=>onTab(key)}>
@@ -62,5 +129,7 @@ export default function MasterWindow({open,scene,tab,onTab,onClose,children,open
    </button>)}
   </nav>
   <div className="tt-master-body" data-section={tab}>{children}</div>
+  <button type="button" className="tt-master-resize" aria-label="Redimensionar Painel do Mestre" title="Arraste para redimensionar ou use as setas"
+   onPointerDown={event=>start(event,true)} {...drag} onKeyDown={resizeByKey}/>
  </section>
 }

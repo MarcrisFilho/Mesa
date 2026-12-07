@@ -1,4 +1,5 @@
 import {creationDraft,finishCreation} from '../../src/domain/character-creation.js'
+import {fogCovers} from '../../src/lib/tabletop-fog.js'
 import {manualCatalogInstance} from '../../src/domain/rules/manual-catalog-content.js'
 import {prepareSurvivorTransition} from '../../src/domain/rules/survivor-transition.js'
 
@@ -43,7 +44,7 @@ const brush=portrait.getContext('2d');brush.fillStyle='#364641';brush.fillRect(0
 brush.fillStyle='#b49977';brush.beginPath();brush.ellipse(40,29,15,19,0,0,Math.PI*2);brush.fill()
 brush.fillStyle='#84838a';brush.beginPath();brush.ellipse(40,80,35,34,0,0,Math.PI*2);brush.fill()
 media[4].thumbnail_data=portrait.toDataURL('image/webp').split(',')[1]
-const storageCalls=[],calls=[],channels=new Set()
+const storageCalls=[],calls=[],channels=new Set(),wire=[],projections=[],mediaCalls=[]
 const initial=()=>{
  const draft=creationDraft('Jogador da fixture'),sheet=draft.sheet_data
  Object.assign(draft,{name:'Sobrevivente de teste'})
@@ -56,7 +57,7 @@ const initial=()=>{
  prepared.combat.attacks=Array.from({length:7},(_,i)=>({id:'manual_'+i,name:'Ataque de treinamento '+(i+1),damage:[{count:1,sides:6,modifier:0}],critical:{threshold:20,multiplier:2}}))
  prepared.modules.attack_context_v1=Object.fromEntries(prepared.combat.attacks.map(attack=>[attack.id,'melee']))
  prepared.modules.mesa_editor_v1={...prepared.modules.mesa_editor_v1,portrait_asset_id:id(94)}
- return {sheet:prepared,revision:1,active:id(31),sceneRevisions:{[id(31)]:1,[id(32)]:1},fog:{},legacy:{},variants:{player:true,master:false},
+ return {sheet:prepared,revision:1,active:id(31),sceneRevisions:{[id(31)]:1,[id(32)]:1,[id(33)]:1},fog:{},signals:{},stamps:{},legacy:{},variants:{player:true,master:false},
   tokens:[{id:id(41),scene_id:id(31),campaign_character_id:link,visibility:'campaign',display_name:'Sobrevivente de teste',name_visible:true,
    x:.22,y:.45,size:1,rotation:17,flipped:true,visual_state:'normal',revision:1,automatic_down:false,automatic_image_asset_id:id(90)}]}
 }
@@ -67,13 +68,36 @@ function dispatch(events){
   for(const channel of channels)for(const {data,callback} of channel.handlers){
    if(data.table!==table||data.event!=='*'&&data.event!==eventType)continue
    if(data.filter){const [column,value]=data.filter.split('=eq.');if(String(row[column])!==value)continue}
+   if(table==='tabletop_token_signals'&&(row.master!==master||!master&&row.scene_id!==read().active))continue
+   if(table==='tabletop_token_signals')wire.push(row)
    callback({eventType,new:eventType==='DELETE'?{}:row,old:eventType==='DELETE'?row:{}})
   }
  }
 }
 window.addEventListener('storage',event=>{if(event.key===storeKey&&event.newValue)dispatch(JSON.parse(event.newValue).events)})
-function write(db,events){localStorage.setItem(storeKey,JSON.stringify({db,events}));queueMicrotask(()=>dispatch(events))}
-const sceneRows=db=>[['Armazém',id(31)],['Estação',id(32)]].map(([name,key],sort_order)=>({
+const uncovered=(db,row)=>Boolean(row?.visibility==='campaign'&&!fogCovers(db.fog[row.scene_id]?.areas??{},row))
+function write(db,events){
+ const former=read(),published=[]
+ function signal(scene,gm,reset=false){
+  const key=scene+':'+gm,old=db.signals[key]??{},revision=(old.revision??0)+1
+  const row=db.signals[key]={scene_id:scene,master:gm,revision,reset_revision:reset?revision:old.reset_revision??0}
+  published.push(['tabletop_token_signals',old.revision?'UPDATE':'INSERT',row]);return revision
+ }
+ for(const e of events){
+  const [table,type,row]=e
+  if(table==='tabletop_tokens'){
+   const old=former.tokens.find(token=>token.id===row.id),key=row.scene_id
+   const next=type==='DELETE'?null:row
+   const gm=signal(key,true),shared=uncovered(former,old)||uncovered(db,next)?signal(key,false):0
+   if(next)db.stamps[row.id]={true:gm,false:shared}
+  }else{
+   if(table==='tabletop_scene_fog')signal(row.scene_id,false,true)
+   published.push(e)
+  }
+ }
+ localStorage.setItem(storeKey,JSON.stringify({db,events:published}));queueMicrotask(()=>dispatch(published))
+}
+const sceneRows=db=>[['Armazém',id(31)],['Estação',id(32)],['Mansão',id(33)]].map(([name,key],sort_order)=>({
  id:key,campaign_id:campaign.id,name,sort_order,status:key===db.active?'active':'draft',visibility:'campaign',revision:db.sceneRevisions[key],map_asset_id:id(95),width:1000,height:620,initial_zoom:1,
 }))
 const linkRow={id:link,campaign_id:campaign.id,owner_id:id(2),kind:'player_character',source_character_id:original,link_state:'live',revision:1,sheet_data:{},name:'Sobrevivente de teste'}
@@ -116,18 +140,38 @@ function query(table){
  }
  return builder
 }
+const legacyAssets={base:id(90),combat:id(92),down:id(91),'gallery:street':id(93)}
 const notice=()=>[['character_token_notices','UPDATE',{link_id:link,viewer_id:id(1)}],['character_token_notices','UPDATE',{link_id:link,viewer_id:id(2)}]]
 function rpc(name,args){
  calls.push(name)
  const db=read()
+ if(name==='read_tabletop_token_delta'){
+  if(!master&&args.p_scene!==db.active)return {error:{code:'42501',message:'Cena indisponível'}}
+  const signal=db.signals[args.p_scene+':'+master]??{},revision=signal.revision??0
+  const reset=args.p_after===null||args.p_after<(signal.reset_revision??0)
+  const visible=db.tokens.filter(row=>row.scene_id===args.p_scene&&(master||uncovered(db,row)))
+  const data={revision,reset,rows:visible.filter(row=>reset||db.stamps[row.id]?.[master]>args.p_after).map(({manual_variant_id,...row})=>row),removed:reset?[]:args.p_known.filter(token=>!visible.some(row=>row.id===token))}
+  projections.push(data);return {data}
+ }
  if(name==='list_tabletop_master_characters')return {data:master?[{id:link,name:linkRow.name,player:'Jogador da fixture'}]:[]}
- if(name==='list_character_token_variants'||name==='list_master_tabletop_token_catalogue'){
-  if(name==='list_master_tabletop_token_catalogue'&&!master)return {data:[]}
+ if(name==='list_character_token_variants'||name==='list_tabletop_token_appearances'){
+  if(name==='list_tabletop_token_appearances'&&!master)return {data:[]}
+  const token=db.tokens.find(row=>row.id===args.p_token),manual=Boolean(token?.manual_image_asset_id||token?.manual_variant_image_key)
+  if(args.p_link===npcRow.id||args.p_link===creatureRow.id){
+   const names=args.p_link===npcRow.id?['Retrato civil','Máscara de ferro']:['Forma material','Manifestação']
+   return {data:names.map((name,i)=>({link_id:args.p_link,legacy_key:i?'gallery:street':'base',kind:i?'gallery':'base',name,origin:'sheet',available:true,manual,active:i?token?.manual_image_asset_id===id(93):!manual}))}
+  }
   const legacy=[['base','Token base'],['combat','Token de combate'],['down','Token caído'],['gallery:street','Traje da galeria']]
-   .filter(([key])=>master||db.legacy[key]!==false).map(([key,name])=>({link_id:link,legacy_key:key,kind:key.split(':')[0],name,origin:'sheet',available:db.legacy[key]!==false,configured:true,active:!db.selectedVariant&&key===(db.sheet.resources.pv.current===0&&db.legacy.down!==false?'down':db.chosen??'base'),selected:db.chosen===key}))
+   .filter(([key])=>master||db.legacy[key]!==false).map(([key,name])=>({link_id:link,legacy_key:key,kind:key.split(':')[0],name,origin:'sheet',available:db.legacy[key]!==false,configured:true,manual,active:manual?token.manual_image_asset_id===legacyAssets[key]:!db.selectedVariant&&key===(db.sheet.resources.pv.current===0&&db.legacy.down!==false?'down':db.chosen??'base')}))
   const variants=[['player','Traje de campanha',id(51)],['master','Transformação secreta',id(52)]]
-   .filter(([key])=>master||db.variants[key]).map(([key,name,variantId])=>({link_id:link,id:variantId,kind:'variant',name,available:db.variants[key],origin:key,editable:master,configured:true,active:db.selectedVariant===variantId&&db.sheet.resources.pv.current>0,selected:db.selectedVariant===variantId}))
+   .filter(([key])=>master||db.variants[key]).map(([key,name,variantId])=>({link_id:link,id:variantId,kind:'variant',name,available:db.variants[key],origin:key,editable:master,configured:true,manual,active:manual?token.manual_variant_id===variantId:db.selectedVariant===variantId&&db.sheet.resources.pv.current>0}))
   return {data:[...variants,...legacy]}
+ }
+ if(name==='set_tabletop_instance_appearance'){
+  const token=master&&db.tokens.find(row=>row.id===args.p_token)
+  if(!token)return {error:{message:'Token indisponível'}}
+  Object.assign(token,{manual_image_asset_id:legacyAssets[args.p_key]??null,manual_variant_id:args.p_variant,manual_variant_image_key:args.p_variant?id(99):null,revision:token.revision+1})
+  write(db,[['tabletop_tokens','UPDATE',token]]);return {data:token}
  }
  if(name==='read_encounter_v2')return {data:{encounter:db.encounter??null,signal_revision:db.encounter?1:0}}
  if(name==='advance_tabletop_encounter_turn'){
@@ -182,11 +226,11 @@ export const supabase={
  rpc(name,args){const response=Promise.resolve(rpc(name,args));response.abortSignal=()=>response;return response},
  channel(){
   const channel={handlers:[],on(_type,data,callback){this.handlers.push({data,callback});return this},
-   subscribe(callback){channels.add(this);queueMicrotask(()=>callback?.('SUBSCRIBED'));return this}}
+   subscribe(callback){this.status=callback;channels.add(this);queueMicrotask(()=>callback?.('SUBSCRIBED'));return this}}
   return channel
  },
  removeChannel(channel){channels.delete(channel);return Promise.resolve()},
- storage:{from(bucket){storageCalls.push(bucket);return {info:async path=>{const asset=media.find(item=>item.object_path===path);return {data:asset?{id:asset.id,version:'1',size:asset.byte_size,contentType:asset.mime_type}:null}},createSignedUrl:async path=>({data:{signedUrl:media.find(asset=>asset.object_path===path)?.url}})}}},
+ storage:{from(bucket){storageCalls.push(bucket);return {info:async path=>{const asset=media.find(item=>item.object_path===path);mediaCalls.push(['info',path]);return {data:asset?{id:asset.id,version:'1',size:asset.byte_size,contentType:asset.mime_type}:null}},createSignedUrl:async path=>{mediaCalls.push(['sign',path]);return {data:{signedUrl:media.find(asset=>asset.object_path===path)?.url}}}}}},
  functions:{async invoke(name,{body}){
   calls.push(name)
   const db=read()
@@ -205,4 +249,4 @@ export const supabase={
   write(db,[['characters','UPDATE',character(db)]]);return {data:{id:crypto.randomUUID()}}
  }},
 }
-window.mesaFixture={read,calls,storageCalls,channels:()=>channels.size,startEncounter(){const db=read();db.encounter={id:id(62),title:'Emboscada no Armazém',status:'active',revision:1,round_number:1,turn_index:0,teams:[{id:id(63),name:'Investigadores',color:'#bc946e'}],participants:[{id:id(64),team_id:id(63),campaign_character_id:link,player_link_id:link,kind:'player_character',visibility:'campaign',turn_order:1,initiative_total:18,card:{name:linkRow.name,conditions:[]}}]};write(db,[['encounter_live_state','UPDATE',{encounter_id:db.encounter.id,revision:1,campaign_id:campaign.id}]])}}
+window.mesaFixture={seedHidden(){if(!master)return;const db=read();const records=['NPC encoberto','Criatura encoberta','Objeto encoberto'].map((name,n)=>({id:id(201+n),scene_id:db.active,display_name:name,name_visible:true,visibility:'campaign',revision:1,visual_state:'normal',x:.10+n*.02,y:.31+n*.11,size:1}));db.tokens.push(...records);write(db,records.map(row=>['tabletop_tokens','INSERT',row]))},read,calls,storageCalls,mediaCalls,wire,projections,rejoin(){for(const channel of channels)channel.status?.('SUBSCRIBED')},channels:()=>channels.size,startEncounter(){const db=read();db.encounter={id:id(62),title:'Emboscada no Armazém',status:'active',revision:1,round_number:1,turn_index:0,teams:[{id:id(63),name:'Investigadores',color:'#bc946e'}],participants:[{id:id(64),team_id:id(63),campaign_character_id:link,player_link_id:link,kind:'player_character',visibility:'campaign',turn_order:1,initiative_total:18,card:{name:linkRow.name,conditions:[]}}]};write(db,[['encounter_live_state','UPDATE',{encounter_id:db.encounter.id,revision:1,campaign_id:campaign.id}]])}}

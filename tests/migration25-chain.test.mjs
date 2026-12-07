@@ -22,13 +22,14 @@ test('cadeia completa de migrações aplica no PostgreSQL local',async t=>{
    grant select,insert,update,delete on storage.objects to authenticated,anon;create publication supabase_realtime;`)
   const directory=new URL('../supabase/migrations/',import.meta.url)
   const names=(await readdir(directory)).filter(name=>name.endsWith('.sql')).sort()
-  assert.deepEqual(names.slice(-12),['20261207120000_encounter_combat_v2.sql',
+  assert.deepEqual(names.slice(-14),['20261207120000_encounter_combat_v2.sql',
    '20261208120000_assigned_npc_media.sql','20261208121000_encounter_status_visibility.sql',
    '20261209120000_encounter_identity_visibility.sql','20261210120000_equipment_customization.sql',
    '20261210121000_encounter_title_only_update.sql','20261210122000_low_egress_edge_context.sql',
    '20261210123000_linked_token_down_state.sql','20261210124000_tabletop_scene_fog.sql',
    '20261210125000_survivor_special_training.sql','20261210126000_campaign_character_token_variants.sql',
-   '20261210127000_tabletop_master_panel_v2.sql'])
+   '20261210127000_tabletop_master_panel_v2.sql','20261210130000_tabletop_visible_instances.sql',
+   '20261210131000_tabletop_manual_appearances.sql'])
   for(const name of names)await db.exec(await readFile(new URL(name,directory),'utf8'))
   assert.equal((await db.query("select count(*)::int n from pg_proc where proname='valid_creature_document'")).rows[0].n,1)
   assert.equal((await db.query("select count(*)::int n from pg_proc where proname='copy_personal_character_as_npc'")).rows[0].n,1)
@@ -87,7 +88,7 @@ test('cadeia completa de migrações aplica no PostgreSQL local',async t=>{
    sheet.resources.pv.current=1
    await writeSheet()
    assert.deepEqual(tabletopTokenAppearance(await readToken()),{assetId:armed,state:token.visual_state})
-   assert.equal(await one("select 1 from pg_publication_tables where pubname='supabase_realtime' and tablename='tabletop_tokens'")!==undefined,true)
+   assert.equal(await one("select 1 from pg_publication_tables where pubname='supabase_realtime' and tablename='tabletop_tokens'")!==undefined,false)
    await db.exec('reset role')
    assert.equal((await one("select private.character_token_is_down($1,false,true) as down",[{modules:{creature_v1:{hp:{current:0}}}}])).down,true)
   })
@@ -137,7 +138,7 @@ test('cadeia completa de migrações aplica no PostgreSQL local',async t=>{
    const playerFog=(await rectangles()).rows
    assert.equal(playerFog.length,1)
    assert.deepEqual(playerFog[0].areas,{[id(30)]:revealed,[id(31)]:b})
-   assert.equal((await one('select id from public.tabletop_tokens where id=$1',[token.id])).id,token.id)
+   assert.equal(await one('select id from public.tabletop_tokens where id=$1',[token.id]),undefined)
    await assert.rejects(save(scene.id,id(30),a,3),/Scene unavailable/)
    await assert.rejects(db.query('delete from public.tabletop_scene_fog where scene_id=$1',[scene.id]),/permission denied/)
    await as(3)
@@ -398,6 +399,7 @@ test('cadeia completa de migrações aplica no PostgreSQL local',async t=>{
    await as(1)
    const current=(await read()).document.encounter
    assert.equal(current.round_number,1)
+   assert.equal(current.participants.find(row=>row.id===first).identity_shared,false)
    const next=(await advance(current.revision)).turn
    assert.equal(next.round_number,1)
    assert.equal(next.turn_index,1)
@@ -406,9 +408,98 @@ test('cadeia completa de migrações aplica no PostgreSQL local',async t=>{
    assert.equal(nextRound.round_number,2)
    assert.equal(nextRound.turn_index,0)
    await as(2)
-   assert.equal((await read()).document.encounter.round_number,null)
+   const player=(await read()).document.encounter
+   assert.equal(player.round_number,null)
+   assert.equal(player.participants.some(row=>row.id===first),false)
    await assert.rejects(advance(next.revision),error=>error.code==='42501')
   })
+
+  await t.test('três cenas preservam a mesma ficha, transformações e escolhas manuais separadas',async()=>{
+   await db.exec("reset role;select set_config('request.jwt.claim.sub','',false)")
+   const {id:campaignId}=await one("insert into public.campaigns(owner_id,name) values($1,'Três cenas') returning id",[id(1)])
+   await db.query('insert into public.campaign_members(campaign_id,user_id) values($1,$2)',[campaignId,id(2)])
+   const sheet=emptySheet();sheet.identity.nex=5;sheet.resources.pv={current:8,max:8}
+   const original=await one("insert into public.characters(owner_id,name,sheet_data) values($1,'Agente repetido',$2) returning id",[id(2),sheet])
+   const link=await one("insert into public.campaign_characters(campaign_id,owner_id,source_character_id,kind,name,sheet_data,link_state) values($1,$2,$3,'player_character','Agente','{}','live') returning id",[campaignId,id(2),original.id])
+   await as(2)
+   const asset=async()=>one("insert into public.media_assets(character_id,slot,visibility,mime_type,byte_size) values($1,'token','private','image/png',100) returning id",[original.id])
+   const [base,down,civil]=await Promise.all([asset(),asset(),asset()])
+   sheet.modules.token_state_v1={normal_asset_id:base.id,down_asset_id:down.id,
+    gallery:[{id:'normal',name:'Identidade civil',asset_id:base.id},{id:'traje',name:'Traje cerimonial',asset_id:civil.id}],active_id:'normal'}
+   const save=()=>db.query('update public.characters set sheet_data=$1 where id=$2',[sheet,original.id])
+   await save()
+   await as(1)
+   const scenes=[]
+   for(const title of ['Bar','Hospital','Mansão'])scenes.push(await one('insert into public.tabletop_scenes(campaign_id,name) values($1,$2) returning id,revision',[campaignId,title]))
+   const place=(s,x)=>one("insert into public.tabletop_tokens(scene_id,campaign_character_id,display_name,x) values($1,$2,'Agente repetido',$3) returning id",[s.id,link.id,x])
+   const first=await place(scenes[0],.17),second=await place(scenes[1],.73)
+   await assert.rejects(place(scenes[0],.5),error=>error.code==='23505')
+   await db.query('select public.activate_tabletop_scene($1,$2)',[scenes[2].id,Number(scenes[2].revision)])
+   await as(2)
+   const {id:third}=await one("select public.manage_my_tabletop_token($1,$2,'add') id",[scenes[2].id,link.id])
+   const use=(row,key,variant=null)=>one('select * from public.set_tabletop_instance_appearance($1,$2,$3)',[row,key,variant])
+   const catalog=tokenId=>db.query('select * from public.list_tabletop_token_appearances($1,$2)',[link.id,tokenId])
+   await assert.rejects(use(third,'down'),error=>error.code==='42501')
+   assert.deepEqual((await catalog(third)).rows,[])
+   await as(1)
+   const read=row=>one('select * from public.tabletop_tokens where id=$1',[row])
+   const prior=await read(first.id)
+   await db.query('select public.transform_tabletop_token($1,$2,1.7,33,true)',[first.id,Number(prior.revision)])
+   const transformed=await read(first.id)
+   assert.equal((await use(first.id,'down')).manual_image_asset_id,down.id)
+   assert.equal((await read(first.id)).automatic_down,false)
+   assert.deepEqual(tokenTransform(await read(first.id)),tokenTransform(transformed))
+   assert.equal((await read(second.id)).manual_image_asset_id,null)
+   const list=(await catalog(first.id)).rows
+   assert.deepEqual(list.map(row=>row.name),['Identidade civil','Token caído','Traje cerimonial'])
+   assert.equal(list.find(row=>row.active).legacy_key,'down')
+   await as(2);sheet.resources.pv.current=0;await save()
+   await as(1)
+   for(const row of [first.id,second.id,third])assert.equal((await read(row)).automatic_image_asset_id,down.id)
+   await as(2);sheet.resources.pv.current=8;await save()
+   await as(1)
+   assert.equal((await read(second.id)).automatic_image_asset_id,base.id)
+   assert.equal((await read(first.id)).manual_image_asset_id,down.id)
+   assert.equal((await use(first.id,null)).manual_image_asset_id,null)
+   await db.query('delete from public.tabletop_tokens where id=$1',[second.id])
+   assert.equal((await read(first.id)).campaign_character_id,link.id)
+   assert.equal((await read(third)).campaign_character_id,link.id)
+  })
+  await t.test('tokens sob a máscara não aparecem em consultas, Storage ou sinais do jogador',async()=>{
+   await as(1)
+   const fog=await one('select revision from public.tabletop_scene_fog where scene_id=$1',[scene.id])
+   const area={x:.62,y:.61,width:.25,height:.25,hidden:true}
+   const key=id(430)
+   const change=(hidden,rev)=>one('select * from public.save_tabletop_fog_area($1,$2,$3,$4)',[scene.id,key,{...area,hidden},rev])
+   const mask=await change(true,fog.revision)
+   const projection=(revision=null,known=[])=>one('select public.read_tabletop_token_delta($1,$2,$3) data',[scene.id,revision,known])
+   await as(2)
+   const before=(await projection()).data
+   await as(1)
+   const media=await one("insert into public.media_assets(campaign_id,slot,visibility,mime_type,byte_size) values($1,'token','private','image/png',100) returning id",[id(10)])
+   const ghost=await one("insert into public.tabletop_tokens(scene_id,display_name,image_asset_id,visibility,x,y) values($1,'Entidade encoberta',$2,'campaign',.72,.72) returning id",[scene.id,media.id])
+   await as(2)
+   assert.deepEqual((await projection()).data,before)
+   assert.equal(await one('select id from public.tabletop_tokens where id=$1',[ghost.id]),undefined)
+   assert.equal(await one('select id from public.media_assets where id=$1',[media.id]),undefined)
+   assert.equal((await one("select has_table_privilege('public.tabletop_objects','select') allowed")).allowed,false)
+   assert.equal(await one("select tablename from pg_publication_tables where pubname='supabase_realtime' and tablename='tabletop_objects'"),undefined)
+   const channelRows=(await db.query('select master from public.tabletop_token_signals where scene_id=$1',[scene.id])).rows
+   assert.deepEqual(channelRows,[{master:false}])
+   await as(1);const shown=await change(false,mask.revision);await as(2)
+   const reveal=(await projection(before.revision)).data
+   assert.equal(reveal.reset,true)
+   assert.equal(reveal.rows.find(row=>row.id===ghost.id).display_name,'Entidade encoberta')
+   assert.equal((await one('select id from public.media_assets where id=$1',[media.id])).id,media.id)
+   await as(1);await change(true,shown.revision);await as(2)
+   const again=(await projection(reveal.revision,[ghost.id])).data
+   assert.equal(again.rows.some(row=>row.id===ghost.id),false)
+   await as(1)
+   await db.query('delete from public.tabletop_tokens where id=$1',[ghost.id])
+   await as(2)
+   assert.equal((await projection()).data.revision,again.revision)
+  })
+
   await t.test('compensação histórica de queda preserva as áreas, depois de retirar o gatilho dependente',async()=>{
    await db.exec('reset role;drop trigger tabletop_character_variant on public.tabletop_tokens')
    await db.exec(await readFile(new URL('../supabase/rollbacks/20261210123000_linked_token_down_state.sql',import.meta.url),'utf8'))

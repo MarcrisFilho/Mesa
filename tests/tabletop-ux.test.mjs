@@ -61,7 +61,7 @@ test('D20 facetado é o mesmo no seletor e no resultado confirmado',()=>{
 
 test('Meu personagem agrupa ações e variações; Caído fica separado',()=>{
  const normal=markup(MyCharacterPanel,props)
- for(const label of ['Abrir ficha','Meus tokens','Selecionar token','Remover da cena','Exploração','Ritual'])assert.ok(normal.includes(label))
+ for(const label of ['Abrir ficha','Aparências','Selecionar token','Remover da cena','Exploração','Ritual'])assert.ok(normal.includes(label))
  assert.match(normal,/aria-pressed="true"[^>]*>Exploração/)
  const down=markup(MyCharacterPanel,{...props,entities:[{...props.entities[0],sheet_data:{...props.entities[0].sheet_data,resources:{pv:{current:0}}}}]})
  assert.match(down,/class="tt-my-down">Caído \/ Morrendo/)
@@ -75,7 +75,7 @@ test('Painel do Mestre abre o personagem, lista metadados e alterna disponibilid
  const client={async rpc(name,args){
   let data=null
   if(name==='list_tabletop_master_characters')data=[{id:'fora-da-cena',name:'William',player:'Jogador da fixture'}]
-  else if(name==='list_master_tabletop_token_catalogue')data=[{link_id:'fora-da-cena',id:'transformacao',name:'Transformação paranormal',kind:'variant',origin:'master',available,active:false,editable:true}]
+  else if(name==='list_tabletop_token_appearances')data=[{link_id:'fora-da-cena',id:'transformacao',name:'Transformação paranormal',kind:'variant',origin:'master',available,active:false,editable:true}]
   else if(name==='manage_character_token_variant')available=args.p_available
   else assert.fail('RPC alheia ao painel: '+name)
   calls.push({name,bytes:data?Buffer.byteLength(JSON.stringify(data)):0})
@@ -91,14 +91,14 @@ test('Painel do Mestre abre o personagem, lista metadados e alterna disponibilid
   await act(async()=>{render=TestRenderer.create(createElement(TabletopMasterPanel,{client,user:'mestre',campaign:'mesa',tokens:[],entities:[{id:'fora-da-cena',name:'William',kind:'player_character',sheet_data:{}}],npcs:[],team:[],teamPortraits:{},selection:'character:fora-da-cena',detail:'tokens',onOpenSheet:id=>opened.push(id)}))})
   await act(async()=>{await new Promise(resolve=>setTimeout(resolve,200))})
   assert.equal(render.root.findAllByType('img').length,0)
-  assert.deepEqual(calls.map(call=>call.name),['list_tabletop_master_characters','list_master_tabletop_token_catalogue'])
+  assert.deepEqual(calls.map(call=>call.name),['list_tabletop_master_characters','list_tabletop_token_appearances'])
   const locate=()=>render.root.findByProps({role:'switch'})
   assert.equal(locate().props.checked,false)
   await act(async()=>{locate().props.onChange({target:{checked:true}})})
   await act(async()=>{await new Promise(resolve=>setTimeout(resolve,100))})
   assert.equal(locate().props.checked,true)
   assert.equal(render.root.findAllByType('img').length,0)
-  assert.deepEqual(calls.map(call=>call.name),['list_tabletop_master_characters','list_master_tabletop_token_catalogue','manage_character_token_variant','list_master_tabletop_token_catalogue'])
+  assert.deepEqual(calls.map(call=>call.name),['list_tabletop_master_characters','list_tabletop_token_appearances','manage_character_token_variant','list_tabletop_token_appearances'])
   assert.ok(calls.every(call=>call.bytes<250))
   t.diagnostic(JSON.stringify({responses:calls,images:0,signedUrls:0,prefetch:0}))
   await act(async()=>{render.root.findAllByType('button').find(button=>Array.isArray(button.props.children)&&button.props.children.includes('Abrir ficha')).props.onClick()})

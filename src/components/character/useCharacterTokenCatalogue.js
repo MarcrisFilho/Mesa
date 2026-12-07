@@ -1,8 +1,8 @@
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {listCharacterTokenVariants,subscribeCharacterTokenVariants} from '../../lib/character-token-variants.js'
 
-export default function useCharacterTokenCatalogue(client,user,link,character,masterPanel=false){
- const key=JSON.stringify([user,link,character,masterPanel])
+export default function useCharacterTokenCatalogue(client,user,link,character,masterPanel=false,token=null){
+ const key=JSON.stringify([user,link,character,masterPanel,token])
  const [state,setState]=useState(null),refresh=useRef(null)
  const refreshCatalogue=useCallback(()=>refresh.current?.(),[])
  useEffect(()=>{
@@ -11,7 +11,7 @@ export default function useCharacterTokenCatalogue(client,user,link,character,ma
   async function load(){
    const request=++revision
    try{
-    const rows=await listCharacterTokenVariants(client,user,link,character,masterPanel)
+    const rows=await listCharacterTokenVariants(client,user,link,character,masterPanel,token)
     if(alive&&request===revision)setState(previous=>({key,rows:rows??[],error:'',version:(previous?.version??0)+1}))
    }catch(cause){
     if(alive&&request===revision)setState(previous=>({key,rows:[],error:cause.message,version:(previous?.version??0)+1}))
@@ -30,7 +30,7 @@ export default function useCharacterTokenCatalogue(client,user,link,character,ma
    alive=false;clearTimeout(timer);unsubscribe();refresh.current=null
    window.removeEventListener('online',recover);window.removeEventListener('focus',recover)
   }
- },[client,user,link,character,key,masterPanel])
+ },[client,user,link,character,key,masterPanel,token])
  return {rows:state?.key===key?state.rows:null,error:state?.key===key?state.error:'',
   version:state?.key===key?state.version:0,refresh:refreshCatalogue}
 }

@@ -1,4 +1,4 @@
-import React from 'react'
+import React,{useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import 'bootstrap/dist/css/bootstrap.min.css'
 import '../../src/styles.css'
@@ -8,13 +8,17 @@ import {QueryClientProvider} from '@tanstack/react-query'
 import TabletopPage from '../../src/pages/TabletopPage.jsx'
 import {AuthContext} from '../../src/context/AuthContext.jsx'
 import {cacheScope,queryClient,setQueryIdentity} from '../../src/lib/query-cache.js'
-import {setPrivateImageScope} from '../../src/lib/private-image-cache.js'
+import {privateImageMemoryStats,setPrivateImageScope} from '../../src/lib/private-image-cache.js'
 import {campaign,principal} from './homologacao-supabase.js'
 
 setQueryIdentity(cacheScope(principal.user,principal.account))
 setPrivateImageScope(principal.user.id)
-createRoot(document.getElementById('root')).render(
- <QueryClientProvider client={queryClient}><AuthContext.Provider value={principal}><MemoryRouter initialEntries={[`/campanhas/${campaign.id}/tabletop`]}>
+window.mesaFixture.imageStats=privateImageMemoryStats
+function Fixture(){
+ const [auth,setAuth]=useState(()=>({...principal,session:{expires_at:Math.floor(Date.now()/1000)+600}}))
+ window.mesaFixture.renew=()=>setAuth({...principal,session:{expires_at:Math.floor(Date.now()/1000)+900}})
+ return <QueryClientProvider client={queryClient}><AuthContext.Provider value={auth}><MemoryRouter initialEntries={[`/campanhas/${campaign.id}/tabletop`]}>
   <Routes><Route path="/campanhas/:id/tabletop" element={<TabletopPage/>}/></Routes>
  </MemoryRouter></AuthContext.Provider></QueryClientProvider>
-)
+}
+createRoot(document.getElementById('root')).render(<Fixture/>)

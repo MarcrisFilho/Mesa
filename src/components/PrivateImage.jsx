@@ -23,8 +23,10 @@ export default function PrivateImage({asset,variant='full',compact=false,mediaSc
  const policy=persistenceEnabled?imagePersistencePolicy(userId,account?.role,mediaScope,asset,persistentScene,persistentMedia):null
  const persistentMap=Boolean(policy)
  const sessionExpiry=persistentMap&&session?.expires_at?1000*session.expires_at:Infinity
- const [verification,setVerification]=useState(0)
- const identity=JSON.stringify([userId,account?.role,authorized,mediaScope,asset?.id,asset?.object_path,asset?.byte_size,asset?.mime_type,variant,compact,policy?.key,verification])
+ const expiry=useRef(sessionExpiry)
+ expiry.current=sessionExpiry
+ const [retry,setRetry]=useState(0)
+ const identity=JSON.stringify([userId,account?.role,authorized,mediaScope,asset?.id,asset?.object_path,asset?.byte_size,asset?.mime_type,variant,compact,policy?.key])
  const [state,setState]=useState(null),[preview,setPreview]=useState(null)
  const attempt=useRef(null),marker=useRef(null),visible=useNearImage(marker,props.loading==='lazy')
  const current=state?.identity===identity&&state.thumbnail===asset?.thumbnail_data?state:null
@@ -34,15 +36,21 @@ export default function PrivateImage({asset,variant='full',compact=false,mediaSc
  useEffect(()=>{
   if(!persistentMap||!authorized)return
   let checked=Date.now(),suspended=document.visibilityState==='hidden'||navigator.onLine===false
-  const hide=()=>{suspended=true;attempt.current?.invalidate()}
+  const hide=()=>{suspended=true}
   const recheck=()=>{
    if(document.visibilityState==='hidden'||navigator.onLine===false||Date.now()>=sessionExpiry||!suspended&&Date.now()-checked<15_000)return
    checked=Date.now();suspended=false
-   attempt.current?.invalidate()
-   setVerification(value=>value+1)
+   void attempt.current?.load()
   }
   const visibility=()=>{if(document.visibilityState==='hidden')hide();else recheck()}
-  const expiryTimer=Number.isFinite(sessionExpiry)?setTimeout(hide,Math.max(0,sessionExpiry-Date.now())):undefined
+  const expiryTimer=Number.isFinite(sessionExpiry)?setTimeout(()=>{
+   const image=attempt.current
+   if(Date.now()>=expiry.current&&image){suspended=true;image.sessionExpired=true;image.invalidate()}
+  },Math.max(0,sessionExpiry-Date.now())):undefined
+  if(attempt.current?.sessionExpired&&Date.now()<expiry.current) {
+   suspended=true
+   recheck()
+  }
   document.addEventListener('visibilitychange',visibility)
   for(const event of ['offline','pagehide'])window.addEventListener(event,hide)
   for(const event of ['online','focus','pageshow'])window.addEventListener(event,recheck)
@@ -79,20 +87,27 @@ export default function PrivateImage({asset,variant='full',compact=false,mediaSc
   }
   request.invalidate=invalidate
   async function load(){
-   if(request.loading||controller.signal.aborted||Date.now()>=sessionExpiry)return
+   if(request.loading||controller.signal.aborted||Date.now()>=expiry.current)return
    request.loading=true
    try{
     const result=await acquirePrivateImage(supabase,userId,mediaScope,asset,{
-     cachedOnly:compact,signal:controller.signal,onInvalidated:invalidate,persistentScene,persistentMedia,role:account?.role
+     cachedOnly:compact,signal:controller.signal,onInvalidated:invalidate,onDenied:invalidate,persistentScene,persistentMedia,role:account?.role
     })
-    if(controller.signal.aborted||Date.now()>=sessionExpiry){result?.release?.();return}
+    if(controller.signal.aborted||Date.now()>=expiry.current){result?.release?.();return}
+    if(persistentMap&&(!result?.url||result.retry))return
+    const previousRelease=request.release
     request.release=result?.release
+    previousRelease?.()
     if(result?.retry&&!compact&&!persistentMap){
      request.renewed=true
      show(await renewSignedImage(supabase,userId,asset,result.url,mediaScope))
     }else show(result?.retry?'':result?.url??'')
-   }catch{show('')}
+   }catch{if(!persistentMap)show('')}
    finally{request.loading=false}
+  }
+  request.load=()=>{
+   if(controller.signal.aborted){setState(null);setRetry(value=>value+1);return}
+   return load()
   }
   request.recover=async failedUrl=>{
    if(request.url!==failedUrl||request.recovering||controller.signal.aborted)return
@@ -121,7 +136,7 @@ export default function PrivateImage({asset,variant='full',compact=false,mediaSc
    request.release?.()
    if(attempt.current===request)attempt.current=null
   }
- },[identity,userId,authorized,mediaScope,asset?.id,asset?.object_path,asset?.thumbnail_data,variant,compact,visible,persistentMap,sessionExpiry])
+ },[identity,userId,authorized,mediaScope,asset?.id,asset?.object_path,asset?.thumbnail_data,variant,compact,visible,persistentMap,retry])
 
  useEffect(()=>{
   if(!previewUrl||!url||!authorized||!visible)return

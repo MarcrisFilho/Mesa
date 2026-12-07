@@ -163,7 +163,6 @@
 .tt-appearance{display:flex;gap:4px;margin-top:6px}.tt-appearance button{flex:1;justify-content:center;padding:5px 3px}
 .tt-appearance button:disabled{opacity:.4;cursor:not-allowed}
 .shell-tabletop .tt-header{min-height:30px;padding:4px 12px}.shell-tabletop .tt-toolbar{min-height:42px;padding:4px 10px}
-.tt-toast{position:fixed;right:16px;bottom:16px;z-index:120;max-width:min(330px,calc(100vw - 32px));margin:0;padding:10px 13px;border:1px solid #aa785b;background:#211711f2;color:#f2dfcf;font-size:12px;line-height:1.4;box-shadow:0 8px 28px #000a;pointer-events:none}
 .tt-context .tt-size-control{display:flex;align-items:center;justify-content:flex-end;gap:7px;margin:10px 0;padding:7px 0}
 .tt-size-control span{margin-right:auto}.tt-size-control output{float:none;min-width:32px;text-align:center}
 .tt-size-control button{width:28px;height:28px;background:#2b241a;border:1px solid #796449;color:#ead8b8;cursor:pointer}

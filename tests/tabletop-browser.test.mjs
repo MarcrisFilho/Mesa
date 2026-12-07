@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {spawn} from 'node:child_process'
+import {execFileSync,spawn} from 'node:child_process'
 import {existsSync} from 'node:fs'
 import {mkdtemp,mkdir,rm,writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
@@ -66,6 +66,9 @@ async function pageClient(port,url,width,height){
  if(navigation.errorText)throw Error(`${url}: ${navigation.errorText}`)
  return {read,until,press,
   reload:()=>send('Page.reload'),
+  front:()=>send('Page.bringToFront'),
+  size:(width,height)=>send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false}),
+  offline:offline=>send('Network.emulateNetworkConditions',{offline,latency:0,downloadThroughput:-1,uploadThroughput:-1}),
   close:async()=>{socket.close();await fetch(`http://127.0.0.1:${port}/json/close/${target.id}`,{signal:AbortSignal.timeout(3000)}).catch(()=>{})},
   async click(text,scope='body'){await press(await until(text,buttonPoint,text,scope))},
   async drag(from,to){await send('Page.bringToFront');await mouse('mouseMoved',from);await mouse('mousePressed',from,'left',1)
@@ -91,10 +94,14 @@ test('Tabletop e ficha em Chromium com duas perspectivas e dois viewports',{skip
   if(server){server.httpServer.closeAllConnections();await new Promise(resolveClose=>server.httpServer.close(resolveClose))}
   if(dirname(resolve(profile))===resolve(tmpdir()))await rm(profile,{recursive:true,force:true,maxRetries:3,retryDelay:150}).catch(()=>{})
  })
- await build({logLevel:'error',build:{outDir,rollupOptions:{input:entry}},plugins:[{
+ const compareMap=process.env.MESA_V21_MAP_BASELINE==='1'
+ const initialImage=compareMap?execFileSync('git',['show','9023602:src/components/PrivateImage.jsx'],{encoding:'utf8'}):null
+ await build({logLevel:'error',define:{'import.meta.env.VITE_PERSIST_PRIVATE_IMAGES':'"true"','import.meta.env.VITE_PERSIST_PRIVATE_IMAGES_C2':'"true"'},
+  build:{outDir,rollupOptions:{input:entry}},plugins:[{
   name:'mesa-homologacao-supabase',enforce:'pre',resolveId(specifier){
    if(specifier==='./homologacao-supabase.js'||/(?:^|\/)lib\/supabase(?:\.js)?$/.test(specifier))return fixture
   },
+  load(file){if(initialImage&&file.endsWith('/src/components/PrivateImage.jsx'))return initialImage},
  }]})
  server=await preview({configFile:false,build:{outDir},preview:{host:'127.0.0.1',port:0,strictPort:true},logLevel:'error'})
  const origin=`http://127.0.0.1:${server.httpServer.address().port}`
@@ -124,25 +131,85 @@ test('Tabletop e ficha em Chromium com duas perspectivas e dois viewports',{skip
   }
   const mapWidth=await master.read(()=>document.querySelector('.tt-viewport').clientWidth)
   const channels=await master.read(()=>window.mesaFixture.channels())
-  const sceneReads=await master.read(()=>window.mesaFixture.calls.filter(call=>call==='tabletop_tokens').length)
   const masterNav='.tt-master-nav',detailNav='.tt-master-detail-nav'
   const openPanel=()=>master.click('Painel do Mestre','.tt-header')
   const closePanel=()=>master.click('Fechar Painel do Mestre','.tt-master-bar')
+  await master.front()
   await master.until('mapa de homologação renderizado',()=>Boolean(document.querySelector('.tt-map')?.complete))
+  await master.read(()=>{
+   const original=document.querySelector('.tt-map'),src=original.src,fixture=window.mesaFixture,stats=fixture.imageStats()
+   const sequence=[],probe={original,src,sequence,start:stats,startInfo:fixture.mediaCalls.length,startCalls:fixture.calls.length,channels:fixture.channels()}
+   const sample=type=>{const map=document.querySelector('.tt-map');sequence.push({type,visibility:document.visibilityState,time:Math.round(performance.now()),present:Boolean(map),same:map===original,srcSame:map?.src===src})}
+   const observer=new MutationObserver(()=>sample('dom'));observer.observe(document.querySelector('.tt-world'),{childList:true,attributes:true,attributeFilter:['src'],subtree:true})
+   const onVisibility=()=>sample('visibility')
+   document.addEventListener('visibilitychange',onVisibility)
+   probe.stop=()=>{observer.disconnect();document.removeEventListener('visibilitychange',onVisibility)}
+   window.mesaFocusProbe=probe
+  })
+  for(let i=0;i<20;i++){
+   await player.front();await master.until('aba em segundo plano',()=>document.visibilityState==='hidden')
+   await master.front();await master.until('retorno da aba',()=>document.visibilityState==='visible'&&document.querySelector('.tt-map')?.complete)
+  }
+  if(!compareMap){
+   await master.offline(true);await master.until('Chromium offline',()=>!navigator.onLine)
+   await master.read(()=>window.mesaFixture.renew())
+   await master.offline(false);await master.until('Chromium online',()=>navigator.onLine)
+   await master.read(()=>window.mesaFixture.rejoin())
+  }
+  const focus=await master.read(()=>{
+   const probe=window.mesaFocusProbe,fixture=window.mesaFixture,last=fixture.imageStats()
+   probe.stop()
+   return {frames:probe.sequence,changed:probe.sequence.filter(row=>!row.present||!row.same||!row.srcSame).length,
+    info:fixture.mediaCalls.slice(probe.startInfo).filter(([kind,path])=>kind==='info'&&path==='fixture/5').length,
+    sign:fixture.mediaCalls.slice(probe.startInfo).filter(([kind,path])=>kind==='sign'&&path==='fixture/5').length,
+    downloads:last.downloads-probe.start.downloads,memoryHits:last.hits-probe.start.hits,channels:fixture.channels()-probe.channels,
+    api:fixture.calls.slice(probe.startCalls)}
+  })
+  assert.ok(focus.frames.filter(row=>row.type==='visibility'&&row.visibility==='hidden').length>=20)
+  if(process.env.MESA_VISUAL_EVIDENCE){
+   await mkdir(process.env.MESA_VISUAL_EVIDENCE,{recursive:true})
+   await writeFile(join(process.env.MESA_VISUAL_EVIDENCE,`${width}x${height}-foco${compareMap?'-antes':''}.json`),JSON.stringify(focus,null,2))
+  }
+  if(compareMap){assert.ok(focus.changed>0);t.diagnostic(JSON.stringify({flickers:focus.changed,downloads:focus.downloads,sign:focus.sign}));return}
+  assert.equal(focus.changed,0);assert.equal(focus.sign,0);assert.equal(focus.downloads,0);assert.equal(focus.channels,0)
   await master.screenshot('01-tabletop-fechado')
+  await wait(220)
+  const sceneReads=await master.read(()=>window.mesaFixture.projections.length)
   assert.equal(await player.read(()=>Boolean(document.querySelector('.tt-master-launch'))),false)
   await openPanel();await master.until('janela flutuante',()=>Boolean(document.querySelector('#tt-master-window')))
+  await master.click('Restaurar tamanho e posição do Painel do Mestre','.tt-master-bar')
   assert.equal(await master.read(()=>document.querySelector('.tt-viewport').clientWidth),mapWidth)
   await master.until('retrato no painel',()=>Boolean(document.querySelector('.tt-master-card img')?.complete))
   await master.screenshot('02-painel-aberto')
+  await player.screenshot('21-jogador-ferramentas')
+  assert.equal(await player.read(()=>Boolean(document.querySelector('.tt-token-list'))),false)
   const barPoint=await master.read(()=>{const rect=document.querySelector('.tt-master-bar').getBoundingClientRect();return [rect.x+65,rect.y+20]})
   await master.drag(barPoint,[1,1])
   const edge=await master.until('janela limitada à tela',()=>{const {x,y}=document.querySelector('.tt-master-window').getBoundingClientRect();return x===8&&y===document.querySelector('.topbar').getBoundingClientRect().bottom+4&&[x+65,y+20]})
-  await master.drag(edge,barPoint)
+  const handle=await master.read(()=>{const rect=document.querySelector('.tt-master-resize').getBoundingClientRect();return [rect.right-3,rect.bottom-3]})
+  const geometry=()=>{const {x,y,width,height}=document.querySelector('.tt-master-window').getBoundingClientRect();return [x,y,width,height]}
+  const defaultSize=await master.read(geometry)
+  const beforeResize=await master.read(()=>[window.mesaFixture.calls.length,window.mesaFixture.storageCalls.length,window.mesaFixture.channels()])
+  await master.drag(handle,[handle[0]-230,handle[1]-240])
+  const smaller=await master.until('painel menor',([, ,w,h])=>{const r=document.querySelector('.tt-master-window').getBoundingClientRect();return r.width<w&&r.height<h&&[r.x,r.y,r.width,r.height]},defaultSize)
+  await master.screenshot('22-painel-menor')
+  const smallHandle=await master.read(()=>{const rect=document.querySelector('.tt-master-resize').getBoundingClientRect();return [rect.right-3,rect.bottom-3]})
+  await master.drag(smallHandle,[smallHandle[0]+355,smallHandle[1]+270])
+  await master.until('painel maior',([, ,w,h])=>{const r=document.querySelector('.tt-master-window').getBoundingClientRect();return r.width>w&&r.height>h},smaller)
+  await master.screenshot('23-painel-maior')
+  assert.deepEqual(await master.read(()=>[window.mesaFixture.calls.length,window.mesaFixture.storageCalls.length,window.mesaFixture.channels()]),beforeResize)
+  const bigger=await master.read(geometry)
+  await closePanel();await openPanel()
+  assert.deepEqual(await master.read(geometry),bigger)
+  await master.size(1090,650)
+  await master.until('janela limitada após mudar resolução',()=>{const r=document.querySelector('.tt-master-window').getBoundingClientRect();return r.right<=innerWidth&&r.bottom<=innerHeight})
+  await master.size(width,height)
+  await master.until('dimensões restauradas após resolução',([x,y,w,h])=>{const r=document.querySelector('.tt-master-window').getBoundingClientRect();return r.x===x&&r.y===y&&r.width===w&&r.height===h},bigger)
+  await master.click('Restaurar tamanho e posição do Painel do Mestre','.tt-master-bar')
   await master.until('janela restaurada',([x,y])=>{const rect=document.querySelector('.tt-master-window').getBoundingClientRect();return Math.abs(rect.x-x+65)<2&&Math.abs(rect.y-y+20)<2},barPoint)
   await closePanel();await master.until('painel fechado',()=>!document.querySelector('#tt-master-window'));await openPanel()
   assert.equal(await master.read(()=>window.mesaFixture.channels()),channels)
-  assert.equal(await master.read(()=>window.mesaFixture.calls.filter(call=>call==='tabletop_tokens').length),sceneReads)
+  assert.equal(await master.read(()=>window.mesaFixture.projections.length),sceneReads)
   await master.click('Cena',masterNav);await master.screenshot('10-gerenciamento-de-cenas')
   await master.click('Ocultação de áreas','.tt-master-scene-tools')
   const [x,y,w,h]=await master.until('editor de ocultação',()=>{
@@ -154,8 +221,15 @@ test('Tabletop e ficha em Chromium com duas perspectivas e dois viewports',{skip
   await master.until('ocultação gravada',()=>window.mesaFixture.calls.includes('save_tabletop_fog_area'))
   await player.until('máscara do jogador',()=>document.querySelectorAll('.tt-fog-mask>div').length===1)
   assert.equal(await player.read(()=>Boolean(document.querySelector('.tt-fog-editor'))),false)
+  const readableSignals=await player.read(()=>window.mesaFixture.wire.length)
+  await master.read(()=>window.mesaFixture.seedHidden())
+  await master.until('entidades ocultas para o mestre',()=>Boolean(document.querySelector('.tt-token-hit[title="Criatura encoberta"]')))
+  assert.equal(await player.read(()=>JSON.stringify(window.mesaFixture.projections).includes('encobert')),false)
+  assert.equal(await player.read(()=>window.mesaFixture.wire.length),readableSignals)
   await master.click('Editar','.tt-fog-tools');await master.click('Revelar','.tt-fog-tools')
   await player.until('área revelada',()=>document.querySelectorAll('.tt-fog-mask>div').length===0)
+  await player.until('NPC, criatura e objeto revelados',()=>document.querySelectorAll('.tt-token-hit[title*="encobert"]').length===3)
+  await player.screenshot('24-area-revelada')
   await master.click('Ocultar','.tt-fog-tools')
   await player.until('área ocultada novamente',()=>document.querySelectorAll('.tt-fog-mask>div').length===1)
   const [px,py,pw,ph]=await player.read(rectangle)
@@ -199,13 +273,21 @@ test('Tabletop e ficha em Chromium com duas perspectivas e dois viewports',{skip
   await master.screenshot('03-entidades-da-cena')
   await master.click('Remover Vulto 8 da cena','.tt-master-roster');await master.click('Remover da cena','.tt-master-removal')
   await master.until('remoção apenas da cena',()=>!document.querySelector('[aria-label="Remover Vulto 8 da cena"]'))
+  await master.click('Helena Valença','.tt-master-roster');await master.click('Tokens',detailNav)
+  await master.until('aparências da ficha do NPC',()=>document.querySelector('.character-token-text-list')?.textContent.includes('Máscara de ferro'))
+  await master.screenshot('25-tokens-npc')
+  await master.click('Usar Máscara de ferro','.character-token-text-list')
+  await master.until('NPC em modo manual',()=>document.querySelector('.tt-master-active-token')?.textContent.includes('Modo manualMáscara de ferro'))
+  await master.click('Espectro da Estação','.tt-master-roster');await master.click('Tokens',detailNav)
+  await master.until('aparências da criatura',()=>document.querySelector('.character-token-text-list')?.textContent.includes('Manifestação'))
+  await master.screenshot('26-tokens-criatura')
   await master.click('Cena',masterNav);await master.click('Definir como atual','.tt-master-scenes');await player.until('Estação compartilhada',scene,'Estação')
   await master.click('Personagens',masterNav)
   await master.click('Localizar '+name,'.tt-master-roster');await master.click(name,'.tt-master-roster')
   await master.until('recursos disponíveis',()=>!document.querySelector('[aria-label="Diminuir 5 PV"]')?.disabled&&Boolean(document.querySelector('[aria-label="PV atual"]')))
   await master.screenshot('05-controle-individual');await master.screenshot('06-geral-recursos')
   const pvStart=await master.read(()=>window.mesaFixture.read().sheet.resources.pv.current)
-  const resourceBaseline=await master.read(()=>window.mesaFixture.calls.length)
+  const resourceBaseline=await master.read(()=>window.mesaFixture.projections.length)
   await master.click('Diminuir 1 PE','.tt-master-resources');await master.until('PE gravado',()=>window.mesaFixture.read().sheet.resources.pe.current===2)
   await master.click('Diminuir 1 SAN','.tt-master-resources')
   await master.until('PE e SAN gravados',()=>window.mesaFixture.calls.filter(call=>call==='game-action').length>=2)
@@ -235,7 +317,7 @@ test('Tabletop e ficha em Chromium com duas perspectivas e dois viewports',{skip
    const art=document.querySelector('.tt-token.selected .tt-token-art'),image=art?.querySelector('img')
    return !art?.classList.contains('tt-down')&&image?.complete&&image.naturalWidth>0
   })
-  assert.equal(await master.read(index=>window.mesaFixture.calls.slice(index).filter(call=>call==='tabletop_tokens').length,resourceBaseline),0)
+  assert.equal(await master.read(index=>window.mesaFixture.projections.slice(index).filter(response=>response.reset).length,resourceBaseline),0)
   assert.ok(pvStart>0)
   const baseline=await master.read(()=>({rpc:window.mesaFixture.calls.length,storage:window.mesaFixture.storageCalls.length}))
   await master.click('Tokens',detailNav)
@@ -263,9 +345,16 @@ test('Tabletop e ficha em Chromium com duas perspectivas e dois viewports',{skip
   await master.read(()=>{document.querySelector('.tt-master-detail-scroll').scrollTop=0})
   await master.screenshot('07-tokens-textuais')
   const instance=await master.read(()=>{const db=window.mesaFixture.read(),row=db.tokens.find(token=>token.scene_id===db.active&&token.campaign_character_id);return [row.id,row.x,row.y,row.size,row.rotation,row.flipped]})
+  await toggle('[aria-label="Disponibilidade de Transformação secreta"]',false)
+  await player.until('aparência secreta indisponível no catálogo do jogador',()=>!document.querySelector('.tt-my-variations-list')?.textContent.includes('Transformação secreta'))
   await master.click('Usar Transformação secreta','.character-token-text-list')
   await master.until('variante ativa no mapa',()=>document.querySelector('.tt-master-active-token strong')?.textContent==='Transformação secreta')
   assert.deepEqual(await master.read(()=>{const db=window.mesaFixture.read(),row=db.tokens.find(token=>token.scene_id===db.active&&token.campaign_character_id);return [row.id,row.x,row.y,row.size,row.rotation,row.flipped]}),instance)
+  await master.screenshot('27-aparencia-personalizada')
+  await master.click('Usar Token caído','.character-token-text-list')
+  await master.until('caído escolhido com PV positivo',()=>document.querySelector('.tt-master-active-token strong')?.textContent==='Token caído'&&window.mesaFixture.read().sheet.resources.pv.current>0)
+  await master.click('Restaurar automático','.tt-master-active-token')
+  await master.until('modo automático restaurado',()=>document.querySelector('.tt-master-active-token')?.textContent.includes('Modo automático'))
   await closePanel();await openPanel()
   await master.until('seleção preservada',()=>document.querySelector('.tt-master-detail-nav [aria-current]')?.textContent==='Tokens')
   await master.click('Combate',masterNav)
@@ -316,6 +405,20 @@ test('Tabletop e ficha em Chromium com duas perspectivas e dois viewports',{skip
   await master.until('NEX confirmado na ficha',()=>document.querySelector('.identity-nex strong')?.textContent.trim()==='5%')
   await master.click('Fechar ficha','dialog.tt-sheet-modal')
   assert.equal(await master.read(()=>Boolean(document.querySelector('dialog.tt-sheet-modal[open]'))),false)
+  await master.click('Cena',masterNav)
+  const mansion=await master.until('cena Mansão',()=>{const button=document.querySelector('[title="Visualizar Mansão"]');if(!button)return null;button.scrollIntoView({block:'nearest'});const r=button.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})
+  await master.press(mansion);await master.until('Mansão em preparação',scene,'Mansão')
+  await master.click('Personagens',masterNav);await master.click('Adicionar','.tt-master-roster');await master.click('Adicionar '+name,'.tt-master-roster')
+  await master.until('três instâncias independentes',()=>new Set(window.mesaFixture.read().tokens.filter(row=>row.display_name==='Sobrevivente de teste').map(row=>row.scene_id)).size===3)
+  await master.screenshot('28-terceira-cena')
+  await master.drag(barPoint,edge)
+  await master.drag(handle,[handle[0]-230,handle[1]-240])
+  const persisted=await master.until('janela redimensionada para persistência',([, ,w,h])=>{const r=document.querySelector('.tt-master-window').getBoundingClientRect();return r.width<w&&r.height<h&&[r.x,r.y,r.width,r.height]},defaultSize)
+  await master.reload()
+  await master.until('Tabletop após atualizar a página',hasToken)
+  await openPanel()
+  assert.deepEqual(await master.read(geometry),persisted)
+  assert.equal(await master.read(()=>new Set(window.mesaFixture.read().tokens.filter(row=>row.display_name==='Sobrevivente de teste').map(row=>row.scene_id)).size),3)
   t.diagnostic(JSON.stringify({width,height,views:['master','player'],impact,moves:1,evolution:'combatente confirmado; escolhas de especialista e ocultista exibidas'}))
  })
 })
