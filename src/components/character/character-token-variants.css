@@ -1,5 +1,5 @@
-.tt-master-panel>label,.character-token-add>label{display:grid;gap:.35rem;margin-bottom:.5rem}
-.tt-master-panel select,.character-token-variants input:not([type=checkbox]){width:100%;min-width:0;background:#181b21;color:#eee;border:1px solid #555b66;border-radius:4px;padding:.45rem}
+.character-token-add>label{display:grid;gap:.35rem;margin-bottom:.5rem}
+.character-token-variants input:not([type=checkbox]){width:100%;min-width:0;background:#181b21;color:#eee;border:1px solid #555b66;border-radius:4px;padding:.45rem}
 .character-token-text-list{list-style:none;margin:0 0 .6rem;padding:0}
 .character-token-text-list li{border-bottom:1px solid #ffffff28;padding:.55rem 0}
 .character-token-row,.character-token-switch{display:flex;align-items:center;gap:.5rem}

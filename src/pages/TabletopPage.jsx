@@ -1,6 +1,6 @@
-import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
+import {lazy,Suspense,useCallback,useEffect,useMemo,useRef,useState} from 'react'
 import {Link,useParams,useSearchParams} from 'react-router-dom'
-import {ArrowLeft,ChevronLeft,ChevronRight,Focus,Minus,Plus,RotateCcw,Scan,Settings2,Swords,UserRound} from 'lucide-react'
+import {ArrowLeft,ChevronLeft,ChevronRight,Focus,Minus,Plus,RotateCcw,Scan,Settings2,Swords,UserRound,PanelsTopLeft} from 'lucide-react'
 import Shell from '../components/Shell'
 import {Modal,Spinner} from '../components/UI'
 import {useAuth} from '../context/AuthContext'
@@ -8,7 +8,6 @@ import {supabase} from '../lib/supabase'
 import {prepareTabletopMap} from '../lib/tabletop-map'
 import ImageUploadEditor from '../components/ImageUploadEditor'
 import PrivateImage from '../components/PrivateImage'
-import {usePrivateAssets} from '../components/usePrivateAssets.js'
 import {assetsById,campaignMediaScope,expandedPrivateImagesEnabled,invalidatePrivateAsset,invalidatePrivateAssetMetadata,invalidateProtectedTokenImage,peekAssetById,revokePrivateImageContext} from '../lib/private-image-cache'
 import {obsoleteSceneImages} from '../lib/private-image-policy'
 import {createSceneNoticeQueue,createSceneRequestGate,readActiveScene,requestSceneImageCleanup,saveTabletopRow,sceneImageWasReplaced,subscribeSceneChanges} from '../lib/tabletop-scene-sync'
@@ -22,7 +21,7 @@ import {cacheKey,cacheScope,currentQueryIdentity,dropCampaignAccess,fetchCached,
 import {campaignEntitiesQuery,campaignQuery,narrativeNpcsQuery} from '../lib/mesa-queries'
 import {createCharacterRepository} from '../lib/character-repository'
 import {uploadPrivateAsset} from '../lib/image-upload.js'
-import {tokenGallery,tokenImageId,isDown as isSheetDown} from '../domain/rules/character-token.js'
+import {tokenGallery,isDown as isSheetDown} from '../domain/rules/character-token.js'
 import DicePanel from '../components/character/DicePanel'
 import {TabletopWorld} from '../components/tabletop/TabletopWorld'
 import {SceneCover,SceneList} from '../components/tabletop/SceneCards'
@@ -32,8 +31,11 @@ import useCharacterTokenCatalogue from '../components/character/useCharacterToke
 import {availableLegacyTokenKeys} from '../lib/character-token-variants.js'
 import TabletopSheetWindow from '../components/tabletop/TabletopSheetWindow'
 import TabletopMasterPanel from '../components/tabletop/TabletopMasterPanel.jsx'
+import MasterWindow from '../components/tabletop/MasterWindow.jsx'
 import TabletopEncounter from '../components/encounters/TabletopEncounter'
 import './tabletop.css'
+
+const EncounterPlanner=lazy(()=>import('../components/encounters/EncounterPlanner.jsx'))
 
 const result=async query=>{const {data,error}=await query;if(error)throw error;return data}
 const number=value=>typeof value==='number'&&Number.isFinite(value)?value:null
@@ -66,11 +68,16 @@ export default function TabletopPage(){
  const [fog,setFog]=useState(null),[fogEditor,setFogEditor]=useState({sceneId:'',mode:''}),[fogSelected,setFogSelected]=useState(''),[fogPending,setFogPending]=useState('')
  const fogWrite=useRef(null)
  const [selected,setSelected]=useState('')
- const [draft,setDraft]=useState(null),[newName,setNewName]=useState(''),[newMap,setNewMap]=useState(null),[newCover,setNewCover]=useState(null),[newToken,setNewToken]=useState('')
+ const [draft,setDraft]=useState(null),[newName,setNewName]=useState(''),[newMap,setNewMap]=useState(null),[newCover,setNewCover]=useState(null)
  const [freeTokenName,setFreeTokenName]=useState(''),[freeImageId,setFreeImageId]=useState(''),[freeBlob,setFreeBlob]=useState(null)
  const [availableImages,setAvailableImages]=useState([]),[chosenImage,setChosenImage]=useState(null),[tokenNameDraft,setTokenNameDraft]=useState('')
  const [mapAsset,setMapAsset]=useState(null),[mapPreview,setMapPreview]=useState(null),[tokenImages,setTokenImages]=useState({}),[tokenPreview,setTokenPreview]=useState(null),[sceneCovers,setSceneCovers]=useState({}),[camera,setCamera]=useState({zoom:1,x:0,y:0}),[viewportSize,setViewportSize]=useState({width:0,height:0})
  const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[panel,setPanel]=useState(params.get('aba')==='combate'?'combat':'dice'),[sidebarOpen,setSidebarOpen]=useState(true),[modal,setModal]=useState('')
+ const [masterOpen,setMasterOpen]=useState(params.get('aba')==='combate'),[masterTab,setMasterTab]=useState(params.get('aba')==='combate'?'combat':'characters')
+ const [masterSelection,setMasterSelection]=useState(''),[masterDetail,setMasterDetail]=useState('general')
+ const [planningCombat,setPlanningCombat]=useState(false)
+ const masterOpener=useRef(null)
+ const closeMaster=useCallback(()=>setMasterOpen(false),[])
  const [sceneToDelete,setSceneToDelete]=useState(null)
  const [sheetWindowId,setSheetWindowId]=useState('')
  const [combatSlot,setCombatSlot]=useState(null),[encounterLive,setEncounterLive]=useState(false)
@@ -108,19 +115,13 @@ export default function TabletopPage(){
  masterRef.current=master
  const activeScene=scenes.find(item=>item.status==='active')
  const currentToken=tokens.find(item=>item.id===selected),entity=entities.find(item=>item.id===currentToken?.campaign_character_id),currentNpc=npcs.find(item=>item.id===currentToken?.narrative_npc_id)
- const tokenCandidate=master&&panel==='tokens'&&newToken.startsWith('character:')?
-  entities.find(item=>item.id===newToken.slice('character:'.length)):null
- const candidateSheet=tokenCandidate?.sheet_data
- const candidateAssetId=tokenImageId(candidateSheet&&tokenCandidate.kind!=='player_character'?
-  {...candidateSheet,resources:{}}:candidateSheet)
- const candidateAssets=usePrivateAssets(supabase,user.id,[candidateAssetId])
+ const masterToken=tokens.find(item=>item.id===masterSelection)
  const entityTeam=team.find(row=>row.link_id===entity?.id)
- useEffect(()=>setTokenNameDraft(currentToken?.display_name??''),[currentToken?.id,currentToken?.display_name])
+ useEffect(()=>setTokenNameDraft(masterToken?.display_name??''),[masterToken?.id,masterToken?.display_name])
  const loadAvailableImages=useCallback(async()=>{
   const rows=await result(supabase.from('media_assets').select('id,slot,created_at,object_path,campaign_id,visibility').eq('campaign_id',id).in('slot',['token','portrait']).eq('visibility','private').order('created_at',{ascending:false}).limit(100))
   setAvailableImages(rows??[])
  },[id])
- useEffect(()=>{if(master&&panel==='tokens')void loadAvailableImages().catch(()=>{})},[master,panel,loadAvailableImages])
  useEffect(()=>{if(!freeImageId){setChosenImage(null);return}let alive=true
   setChosenImage(peekAssetById(user.id,freeImageId)??null)
   void assetsById(supabase,user.id,[freeImageId]).then(rows=>{if(alive)setChosenImage(rows[freeImageId]??null)}).catch(()=>{if(alive)setChosenImage(null)})
@@ -131,7 +132,7 @@ export default function TabletopPage(){
  const ownLegacyKeys=useMemo(()=>availableLegacyTokenKeys(ownCatalogue.rows),[ownCatalogue.rows])
  const visualKey=team.map(item=>`${item.link_id}:${item.owner_id}:${isDown(item)}`).join('|')
  const visualTeam=useMemo(()=>new Map(team.map(item=>[item.link_id,{owner_id:item.owner_id,down:isDown(item)}])),[visualKey])
- const fogMode=master&&fogEditor.sceneId===sceneId&&panel==='tools'&&sidebarOpen?fogEditor.mode:''
+ const fogMode=master&&fogEditor.sceneId===sceneId&&masterTab==='scenes'&&masterOpen?fogEditor.mode:''
  const fogAreas=fog?.scene_id===sceneId?fog.areas:emptyFog
  const fogRevision=fog?.scene_id===sceneId?fog.revision:0
  const canMove=useCallback(token=>!fogMode&&(master||scene?.status==='active'&&token.visibility==='campaign'&&visualTeam.get(token.campaign_character_id)?.owner_id===user.id),
@@ -412,7 +413,7 @@ export default function TabletopPage(){
  },[scene?.id,loading])
  const inventoryRevision=entity?.inventory_revision??entity?.revision
  useEffect(()=>{
-  if(!entity?.id){inventoryLoaded.current=null;setInstances(null);return}
+  if(master||!entity?.id){inventoryLoaded.current=null;setInstances(null);return}
   let alive=true
   const source=entity.link_state==='live'&&!entity.link_error?entity.source_character_id:null
   const column=source?'character_id':'campaign_character_id',key=source??entity.id
@@ -422,18 +423,18 @@ export default function TabletopPage(){
    .then(rows=>{if(alive){if(rows.length>500)throw new Error('Inventário muito grande para calcular o máximo.');inventoryLoaded.current={key,revision:inventoryRevision};setInstances(rows)}})
    .catch(cause=>{if(alive)setError(errorMessage(cause))})
   return()=>{alive=false}
- },[entity?.id,inventoryRevision,entity?.link_state,entity?.link_error,entity?.source_character_id])
- useEffect(()=>{if(!currentNpc?.portrait_asset_id){setNpcPhoto(null);return}let alive=true
+ },[master,entity?.id,inventoryRevision,entity?.link_state,entity?.link_error,entity?.source_character_id])
+ useEffect(()=>{if(master||!currentNpc?.portrait_asset_id){setNpcPhoto(null);return}let alive=true
   setNpcPhoto(peekAssetById(user.id,currentNpc.portrait_asset_id)??null)
   void assetsById(supabase,user.id,[currentNpc.portrait_asset_id]).then(rows=>{if(alive)setNpcPhoto(rows[currentNpc.portrait_asset_id])}).catch(()=>{if(alive)setNpcPhoto(null)})
   return()=>{alive=false}
- },[currentNpc?.portrait_asset_id,user.id])
+ },[master,currentNpc?.portrait_asset_id,user.id])
  useEffect(()=>{if(!scene?.map_asset_id){setMapAsset(null);return}let alive=true
   setMapAsset(peekAssetById(user.id,scene.map_asset_id,{thumbnail:false})??null)
   void assetsById(supabase,user.id,[scene.map_asset_id],{thumbnail:false}).then(rows=>{if(alive)setMapAsset(rows[scene.map_asset_id])}).catch(cause=>{if(alive){setMapAsset(null);setError(errorMessage(cause))}})
   return()=>{alive=false}
- },[scene?.map_asset_id,user.id])
- const coverIds=[...new Set((master&&panel==='scenes'?scenes:[activeScene]).map(item=>item?.cover_asset_id).filter(Boolean))].sort().join(',')
+ },[scene?.id,scene?.map_asset_id,user.id])
+ const coverIds=[...new Set((master&&masterOpen&&masterTab==='scenes'?scenes:[activeScene]).map(item=>item?.cover_asset_id).filter(Boolean))].sort().join(',')
  useEffect(()=>{
   if(!coverIds){setSceneCovers({});return}
   let alive=true
@@ -475,29 +476,38 @@ export default function TabletopPage(){
   const updated=await save('tabletop_tokens',token,patch)
   if(updated.scene_id===currentSceneRef.current&&currentQueryIdentity()===scope)recordTokenChange(updated.id,updated,false)
  }
- const selectToken=token=>{setSelected(token.id);setPanel('tokens')}
+ const selectToken=token=>{
+  setSelected(token.id)
+  if(!master)setPanel('tokens')
+  else if(masterOpen&&masterTab==='characters'&&masterSelection!==token.id){
+   setMasterSelection(token.id)
+   setMasterDetail('general')
+  }
+ }
  const gestures=useTokenGestures({client:supabase,sceneId,currentScene:currentSceneRef,world,drag,pan,camera:cameraRef,canMove,busy,
   onSelect:selectToken,onClear:clearSelection,onRow:(tokenId,row)=>recordTokenChange(tokenId,row,false),onError:setError,onRefresh:refreshScene})
  const adjustTokenSize=(token,step)=>gestures.transformToken(token,origin=>({size:clampTokenSize(Math.round((origin.size+step)*100)/100)}))
- async function addToken(){if(!master||!scene||!newToken)return
-  if(newToken==='free'){
-   if(!freeTokenName.trim()){setError('Informe um nome para o token.');return}
-   let added
-   await run(async()=>{added=await result(supabase.from('tabletop_tokens').insert({scene_id:scene.id,display_name:freeTokenName.trim(),image_asset_id:freeImageId||null,x:.5,y:.5,size:1,visibility:'campaign'}).select('id').single());setSelected(added.id);await refreshScene()})
-   if(added){setNewToken('');setFreeTokenName('');setFreeImageId('');setPanel('tokens');setSidebarOpen(true)
-    if(freeBlob){const prepared=freeBlob;setFreeBlob(null);await run(async()=>{const token=await result(supabase.from('tabletop_tokens').select('*').eq('id',added.id).single());await saveTokenImage(token,prepared)})}
-   }
-   return
-  }
-  const [kind,entityId]=newToken.split(':')
-  const selectedEntity=kind==='npc'?npcs.find(item=>item.id===entityId):entities.find(item=>item.id===entityId)
-  if(!selectedEntity){setError('Entidade indisponível. Recarregue a cena.');return}
-  const payload=kind==='npc'?{scene_id:scene.id,narrative_npc_id:selectedEntity.id,display_name:selectedEntity.name,image_asset_id:selectedEntity.token_asset_id??selectedEntity.portrait_asset_id}:{scene_id:scene.id,campaign_character_id:selectedEntity.id,display_name:selectedEntity.name}
-  const ok=await run(async()=>{const added=await result(supabase.from('tabletop_tokens').insert(payload).select('id').single());setSelected(added.id);await refreshScene()},'Token adicionado à cena.')
-  if(ok){setNewToken('');setPanel('tokens');setSidebarOpen(true)}
+ async function addToken(choice){
+  if(!master||!scene)return null
+  const [kind,entityId]=choice.split(':')
+  const source=kind==='npc'?npcs.find(item=>item.id===entityId):entities.find(item=>item.id===entityId)
+  if(kind==='free'?!freeTokenName.trim():!source||tokensRef.current.some(token=>token.campaign_character_id===entityId||token.narrative_npc_id===entityId))return null
+  const payload=kind==='free'?{display_name:freeTokenName.trim(),image_asset_id:freeImageId||null,x:.5,y:.5,size:1,visibility:'campaign'}:
+   kind==='npc'?{narrative_npc_id:entityId,display_name:source.name,image_asset_id:source.token_asset_id??source.portrait_asset_id}:
+    {campaign_character_id:entityId,display_name:source.name}
+  let added
+  const ok=await run(async()=>{
+   added=await result(supabase.from('tabletop_tokens').insert({scene_id:scene.id,...payload}).select('*').single())
+   if(scene.id!==currentSceneRef.current||currentQueryIdentity()!==scope)return
+   recordTokenChange(added.id,added)
+   setSelected(added.id)
+   if(kind==='free'&&freeBlob)await saveTokenImage(added,freeBlob)
+  })
+  if(added&&kind==='free'){setFreeTokenName('');setFreeImageId('');setFreeBlob(null)}
+  return (ok||added)&&scene.id===currentSceneRef.current?added?.id:null
  }
  async function removeToken(token){if(!master)return
-  await run(async()=>{const deleted=await result(supabase.from('tabletop_tokens').delete().eq('id',token.id).eq('revision',token.revision).select('id').maybeSingle());if(!deleted)throw new Error('O token mudou em outra sessão. Recarregue antes de remover.');deletedTokens.current.add(token.id);recordTokenChange(token.id,null)},'Token removido; a entidade de origem foi preservada.')
+  return run(async()=>{const deleted=await result(supabase.from('tabletop_tokens').delete().eq('id',token.id).eq('revision',token.revision).select('id').maybeSingle());if(!deleted)throw new Error('O token mudou em outra sessão. Recarregue antes de remover.');deletedTokens.current.add(token.id);recordTokenChange(token.id,null)},'Token removido; a entidade de origem foi preservada.')
  }
  async function toggleTokenVisibility(token){
   await run(async()=>{
@@ -590,7 +600,7 @@ export default function TabletopPage(){
   }
   setDraft(previous=>({...previous,map:prepared}))
  }
- async function uploadTokenImage(prepared){const token=currentToken;if(!token)return
+ async function uploadTokenImage(token,prepared){if(!token)return
   const ok=await run(async()=>{await saveTokenImage(token,prepared)})
   if(!ok)throw new Error('A imagem do token não foi atualizada. Confira o erro na página.')
  }
@@ -676,38 +686,8 @@ export default function TabletopPage(){
    onChooseToken={(token,choice)=>void chooseMyToken(token,choice)}/>}
  </div>
  const selectedSize=currentToken?gestures.pending[currentToken.id]?.size??Number(currentToken.size):0
- const draftHasCover=draft?.cover===undefined?Boolean(draft?.item.cover_asset_id):Boolean(draft.cover)
- const draftHasMap=draft?.map===undefined?Boolean(draft?.item.map_asset_id):Boolean(draft.map)
- const toast=/^(Outro participante alterou|Não foi possível salvar a transformação|A cena será sincronizada|A limpeza de arquivos|Outro mestre alterou|Não foi possível atualizar a ocultação|Não foi possível carregar a ocultação)/.test(error)?error:'Não foi possível concluir. Confira a cena e tente novamente.'
- return <Shell mode={master?'mestre':'jogador'} sceneSidebar={sidebar} tabletop><div className="tt-page">
-  <header className="tt-header"><Link to={'/campanhas/'+id} className="back-link"><ArrowLeft size={17}/> Campanha</Link><span className="tt-header-divider"/><span className="tt-campaign-name">{campaign?.name??'TABLETOP'}</span><strong className="tt-scene-title">{scene?.name??'Mesa virtual'}</strong>{scene&&scene.status!=='active'&&<span className="tt-prepared">Em preparação</span>}{!sidebarOpen&&<button type="button" className="tt-open-sidebar" onClick={()=>setSidebarOpen(true)} aria-label="Abrir painel de ferramentas"><ChevronLeft size={18}/> Ferramentas</button>}</header>
-  {loading?<Spinner/>:!campaign?<p className="tt-toast" role="alert">{error||'Campanha indisponível.'}</p>:<>{error&&!modal&&!sceneToDelete&&<p role="alert" className="tt-toast">{toast}</p>}
-   <main className="tt-main"><div className={'tt-stage'+(sidebarOpen?'':' is-collapsed')}><div className="tt-viewport" ref={viewport}
-     onDragStart={event=>event.preventDefault()} onPointerDown={startPan} onPointerMove={movePan} onPointerUp={endPan} onPointerCancel={endPan} onLostPointerCapture={endPan}>
-     {scene?<TabletopWorld mediaScope={campaignMediaScope(id,'scene:'+scene.id)} master={master} scene={scene} fit={fit} camera={camera} mapAsset={mapAsset} mapPreview={mapPreview}
-      tokenItems={tokenItems} handlers={renderHandlers} world={world}
-      variantClient={supabase} viewer={user.id}
-      fog={{areas:fogAreas,loaded:fog?.scene_id===scene.id,mode:fogMode,selected:fogSelected,onSelect:setFogSelected,onSave:commitFog,revision:fogRevision,busy:fogPending===sceneId}}/>
-      :<div className="tt-empty">{master?(scenes.length?'Selecione uma cena na aba Cenas.':'Crie uma cena na aba Cenas para começar.'):'O mestre ainda não iniciou uma cena.'}</div>}
-    </div>
-    {sidebarOpen&&<aside className="tt-right-sidebar" aria-label="Painel do tabletop"><div className="tt-right-heading"><strong>MESA DE JOGO</strong><button type="button" onClick={()=>setSidebarOpen(false)} aria-label="Recolher painel"><ChevronRight size={22}/></button></div><nav className="tt-right-nav" aria-label="Opções do tabletop">{[['tools','Ferramentas'],['tokens','Tokens'],['dice','Rolar dados'],['combat','Combate'],...(master?[['scenes','Cenas'],['master','Painel do Mestre']]:[])].map(([key,label])=><button type="button" key={key} className={panel===key?'pressed':''} aria-current={panel===key?'page':undefined} onClick={()=>setPanel(key)}>{key==='combat'&&<Swords size={15} aria-hidden="true"/>}{label}{key==='combat'&&encounterLive&&<span className="tt-encounter-dot" aria-label="Combate ativo"/>}</button>)}</nav><div className="tt-side-content" ref={sideContent}>
-    {currentToken&&panel==='tokens'&&<section className="tt-context" aria-label="Ações do token"><button className="tt-close" type="button" onClick={()=>setSelected('')} aria-label="Fechar ações do token">×</button><h2>{currentToken.name_visible?currentToken.display_name:'Token desconhecido'}</h2>
-     <p>{currentToken.narrative_npc_id?'NPC narrativo':entity?.kind==='creature'?'Criatura':entity?.kind==='npc'?'NPC':entity?'Personagem':'Token livre'} · {canMove(currentToken)?'Movimento autorizado':'Somente consulta'}</p>
-     {canMove(currentToken)&&<div className="tt-size-control"><span>Tamanho</span><button type="button" aria-label="Diminuir token" disabled={busy||selectedSize<=.4} onClick={()=>adjustTokenSize(currentToken,-.1)}>−</button><output>{Math.round(selectedSize*100)}%</output><button type="button" aria-label="Aumentar token" disabled={busy||selectedSize>=3} onClick={()=>adjustTokenSize(currentToken,.1)}>+</button></div>}
-     {currentNpc?.portrait_asset_id&&<PrivateImage asset={npcPhoto?.id===currentNpc.portrait_asset_id?npcPhoto:null} mediaScope={campaignMediaScope(id,'npc:'+currentNpc.id)} variant="portrait" className="tt-npc-photo" alt={'Foto de '+currentNpc.name}/>}
-     {entity&&<><div className="tt-resources">{[['pv','PV'],['pe','PE'],['sanidade','SAN']].map(([key,label])=><span key={key}>{label} <strong>{number(entity.sheet_data?.resources?.[key]?.current)??'—'}</strong>/{instances?resourceMax(entity.sheet_data,key,instances):'—'}</span>)}</div><button type="button" className="tt-open-sheet" onClick={()=>setSheetWindowId(entity.id)}>Abrir ficha</button><p>Condições: {(entityTeam?.conditions??entity.sheet_data?.conditions)?.map(condition=>condition.label??condition.id).join(', ')||'Nenhuma'}</p></>}
-     {master&&<details className="tt-panel"><summary>Configurar token</summary>
-      <label>Nome do token<input maxLength={120} value={tokenNameDraft} disabled={!currentToken.name_visible} onChange={event=>setTokenNameDraft(event.target.value)}/></label>
-      <button type="button" className="btn btn-outline" disabled={busy||!currentToken.name_visible||!tokenNameDraft.trim()||tokenNameDraft.trim()===currentToken.display_name} onClick={()=>void run(async()=>{await updateToken(currentToken,{display_name:tokenNameDraft.trim()})})}>Salvar nome</button>
-      <label className="tt-check"><input type="checkbox" disabled={busy} checked={currentToken.visibility==='campaign'} onChange={()=>void toggleTokenVisibility(currentToken)}/>Visível aos jogadores</label>
-      {(entity||currentNpc)&&<label className="tt-check"><input type="checkbox" checked={currentToken.name_visible} onChange={()=>void run(async()=>{await updateToken(currentToken,{name_visible:!currentToken.name_visible,display_name:currentToken.name_visible?'Desconhecido':currentNpc?.name??entity?.name??currentToken.display_name})})}/>Mostrar nome</label>}
-      <label>Estado visual<select value={currentToken.visual_state} onChange={event=>void run(async()=>{await updateToken(currentToken,{visual_state:event.target.value})})}><option value="normal">Normal</option><option value="wounded">Ferido</option><option value="down">Caído</option><option value="marked">Marcado</option></select></label>
-      {entity?.kind!=='player_character'&&<><label>Imagem existente<select value={currentToken.image_asset_id??''} onChange={event=>void run(async()=>{await updateToken(currentToken,{image_asset_id:event.target.value||null})})}><option value="">Sem imagem personalizada</option>{availableImages.filter(asset=>!currentToken.campaign_character_id||asset.slot==='token').map(asset=><option value={asset.id} key={asset.id}>{asset.slot==='portrait'?'Retrato':'Token'} · {new Date(asset.created_at).toLocaleDateString('pt-BR')} · {asset.id.slice(0,8)}</option>)}</select></label><ImageUploadEditor profile="token" label="Enviar imagem do computador" disabled={busy} onConfirm={uploadTokenImage}/></>}
-      <button type="button" className="btn btn-outline" disabled={busy} onClick={()=>void removeToken(currentToken)}>Remover token</button>
-     </details>}
-    </section>}
-    <section className="tt-drawer" aria-label={panel==='tokens'?'Tokens':panel==='dice'?'Rolar dados':panel==='scenes'?'Cenas':panel==='combat'?'Combate':panel==='master'?'Painel do Mestre':'Ferramentas'}>
-     {panel==='tools'&&<><h2>Ferramentas</h2><div className="tt-tool-list"><button type="button" onClick={()=>zoomBy(-.2)}><Minus size={16}/> Reduzir zoom</button><span>{Math.round(camera.zoom*100)}%</span><button type="button" onClick={()=>zoomBy(.2)}><Plus size={16}/> Aumentar zoom</button><button type="button" onClick={()=>{if(!drag.current&&!pan.current)setCamera({zoom:1,x:0,y:0})}}><Focus size={16}/> Ajustar mapa à tela</button><button type="button" onClick={()=>{void load();void Promise.all([refreshScene(),refreshFog()]).catch(cause=>setError(errorMessage(cause)))}}><RotateCcw size={16}/> Atualizar cena</button>{master&&scene&&<button type="button" onClick={()=>openSceneEditor(scene)}><Settings2 size={16}/> Configurar cena</button>}{master&&scene&&<button type="button" aria-pressed={Boolean(fogMode)} onClick={()=>setFogEditor({sceneId,mode:fogMode?'':'draw'})}><Scan size={16}/> Ocultação de áreas</button>}</div>
+ const mapTools=<div className="tt-tool-list"><button type="button" onClick={()=>zoomBy(-.2)}><Minus size={16}/> Reduzir zoom</button><span>{Math.round(camera.zoom*100)}%</span><button type="button" onClick={()=>zoomBy(.2)}><Plus size={16}/> Aumentar zoom</button><button type="button" onClick={()=>{if(!drag.current&&!pan.current)setCamera({zoom:1,x:0,y:0})}}><Focus size={16}/> Ajustar mapa à tela</button><button type="button" onClick={()=>{void load();void Promise.all([refreshScene(),refreshFog()]).catch(cause=>setError(errorMessage(cause)))}}><RotateCcw size={16}/> Atualizar cena</button></div>
+ const sceneTools=<><div className="tt-tool-list">{master&&scene&&<button type="button" onClick={()=>openSceneEditor(scene)}><Settings2 size={16}/> Configurar cena</button>}{master&&scene&&<button type="button" aria-pressed={Boolean(fogMode)} onClick={()=>setFogEditor({sceneId,mode:fogMode?'':'draw'})}><Scan size={16}/> Ocultação de áreas</button>}</div>
       {fogMode&&<div className="tt-fog-tools" role="group" aria-label="Ocultação de áreas">
        <button type="button" className="btn btn-outline" aria-pressed={fogMode==='draw'} onClick={()=>setFogEditor({sceneId,mode:'draw'})}>Desenhar</button>
        <button type="button" className="btn btn-outline" aria-pressed={fogMode==='edit'} onClick={()=>setFogEditor({sceneId,mode:'edit'})}>Editar</button>
@@ -724,23 +704,76 @@ export default function TabletopPage(){
         <button type="button" className="btn btn-outline" disabled={fogPending===sceneId} onClick={()=>void commitFog(fogSelected,{...fogAreas[fogSelected],hidden:!fogAreas[fogSelected].hidden})}>{fogAreas[fogSelected].hidden?'Revelar':'Ocultar'}</button>
         <button type="button" className="btn btn-danger-outline" disabled={fogPending===sceneId} onClick={()=>void commitFog(fogSelected,null)}>Excluir área</button>
        </>}
-      </div>}</>}
-     {panel==='tokens'&&<><h2>Tokens da cena</h2>{master&&<div className="tt-token-add"><label>Adicionar token<select value={newToken} onChange={event=>setNewToken(event.target.value)}><option value="">Escolha uma opção</option><option value="free">Token livre, sem ficha</option>{entities.filter(item=>!tokens.some(token=>token.campaign_character_id===item.id)).map(item=><option key={item.id} value={'character:'+item.id}>{item.name} · Ficha</option>)}{npcs.filter(item=>!tokens.some(token=>token.narrative_npc_id===item.id)).map(item=><option key={item.id} value={'npc:'+item.id}>{item.name} · NPC narrativo</option>)}</select></label>
-      {newToken==='free'&&<><label>Nome<input maxLength={120} value={freeTokenName} onChange={event=>setFreeTokenName(event.target.value)} placeholder="Nome do token"/></label><label>Imagem existente<select value={freeImageId} onChange={event=>{setFreeImageId(event.target.value);setFreeBlob(null)}}><option value="">Sem imagem</option>{availableImages.map(asset=><option value={asset.id} key={asset.id}>{asset.slot==='portrait'?'Retrato':'Token'} · {new Date(asset.created_at).toLocaleDateString('pt-BR')} · {asset.id.slice(0,8)}</option>)}</select></label>{freeImageId&&<PrivateImage asset={chosenImage} compact mediaScope={campaignMediaScope(id)} variant="token" className="tt-image-choice" alt="Prévia da imagem escolhida" fallback={<UserRound aria-hidden="true"/>}/>}<ImageUploadEditor profile="token" label="Escolher imagem do computador" disabled={busy} onConfirm={prepared=>{setFreeBlob(prepared);setFreeImageId('')}}/>{freeBlob&&<small>Imagem pronta para enviar.</small>}</>}
-      {candidateAssetId&&<PrivateImage asset={candidateAssets[candidateAssetId]} compact mediaScope={campaignMediaScope(id)} variant="token" className="tt-image-choice"
-       alt={`Prévia do token de ${tokenCandidate.name}`} fallback={<UserRound aria-hidden="true"/>}/>}
-      <button type="button" className="btn btn-accent" disabled={busy||!newToken||(newToken==='free'&&!freeTokenName.trim())} onClick={()=>void addToken()}>Adicionar token</button></div>}
-      {tokens.length?<ul className="tt-token-list">{tokens.map(token=>{const assetId=tokenAssetId(token,visualTeam),own=myTeam.some(member=>member.link_id===token.campaign_character_id),sheet=entities.find(item=>item.id===token.campaign_character_id)?.sheet_data;return <li key={token.id}><span className="tt-token-thumb">{tokenImages[assetId]?<PrivateImage asset={tokenImages[assetId]} compact mediaScope={campaignMediaScope(id,'scene:'+scene?.id)} variant="token" alt="" loading="lazy" fallback={<UserRound aria-hidden="true"/>}/>:<UserRound aria-hidden="true"/>}</span><span className="tt-token-list-name">{master||token.name_visible?token.display_name:'Token desconhecido'}</span><button type="button" className="btn btn-outline" onClick={()=>{setSelected(token.id);setPanel('tokens')}}>Selecionar</button>{master&&<button type="button" className="btn btn-outline" disabled={busy} onClick={()=>void removeToken(token)} aria-label={'Remover token '+token.display_name}>Remover</button>}{own&&<div className="tt-appearance" role="group" aria-label={'Aparência de '+token.display_name}>{tokenGallery(sheet,ownLegacyKeys).map(item=><button type="button" key={item.id} disabled={busy||isSheetDown(sheet)||sheet?.modules?.token_state_v1?.active_id===item.id} onClick={()=>void chooseMyToken(token,item.id)}>{item.name}</button>)}{isSheetDown(sheet)&&<span>Caído / Morrendo</span>}</div>}</li>})}</ul>:<p>Nenhum token nesta cena.</p>}</>}
-     {panel==='dice'&&<DicePanel client={supabase} campaignId={id} master={master} tabletop/>}
-     {panel==='combat'&&<div ref={setCombatSlot}/>}
-     {panel==='master'&&master&&<TabletopMasterPanel key={id} client={supabase} user={user.id} campaign={id} onOpenSheet={setSheetWindowId}/>}
-     {panel==='scenes'&&master&&<SceneList campaignId={id} scenes={scenes} sceneId={sceneId} assets={sceneCovers} busy={busy}
+      </div>}</>
+ const sceneList=<SceneList campaignId={id} scenes={scenes} sceneId={sceneId} assets={sceneCovers} busy={busy}
       onView={setSceneId} onActivate={activate} onEdit={openSceneEditor}
       onDelete={item=>{setError('');setSceneToDelete(item)}} onReorder={reorder}
-      onCreate={()=>{setError('');setModal('create')}}/>}
+      onCreate={()=>{setError('');setModal('create')}}/>
+ const locateToken=token=>{
+  setSelected(token.id)
+  if(!scene||!fit||drag.current||pan.current)return
+  const origin=tokenTransform(token)
+  const bounds=viewport.current.getBoundingClientRect()
+  const panelBounds=document.getElementById('tt-master-window')?.getBoundingClientRect()
+  const center=bounds.left+bounds.width/2
+  let offset=0
+  if(panelBounds&&panelBounds.left<center&&panelBounds.right>center){
+   const left=Math.max(0,panelBounds.left-bounds.left),right=Math.max(0,bounds.right-panelBounds.right)
+   if(Math.max(left,right)>80)offset=left>=right?(left-bounds.width)/2:(bounds.width-right)/2
+  }
+  setCamera(current=>({...current,x:offset+(.5-origin.x)*scene.width*fit*current.zoom,y:(.5-origin.y)*scene.height*fit*current.zoom}))
+ }
+ function tokenSettings(token){
+  const source=entities.find(item=>item.id===token.campaign_character_id),npc=npcs.find(item=>item.id===token.narrative_npc_id)
+  const size=gestures.pending[token.id]?.size??Number(token.size)
+  return <div className="tt-master-token-settings"><div className="tt-size-control"><span>Tamanho no mapa</span><button type="button" aria-label="Diminuir token" disabled={busy||size<=.4} onClick={()=>adjustTokenSize(token,-.1)}>−</button><output>{Math.round(size*100)}%</output><button type="button" aria-label="Aumentar token" disabled={busy||size>=3} onClick={()=>adjustTokenSize(token,.1)}>+</button></div><details className="tt-panel"><summary>Configurar token</summary>
+      <label>Nome do token<input maxLength={120} value={tokenNameDraft} disabled={!token.name_visible} onChange={event=>setTokenNameDraft(event.target.value)}/></label>
+      <button type="button" className="btn btn-outline" disabled={busy||!token.name_visible||!tokenNameDraft.trim()||tokenNameDraft.trim()===token.display_name} onClick={()=>void run(async()=>{await updateToken(token,{display_name:tokenNameDraft.trim()})})}>Salvar nome</button>
+      <label className="tt-check"><input type="checkbox" disabled={busy} checked={token.visibility==='campaign'} onChange={()=>void toggleTokenVisibility(token)}/>Visível aos jogadores</label>
+      {(source||npc)&&<label className="tt-check"><input type="checkbox" checked={token.name_visible} onChange={()=>void run(async()=>{await updateToken(token,{name_visible:!token.name_visible,display_name:token.name_visible?'Desconhecido':npc?.name??source?.name??token.display_name})})}/>Mostrar nome</label>}
+      <label>Estado visual<select value={token.visual_state} onChange={event=>void run(async()=>{await updateToken(token,{visual_state:event.target.value})})}><option value="normal">Normal</option><option value="wounded">Ferido</option><option value="down">Caído</option><option value="marked">Marcado</option></select></label>
+      {source?.kind!=='player_character'&&<><label>Imagem existente<select onFocus={()=>void loadAvailableImages().catch(()=>{})} value={token.image_asset_id??''} onChange={event=>void run(async()=>{await updateToken(token,{image_asset_id:event.target.value||null})})}><option value="">Sem imagem personalizada</option>{availableImages.filter(asset=>!token.campaign_character_id||asset.slot==='token').map(asset=><option value={asset.id} key={asset.id}>{asset.slot==='portrait'?'Retrato':'Token'} · {new Date(asset.created_at).toLocaleDateString('pt-BR')} · {asset.id.slice(0,8)}</option>)}</select></label><ImageUploadEditor profile="token" label="Enviar imagem do computador" disabled={busy} onConfirm={prepared=>uploadTokenImage(token,prepared)}/></>}
+     </details></div>
+ }
+ function freeForm(done){return <div className="tt-master-free-fields"><label>Nome<input maxLength={120} value={freeTokenName} onChange={event=>setFreeTokenName(event.target.value)} placeholder="Nome do token"/></label><label>Imagem existente<select value={freeImageId} onFocus={()=>void loadAvailableImages().catch(()=>{})} onChange={event=>{setFreeImageId(event.target.value);setFreeBlob(null)}}><option value="">Sem imagem</option>{availableImages.map(asset=><option value={asset.id} key={asset.id}>{asset.slot==='portrait'?'Retrato':'Token'} · {new Date(asset.created_at).toLocaleDateString('pt-BR')} · {asset.id.slice(0,8)}</option>)}</select></label>{freeImageId&&<PrivateImage asset={chosenImage} compact mediaScope={campaignMediaScope(id)} variant="token" className="tt-image-choice" alt="Prévia da imagem escolhida" fallback={<UserRound aria-hidden="true"/>}/>}<ImageUploadEditor profile="token" label="Escolher imagem do computador" disabled={busy} onConfirm={prepared=>{setFreeBlob(prepared);setFreeImageId('')}}/>{freeBlob&&<small>Imagem pronta para enviar.</small>}<button type="button" className="tt-master-accent" disabled={busy||!freeTokenName.trim()} onClick={async()=>{const tokenId=await addToken('free');if(tokenId){setMasterSelection(tokenId);setMasterDetail('tokens');done()}}}>Adicionar token</button></div>}
+ const draftHasCover=draft?.cover===undefined?Boolean(draft?.item.cover_asset_id):Boolean(draft.cover)
+ const draftHasMap=draft?.map===undefined?Boolean(draft?.item.map_asset_id):Boolean(draft.map)
+ const toast=/^(Outro participante alterou|Não foi possível salvar a transformação|A cena será sincronizada|A limpeza de arquivos|Outro mestre alterou|Não foi possível atualizar a ocultação|Não foi possível carregar a ocultação)/.test(error)?error:'Não foi possível concluir. Confira a cena e tente novamente.'
+ return <Shell mode={master?'mestre':'jogador'} sceneSidebar={sidebar} tabletop><div className="tt-page">
+  <header className="tt-header"><Link to={'/campanhas/'+id} className="back-link"><ArrowLeft size={17}/> Campanha</Link><span className="tt-header-divider"/><span className="tt-campaign-name">{campaign?.name??'TABLETOP'}</span><strong className="tt-scene-title">{scene?.name??'Mesa virtual'}</strong>{scene&&scene.status!=='active'&&<span className="tt-prepared">Em preparação</span>}{master&&<button className="tt-master-launch" type="button" ref={masterOpener} aria-controls="tt-master-window" aria-expanded={masterOpen} onClick={()=>setMasterOpen(value=>!value)}><PanelsTopLeft size={16}/> Painel do Mestre</button>}{!master&&!sidebarOpen&&<button type="button" className="tt-open-sidebar" onClick={()=>setSidebarOpen(true)} aria-label="Abrir painel de ferramentas"><ChevronLeft size={18}/> Ferramentas</button>}</header>
+  {loading?<Spinner/>:!campaign?<p className="tt-toast" role="alert">{error||'Campanha indisponível.'}</p>:<>{error&&!modal&&!sceneToDelete&&<p role="alert" className="tt-toast">{toast}</p>}
+   <main className="tt-main"><div className={'tt-stage'+(!master&&sidebarOpen?'':' is-collapsed')}><div className="tt-viewport" ref={viewport}
+     onDragStart={event=>event.preventDefault()} onPointerDown={startPan} onPointerMove={movePan} onPointerUp={endPan} onPointerCancel={endPan} onLostPointerCapture={endPan}>
+     {scene?<TabletopWorld mediaScope={campaignMediaScope(id,'scene:'+scene.id)} master={master} scene={scene} fit={fit} camera={camera} mapAsset={mapAsset} mapPreview={mapPreview}
+      tokenItems={tokenItems} handlers={renderHandlers} world={world}
+      variantClient={supabase} viewer={user.id}
+      fog={{areas:fogAreas,loaded:fog?.scene_id===scene.id,mode:fogMode,selected:fogSelected,onSelect:setFogSelected,onSave:commitFog,revision:fogRevision,busy:fogPending===sceneId}}/>
+      :<div className="tt-empty">{master?(scenes.length?'Selecione uma cena no Painel do Mestre.':'Crie uma cena no Painel do Mestre para começar.'):'O mestre ainda não iniciou uma cena.'}</div>}
+    </div>
+    {!master&&sidebarOpen&&<aside className="tt-right-sidebar" aria-label="Painel do tabletop"><div className="tt-right-heading"><strong>MESA DE JOGO</strong><button type="button" onClick={()=>setSidebarOpen(false)} aria-label="Recolher painel"><ChevronRight size={22}/></button></div><nav className="tt-right-nav" aria-label="Opções do tabletop">{[['tools','Ferramentas'],['tokens','Tokens'],['dice','Rolar dados'],['combat','Combate']].map(([key,label])=><button type="button" key={key} className={panel===key?'pressed':''} aria-current={panel===key?'page':undefined} onClick={()=>setPanel(key)}>{key==='combat'&&<Swords size={15} aria-hidden="true"/>}{label}{key==='combat'&&encounterLive&&<span className="tt-encounter-dot" aria-label="Combate ativo"/>}</button>)}</nav><div className="tt-side-content" ref={sideContent}>
+    {currentToken&&panel==='tokens'&&<section className="tt-context" aria-label="Ações do token"><button className="tt-close" type="button" onClick={()=>setSelected('')} aria-label="Fechar ações do token">×</button><h2>{currentToken.name_visible?currentToken.display_name:'Token desconhecido'}</h2>
+     <p>{currentToken.narrative_npc_id?'NPC narrativo':entity?.kind==='creature'?'Criatura':entity?.kind==='npc'?'NPC':entity?'Personagem':'Token livre'} · {canMove(currentToken)?'Movimento autorizado':'Somente consulta'}</p>
+     {canMove(currentToken)&&<div className="tt-size-control"><span>Tamanho</span><button type="button" aria-label="Diminuir token" disabled={busy||selectedSize<=.4} onClick={()=>adjustTokenSize(currentToken,-.1)}>−</button><output>{Math.round(selectedSize*100)}%</output><button type="button" aria-label="Aumentar token" disabled={busy||selectedSize>=3} onClick={()=>adjustTokenSize(currentToken,.1)}>+</button></div>}
+     {currentNpc?.portrait_asset_id&&<PrivateImage asset={npcPhoto?.id===currentNpc.portrait_asset_id?npcPhoto:null} mediaScope={campaignMediaScope(id,'npc:'+currentNpc.id)} variant="portrait" className="tt-npc-photo" alt={'Foto de '+currentNpc.name}/>}
+     {entity&&<><div className="tt-resources">{[['pv','PV'],['pe','PE'],['sanidade','SAN']].map(([key,label])=><span key={key}>{label} <strong>{number(entity.sheet_data?.resources?.[key]?.current)??'—'}</strong>/{instances?resourceMax(entity.sheet_data,key,instances):'—'}</span>)}</div><button type="button" className="tt-open-sheet" onClick={()=>setSheetWindowId(entity.id)}>Abrir ficha</button><p>Condições: {(entityTeam?.conditions??entity.sheet_data?.conditions)?.map(condition=>condition.label??condition.id).join(', ')||'Nenhuma'}</p></>}
+    </section>}
+    <section className="tt-drawer" aria-label={panel==='tokens'?'Tokens':panel==='dice'?'Rolar dados':panel==='combat'?'Combate':'Ferramentas'}>
+     {panel==='tools'&&<><h2>Ferramentas</h2>{mapTools}</>}
+     {panel==='tokens'&&<><h2>Tokens da cena</h2>      {tokens.length?<ul className="tt-token-list">{tokens.map(token=>{const assetId=tokenAssetId(token,visualTeam),own=myTeam.some(member=>member.link_id===token.campaign_character_id),sheet=entities.find(item=>item.id===token.campaign_character_id)?.sheet_data;return <li key={token.id}><span className="tt-token-thumb">{tokenImages[assetId]?<PrivateImage asset={tokenImages[assetId]} compact mediaScope={campaignMediaScope(id,'scene:'+scene?.id)} variant="token" alt="" loading="lazy" fallback={<UserRound aria-hidden="true"/>}/>:<UserRound aria-hidden="true"/>}</span><span className="tt-token-list-name">{master||token.name_visible?token.display_name:'Token desconhecido'}</span><button type="button" className="btn btn-outline" onClick={()=>{setSelected(token.id);setPanel('tokens')}}>Selecionar</button>{own&&<div className="tt-appearance" role="group" aria-label={'Aparência de '+token.display_name}>{tokenGallery(sheet,ownLegacyKeys).map(item=><button type="button" key={item.id} disabled={busy||isSheetDown(sheet)||sheet?.modules?.token_state_v1?.active_id===item.id} onClick={()=>void chooseMyToken(token,item.id)}>{item.name}</button>)}{isSheetDown(sheet)&&<span>Caído / Morrendo</span>}</div>}</li>})}</ul>:<p>Nenhum token nesta cena.</p>}</>}
+     {panel==='dice'&&<DicePanel client={supabase} campaignId={id} master={master} tabletop/>}
+     {panel==='combat'&&<div ref={setCombatSlot}/>}
     </section></div></aside>}
+   {master&&<MasterWindow key={id} opener={masterOpener} open={masterOpen} scene={scene} tab={masterTab} onTab={setMasterTab} onClose={closeMaster} live={encounterLive}>
+    {masterOpen&&masterTab==='scenes'&&<div className="tt-master-scenes"><section>{sceneList}</section><section className="tt-master-scene-tools"><h3>Mapa da cena</h3>{mapTools}{sceneTools}</section></div>}
+    {masterOpen&&masterTab==='characters'&&<TabletopMasterPanel client={supabase} campaign={id} user={user.id} scene={scene} tokens={tokens} entities={entities} npcs={npcs} team={team} teamPortraits={teamPortraits}
+     selection={masterSelection} onSelect={setMasterSelection} detail={masterDetail} onDetail={setMasterDetail} busy={busy} onLocate={locateToken} onRemove={removeToken} onOpenSheet={setSheetWindowId} onAdd={addToken} sheetOpen={Boolean(sheetWindowId)} tokenSettings={tokenSettings} freeForm={freeForm}/>}
+    {masterOpen&&masterTab==='combat'&&(planningCombat?<><button type="button" className="btn btn-outline tt-master-combat-back" onClick={()=>setPlanningCombat(false)}>Voltar ao combate da mesa</button>
+     <Suspense fallback={<Spinner/>}><EncounterPlanner client={supabase} scope={scope} campaignId={id} userId={user.id} archived={campaign.status==='archived'} tabletop/></Suspense></>:
+     <div ref={setCombatSlot}/>)}
+    {masterOpen&&masterTab==='dice'&&<DicePanel client={supabase} campaignId={id} master tabletop/>}
+   </MasterWindow>}
    <TabletopEncounter client={supabase} scope={scope} campaignId={id} userId={user.id} master={master}
-    archived={campaign.status==='archived'} slot={combatSlot} team={team} onActiveChange={setEncounterLive}/>
+    archived={campaign.status==='archived'} slot={combatSlot} team={team} onActiveChange={setEncounterLive} onPlan={master?()=>setPlanningCombat(true):undefined}/>
    </div></main>
   </>}
   {sheetWindowId&&<TabletopSheetWindow key={sheetWindowId} characterId={sheetWindowId} campaignId={id} onClose={()=>setSheetWindowId('')}/>}

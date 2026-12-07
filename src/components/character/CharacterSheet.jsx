@@ -56,7 +56,7 @@ function SheetTabs({id,active,onChange}) {
  </div>
 }
 function makeDraft(row) {const adapted=adaptSheet(row.sheet_data);return {...adapted,draft:adapted.sheet?{name:row.name,concept:row.concept??row.notes??'',sheet_data:adapted.sheet}:null}}
-export default function CharacterSheet({row,table,client,editable,canAct=editable,onReload,onDeleted,backTo,onBack,campaignId,campaignMaster=false,equipmentMaster=campaignMaster}) {
+export default function CharacterSheet({row,table,client,editable,canAct=editable,onReload,onDeleted,backTo,onBack,campaignId,campaignMaster=false,equipmentMaster=campaignMaster,compactSection}) {
  const user=useAuth()?.user
  const tabsId=useId()
  const initial=makeDraft(row),[error,setError]=useState(''),[tab,setTab]=useState('combat'),[diceOpen,setDiceOpen]=useState(false),[rollNotice,setRollNotice]=useState(null)
@@ -337,11 +337,34 @@ export default function CharacterSheet({row,table,client,editable,canAct=editabl
  function save(e){e.preventDefault();if(editable)writer.schedule(0)}
  async function remove(){if(lock.current||writer.dirty||writer.queue.length||writer.busy||!editable||!window.confirm('Excluir este personagem pessoal? Vínculos ativos com campanhas impedem a exclusão até serem removidos.'))return;lock.current=true;try{await createCharacterRepository(client).remove(table,writer.base);if(table==='characters'&&cacheScopeRef.current===currentQueryIdentity())queryClient.setQueryData(cacheKey.library(cacheScopeRef.current,'jogador'),old=>old?{...old,characters:old.characters.filter(item=>item.id!==row.id)}:undefined);onDeleted()}catch(e){setError(e.message)}finally{lock.current=false}}
  const occupied=busy||resourceBusy
- if(!draft)return <section><Link to={backTo}>Voltar</Link><p role="alert" className="notice notice-error">{initial.error}</p><button className="btn btn-outline" onClick={exportDraft}>Exportar dados preservados</button></section>
+ if(!draft)return <section>{!compactSection&&<Link to={backTo}>Voltar</Link>}<p role="alert" className="notice notice-error">{initial.error}</p><button className="btn btn-outline" onClick={exportDraft}>Exportar dados preservados</button></section>
  const s=draft.sheet_data,panels={combat:CombatPanel,conditions:ConditionsPanel,description:DescriptionPanel,progression:ProgressionPanel},Panel=panels[tab]
  const compatibilityIssues=instancesLoaded?passiveCompatibilityIssues(s,instances):[]
  let optimistic={};try{optimistic=writer.projectResources(instances)}catch{optimistic={}}
  if(equipmentCost&&Number.isFinite(optimistic.pe))optimistic.pe=Math.max(0,optimistic.pe-equipmentCost)
+ const renderContent=key=><ContentPanel key={`${key}:${inventoryRefresh}`} client={client} target={target} campaignId={campaignId} kind={key} active={Boolean(compactSection)||key===tab} onRitualRoll={key==='rituals'&&canAct?rollRitual:undefined} ritualRolling={ritualRolling} ritualVisibility={ritualVisibility} onEquipment={openEquipment} saveInstance={saveInstance} acceptInstance={acceptInstance} sharedInstances={instances} rules={s.rules} sheet={s} calculationKey={calculationKey} change={change} editable={editable} beforeWrite={async()=>{await writer.flush();return writer.pause()}} onChanged={async()=>{await refreshInstances();const saved=await createCharacterRepository(client).load(table,row.id);writer.rebase(saved)}}/>
+ const renderPanel=Panel=><fieldset disabled={!editable}><Panel sheet={s} calculationKey={calculationKey} change={change} instances={instances} client={client} target={target} campaignId={campaignId} beforeRoll={()=>writer.dirty?writer.flush():undefined} onRoll={handleRoll} onEquipment={openEquipment} onPaidRoll={paidEquipmentRoll} onEquipmentDice={rollEquipmentDice} equipmentAttack={equipmentAttack} clearEquipmentAttack={()=>setEquipmentAttack(null)} onProgressed={onReload} canProgress={!dirty&&!occupied}/></fieldset>
+ const renderEquipment=()=>equipment&&<EquipmentCustomization key={equipment.id} row={equipment} sheet={s} rows={instances} master={equipmentMaster} rituals={equipmentRituals} onNeedRituals={loadEquipmentRituals} disabled={!editable||Boolean(view.error)} onClose={()=>setEquipmentId(null)} onSave={saveEquipment} onAction={activateEquipment} onDice={rollEquipmentDice} onAttack={(attack,effect)=>{setTab('combat');setEquipmentAttack({id:attack.id,action:effect.id})}}/>
+ const renderRoll=()=><RollToast key={rollNotice?.sequence} notice={rollNotice} affinity={sheetAffinityTheme(s)} onDismiss={()=>setRollNotice(current=>current?.sequence===rollNotice?.sequence?null:current)}/>
+ if(compactSection)return <div className="character-sheet-view sheet-dossier tt-master-sheet" data-affinity={sheetAffinityTheme(s)}>
+  {(error||view.error)&&<div className="notice notice-error" role="alert">{view.error||error}
+   {view.error&&!conflict&&<button type="button" className="btn btn-outline" onClick={()=>writer.retry()}>Tentar novamente</button>}
+   {conflict&&<button type="button" className="btn btn-outline" onClick={reloadSheet}>Recarregar ficha</button>}
+  </div>}
+  {compactSection==='general'?<ResourceTracker compact sheet={s} calculationKey={calculationKey} change={change} report={setError}
+   instances={instances} onAction={commitResource} displayValues={optimistic} actionEnabled={canAct&&instancesLoaded&&!view.error}/>:
+   <>
+    <nav className="tt-master-combat-nav" aria-label="Ações do personagem">
+     {[['combat','Ataques'],['rituals','Rituais'],['abilities','Habilidades']].map(([key,label])=>
+      <button type="button" key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}>{label}</button>)}
+     <button type="button" aria-expanded={diceOpen} onClick={()=>setDiceOpen(value=>!value)}>Histórico</button>
+    </nav>
+    {tab==='combat'?renderPanel(CombatPanel):<div className="sheet-right tt-master-sheet-content">{renderContent(tab)}</div>}
+    {renderEquipment()}
+    <DicePanel client={client} campaignId={campaignId} master={campaignMaster} open={diceOpen} onClose={()=>setDiceOpen(false)} onRoll={handleRoll}/>
+   </>}
+  {renderRoll()}
+ </div>
  return <div className="full-sheet character-sheet-view sheet-dossier" data-affinity={sheetAffinityTheme(s)}><div className="sheet-title"><div>{onBack?<button type="button" className="back-link" onClick={onBack}>← Voltar</button>:<Link className="back-link" to={backTo}>← Voltar</Link>}<div className="eyebrow">{table==='characters'?'ORIGINAL PESSOAL':'INSTÂNCIA DA CAMPANHA'} · {editable?'EDIÇÃO':'CONSULTA'}</div><h1>{draft.name}</h1></div><div className="sheet-title-actions"><button type="button" className="icon-action" title="Dados e histórico" aria-label="Abrir dados e histórico" aria-expanded={diceOpen} onClick={()=>setDiceOpen(value=>!value)}><DiceGlyph sides={20} size={18}/></button><details className="sheet-tools sheet-more"><summary aria-label="Mais opções" title="Mais opções">⋯</summary><div className="sheet-more-content"><button type="button" className="btn btn-outline" onClick={exportDraft}>Exportar rascunho</button><button type="button" className="btn btn-outline" onClick={reloadSheet}>Recarregar ficha</button>{editable&&table==='characters'&&!campaignId&&<button type="button" className="btn btn-danger-outline" disabled={occupied||dirty} onClick={remove}>Excluir original</button>}</div></details></div></div>
   <div className="sheet-utilities">
   {s.effects.length>0&&<details className="sheet-tools"><summary>Efeitos da ficha ({s.effects.length})</summary>{s.effects.map(effect=>{const state=s.modules.effect_state_v1??{},active=state[`active_${effect.id}`]===undefined?effect.active:state[`active_${effect.id}`]===true,ended=state[`ended_${effect.id}`]===true||state[`remaining_${effect.id}`]===0;return <div className="sheet-entry" key={effect.id}><p>{effect.source.label??effect.source.id} · {effect.target.kind}:{effect.target.key} · {effect.operation} {effect.value??'dados'} · {active&&!ended?'ativo':'inativo'}{state[`remaining_${effect.id}`]!=null?` · ${state[`remaining_${effect.id}`]} restantes`:''}</p>{editable&&<div className="btn-row"><button type="button" className="btn btn-outline" disabled={ended} onClick={()=>controlSheetEffect(effect,active?'deactivate':'activate')}>{active?'Desativar':'Ativar'}</button>{['round','turn'].includes(effect.duration.unit)&&<button type="button" className="btn btn-outline" disabled={ended||!Number.isInteger(state[`remaining_${effect.id}`]??effect.duration.amount)} onClick={()=>controlSheetEffect(effect,'advance')}>Avançar duração</button>}<button type="button" className="btn btn-outline" disabled={ended} onClick={()=>controlSheetEffect(effect,'end')}>Encerrar</button></div>}</div>})}</details>}
@@ -355,17 +378,17 @@ export default function CharacterSheet({row,table,client,editable,canAct=editabl
    <div className="sheet-center" id="region-skills" tabIndex={-1}><SkillsTable sheet={s} calculationKey={calculationKey} change={change} editable={editable} instances={instances} client={client} target={target} campaignId={campaignId} beforeRoll={()=>writer.dirty?writer.flush():undefined} onRoll={handleRoll}/></div>
    <div className="sheet-right" id="region-content" tabIndex={-1}><SheetTabs id={tabsId} active={tab} onChange={setTab}/>
     {TABS.map(([key])=><div key={key} className="sheet-tab-panel" role="tabpanel" id={`${tabsId}-panel-${key}`} aria-labelledby={`${tabsId}-tab-${key}`} hidden={tab!==key}>
-     {['inventory','abilities','rituals'].includes(key)?<ContentPanel key={`${key}:${inventoryRefresh}`} client={client} target={target} campaignId={campaignId} kind={key} active={key===tab} onRitualRoll={key==='rituals'&&canAct?rollRitual:undefined} ritualRolling={ritualRolling} ritualVisibility={ritualVisibility} onEquipment={openEquipment} saveInstance={saveInstance} acceptInstance={acceptInstance} sharedInstances={instances} rules={s.rules} sheet={s} calculationKey={calculationKey} change={change} editable={editable} beforeWrite={async()=>{await writer.flush();return writer.pause()}} onChanged={async()=>{await refreshInstances();const saved=await createCharacterRepository(client).load(table,row.id);writer.rebase(saved)}}/>:key==='tokens'?key===tab&&<CharacterTokenTab client={client} user={user?.id}
+     {['inventory','abilities','rituals'].includes(key)?renderContent(key):key==='tokens'?key===tab&&<CharacterTokenTab client={client} user={user?.id}
       link={campaignId?(row.linkId??(row.kind==='player_character'?row.id:null)):null} character={campaignId?null:row.id}
       master={campaignMaster} canAct={canAct} target={target} mediaScope={campaignId?'campaign:'+campaignId:'personal'} sheet={s}
       canEdit={editable||Boolean(campaignId&&canAct)} allowNew={editable&&(!campaignMaster||row.owner_id===user?.id)}
-      onSetting={setTokenSetting} onRename={editable?renameToken:undefined}/>:key===tab&&<fieldset disabled={!editable}><Panel sheet={s} calculationKey={calculationKey} change={change} instances={instances} client={client} target={target} campaignId={campaignId} beforeRoll={()=>writer.dirty?writer.flush():undefined} onRoll={handleRoll} onEquipment={openEquipment} onPaidRoll={paidEquipmentRoll} onEquipmentDice={rollEquipmentDice} equipmentAttack={equipmentAttack} clearEquipmentAttack={()=>setEquipmentAttack(null)} onProgressed={onReload} canProgress={!dirty&&!occupied}/></fieldset>}
+      onSetting={setTokenSetting} onRename={editable?renameToken:undefined}/>:key===tab&&renderPanel(Panel)}
     </div>)}
    </div>
   </div></form>
-  {equipment&&<EquipmentCustomization key={equipment.id} row={equipment} sheet={s} rows={instances} master={equipmentMaster} rituals={equipmentRituals} onNeedRituals={loadEquipmentRituals} disabled={!editable||Boolean(view.error)} onClose={()=>setEquipmentId(null)} onSave={saveEquipment} onAction={activateEquipment} onDice={rollEquipmentDice} onAttack={(attack,effect)=>{setTab('combat');setEquipmentAttack({id:attack.id,action:effect.id})}}/>}
+  {renderEquipment()}
   <DicePanel client={client} campaignId={campaignId} master={campaignMaster} open={diceOpen} onClose={()=>setDiceOpen(false)} onRoll={handleRoll}/>
   {editable&&compatibilityOpen&&compatibilityIssues.length>0&&<PassiveCompatibilityModal issues={compatibilityIssues} onResolve={resolveCompatibility} onLater={()=>setCompatibilityOpen(false)}/>}
-  <RollToast key={rollNotice?.sequence} notice={rollNotice} affinity={sheetAffinityTheme(s)} onDismiss={()=>setRollNotice(current=>current?.sequence===rollNotice?.sequence?null:current)}/>
+  {renderRoll()}
  </div>
 }

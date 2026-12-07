@@ -73,7 +73,6 @@
  transform:scaleX(var(--tt-live-flipped,var(--tt-flipped)))}
 .tt-token-art img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none}
 .tt-token-art.tt-wounded{filter:drop-shadow(0 0 4px #a93d38)}
-.tt-token-art.tt-down{filter:grayscale(1);opacity:.7}
 .tt-token-art.tt-marked{filter:drop-shadow(0 0 4px #c7a342)}
 .tt-token-controls{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;
  width:max(100%,calc(42px * var(--tt-inverse-zoom)));height:max(100%,calc(42px * var(--tt-inverse-zoom)))}

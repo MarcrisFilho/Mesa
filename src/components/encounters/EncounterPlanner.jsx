@@ -129,7 +129,7 @@ function EncounterEditor({client,scope,campaignId,userId,initial,busy,onSave,onC
  </form>
 }
 
-function EncounterRecord({client,userId,encounter,campaignId}){
+function EncounterRecord({client,userId,encounter,campaignId,tabletop}){
  const images=useEncounterImages(client,userId,encounter.participants.map(item=>item.card.portrait_asset_id))
  const order=orderInitiatives(encounter.participants).filter(item=>item.initiative_total!=null)
  return <article className="encounter-planner-paper">
@@ -142,12 +142,12 @@ function EncounterRecord({client,userId,encounter,campaignId}){
    {order.length>0&&<section className="encounter-record-order"><h3>Ordem de iniciativa</h3><ol>
     {order.map(item=><li key={item.id}><span>{item.card.name}</span><strong>{item.initiative_total}</strong></li>)}
    </ol></section>}
-   {['prepared','waiting','active'].includes(encounter.status)&&encounter.combat_v2&&<Link className="btn btn-outline" to={`/campanhas/${campaignId}/tabletop?aba=combate`}>Abrir Tabletop</Link>}
+   {!tabletop&&['prepared','waiting','active'].includes(encounter.status)&&encounter.combat_v2&&<Link className="btn btn-outline" to={`/campanhas/${campaignId}/tabletop?aba=combate`}>Abrir Tabletop</Link>}
   </div>
  </article>
 }
 
-export default function EncounterPlanner({client,scope,campaignId,userId,archived}){
+export default function EncounterPlanner({client,scope,campaignId,userId,archived,tabletop=false}){
  const queryClient=useQueryClient(),query=useQuery(encounterListQuery(client,scope,campaignId))
  const [selection,setSelection]=useState(null),[draft,setDraft]=useState(null),[confirm,setConfirm]=useState(null)
  const [busy,setBusy]=useState(false),[error,setError]=useState('')
@@ -198,7 +198,7 @@ export default function EncounterPlanner({client,scope,campaignId,userId,archive
    {displayError&&<p className="notice notice-error" role="alert">{displayError}</p>}
    {draft?<EncounterEditor key={draft.id} client={client} scope={scope} campaignId={campaignId} userId={userId}
     initial={draft} busy={busy} onSave={save} onCancel={()=>{setDraft(null);setError('')}}/>:
-    selection?<EncounterRecord client={client} encounter={selection} campaignId={campaignId} userId={userId}/>:
+    selection?<EncounterRecord client={client} encounter={selection} campaignId={campaignId} userId={userId} tabletop={tabletop}/>:
     <div className="encounter-planner-idle"><Swords size={36} aria-hidden="true"/><p>Selecione um combate ou prepare um novo encontro.</p></div>}
   </div>
   {confirm&&<Modal className="tt-modal encounter-confirm" ariaLabel="Excluir combate" onClose={()=>{if(!busy)setConfirm(null)}}>

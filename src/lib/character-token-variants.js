@@ -3,11 +3,11 @@ import {validateImageFile} from './portrait-storage.js'
 const requests=new WeakMap(), subscriptions=new WeakMap()
 async function result(query){const {data,error}=await query;if(error)throw error;return data}
 
-export function listCharacterTokenVariants(client,user,link,character){
+export function listCharacterTokenVariants(client,user,link,character,masterPanel=false){
  let pending=requests.get(client)
  if(!pending){pending=new Map();requests.set(client,pending)}
- const key=JSON.stringify([user,link,character])
- if(!pending.has(key))pending.set(key,result(client.rpc('list_character_token_variants',{
+ const key=JSON.stringify([user,link,character,masterPanel])
+ if(!pending.has(key))pending.set(key,result(masterPanel?client.rpc('list_master_tabletop_token_catalogue',{p_link:link}):client.rpc('list_character_token_variants',{
   p_link:link||null,p_character:character||null,
  })).finally(()=>pending.delete(key)))
  return pending.get(key)
@@ -63,6 +63,10 @@ export async function uploadCharacterTokenVariant(client,link,entry,prepared,nam
 }
 
 export async function manageCharacterTokenVariant(client,link,entry,action,value){
+ if(entry?.legacy_key&&(action==='select'||action==='reset')){
+  await result(client.rpc('choose_master_tabletop_legacy_token',{p_link:link,p_key:action==='select'?entry.legacy_key:null}))
+  return
+ }
  if(action==='availability'&&entry?.legacy_key){
   await result(client.rpc('set_character_legacy_token_availability',{p_link:link,p_key:entry.legacy_key,p_available:value}))
   return

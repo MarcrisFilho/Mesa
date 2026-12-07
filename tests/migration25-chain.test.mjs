@@ -22,12 +22,13 @@ test('cadeia completa de migrações aplica no PostgreSQL local',async t=>{
    grant select,insert,update,delete on storage.objects to authenticated,anon;create publication supabase_realtime;`)
   const directory=new URL('../supabase/migrations/',import.meta.url)
   const names=(await readdir(directory)).filter(name=>name.endsWith('.sql')).sort()
-  assert.deepEqual(names.slice(-11),['20261207120000_encounter_combat_v2.sql',
+  assert.deepEqual(names.slice(-12),['20261207120000_encounter_combat_v2.sql',
    '20261208120000_assigned_npc_media.sql','20261208121000_encounter_status_visibility.sql',
    '20261209120000_encounter_identity_visibility.sql','20261210120000_equipment_customization.sql',
    '20261210121000_encounter_title_only_update.sql','20261210122000_low_egress_edge_context.sql',
    '20261210123000_linked_token_down_state.sql','20261210124000_tabletop_scene_fog.sql',
-   '20261210125000_survivor_special_training.sql','20261210126000_campaign_character_token_variants.sql'])
+   '20261210125000_survivor_special_training.sql','20261210126000_campaign_character_token_variants.sql',
+   '20261210127000_tabletop_master_panel_v2.sql'])
   for(const name of names)await db.exec(await readFile(new URL(name,directory),'utf8'))
   assert.equal((await db.query("select count(*)::int n from pg_proc where proname='valid_creature_document'")).rows[0].n,1)
   assert.equal((await db.query("select count(*)::int n from pg_proc where proname='copy_personal_character_as_npc'")).rows[0].n,1)
@@ -332,15 +333,33 @@ test('cadeia completa de migrações aplica no PostgreSQL local',async t=>{
    const available=(link,key,value)=>db.query('select public.set_character_legacy_token_availability($1,$2,$3)',[link,key,value])
    const catalogue=async link=>(await db.query('select * from public.list_character_token_variants($1)',[link])).rows
    await assert.rejects(available(a.id,'base',false),/Token unavailable/)
+   const choose=key=>db.query('select public.choose_master_tabletop_legacy_token($1,$2)',[a.id,key])
+   const masterCatalogue=async()=>(await db.query('select * from public.list_master_tabletop_token_catalogue($1)',[a.id])).rows
+   await assert.rejects(choose('gallery:street'),/Token unavailable/)
+   assert.deepEqual(await masterCatalogue(),[])
    await as(1)
+   await choose('gallery:street')
+   assert.equal((await get(tokenA)).automatic_image_asset_id,gallery)
+   await as(3)
+   assert.equal((await get(tokenB)).automatic_image_asset_id,base)
+   await as(1)
+   assert.equal((await masterCatalogue()).find(row=>row.active)?.legacy_key,'gallery:street')
+   assert.deepEqual(tokenTransform(await get(tokenA)),tokenTransform(tokenA))
+   await choose('down')
+   assert.equal((await get(tokenA)).automatic_image_asset_id,down)
+   assert.equal((await get(tokenA)).automatic_down,false)
+   await choose(null)
+   assert.equal((await get(tokenA)).automatic_image_asset_id,base)
+   const revisionBeforeInactiveToggle=(await get(tokenA)).revision
    await available(a.id,'gallery:street',false)
-   assert.equal((await get(tokenA)).revision,tokenA.revision)
+   assert.equal((await get(tokenA)).revision,revisionBeforeInactiveToggle)
+   await assert.rejects(choose('gallery:street'),/Token unavailable/)
    assert.equal((await catalogue(a.id)).find(row=>row.legacy_key==='gallery:street').available,false)
    await as(2)
    await assert.rejects(available(a.id,'base',false),/Token unavailable/)
    assert.equal((await catalogue(a.id)).some(row=>row.legacy_key==='gallery:street'),false)
    assert.equal((await catalogue(b.id)).some(row=>row.legacy_key==='gallery:street'),true)
-   await assert.rejects(db.query('select public.choose_my_tabletop_token($1,$2,$3)',[tokenA.id,'street',Number(tokenA.revision)]),/Token unavailable/)
+   await assert.rejects(db.query('select public.choose_my_tabletop_token($1,$2,$3)',[tokenA.id,'street',Number(revisionBeforeInactiveToggle)]),/Token unavailable/)
    sheet.modules.token_state_v1.in_combat=true;await save()
    assert.equal((await get(tokenA)).automatic_image_asset_id,armed)
    await as(1);await available(a.id,'combat',false)
@@ -361,6 +380,34 @@ test('cadeia completa de migrações aplica no PostgreSQL local',async t=>{
    assert.equal((await get(tokenA)).automatic_image_asset_id,gallery)
    await as(2)
    assert.deepEqual((await one('select sheet_data from public.characters where id=$1',[source.id])).sheet_data.modules.token_state_v1,sheet.modules.token_state_v1)
+  })
+  await t.test('rodadas seguem a iniciativa, preservam o escopo e rejeitam revisão antiga',async()=>{
+   await db.exec('reset role')
+   const encounter=id(151),first=id(152),second=id(153)
+   const secondNpc=await one("insert into public.campaign_characters(campaign_id,kind,name,sheet_data) values($1,'npc','Mauro',$2) returning id",[id(10),emptySheet()])
+   const teams=[{id:id(155),name:'Equipe A',color:'#ac8364',participants:[{id:first,campaign_character_id:npc.id,visibility:'campaign'}]},
+    {id:id(156),name:'Equipe B',color:'#8f8975',participants:[{id:second,campaign_character_id:secondNpc.id,visibility:'master'}]}]
+   await as(1)
+   await db.query('select public.save_encounter_v2($1,$2,null,$3,$4)',[id(10),encounter,'Rodadas locais',teams])
+   await db.exec('reset role')
+   await db.query("update public.campaign_encounters set status='active' where id=$1",[encounter])
+   await db.query('update public.encounter_participants set initiative_total=18,turn_order=1 where id=$1',[first])
+   await db.query('update public.encounter_participants set initiative_total=10,turn_order=2 where id=$1',[second])
+   const advance=revision=>one('select public.advance_tabletop_encounter_turn($1,$2,$3) turn',[id(10),encounter,revision])
+   const read=()=>one('select public.read_encounter_v2($1) document',[id(10)])
+   await as(1)
+   const current=(await read()).document.encounter
+   assert.equal(current.round_number,1)
+   const next=(await advance(current.revision)).turn
+   assert.equal(next.round_number,1)
+   assert.equal(next.turn_index,1)
+   await assert.rejects(advance(current.revision),/outra sessão/)
+   const nextRound=(await advance(next.revision)).turn
+   assert.equal(nextRound.round_number,2)
+   assert.equal(nextRound.turn_index,0)
+   await as(2)
+   assert.equal((await read()).document.encounter.round_number,null)
+   await assert.rejects(advance(next.revision),error=>error.code==='42501')
   })
   await t.test('compensação histórica de queda preserva as áreas, depois de retirar o gatilho dependente',async()=>{
    await db.exec('reset role;drop trigger tabletop_character_variant on public.tabletop_tokens')

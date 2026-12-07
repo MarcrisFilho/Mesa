@@ -3,7 +3,7 @@ import {createPortal} from 'react-dom'
 import {useQuery} from '@tanstack/react-query'
 import {Link} from 'react-router-dom'
 import {ListOrdered,PanelTop,Play,Swords,X} from 'lucide-react'
-import {encounterListQuery,encounterRpc,participantCards} from '../../lib/encounters.js'
+import {encounterListQuery,encounterRpc,orderInitiatives,participantCards} from '../../lib/encounters.js'
 import {queryClient} from '../../lib/query-cache.js'
 import {errorMessage} from '../../lib/utils'
 import {Modal,Spinner} from '../UI'
@@ -12,13 +12,14 @@ import EncounterInitiatives from './EncounterInitiatives'
 import {EncounterStatus,EncounterTeams,EncounterWindow,TeamMark,useEncounterImages} from './EncounterUI'
 import {useTabletopEncounter} from './useTabletopEncounter.js'
 
-export default function TabletopEncounter({client,scope,campaignId,userId,master,archived,slot,team,onActiveChange}){
+export default function TabletopEncounter({client,scope,campaignId,userId,master,archived,slot,team,onActiveChange,onPlan}){
  const {encounter,error:readError,loading,refresh,patchCard,patchEncounter}=useTabletopEncounter({client,scope,campaignId,userId,master})
  const listQuery=encounterListQuery(client,scope,campaignId)
  const list=useQuery({...listQuery,enabled:master&&Boolean(slot)&&!encounter&&!loading&&!archived,refetchOnMount:'always'})
  const [selection,setSelection]=useState(''),[track,setTrack]=useState(false),[order,setOrder]=useState(false),[front,setFront]=useState('track')
  const [startTarget,setStartTarget]=useState('')
  const startLock=useRef(false)
+ const advanceLock=useRef(false)
  const [busy,setBusy]=useState(''),[problem,setProblem]=useState(''),[confirm,setConfirm]=useState(false),[sheet,setSheet]=useState(null)
  const [pendingCreatures,setPendingCreatures]=useState(new Map())
  const [pendingStatuses,setPendingStatuses]=useState(new Map()),[cardError,setCardError]=useState('')
@@ -36,6 +37,7 @@ export default function TabletopEncounter({client,scope,campaignId,userId,master
  const prepared=(list.data??[]).filter(row=>row.combat_v2&&row.status==='prepared')
  const selected=prepared.find(row=>row.id===selection)??prepared[0]
  const active=Boolean(encounter)
+ const turn=master&&encounter?.status==='active'&&orderInitiatives(encounter.participants).filter(item=>item.turn_order!=null)[encounter.turn_index??0]
  useEffect(()=>{onActiveChange?.(active);return()=>onActiveChange?.(false)},[active,onActiveChange])
  useEffect(()=>{
   if(!startTarget||encounter?.id!==startTarget)return
@@ -89,6 +91,18 @@ export default function TabletopEncounter({client,scope,campaignId,userId,master
   }catch(cause){setProblem(errorMessage(cause));void refresh()}
   finally{setBusy('')}
  }
+ async function advanceTurn(){
+  if(!turn||busy||archived||advanceLock.current)return
+  advanceLock.current=true
+  setBusy('turn');setProblem('')
+  try{
+   const row=await encounterRpc(client,'advance_tabletop_encounter_turn',{
+    p_campaign:campaignId,p_encounter:encounter.id,p_revision:encounter.revision
+   })
+   patchEncounter(current=>current.id===encounter.id&&Number(row.revision)>=Number(current.revision)?{...current,...row}:current)
+  }catch(cause){setProblem(errorMessage(cause));void refresh()}
+  finally{advanceLock.current=false;setBusy('')}
+ }
  async function saveCreature(participantId,{revision,current,max,conditions}){
   setPendingCreatures(previous=>new Map(previous).set(participantId,{pv_current:current,pv_max:max,
    conditions:conditions.map((label,index)=>({id:String(index),label}))}))
@@ -141,6 +155,8 @@ export default function TabletopEncounter({client,scope,campaignId,userId,master
    <div className="tt-encounter-summary">
     <EncounterStatus status={encounter.status}/><h3>{encounter.title}</h3>
     {master&&<p>{encounter.teams.length} equipes · {visible.length} participantes</p>}
+    {turn&&<div className="tt-master-turn"><p><strong>Rodada {encounter.round_number??1}</strong> · {turn.card.name}</p>
+     <button type="button" className="btn btn-outline" disabled={Boolean(busy)||archived} onClick={()=>void advanceTurn()}>Próximo turno</button></div>}
     <button className="btn btn-outline" type="button" onClick={()=>{setTrack(true);setFront('track')}}>
      <PanelTop size={16}/> Abrir painel do combate</button>
     {master&&<><button className="btn btn-outline" type="button" onClick={showOrder}>
@@ -157,8 +173,9 @@ export default function TabletopEncounter({client,scope,campaignId,userId,master
      <button className="btn btn-accent" type="button" disabled={Boolean(busy)||archived} onClick={()=>void start()}>
       <Play size={15}/> {busy==='start'?'Preparando iniciativas…':'Iniciar combate'}</button>
     </div>:<div className="tt-encounter-summary"><p className="encounter-empty">Nenhum combate preparado nesta campanha.</p>
-     <Link className="btn btn-outline" to={`/campanhas/${campaignId}?aba=combate`}>Abrir Central do Mestre</Link>
+     {!onPlan&&<Link className="btn btn-outline" to={`/campanhas/${campaignId}?aba=combate`}>Abrir Central do Mestre</Link>}
     </div>}
+  {onPlan&&<button type="button" className="btn btn-outline" onClick={onPlan}>Planejar combates</button>}
  </section>
  return <>
   {slot&&createPortal(sidebar,slot)}

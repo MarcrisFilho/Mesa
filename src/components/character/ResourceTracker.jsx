@@ -4,10 +4,13 @@ import { calculateResource } from '../../domain/rules/character-calculations'
 import { resourcePercent } from '../../domain/rules/resource-bar.js'
 import { ATTRIBUTES } from '../../domain/rules/registry'
 import { CheckField,NumberField,SelectField,TextField,moduleValue } from './Fields'
-export default function ResourceTracker({sheet,calculationKey=sheet,change,report,instances=[],onAction,displayValues={},actionEnabled=false,configEditable=false}) {
+import MasterResource from '../tabletop/MasterResource.jsx'
+const standardKeys=['pv','pe','sanidade']
+const standardLabels={pv:'PV',pe:'PE',sanidade:'SAN'}
+export default function ResourceTracker({sheet,calculationKey=sheet,change,report,instances=[],onAction,displayValues={},actionEnabled=false,configEditable=false,compact=false}) {
  const [amounts,setAmounts]=useState({}),[targets,setTargets]=useState({}),[newKey,setNewKey]=useState(''),[reason,setReason]=useState({})
  const submit=(key,delta,why,onConfirmed)=>{if(!actionEnabled||!Number.isFinite(delta)||delta===0)return;try{onAction(key,delta,why);onConfirmed?.()}catch(e){report(e.message)}}
- const keys=[...new Set(['pv','pe','sanidade',...Object.keys(sheet.resources)])]
+ const keys=compact?standardKeys.filter(key=>sheet.resources[key]?.max!=null||sheet.resources[key]?.current!=null):[...new Set([...standardKeys,...Object.keys(sheet.resources)])]
  const calculations=useMemo(()=>Object.fromEntries(keys.map(key=>[key,calculateResource(sheet,key,instances)])),[calculationKey])
  const configure=(key,patch)=>change(d=>{
   const resource=d.sheet_data.resources[key]??{current:null,max:null}
@@ -16,6 +19,11 @@ export default function ResourceTracker({sheet,calculationKey=sheet,change,repor
  })
  const update=(key,patch)=>change(d=>{d.sheet_data.resources[key]={current:null,max:null,...d.sheet_data.resources[key],...patch}})
  function apply(key,delta,absolute=false) {if(absolute){const current=displayValues[key]??sheet.resources[key]?.current;if(!Number.isFinite(current)||!Number.isFinite(delta))return report('Defina valores numéricos para o recurso.');const target=delta;delta-=current;submit(key,delta,reason[key]??'Definir valor atual',()=>setTargets(previous=>{if(previous[key]!==target)return previous;const next={...previous};delete next[key];return next}));return}submit(key,delta,reason[key]??'Ajuste de recurso')}
+ if(compact)return <section className="tt-master-resources" aria-label="Recursos da ficha">
+  {keys.length?keys.map(key=><MasterResource key={key} resource={key} label={standardLabels[key]}
+   current={displayValues[key]??sheet.resources[key]?.current} max={calculations[key].effective} enabled={actionEnabled}
+   onDelta={delta=>apply(key,delta)}/>):<p className="hint">Sem recursos configurados.</p>}
+ </section>
  return <section className="sheet-section resources-panel"><div className="section-heading-inline"><h2>Recursos</h2><details className="resource-additional section-settings"><summary aria-label="Configurar recursos adicionais" title="Configurar recursos adicionais"><Settings2 size={16} aria-hidden="true"/></summary><div className="section-settings-content"><h3>Recursos adicionais</h3><TextField label="Identificador (letras minúsculas e _)" value={newKey} maxLength={40} disabled={!configEditable} onChange={setNewKey}/><button type="button" className="btn btn-outline" disabled={!configEditable} onClick={()=>{
   if(!/^[a-z][a-z0-9_]{0,39}$/.test(newKey)||['constructor','prototype','__proto__'].includes(newKey)||Object.hasOwn(sheet.resources,newKey))return report('Identificador inválido ou já utilizado.')
   update(newKey,{current:null,max:null});setNewKey('')

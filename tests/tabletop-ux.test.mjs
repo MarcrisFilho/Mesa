@@ -12,7 +12,7 @@ const vite=await createServer({server:{middlewareMode:true},appType:'custom',opt
   name:'mesa-fixture-storage',
   enforce:'pre',
   resolveId(id,importer){
-   if(id==='../UI'&&importer?.endsWith('/TabletopSheetWindow.jsx'))return '\0'+modalFixture
+   if(id==='../UI'&&/\/(TabletopSheetWindow|TabletopMasterPanel)\.jsx$/.test(importer??''))return '\0'+modalFixture
    if(id===storageFixture||/(?:^|\/)lib\/supabase(?:\.js)?$/.test(id))return '\0'+storageFixture
   },
   load(id){
@@ -75,7 +75,7 @@ test('Painel do Mestre abre o personagem, lista metadados e alterna disponibilid
  const client={async rpc(name,args){
   let data=null
   if(name==='list_tabletop_master_characters')data=[{id:'fora-da-cena',name:'William',player:'Jogador da fixture'}]
-  else if(name==='list_character_token_variants')data=[{link_id:'fora-da-cena',id:'transformacao',name:'Transformação paranormal',kind:'variant',origin:'master',available,active:false,editable:true}]
+  else if(name==='list_master_tabletop_token_catalogue')data=[{link_id:'fora-da-cena',id:'transformacao',name:'Transformação paranormal',kind:'variant',origin:'master',available,active:false,editable:true}]
   else if(name==='manage_character_token_variant')available=args.p_available
   else assert.fail('RPC alheia ao painel: '+name)
   calls.push({name,bytes:data?Buffer.byteLength(JSON.stringify(data)):0})
@@ -88,22 +88,20 @@ test('Painel do Mestre abre o personagem, lista metadados e alterna disponibilid
  globalThis.IS_REACT_ACT_ENVIRONMENT=true
  let render
  try{
-  await act(async()=>{render=TestRenderer.create(createElement(TabletopMasterPanel,{client,user:'mestre',campaign:'mesa',onOpenSheet:id=>opened.push(id)}))})
-  assert.deepEqual(calls.map(call=>call.name),['list_tabletop_master_characters'])
-  await act(async()=>{render.root.findByType('select').props.onChange({target:{value:'fora-da-cena'}})})
+  await act(async()=>{render=TestRenderer.create(createElement(TabletopMasterPanel,{client,user:'mestre',campaign:'mesa',tokens:[],entities:[{id:'fora-da-cena',name:'William',kind:'player_character',sheet_data:{}}],npcs:[],team:[],teamPortraits:{},selection:'character:fora-da-cena',detail:'tokens',onOpenSheet:id=>opened.push(id)}))})
   await act(async()=>{await new Promise(resolve=>setTimeout(resolve,200))})
   assert.equal(render.root.findAllByType('img').length,0)
-  assert.deepEqual(calls.map(call=>call.name),['list_tabletop_master_characters','list_character_token_variants'])
+  assert.deepEqual(calls.map(call=>call.name),['list_tabletop_master_characters','list_master_tabletop_token_catalogue'])
   const locate=()=>render.root.findByProps({role:'switch'})
   assert.equal(locate().props.checked,false)
   await act(async()=>{locate().props.onChange({target:{checked:true}})})
   await act(async()=>{await new Promise(resolve=>setTimeout(resolve,100))})
   assert.equal(locate().props.checked,true)
   assert.equal(render.root.findAllByType('img').length,0)
-  assert.deepEqual(calls.map(call=>call.name),['list_tabletop_master_characters','list_character_token_variants','manage_character_token_variant','list_character_token_variants'])
+  assert.deepEqual(calls.map(call=>call.name),['list_tabletop_master_characters','list_master_tabletop_token_catalogue','manage_character_token_variant','list_master_tabletop_token_catalogue'])
   assert.ok(calls.every(call=>call.bytes<250))
   t.diagnostic(JSON.stringify({responses:calls,images:0,signedUrls:0,prefetch:0}))
-  await act(async()=>{render.root.findAllByType('button').find(button=>button.props.children==='Abrir ficha').props.onClick()})
+  await act(async()=>{render.root.findAllByType('button').find(button=>Array.isArray(button.props.children)&&button.props.children.includes('Abrir ficha')).props.onClick()})
   assert.deepEqual(opened,['fora-da-cena'])
  }finally{
   if(render)await act(async()=>{render.unmount()})
@@ -213,4 +211,8 @@ test('voltar da ficha flutuante, fechar pelo botão ou dispensar o modal não pe
  assert.equal(closed,3)
 })
 
-test.after(async()=>{await vite.close()})
+test.after(async()=>{
+ const {queryClient}=await vite.ssrLoadModule('/src/lib/query-cache.js')
+ queryClient.clear()
+ await vite.close()
+})
