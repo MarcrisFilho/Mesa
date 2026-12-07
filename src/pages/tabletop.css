@@ -30,6 +30,7 @@
 .tt-map{width:100%;height:100%;object-fit:contain;position:absolute;inset:0;pointer-events:none;user-select:none}
 .tt-fog-mask,.tt-fog-editor{position:absolute;inset:0}
 .tt-fog-mask{z-index:1;pointer-events:none;overflow:hidden}
+.tt-fog-mask:not(.tt-fog-master){z-index:4}
 .tt-fog-mask.pending,.tt-fog-mask>div{background:#000}
 .tt-fog-mask>div,.tt-fog-outline,.tt-fog-handle{position:absolute}
 .tt-fog-master>div{background:#0008}

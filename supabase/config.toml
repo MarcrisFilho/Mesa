@@ -16,3 +16,6 @@ verify_jwt = true
 
 [functions.campaign-deletion]
 verify_jwt = true
+
+[functions.character-token-image]
+verify_jwt = true

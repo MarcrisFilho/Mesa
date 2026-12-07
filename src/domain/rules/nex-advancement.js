@@ -27,6 +27,7 @@ export function advancementRequirements(sheet, target) {
 
 export function advancementRitualSlots(sheet, target, mainTrail, baseRitual, instances = [], secondaryTrail = null) {
  if (sheet.identity.class?.id !== 'ocultista') return []
+ if (target === 5) return Array.from({length:3},()=>({kind:'normal',circle:1}))
  const slots = [{ kind: 'normal', circle: target >= 85 ? 4 : target >= 55 ? 3 : target >= 25 ? 2 : 1 }]
  const graduated = mainTrail === 'Graduado' || secondaryTrail === 'Graduado'
  const blade = target === 10 && mainTrail === 'Lâmina Paranormal' || target === 50 && secondaryTrail === 'Lâmina Paranormal'
@@ -46,7 +47,7 @@ export function fixedClassAbilities(rows, classId, label) {
   && normalized.includes(row.name.toLocaleLowerCase('pt-BR')))
 }
 
-function validateRituals({ sheet, target, choices, rituals, instances, mainTrail, secondaryTrail }) {
+export function validateRituals({ sheet, target, choices, rituals, instances, mainTrail, secondaryTrail }) {
  const selections = choices.rituals ?? []
  const slots = advancementRitualSlots(sheet, target, mainTrail, selections[0]?.id, instances, secondaryTrail)
  // A habilidade de NEX 99 concede um ritual fixo de Medo: não exigir que o jogador o escolha.

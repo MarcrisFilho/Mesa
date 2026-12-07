@@ -68,6 +68,50 @@ test('Meu personagem agrupa ações e variações; Caído fica separado',()=>{
  assert.doesNotMatch(down,/aria-pressed="true"[^>]*>Exploração/)
 })
 
+test('Painel do Mestre abre o personagem, lista metadados e alterna disponibilidade sem pedir mídia',async t=>{
+ const {default:TabletopMasterPanel}=await vite.ssrLoadModule('/src/components/tabletop/TabletopMasterPanel.jsx')
+ const calls=[],opened=[]
+ let available=false,removed=0
+ const client={async rpc(name,args){
+  let data=null
+  if(name==='list_tabletop_master_characters')data=[{id:'fora-da-cena',name:'William',player:'Jogador da fixture'}]
+  else if(name==='list_character_token_variants')data=[{link_id:'fora-da-cena',id:'transformacao',name:'Transformação paranormal',kind:'variant',origin:'master',available,active:false,editable:true}]
+  else if(name==='manage_character_token_variant')available=args.p_available
+  else assert.fail('RPC alheia ao painel: '+name)
+  calls.push({name,bytes:data?Buffer.byteLength(JSON.stringify(data)):0})
+  return {data}
+ },channel(){const channel={on:()=>channel,subscribe:callback=>{queueMicrotask(()=>callback('SUBSCRIBED'));return channel}};return channel},
+ async removeChannel(){removed++},storage:{from(){assert.fail('Gerenciamento textual não deve acessar Storage.')}},
+ functions:{invoke(){assert.fail('Gerenciamento textual não deve invocar Edge.')}}}
+ const previousWindow=globalThis.window,previousAct=globalThis.IS_REACT_ACT_ENVIRONMENT
+ globalThis.window={addEventListener(){},removeEventListener(){}}
+ globalThis.IS_REACT_ACT_ENVIRONMENT=true
+ let render
+ try{
+  await act(async()=>{render=TestRenderer.create(createElement(TabletopMasterPanel,{client,user:'mestre',campaign:'mesa',onOpenSheet:id=>opened.push(id)}))})
+  assert.deepEqual(calls.map(call=>call.name),['list_tabletop_master_characters'])
+  await act(async()=>{render.root.findByType('select').props.onChange({target:{value:'fora-da-cena'}})})
+  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,200))})
+  assert.equal(render.root.findAllByType('img').length,0)
+  assert.deepEqual(calls.map(call=>call.name),['list_tabletop_master_characters','list_character_token_variants'])
+  const locate=()=>render.root.findByProps({role:'switch'})
+  assert.equal(locate().props.checked,false)
+  await act(async()=>{locate().props.onChange({target:{checked:true}})})
+  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,100))})
+  assert.equal(locate().props.checked,true)
+  assert.equal(render.root.findAllByType('img').length,0)
+  assert.deepEqual(calls.map(call=>call.name),['list_tabletop_master_characters','list_character_token_variants','manage_character_token_variant','list_character_token_variants'])
+  assert.ok(calls.every(call=>call.bytes<250))
+  t.diagnostic(JSON.stringify({responses:calls,images:0,signedUrls:0,prefetch:0}))
+  await act(async()=>{render.root.findAllByType('button').find(button=>button.props.children==='Abrir ficha').props.onClick()})
+  assert.deepEqual(opened,['fora-da-cena'])
+ }finally{
+  if(render)await act(async()=>{render.unmount()})
+  globalThis.window=previousWindow;globalThis.IS_REACT_ACT_ENVIRONMENT=previousAct
+ }
+ assert.equal(removed,1)
+})
+
 test('lista de cenas pede só a capa e mudanças mecânicas ou de ocultação reutilizam o mapa aberto',async()=>{
  const [{TabletopWorld},{SceneList},{AuthContext},cache,{calls}]=await Promise.all([
   vite.ssrLoadModule('/src/components/tabletop/TabletopWorld.jsx'),
@@ -116,10 +160,13 @@ test('lista de cenas pede só a capa e mudanças mecânicas ou de ocultação re
   const layered=markup(TabletopWorld,{scene:{...live,map_asset_id:null},camera:{x:0,y:0,zoom:1},handlers,world,fog,tokenItems:[{
    token:{id:'npc',display_name:'NPC',name_visible:true,visual_state:'normal'},x:.2,y:.2,tokenBase:30,
   }]})
-  assert.ok(layered.indexOf('tt-fog-mask')<layered.indexOf('class="tt-token"'))
+  assert.match(layered,/tt-fog-mask/)
+  assert.doesNotMatch(layered,/class="tt-token"/)
   assert.doesNotMatch(layered,/tt-fog-editor/)
   await act(async()=>{renderer.update(render(17,fog))})
+  assert.equal(renderer.root.findAllByProps({'aria-label':'NPC'}).length,0)
   await act(async()=>{renderer.update(render(17,{...fog,areas:{room:{...area,hidden:false}}}))})
+  assert.ok(renderer.root.findAllByProps({'aria-label':'NPC'}).length>0)
   assert.deepEqual(calls,initialCalls)
   assert.equal(cache.privateImageMemoryStats().downloads,downloads)
   assert.equal(renderer.root.findAllByType('img').find(image=>image.props.className==='tt-map')?.props.src,initialMap)

@@ -53,7 +53,7 @@ export function prepareSheetSave(draft, previous) {
  if(previous.sheet_data?.identity?.nex!==undefined&&result.sheet_data.identity?.nex!==previous.sheet_data.identity.nex)throw new Error('Use Evoluir personagem para alterar o NEX.')
  if((result.sheet_data.modules?.mesa_editor_v1?.progression_mode??'nex')==='nex'){
   const nex=result.sheet_data.identity?.nex
-  if(nex!==null&&nex!==undefined&&!isValidNex(nex))throw new Error('NEX inválido no perfil padrão. Use a sequência de 5% a 99%.')
+  if(nex!==null&&nex!==undefined&&!isValidNex(nex)&&!(nex===0&&result.sheet_data.identity.class?.id==='sobrevivente'))throw new Error('NEX inválido no perfil padrão. Use a sequência de 5% a 99%.')
  }
  if(result.sheet_data.identity?.class?.id==='sobrevivente'){
   if(!validSurvivorSpecialization(result.sheet_data))throw new Error('Escolha a especialização inicial de Sobrevivente.')

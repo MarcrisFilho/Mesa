@@ -35,7 +35,7 @@ export function progressionSteps(sheet) {
 export function calculateResource(sheet,key,instances=[],includeEffects=true) {
  const resource=sheet.resources?.[key] ?? {current:null,max:null}
  const options=editorOptions(sheet), config=sheet.modules?.[`resource_${key}`] ?? {}
- const adjustment=config.adjustment ?? 0
+ const adjustment=(config.adjustment ?? 0)+(config.mode==='automatic' ? sheet.modules?.survivor_transition_v1?.[key] ?? 0 : 0)
  const steps=progressionSteps(sheet)
  let initial=Object.hasOwn(config,'manual_base') ? config.manual_base : resource.max, growth=0, attribute=0, reason='', mode=config.mode ?? 'manual'
  const sources=includeEffects?collectEffectSources(sheet,instances).filter(source=>source.excludeResource!==key):[]

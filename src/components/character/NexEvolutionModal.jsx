@@ -6,6 +6,7 @@ import { advancementRequirements, advancementRitualSlots, applyNexAdvancement, f
 import { PARANORMAL_ELEMENTS } from '../../domain/rules/official-ability.js'
 import { originTraining } from '../../domain/rules/origin.js'
 import { ATTRIBUTES } from '../../domain/rules/registry.js'
+import { modalPortalTarget } from '../UI.jsx'
 
 const empty = { ability: null, attribute: '', training: [], versatility: null, rituals: [], affinity_element: '' }
 const targetId = target => Object.entries(target)[0]
@@ -18,6 +19,7 @@ export default function NexEvolutionModal({ sheet, client, target, next, command
  const [rows, setRows] = useState([]), [rituals, setRituals] = useState([]), [instances, setInstances] = useState([]), [events, setEvents] = useState([])
  const [loading, setLoading] = useState(true), [loadError, setLoadError] = useState(''), [error, setError] = useState(''), [pending, setPending] = useState(false)
  const dialogRef = useRef(null)
+ const [portal] = useState(modalPortalTarget)
  const [choices, setChoices] = useState(empty)
  const requirementResult = useMemo(() => { try { return { value: advancementRequirements(sheet, next), error: '' } } catch (cause) { return { value: null, error: cause.message } } }, [sheet, next])
  const required = requirementResult.value ?? { classId: '', label: '', stage: null, attribute: false, trainingCount: 0, versatility: false, ritual: false }
@@ -65,8 +67,8 @@ export default function NexEvolutionModal({ sheet, client, target, next, command
   }).catch(() => { if (live) { setLoadError('Falha ao carregar evolução.'); setLoading(false) } })
   return () => { live = false }
  }, [client, column, id])
- useEffect(() => { const onKey = event => { if (event.key === 'Escape' && !pending) onClose() }; document.addEventListener('keydown', onKey); return () => document.removeEventListener('keydown', onKey) }, [onClose, pending])
- useEffect(() => { const prior = document.body.style.overflow; document.body.style.overflow = 'hidden'; dialogRef.current?.focus(); return () => { document.body.style.overflow = prior } }, [])
+ useEffect(() => { const onKey = event => { if (event.key === 'Escape') { event.preventDefault(); if (!pending) onClose() } }; document.addEventListener('keydown', onKey); return () => document.removeEventListener('keydown', onKey) }, [onClose, pending])
+ useEffect(() => { const prior = document.body.style.overflow; if (portal===document.body) document.body.style.overflow = 'hidden'; dialogRef.current?.focus(); return () => { if (portal===document.body) document.body.style.overflow = prior } }, [portal])
 
  async function confirm() {
   if (!eligibility?.value || pending) return
@@ -121,5 +123,5 @@ export default function NexEvolutionModal({ sheet, client, target, next, command
    </>}
    {error && <p className="notice notice-error" role="alert">{error}</p>}
   </div><footer><button type="button" className="btn btn-outline" disabled={pending} onClick={onClose}>Cancelar</button><button type="button" className="btn btn-accent" disabled={pending || !eligibility?.value} onClick={() => void confirm()}>{pending ? 'Confirmando…' : 'Confirmar evolução'}</button></footer>
- </section></div>, document.body)
+ </section></div>, portal)
 }

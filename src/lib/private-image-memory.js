@@ -47,6 +47,23 @@ export function createPrivateImageMemory({
  async function load(key,job,storage,asset,sign){
   const signal=job.controller.signal
   const previous=entries.get(key)
+  if(job.loadProtected){
+   const authorized=await job.loadProtected(previous?.version,signal).catch(()=>null)
+   if(signal.aborted)return null
+   if(authorized?.unchanged&&previous&&entries.get(key)===previous){
+    clearTimeout(previous.timer)
+    if(!previous.url)previous.url=createUrl(previous.blob)
+    counts.hits++
+    return {entry:previous}
+   }
+   if(previous)discard(key,previous)
+   const blob=authorized?.blob
+   if(!blob||!authorized.version||!MIME.has(blob.type)||!blob.size||blob.size>MAX_IMAGE_BYTES)return null
+   counts.downloads++
+   prune(blob.size)
+   if(bytes+reservedBytes+blob.size>maxBytes||entries.size+reservedObjects>=maxObjects)return null
+   return remember(key,job,{version:authorized.version},blob)
+  }
   const scoped=job.authorize
   const diskEpoch=scoped&&disk?await disk.begin(job.user).catch(()=>null):null
   if(signal.aborted)return null
@@ -163,7 +180,7 @@ export function createPrivateImageMemory({
  }
 
  async function acquire({user,context,asset,storage,sign,cachedOnly=false,signal,onInvalidated,authorize,allowDisk,onDenied,
-  policyKey='',sharedDiskKey=false,diskCategory}){
+  policyKey='',sharedDiskKey=false,diskCategory,loadProtected}){
   if(signal?.aborted)return null
   const baseKey=keyFor(user,context,asset)
   const guardedKey=policyKey?JSON.stringify([baseKey,policyKey]):baseKey
@@ -174,7 +191,7 @@ export function createPrivateImageMemory({
   let job=pending.get(key)
   if(cachedOnly&&!job&&!entries.has(key))return null
   if(!job){
-   job={controller:new AbortController(),user,context,id:asset.id,diskKey,diskCategory,waiters:0,authorize,allowDisk,onDenied}
+   job={controller:new AbortController(),user,context,id:asset.id,diskKey,diskCategory,waiters:0,authorize,allowDisk,onDenied,loadProtected}
    pending.set(key,job)
    job.promise=new Promise((resolve,reject)=>{
     queue.push({job,resolve,reject,run:()=>load(key,job,storage,asset,sign)})

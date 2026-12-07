@@ -30,6 +30,7 @@ test('migration local valida Sobrevivente e mantém criação de Combatente',asy
   await db.exec(migration);await db.exec(migration)
   await db.query("select set_config('request.jwt.claim.sub',$1,false)",['00000000-0000-4000-8000-000000000001'])
   const survivor=draft('sobrevivente')
+  survivor.identity.nex=5 // A versão isolada deste teste antecede o Treinamento Especial.
   await db.query('insert into public.characters(sheet_data) values($1)',[survivor])
   await db.query('insert into public.campaign_characters(sheet_data) values($1)',[survivor])
   await db.query('insert into public.characters(sheet_data) values($1)',[draft('combatente')])

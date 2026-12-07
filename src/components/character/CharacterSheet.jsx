@@ -7,7 +7,8 @@ import { adaptSheet,prepareSheetSave } from '../../domain/character-sheet'
 import { createCharacterRepository } from '../../lib/character-repository'
 import { IdentityPanel,AttributePanel } from './IdentityPanel'
 import ResourceTracker from './ResourceTracker'
-import TokenPanel from './TokenPanel.jsx'
+import CharacterTokenTab from './CharacterTokenTab.jsx'
+import {useAuth} from '../../context/AuthContext.jsx'
 import SkillsTable from './SkillsTable'
 import CharacterPortrait from './CharacterPortrait'
 import ContentPanel from './ContentPanel'
@@ -56,6 +57,7 @@ function SheetTabs({id,active,onChange}) {
 }
 function makeDraft(row) {const adapted=adaptSheet(row.sheet_data);return {...adapted,draft:adapted.sheet?{name:row.name,concept:row.concept??row.notes??'',sheet_data:adapted.sheet}:null}}
 export default function CharacterSheet({row,table,client,editable,canAct=editable,onReload,onDeleted,backTo,onBack,campaignId,campaignMaster=false,equipmentMaster=campaignMaster}) {
+ const user=useAuth()?.user
  const tabsId=useId()
  const initial=makeDraft(row),[error,setError]=useState(''),[tab,setTab]=useState('combat'),[diceOpen,setDiceOpen]=useState(false),[rollNotice,setRollNotice]=useState(null)
  const [instances,setInstances]=useState([])
@@ -353,7 +355,11 @@ export default function CharacterSheet({row,table,client,editable,canAct=editabl
    <div className="sheet-center" id="region-skills" tabIndex={-1}><SkillsTable sheet={s} calculationKey={calculationKey} change={change} editable={editable} instances={instances} client={client} target={target} campaignId={campaignId} beforeRoll={()=>writer.dirty?writer.flush():undefined} onRoll={handleRoll}/></div>
    <div className="sheet-right" id="region-content" tabIndex={-1}><SheetTabs id={tabsId} active={tab} onChange={setTab}/>
     {TABS.map(([key])=><div key={key} className="sheet-tab-panel" role="tabpanel" id={`${tabsId}-panel-${key}`} aria-labelledby={`${tabsId}-tab-${key}`} hidden={tab!==key}>
-     {['inventory','abilities','rituals'].includes(key)?<ContentPanel key={`${key}:${inventoryRefresh}`} client={client} target={target} campaignId={campaignId} kind={key} active={key===tab} onRitualRoll={key==='rituals'&&canAct?rollRitual:undefined} ritualRolling={ritualRolling} ritualVisibility={ritualVisibility} onEquipment={openEquipment} saveInstance={saveInstance} acceptInstance={acceptInstance} sharedInstances={instances} rules={s.rules} sheet={s} calculationKey={calculationKey} change={change} editable={editable} beforeWrite={async()=>{await writer.flush();return writer.pause()}} onChanged={async()=>{await refreshInstances();const saved=await createCharacterRepository(client).load(table,row.id);writer.rebase(saved)}}/>:key==='tokens'?<TokenPanel client={client} target={target} mediaScope={campaignId?'campaign:'+campaignId:'personal'} sheet={s} canEdit={editable||Boolean(campaignId&&canAct)} onSetting={setTokenSetting} onRename={editable?renameToken:undefined}/>:key===tab&&<fieldset disabled={!editable}><Panel sheet={s} calculationKey={calculationKey} change={change} instances={instances} client={client} target={target} campaignId={campaignId} beforeRoll={()=>writer.dirty?writer.flush():undefined} onRoll={handleRoll} onEquipment={openEquipment} onPaidRoll={paidEquipmentRoll} onEquipmentDice={rollEquipmentDice} equipmentAttack={equipmentAttack} clearEquipmentAttack={()=>setEquipmentAttack(null)} onProgressed={onReload} canProgress={!dirty&&!occupied}/></fieldset>}
+     {['inventory','abilities','rituals'].includes(key)?<ContentPanel key={`${key}:${inventoryRefresh}`} client={client} target={target} campaignId={campaignId} kind={key} active={key===tab} onRitualRoll={key==='rituals'&&canAct?rollRitual:undefined} ritualRolling={ritualRolling} ritualVisibility={ritualVisibility} onEquipment={openEquipment} saveInstance={saveInstance} acceptInstance={acceptInstance} sharedInstances={instances} rules={s.rules} sheet={s} calculationKey={calculationKey} change={change} editable={editable} beforeWrite={async()=>{await writer.flush();return writer.pause()}} onChanged={async()=>{await refreshInstances();const saved=await createCharacterRepository(client).load(table,row.id);writer.rebase(saved)}}/>:key==='tokens'?key===tab&&<CharacterTokenTab client={client} user={user?.id}
+      link={campaignId?(row.linkId??(row.kind==='player_character'?row.id:null)):null} character={campaignId?null:row.id}
+      master={campaignMaster} canAct={canAct} target={target} mediaScope={campaignId?'campaign:'+campaignId:'personal'} sheet={s}
+      canEdit={editable||Boolean(campaignId&&canAct)} allowNew={editable&&(!campaignMaster||row.owner_id===user?.id)}
+      onSetting={setTokenSetting} onRename={editable?renameToken:undefined}/>:key===tab&&<fieldset disabled={!editable}><Panel sheet={s} calculationKey={calculationKey} change={change} instances={instances} client={client} target={target} campaignId={campaignId} beforeRoll={()=>writer.dirty?writer.flush():undefined} onRoll={handleRoll} onEquipment={openEquipment} onPaidRoll={paidEquipmentRoll} onEquipmentDice={rollEquipmentDice} equipmentAttack={equipmentAttack} clearEquipmentAttack={()=>setEquipmentAttack(null)} onProgressed={onReload} canProgress={!dirty&&!occupied}/></fieldset>}
     </div>)}
    </div>
   </div></form>

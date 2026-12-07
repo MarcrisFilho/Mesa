@@ -5,6 +5,8 @@ import DiceGlyph from './DiceGlyph.jsx'
 import { getNextNex,isValidNex } from '../../domain/rules/progression.js'
 import { progressionMilestones } from '../../domain/rules/progression-milestones.js'
 import NexEvolutionModal from './NexEvolutionModal.jsx'
+import SurvivorEvolutionModal from './SurvivorEvolutionModal.jsx'
+import {isSurvivor} from '../../domain/rules/survivor-transition.js'
 import { editorOptions } from '../../domain/rules/character-calculations'
 import { combatIndicators } from './combat-indicators.js'
 import { RESOURCE_RULE } from '../../domain/rules/registry'
@@ -51,7 +53,11 @@ export function ProgressionPanel({sheet,change,client,target,onProgressed,canPro
  const milestones=progressionMilestones(classId)
  useEffect(()=>{confirmedAt.current=null;setProgressError('')},[current])
  const onConfirmed=async()=>{await onProgressed?.();confirmedAt.current=current;setOpen(false)}
- if(classId==='sobrevivente')return <section className="sheet-section progression-panel"><div className="section-heading-inline"><h2>Evolução</h2></div><p className="hint">A progressão por estágios de Sobrevivente ainda não está disponível.</p></section>
+ if(classId==='sobrevivente')return <section className="sheet-section progression-panel"><h2>Evolução</h2>
+  <div className="progression-overview"><div><span>NEX atual</span><strong>0%</strong><small>Sobrevivente</small></div>
+   <div><span>Próximo NEX</span><strong>5%</strong><button type="button" className="btn btn-accent" disabled={!standard||!canProgress||!isSurvivor(sheet)||confirmedAt.current===current} onClick={()=>setOpen(true)}>Evoluir para NEX 5%</button></div></div>
+  {open&&<SurvivorEvolutionModal sheet={sheet} client={client} target={target} command={command} onClose={()=>setOpen(false)} onConfirmed={onConfirmed}/>}
+ </section>
  return <section className="sheet-section progression-panel"><div className="section-heading-inline"><h2>Evolução</h2><details className="progression-settings section-settings"><summary aria-label="Configurar progressão e consultar histórico" title="Configurar progressão e consultar histórico"><Settings2 size={16} aria-hidden="true"/></summary><div className="section-settings-content"><SelectField label="Progressão" value={options.progression_mode??'nex'} onChange={v=>set({progression_mode:v})}><option value="nex">NEX · básico</option><option value="level">Nível separado · suplemento (manual)</option><option value="manual">Etapas personalizadas</option></SelectField><NumberField label="Nível de experiência" min={1} step={1} value={options.level} onChange={v=>set({level:v})}/>
   {options.progression_mode==='manual'&&<NumberField label="Etapas (inclui a inicial)" min={1} step={1} value={options.steps} onChange={v=>set({steps:v})}/>}
   <SelectField label="Referência para recursos automáticos" value={options.resource_rules??'manual'} onChange={v=>set({resource_rules:v})}><option value="manual">Manual / fórmulas personalizadas</option><option value={RESOURCE_RULE.id}>Básico · fonte comunitária (1ª edição)</option></SelectField>

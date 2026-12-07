@@ -262,6 +262,15 @@ export function imagePersistencePolicy(user,role,context,asset,scene,media){
 }
 export function privateImageMemoryStats(){return {...memory.stats(),...persistentCounts}}
 
+export function acquireProtectedTokenImage(user,context,id,loadProtected,options={}){
+ if(!ensureScope(user))return null
+ return memory.acquire({...options,user,context,asset:{id,object_path:id},policyKey:'character-variant',loadProtected})
+}
+
+export function invalidateProtectedTokenImage(user,context,id){
+ memory.invalidate(entry=>entry.user===user&&entry.context===context&&entry.id===id)
+}
+
 export function watchPrivateImage(user,context,id,invalidate,available){
  const listener={user,context,id,invalidate,available}
  imageListeners.add(listener)

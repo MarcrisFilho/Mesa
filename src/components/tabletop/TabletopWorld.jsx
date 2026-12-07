@@ -2,11 +2,13 @@ import {memo,useEffect,useRef} from 'react'
 import {ArrowLeftRight,RefreshCw,UserRound} from 'lucide-react'
 import PrivateImage from '../PrivateImage'
 import TabletopFog from './TabletopFog.jsx'
+import {fogCovers} from '../../lib/tabletop-fog.js'
+import ScopedCharacterTokenImage from '../character/ScopedCharacterTokenImage.jsx'
 import {expandedPrivateImagesEnabled,persistentImagesEnabled,revokePersistedSceneMap} from '../../lib/private-image-cache'
 
 const percent=value=>String(Number(value)*100)+'%'
 
-export const TabletopToken=memo(function TabletopToken({token,x,y,size,rotation=0,flipped=false,asset,visualState,mediaScope,selected,canMove,tokenBase,pendingBlob,handlers}){
+export const TabletopToken=memo(function TabletopToken({token,x,y,size,rotation=0,flipped=false,asset,visualState,mediaScope,selected,canMove,tokenBase,pendingBlob,handlers,variantClient,viewer}){
  const fallback=token.narrative_npc_id?<UserRound aria-hidden="true"/>:<span>{(token.name_visible?token.display_name:'?').slice(0,1).toUpperCase()}</span>
  const label=token.name_visible?token.display_name:'Token desconhecido'
  const gestureHandlers={
@@ -21,7 +23,8 @@ export const TabletopToken=memo(function TabletopToken({token,x,y,size,rotation=
    onPointerDown={event=>handlers.current.startToken(event,token)}
    onClick={event=>{if(event.detail===0)handlers.current.selectToken(token)}} aria-label={label} title={label}>
    <span className={'tt-token-art tt-'+(visualState??token.visual_state)}>
-    {asset?<PrivateImage asset={asset} mediaScope={mediaScope} variant="token" pendingBlob={pendingBlob} onPreviewLoaded={handlers.current.clearTokenPreview} alt="" loading="eager" fetchPriority={selected?'high':'auto'} draggable={false} onDragStart={event=>event.preventDefault()} fallback={fallback}/>:fallback}
+    {token.variant_image_key&&variantClient?<ScopedCharacterTokenImage client={variantClient} user={viewer} scene={token.scene_id} file={token.variant_image_key} context={mediaScope} fallback={fallback}/>
+     :asset?<PrivateImage asset={asset} mediaScope={mediaScope} variant="token" pendingBlob={pendingBlob} onPreviewLoaded={handlers.current.clearTokenPreview} alt="" loading="eager" fetchPriority={selected?'high':'auto'} draggable={false} onDragStart={event=>event.preventDefault()} fallback={fallback}/>:fallback}
    </span>
   </button>
   {selected&&canMove&&<div className="tt-token-controls" role="group" aria-label={'Transformar '+label}>
@@ -60,12 +63,13 @@ const TabletopMap=memo(function TabletopMap({scene,asset,mediaScope,master,pendi
   :<div className="tt-fallback">{scene.name}<small>Mapa ainda não definido</small></div>
 })
 
-export const TabletopWorld=memo(function TabletopWorld({scene,fit,camera,mapAsset,mediaScope='scene:'+scene.id,master,mapPreview,tokenItems,handlers,world,fog}){
+export const TabletopWorld=memo(function TabletopWorld({scene,fit,camera,mapAsset,mediaScope='scene:'+scene.id,master,mapPreview,tokenItems,handlers,world,fog,variantClient,viewer}){
  return <div className="tt-world" ref={world} style={{width:fit?scene.width*fit:0,height:fit?scene.height*fit:0,
   '--tt-inverse-zoom':1/camera.zoom,transform:'translate('+camera.x+'px,'+camera.y+'px) scale('+camera.zoom+')'}}>
-  <TabletopMap mediaScope={mediaScope} master={master} scene={scene} asset={mapAsset} pendingBlob={mapPreview?.assetId===scene.map_asset_id?mapPreview.blob:null}
+  <TabletopMap mediaScope={mediaScope} master={master} scene={scene} asset={mapAsset} pendingBlob={mapPreview&&mapPreview.assetId===scene.map_asset_id?mapPreview.blob:null}
    onPreviewLoaded={handlers.current.clearMapPreview}/>
   {fog&&<TabletopFog key={scene.id+':'+fog.mode} master={master} {...fog}/>}
-  {tokenItems.map(item=><TabletopToken key={item.token.id} {...item} mediaScope={mediaScope} handlers={handlers}/>)}
+  {tokenItems.map(item=>(master||!fog||fog.loaded&&!fogCovers(fog.areas,item))&&
+   <TabletopToken key={item.token.id} {...item} mediaScope={mediaScope} handlers={handlers} variantClient={variantClient} viewer={viewer}/>)}
  </div>
 })

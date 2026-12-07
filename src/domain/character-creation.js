@@ -45,9 +45,10 @@ export function finishCreation(draft) {
  if(!['base','base_survival'].includes(draft.ruleset))errors.push('Conjunto de regras inválido.')
  if(errors.length)throw new Error(errors.join(' '))
  const prepared=structuredClone(draft)
+ if(prepared.sheet_data.identity.class?.id==='sobrevivente')prepared.sheet_data.identity.nex=0
  applyInitialTraining(prepared.sheet_data)
  ensureSurvivorProficiency(prepared.sheet_data)
- const result=prepareSheetSave(prepared,{sheet_data:draft.sheet_data})
+ const result=prepareSheetSave(prepared,{sheet_data:prepared.sheet_data})
  result.sheet_data=materializeResources(result.sheet_data)
  for(const resource of Object.values(result.sheet_data.resources))resource.current=resource.max
  return result

@@ -9,6 +9,10 @@ export function Brand({ to = '/' }) {
 export function Spinner({ text = 'Carregando...' }) {
   return <div className="waiting" role="status"><LoaderCircle className="spinner-icon" size={22}/><span>{text}</span></div>
 }
+
+export function modalPortalTarget(){
+  return document.activeElement?.closest('dialog[open]')??document.body
+}
 export function Modal({ children, onClose, ariaLabel = 'Editar ficha de campanha',className='' }) {
   const ref = useRef(null)
   useEffect(() => {

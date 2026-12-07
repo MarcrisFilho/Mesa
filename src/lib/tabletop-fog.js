@@ -39,6 +39,10 @@ export function mergeFog(previous,row,sceneId){
  return previous?.scene_id===sceneId&&previous.revision>=row.revision?previous:row
 }
 
+export function fogCovers(areas, {x,y}) {
+ return Object.values(areas).some(area=>area.hidden&&x>=area.x&&x<=area.x+area.width&&y>=area.y&&y<=area.y+area.height)
+}
+
 export function changedFog(before,after){
  return !before||!after||['x','y','width','height','hidden'].some(key=>before[key]!==after[key])
 }

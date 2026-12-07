@@ -1,0 +1,20 @@
+import React from 'react'
+import {createRoot} from 'react-dom/client'
+import 'bootstrap/dist/css/bootstrap.min.css'
+import '../../src/styles.css'
+import '../../src/theme.css'
+import {MemoryRouter,Route,Routes} from 'react-router-dom'
+import {QueryClientProvider} from '@tanstack/react-query'
+import TabletopPage from '../../src/pages/TabletopPage.jsx'
+import {AuthContext} from '../../src/context/AuthContext.jsx'
+import {cacheScope,queryClient,setQueryIdentity} from '../../src/lib/query-cache.js'
+import {setPrivateImageScope} from '../../src/lib/private-image-cache.js'
+import {campaign,principal} from './homologacao-supabase.js'
+
+setQueryIdentity(cacheScope(principal.user,principal.account))
+setPrivateImageScope(principal.user.id)
+createRoot(document.getElementById('root')).render(
+ <QueryClientProvider client={queryClient}><AuthContext.Provider value={principal}><MemoryRouter initialEntries={[`/campanhas/${campaign.id}/tabletop`]}>
+  <Routes><Route path="/campanhas/:id/tabletop" element={<TabletopPage/>}/></Routes>
+ </MemoryRouter></AuthContext.Provider></QueryClientProvider>
+)

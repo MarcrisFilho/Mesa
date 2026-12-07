@@ -308,6 +308,9 @@ button.attribute-wheel-value:focus-visible{outline:1px solid #e2bf82;outline-off
 .nex-gains{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .nex-gains>div{display:flex;align-items:baseline;justify-content:space-between;border:1px solid #ffffff24;padding:7px 10px;background:#ffffff09}
 .nex-gains strong{font-size:20px;font-variant-numeric:tabular-nums}
+.nex-gains>.nex-transition-gain{display:grid;gap:3px;min-width:0;align-content:start}
+.nex-transition-gain>div{display:flex;gap:6px;justify-content:space-between;align-items:baseline}
+.nex-transition-gain small{display:grid;color:#d9c9b9;font-size:11px}
 .nex-gain-pv strong{color:#e5747e}.nex-gain-pe strong{color:#f1bd68}.nex-gain-sanidade strong{color:#b99af0}
 .nex-training>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin-top:7px;max-height:160px;overflow:auto}
 .nex-training label{display:flex;align-items:center;gap:6px;border:1px solid #ffffff1b;padding:4px 7px}

@@ -1,15 +1,16 @@
 import {BookOpen,Layers3,MousePointer2,Trash2,UserPlus} from 'lucide-react'
 import {tokenGallery,tokenDefaultId,isDown} from '../../domain/rules/character-token.js'
 
-export default function MyCharacterPanel({members,tokens,entities,scene,busy,onOpenSheet,onOpenTokens,onSelectToken,onRemoveToken,onAddToken,onChooseToken}){
+export default function MyCharacterPanel({members,tokens,entities,scene,busy,onOpenSheet,onOpenTokens,onSelectToken,onRemoveToken,onAddToken,onChooseToken,availableKeys}){
  return <section className="tt-my-character" aria-label="Meu personagem">
   <div className="sidebar-kicker">MEU PERSONAGEM</div>
   {members.map(member=>{
    const token=tokens.find(item=>item.campaign_character_id===member.link_id)
    const sheet=entities.find(item=>item.id===member.link_id)?.sheet_data
-   const gallery=tokenGallery(sheet)
+   const gallery=tokenGallery(sheet,availableKeys)
    const down=isDown(sheet)
-   const activeId=sheet?.modules?.token_state_v1?.active_id??tokenDefaultId(sheet)
+   const preference=sheet?.modules?.token_state_v1?.active_id
+   const activeId=gallery.some(item=>item.id===preference)?preference:tokenDefaultId(sheet,availableKeys)
    return <article className="tt-my-row" key={member.link_id}>
     <div className="tt-my-identity"><strong>{member.name}</strong><span>{token?'Na cena':'Fora da cena'}</span></div>
     <div className="tt-my-actions">

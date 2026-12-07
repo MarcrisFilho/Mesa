@@ -9,21 +9,33 @@ export function isDown(sheet) {
    /\b(caido|morrendo)\b/.test(normalize(`${condition?.id ?? ''} ${condition?.label ?? ''}`)))
 }
 
-export function tokenGallery(sheet) {
+export const legacyTokenKey=id=>id==='normal'?'base':id==='armed'?'combat':`gallery:${id}`
+
+export function tokenGallery(sheet,availableKeys) {
  const state=sheet?.modules?.token_state_v1??{}
- if(Array.isArray(state.gallery))return state.gallery.filter(item=>item&&typeof item.id==='string'&&typeof item.name==='string'&&isAssetId(item.asset_id))
- return [['normal','Normal'],['armed','Combate / Armado']].flatMap(([key,name])=>isAssetId(state[`${key}_asset_id`])?[{id:key,name,asset_id:state[`${key}_asset_id`]}]:[])
+ const gallery=Array.isArray(state.gallery)?state.gallery.filter(item=>item&&typeof item.id==='string'&&typeof item.name==='string'&&isAssetId(item.asset_id))
+  :[['normal','Normal'],['armed','Combate / Armado']].flatMap(([key,name])=>isAssetId(state[`${key}_asset_id`])?[{id:key,name,asset_id:state[`${key}_asset_id`]}]:[])
+ return availableKeys?gallery.filter(item=>availableKeys.has(legacyTokenKey(item.id))):gallery
 }
 
-export function tokenDefaultId(sheet) {
- const state=sheet?.modules?.token_state_v1??{},gallery=tokenGallery(sheet)
+export function tokenDefaultId(sheet,availableKeys) {
+ const state=sheet?.modules?.token_state_v1??{},gallery=tokenGallery(sheet,availableKeys)
  return gallery.some(item=>item.id===state.default_id)?state.default_id:gallery[0]?.id??null
 }
 
-export function tokenVariant(sheet) { return isDown(sheet)?'down':!Array.isArray(sheet?.modules?.token_state_v1?.gallery)&&sheet?.modules?.token_state_v1?.in_combat===true?'armed':'normal' }
+export function tokenVariant(sheet) { return isDown(sheet)?'down':sheet?.modules?.token_state_v1?.in_combat===true?'armed':'normal' }
 
-export function tokenImageId(sheet, fallback = null) {
+export function tokenImageId(sheet, fallback = null, availableKeys) {
  const state=sheet?.modules?.token_state_v1??{}
+ if(availableKeys){
+  const gallery=tokenGallery(sheet,availableKeys)
+  const base=availableKeys.has('base')&&(gallery.find(item=>item.id==='normal')?.asset_id??state.normal_asset_id)
+  const armed=availableKeys.has('combat')&&(gallery.find(item=>item.id==='armed')?.asset_id??state.armed_asset_id)
+  const down=availableKeys.has('down')&&state.down_asset_id
+  const variant=tokenVariant(sheet),preferred=gallery.find(item=>item.id===(state.active_id??state.default_id))
+   ??gallery.find(item=>item.id===state.default_id)??gallery[0]
+  return (variant==='down'?down:variant==='armed'?armed:null)||preferred?.asset_id||base||armed||fallback
+ }
  if(!Array.isArray(state.gallery)){
   const normal=state.normal_asset_id||fallback
   const variant=tokenVariant(sheet)
@@ -31,7 +43,9 @@ export function tokenImageId(sheet, fallback = null) {
  }
  const gallery=tokenGallery(sheet)
  const chosen=gallery.find(item=>item.id===(state.active_id??tokenDefaultId(sheet)))??gallery.find(item=>item.id===tokenDefaultId(sheet))
- return isDown(sheet)?state.down_asset_id||chosen?.asset_id||fallback:chosen?.asset_id||fallback
+ const variant=tokenVariant(sheet)
+ const automatic=variant==='down'?state.down_asset_id:variant==='armed'?gallery.find(item=>item.id==='armed')?.asset_id??state.armed_asset_id:null
+ return automatic||chosen?.asset_id||fallback
 }
 
 export function isAssetId(value) {

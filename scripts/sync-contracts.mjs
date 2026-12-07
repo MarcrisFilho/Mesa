@@ -20,7 +20,8 @@ function intern(schema) {
 }
 const roots = Object.entries(contracts).map(([name,schema]) => [name,intern(schema)])
 const block = `-- BEGIN GENERATED CONTRACTS\ncreate function private.contract_schema(kind text) returns jsonb language sql immutable set search_path='' as $$\n select case kind\n${[...roots,...entries].map(([k, v]) => ` when '${k}' then $contract$${JSON.stringify(v)}$contract$::jsonb`).join('\n')}\n else null end;\n$$;\n-- END GENERATED CONTRACTS`
-const after = before.replace(/-- BEGIN GENERATED CONTRACTS[\s\S]*?-- END GENERATED CONTRACTS/, () => block)
+const eol = before.includes('\r\n') ? '\r\n' : '\n'
+const after = before.replace(/-- BEGIN GENERATED CONTRACTS[\s\S]*?-- END GENERATED CONTRACTS/, () => block.replaceAll('\n', eol))
 if (process.argv.includes('--check')) {
  if (after !== before) throw new Error('SQL contracts differ: run node scripts/sync-contracts.mjs')
  console.log('SQL/JavaScript contracts synchronized')
