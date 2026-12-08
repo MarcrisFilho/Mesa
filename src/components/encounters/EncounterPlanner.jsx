@@ -500,19 +500,17 @@ export default function EncounterPlanner({client, scope, campaignId, userId, arc
         p_encounter: draft.id,
         p_revision: draft.revision,
         p_title: draft.title,
-        p_teams: draft.teams
-          .slice(0, draft.count)
-          .map(team => ({
-            id: team.id,
-            name: team.name,
-            color: team.color,
-            participants: team.participants.map(({id, campaign_character_id, visibility, instance_number}) => ({
-              id,
-              campaign_character_id,
-              visibility,
-              instance_number,
-            })),
+        p_teams: draft.teams.slice(0, draft.count).map(team => ({
+          id: team.id,
+          name: team.name,
+          color: team.color,
+          participants: team.participants.map(({id, campaign_character_id, visibility, instance_number}) => ({
+            id,
+            campaign_character_id,
+            visibility,
+            instance_number,
           })),
+        })),
       })
       setDraft(null)
       const {encounter} = await encounterRpc(client, 'read_encounter_v2', {p_campaign: campaignId, p_encounter: id})

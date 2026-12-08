@@ -983,16 +983,14 @@ export default function CampaignPage() {
                       e.preventDefault()
                       run(async () => {
                         await result(
-                          supabase
-                            .from('campaign_characters')
-                            .insert({
-                              campaign_id: id,
-                              kind: entityKind,
-                              name: entityName.trim(),
-                              notes: '',
-                              sheet_data: {},
-                              ...(source ? {source_creation_id: source} : {}),
-                            })
+                          supabase.from('campaign_characters').insert({
+                            campaign_id: id,
+                            kind: entityKind,
+                            name: entityName.trim(),
+                            notes: '',
+                            sheet_data: {},
+                            ...(source ? {source_creation_id: source} : {}),
+                          })
                         )
                         setEntityName('')
                         setSource('')
