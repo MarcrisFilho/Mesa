@@ -24,5 +24,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
+      # O Ubuntu 24.04 do GitHub bloqueia o sandbox do Chrome usado pelos testes de navegador.
+      - name: Permitir o sandbox do Chrome
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: npm test
       - run: npm run build
