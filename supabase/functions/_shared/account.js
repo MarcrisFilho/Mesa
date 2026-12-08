@@ -6,6 +6,9 @@ export const officialAccounts = [
   {username: 'jogador.joao', display_name: 'Jogador João', role: 'player'},
   {username: 'jogador.scalabrine', display_name: 'Jogador Scalabrine', role: 'player'},
   {username: 'jogador.matheus', display_name: 'Jogador Matheus', role: 'player'},
+  // Contas operadas pelo Claude para testes no site (pedido do proprietário em 08/12/2026).
+  {username: 'mestre.claude', display_name: 'Mestre Claude', role: 'master'},
+  {username: 'jogador.claude', display_name: 'Jogador Claude', role: 'player'},
 ]
 export function normalizeUsername(value) {
   return typeof value === 'string'

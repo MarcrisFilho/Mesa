@@ -4,7 +4,7 @@ Plataforma de RPG online para um grupo fechado, com React, Vite, JavaScript, Boo
 
 ## Configuração da autenticação
 
-Siga **[AUTH_PRIVADA.md](docs/AUTH_PRIVADA.md)**: arquitetura, sete contas oficiais, variáveis, migração incremental, publicação da Edge Function, provisionamento interativo e testes pendentes.
+Siga **[AUTH_PRIVADA.md](docs/AUTH_PRIVADA.md)**: arquitetura, contas oficiais (sete do grupo e duas de teste do Claude), variáveis, migração incremental, publicação da Edge Function, provisionamento interativo e testes pendentes.
 
 **As migrações 001, 002 e 003 já foram aplicadas manualmente pelo proprietário. Não as reexecute nem altere retroativamente.** O proprietário informou que a publicação e as sete contas estão funcionando. A identificação interna usa aliases + de um Gmail pessoal configurado apenas no ambiente administrativo. Não repetir provisionamento/login/link da CLI.
 

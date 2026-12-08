@@ -1,6 +1,6 @@
 # MESA — guia rápido
 
-Mesa virtual privada de Ordem Paranormal RPG para um grupo de amigos (7 contas fixas: admin, master e players). Projeto caseiro, uso casual. Regras completas de rede e migrações em @AGENTS.md.
+Mesa virtual privada de Ordem Paranormal RPG para um grupo de amigos (9 contas fixas: admin, masters e players, incluindo `mestre.claude` e `jogador.claude` para testes do Claude). Projeto caseiro, uso casual. Regras completas de rede e migrações em @AGENTS.md.
 
 ## Stack
 
