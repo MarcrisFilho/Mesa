@@ -17,7 +17,7 @@ function pick(list,where){
   return matches[0]
 }
 
-const historicalImages={source:'RELATORIO_EGRESS_MESA_V2.md, Fases A–C, roteiro de mídia com seis contas',
+const historicalImages={source:'docs/arquivo/RELATORIO_EGRESS_MESA_V2.md, Fases A–C, roteiro de mídia com seis contas',
   original:93207918,memoryOnly:43259562,optimized:9398820,persistentCold:9398820,persistentWarm:2414220,
   imageBodies:[174,48,24,24,12],imageSignatures:[175,48,24,24,12],repeatImageBodies:[84,0,0,0,0],
   persistentWarmMapBodies:0,persistentWarmDiskHits:12,persistentWarmMemoryHits:36,

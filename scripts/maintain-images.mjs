@@ -139,7 +139,7 @@ async function main(){
  const budget=opts['max-read-bytes']===undefined?undefined:Number(opts['max-read-bytes'])
  if(budget!==undefined&&(!Number.isSafeInteger(budget)||budget<1))throw Error('O limite de leitura deve ser um número inteiro positivo de bytes.')
  if(mode==='help'){
-  console.log('MESA • manutenção local. Modos: '+commands.join(', ')+'. Sem argumentos, nenhuma operação é executada. Simulação e instruções em RELATORIO_OTIMIZACAO_MESA.md.')
+  console.log('MESA • manutenção local. Modos: '+commands.join(', ')+'. Sem argumentos, nenhuma operação é executada. Simulação e instruções em docs/arquivo/RELATORIO_OTIMIZACAO_MESA.md.')
   return
  }
  if(!commands.includes(mode))throw Error('Modo desconhecido.')

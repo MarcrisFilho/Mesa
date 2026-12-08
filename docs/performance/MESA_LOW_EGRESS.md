@@ -54,7 +54,7 @@ Prepare bytes e variantes no navegador, quando viável, com os perfis de [proces
 | Pistas e documentos | Preserve legibilidade. Respeite revelação, escopo e autorização antes de carregar qualquer variante. Carregue integrais autorizadas sob demanda. |
 | Itens, Criações e imagens personalizadas | Use o perfil correspondente ao uso, preservando proporção, arte e transparência. Separe miniatura e original quando o perfil oferecer as duas versões. |
 
-Priorize WebP quando a economia e a qualidade forem demonstradas. Preserve PNG quando o asset exigir. Avalie AVIF somente pela economia medida, compatibilidade e custo de processamento. Faça uma conversão a partir da origem apropriada e evite reconversões sucessivas. Os [perfis atuais](../image-upload.md) e o [relatório das Fases A e B](../../RELATORIO_EGRESS_MESA_V2.md) dão contexto para manter qualidade e vínculos.
+Priorize WebP quando a economia e a qualidade forem demonstradas. Preserve PNG quando o asset exigir. Avalie AVIF somente pela economia medida, compatibilidade e custo de processamento. Faça uma conversão a partir da origem apropriada e evite reconversões sucessivas. Os [perfis atuais](../image-upload.md) e o [relatório das Fases A e B](../arquivo/RELATORIO_EGRESS_MESA_V2.md) dão contexto para manter qualidade e vínculos.
 
 ## Cache e autorização
 

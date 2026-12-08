@@ -218,7 +218,7 @@ if(option==='--check'){
       'CSV vazio indica indisponível. Zero só se a medição ou análise descrita permitir.'],
     coverage:{inventory:inventory.length,measuredActions:unique.size,httpScenarios:actions.length,
       sqlScenarios:sql.samples.length,matrixRows:matrix.rows},idle,
-    previousImageBenchmarkBytes:{productionFlagOffFixture:9400000,persistentHotFixture:2410000,reference:'RELATORIO_EGRESS_MESA_V2.md'},
+    previousImageBenchmarkBytes:{productionFlagOffFixture:9400000,persistentHotFixture:2410000,reference:'docs/arquivo/RELATORIO_EGRESS_MESA_V2.md'},
     regressionContract:contracts,actions,sql,sessions}
   const previous=await readFile(baselineFile,'utf8').catch(error=>{
     if(error.code==='ENOENT')return '{}'
