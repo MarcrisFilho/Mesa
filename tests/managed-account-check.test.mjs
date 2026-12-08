@@ -125,8 +125,8 @@ test('AuthProvider liga polling, foco e reconexão à mesma consulta e descarta 
   }]})
  const previousWindow=globalThis.window,previousAct=globalThis.IS_REACT_ACT_ENVIRONMENT
  const browser=new EventTarget()
- let tick
- browser.setInterval=callback=>{tick=callback;return 0}
+ let intervals=0
+ browser.setInterval=()=>{intervals++;return 0}
  globalThis.window=browser
  globalThis.IS_REACT_ACT_ENVIRONMENT=true
  let renderer
@@ -141,8 +141,8 @@ test('AuthProvider liga polling, foco e reconexão à mesma consulta e descarta 
   assert.equal(requests.length,1)
   await act(async()=>{requests[0].reply(account('a'))})
   assert.equal(view.account.user_id,'a')
+  assert.equal(intervals,0,'a conta não deve ser consultada por polling')
   await act(async()=>{
-   tick()
    browser.dispatchEvent(new Event('focus'))
    browser.dispatchEvent(new Event('online'))
   })

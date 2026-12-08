@@ -53,8 +53,9 @@ export function AuthProvider({ children }) {
     refresh()
     window.addEventListener('focus',refresh)
     window.addEventListener('online',refresh)
-    const interval = window.setInterval(refresh,60000)
-    return () => { clearInterval(interval); window.removeEventListener('focus',refresh); window.removeEventListener('online',refresh) }
+    // Sem polling: a conta é conferida ao abrir, ao voltar o foco e ao reconectar.
+    // O servidor (RLS e Edge Functions) continua barrando contas desativadas.
+    return () => { window.removeEventListener('focus',refresh); window.removeEventListener('online',refresh) }
   }, [userId,reloadAccount])
   useEffect(() => {
     if(!restartAccount.current)return
