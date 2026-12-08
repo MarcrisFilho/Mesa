@@ -1,16 +1,8 @@
 /* Shared dossier language for navigation, libraries and application controls. */
+/* As cores base (--mesa-bg, --mesa-text etc.) ficam só em styles.css. */
 :root{
- --mesa-bg:#090908;--mesa-sidebar:#11100f;--mesa-surface:#1b1916;--mesa-surface-hover:#29251e;
- --mesa-border:#655d50;--mesa-text:#eee8dc;--mesa-text-secondary:#b7ae9e;--mesa-primary:#ded0b7;
- --mesa-paper:#d6c5a9;--mesa-paper-ink:#15120f;--mesa-line:#6d6253;
  --mesa-background-overlay:rgba(0,0,0,.83);
  --mesa-background-position:center center;
- --mesa-font:system-ui,-apple-system,'Segoe UI',sans-serif;
- color-scheme:dark;
-}
-body{
- background-color:var(--mesa-bg);
- color:var(--mesa-text);
 }
 body:has(#root > :is(.shell:not(.shell-plain),.auth-page,.setup-screen,.invite-screen)){
  background-image:linear-gradient(var(--mesa-background-overlay),var(--mesa-background-overlay)),url('/assets/backgrounds/ordem-paranormal-mural.webp?v=3');
