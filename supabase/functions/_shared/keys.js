@@ -14,7 +14,11 @@ export function backendKeys(env) {
 export function apiKeyFetch(key, fetcher = fetch) {
   return (input, init) => {
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
-    if ((key?.startsWith('sb_secret_') || key?.startsWith('sb_publishable_')) && headers.get('authorization') === `Bearer ${key}`) headers.delete('authorization')
-    return fetcher(input,{...init,headers})
+    if (
+      (key?.startsWith('sb_secret_') || key?.startsWith('sb_publishable_')) &&
+      headers.get('authorization') === `Bearer ${key}`
+    )
+      headers.delete('authorization')
+    return fetcher(input, {...init, headers})
   }
 }

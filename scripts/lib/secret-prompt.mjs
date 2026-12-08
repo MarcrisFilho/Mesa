@@ -1,5 +1,4 @@
-
-import { emitKeypressEvents } from 'node:readline'
+import {emitKeypressEvents} from 'node:readline'
 
 export async function secretPrompt(label) {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
@@ -39,10 +38,7 @@ export async function secretPrompt(label) {
           visible = !visible
         } else if (key.name === 'backspace') {
           value = [...value].slice(0, -1).join('')
-        } else if (
-          text && !key.ctrl && !key.meta &&
-          !/[\x00-\x1f\x7f]/.test(text)
-        ) {
+        } else if (text && !key.ctrl && !key.meta && !/[\x00-\x1f\x7f]/.test(text)) {
           value += text
         }
 

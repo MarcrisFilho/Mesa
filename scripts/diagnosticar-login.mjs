@@ -1,10 +1,9 @@
-
-import { createClient } from '@supabase/supabase-js'
-import { backendKeys, apiKeyFetch } from '../supabase/functions/_shared/keys.js'
-import { secretPrompt } from './lib/secret-prompt.mjs'
+import {createClient} from '@supabase/supabase-js'
+import {backendKeys, apiKeyFetch} from '../supabase/functions/_shared/keys.js'
+import {secretPrompt} from './lib/secret-prompt.mjs'
 
 const url = process.env.SUPABASE_URL
-const { adminKey, publicKey } = backendKeys(process.env)
+const {adminKey, publicKey} = backendKeys(process.env)
 
 if (!url || !adminKey || !publicKey) {
   throw new Error('Variáveis administrativas ausentes.')
@@ -15,16 +14,16 @@ function client(key) {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
-      detectSessionInUrl: false
+      detectSessionInUrl: false,
     },
-    global: { fetch: apiKeyFetch(key) }
+    global: {fetch: apiKeyFetch(key)},
   })
 }
 
 const admin = client(adminKey)
 const auth = client(publicKey)
 
-const { data: conta, error: erroConta } = await admin
+const {data: conta, error: erroConta} = await admin
   .from('managed_accounts')
   .select('user_id, active')
   .eq('username', 'mestre.marcris')
@@ -34,8 +33,7 @@ if (erroConta || !conta) {
   throw new Error('Conta não encontrada.')
 }
 
-const { data: usuario, error: erroUsuario } =
-  await admin.auth.admin.getUserById(conta.user_id)
+const {data: usuario, error: erroUsuario} = await admin.auth.admin.getUserById(conta.user_id)
 
 if (erroUsuario || !usuario?.user?.email) {
   throw new Error('Usuário Auth não encontrado.')
@@ -43,9 +41,9 @@ if (erroUsuario || !usuario?.user?.email) {
 
 const senha = await secretPrompt('Senha atual (oculta): ')
 
-const { data, error } = await auth.auth.signInWithPassword({
+const {data, error} = await auth.auth.signInWithPassword({
   email: usuario.user.email,
-  password: senha
+  password: senha,
 })
 
 console.log('\n--- DIAGNÓSTICO ---')
@@ -56,5 +54,5 @@ console.log('Sessão criada:', Boolean(data?.session))
 console.log('Usuário correto:', data?.user?.id === conta.user_id)
 
 if (data?.session) {
-  await auth.auth.signOut({ scope: 'local' })
+  await auth.auth.signOut({scope: 'local'})
 }

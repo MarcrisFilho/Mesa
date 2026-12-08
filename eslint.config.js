@@ -6,7 +6,17 @@ import reactHooks from 'eslint-plugin-react-hooks'
 // Lint enxuto: só pega erros reais (variáveis indefinidas, regras dos hooks,
 // JSX quebrado). Avisos não falham o CI; servem de guia ao mexer no arquivo.
 export default [
-  {ignores: ['dist/**', 'node_modules/**', 'output/**', 'tmp/**', '.scratch/**', 'tests/fixtures/legacy/**', '**/*.ts']},
+  {
+    ignores: [
+      'dist/**',
+      'node_modules/**',
+      'output/**',
+      'tmp/**',
+      '.scratch/**',
+      'tests/fixtures/legacy/**',
+      '**/*.ts',
+    ],
+  },
   js.configs.recommended,
   {
     files: ['**/*.{js,jsx,mjs}'],

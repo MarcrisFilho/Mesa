@@ -1,3 +1,3 @@
-import { createTabletopCombatHandler } from './handler.js'
+import {createTabletopCombatHandler} from './handler.js'
 
 Deno.serve(createTabletopCombatHandler())

@@ -15,7 +15,7 @@ export function createActionRecorder({tables = [], rpcs = [], functions = []} = 
     const [service, version, name, operation] = segments
     if (version !== 'v1') return ['other', 'other']
     if (service === 'storage') {
-      if (name === 'object' && ['sign','info'].includes(operation)) return ['storage', operation]
+      if (name === 'object' && ['sign', 'info'].includes(operation)) return ['storage', operation]
       return ['storage', 'object']
     }
     if (service === 'auth') return ['auth', ['token', 'user', 'logout'].includes(name) ? name : 'other']
@@ -36,7 +36,7 @@ export function createActionRecorder({tables = [], rpcs = [], functions = []} = 
     if (actions.getStore()) throw new Error('Meça a ação filha fora da ação pai')
     const events = []
     const start = performance.now()
-    await actions.run({events,reads:new Set()}, execute)
+    await actions.run({events, reads: new Set()}, execute)
     return {...labels, elapsedMs: +(performance.now() - start).toFixed(3), events: [...events]}
   }
 
@@ -46,13 +46,15 @@ export function createActionRecorder({tables = [], rpcs = [], functions = []} = 
       if (new URL(request.url).origin !== allowedOrigin) throw new Error('Destino fora da fixture local')
       const method = methods.has(request.method) ? request.method : 'OTHER'
       const [service, endpoint] = describe(request.url)
-      const reads=actions.getStore()?.reads
-      let repeatedRead=false
-      if(reads&&method==='GET'){
-        const url=new URL(request.url)
+      const reads = actions.getStore()?.reads
+      let repeatedRead = false
+      if (reads && method === 'GET') {
+        const url = new URL(request.url)
         url.searchParams.sort()
-        const key=createHash('sha256').update(hop+' '+url).digest('hex')
-        repeatedRead=reads.has(key)
+        const key = createHash('sha256')
+          .update(hop + ' ' + url)
+          .digest('hex')
+        repeatedRead = reads.has(key)
         reads.add(key)
       }
       const inputBytes = request.body ? (await request.clone().arrayBuffer()).byteLength : 0
@@ -60,16 +62,34 @@ export function createActionRecorder({tables = [], rpcs = [], functions = []} = 
       const start = performance.now()
       try {
         const response = await fetcher(request)
-        record({kind: 'request', hop, method, service, endpoint, status: response.status, inputBytes, repeatedRead,
-          inputJsonBytes: expectedJson ? inputBytes : 0, json: isJson(response.headers),
+        record({
+          kind: 'request',
+          hop,
+          method,
+          service,
+          endpoint,
+          status: response.status,
+          inputBytes,
+          repeatedRead,
+          inputJsonBytes: expectedJson ? inputBytes : 0,
+          json: isJson(response.headers),
           media: /^image\//.test(response.headers.get('content-type') ?? ''),
           outputBytes: (await response.clone().arrayBuffer()).byteLength,
-          elapsedMs: +(performance.now() - start).toFixed(3)})
+          elapsedMs: +(performance.now() - start).toFixed(3),
+        })
         return response
       } catch (error) {
-        record({kind: 'request', hop, method, service, endpoint, inputBytes, repeatedRead,
+        record({
+          kind: 'request',
+          hop,
+          method,
+          service,
+          endpoint,
+          inputBytes,
+          repeatedRead,
           result: request.signal.aborted || error.name === 'AbortError' ? 'cancelled' : 'error',
-          elapsedMs: +(performance.now() - start).toFixed(3)})
+          elapsedMs: +(performance.now() - start).toFixed(3),
+        })
         throw error
       }
     }

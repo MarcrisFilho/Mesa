@@ -33,7 +33,9 @@ export function useTabletopCamera({sceneId, panResetKey, initialZoom, loading, v
     setCameraState(next)
   }, [])
 
-  useEffect(() => { cameraRef.current = camera }, [camera])
+  useEffect(() => {
+    cameraRef.current = camera
+  }, [camera])
 
   // Cada cena abre no zoom inicial dela.
   useEffect(() => {
@@ -41,12 +43,15 @@ export function useTabletopCamera({sceneId, panResetKey, initialZoom, loading, v
   }, [sceneId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Encerra um arrasto pendente ao trocar de cena ou desmontar.
-  useEffect(() => () => {
-    const gesture = pan.current
-    pan.current = null
-    if (gesture?.frame) cancelAnimationFrame(gesture.frame)
-    if (gesture?.element.hasPointerCapture(gesture.pointer)) gesture.element.releasePointerCapture(gesture.pointer)
-  }, [panResetKey])
+  useEffect(
+    () => () => {
+      const gesture = pan.current
+      pan.current = null
+      if (gesture?.frame) cancelAnimationFrame(gesture.frame)
+      if (gesture?.element.hasPointerCapture(gesture.pointer)) gesture.element.releasePointerCapture(gesture.pointer)
+    },
+    [panResetKey]
+  )
 
   useEffect(() => {
     const element = viewport.current
@@ -82,20 +87,38 @@ export function useTabletopCamera({sceneId, panResetKey, initialZoom, loading, v
   }, [sceneId, loading]) // eslint-disable-line react-hooks/exhaustive-deps
 
   function startPan(event) {
-    if (event.button !== 0 || !event.isPrimary || event.target.closest('.tt-token,button') || pan.current || drag.current) return
+    if (
+      event.button !== 0 ||
+      !event.isPrimary ||
+      event.target.closest('.tt-token,button') ||
+      pan.current ||
+      drag.current
+    )
+      return
     onPanStart?.()
     if (!world.current) return
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
     cancelWheelCommit()
-    pan.current = {element: event.currentTarget, pointer: event.pointerId, x: event.clientX, y: event.clientY,
-      start: cameraRef.current, next: cameraRef.current, frame: 0}
+    pan.current = {
+      element: event.currentTarget,
+      pointer: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      start: cameraRef.current,
+      next: cameraRef.current,
+      frame: 0,
+    }
   }
 
   function movePan(event) {
     const current = pan.current
     if (current?.pointer !== event.pointerId) return
-    current.next = {...current.start, x: current.start.x + event.clientX - current.x, y: current.start.y + event.clientY - current.y}
+    current.next = {
+      ...current.start,
+      x: current.start.x + event.clientX - current.x,
+      y: current.start.y + event.clientY - current.y,
+    }
     if (current.frame) return
     current.frame = requestAnimationFrame(() => {
       current.frame = 0
@@ -118,7 +141,9 @@ export function useTabletopCamera({sceneId, panResetKey, initialZoom, loading, v
   function zoomBy(step) {
     const bounds = viewport.current?.getBoundingClientRect()
     if (!bounds || drag.current || pan.current) return
-    setCamera(value => zoomCameraAt(value, value.zoom + step, bounds.left + bounds.width / 2, bounds.top + bounds.height / 2, bounds))
+    setCamera(value =>
+      zoomCameraAt(value, value.zoom + step, bounds.left + bounds.width / 2, bounds.top + bounds.height / 2, bounds)
+    )
   }
 
   return {camera, cameraRef, pan, setCamera, startPan, movePan, endPan, zoomBy}

@@ -1,13 +1,68 @@
-.character-token-add>label{display:grid;gap:.35rem;margin-bottom:.5rem}
-.character-token-variants input:not([type=checkbox]){width:100%;min-width:0;background:#181b21;color:#eee;border:1px solid #555b66;border-radius:4px;padding:.45rem}
-.character-token-text-list{list-style:none;margin:0 0 .6rem;padding:0}
-.character-token-text-list li{border-bottom:1px solid #ffffff28;padding:.55rem 0}
-.character-token-row,.character-token-switch{display:flex;align-items:center;gap:.5rem}
-.character-token-row{justify-content:space-between;overflow-wrap:anywhere}
-.character-token-row small{display:block}
-.character-token-switch{flex:none;margin:0}
-.character-token-switch input{appearance:none;width:34px;height:19px;border:1px solid #aaa;border-radius:12px;position:relative;background:#433c38;cursor:pointer}
-.character-token-switch input::before{content:'';position:absolute;width:11px;height:11px;inset:3px auto auto 3px;border-radius:50%;background:#eee}
-.character-token-switch input:checked{background:#487245}
-.character-token-switch input:checked::before{left:18px}
-.character-token-add{margin-top:.75rem}
+.character-token-add > label {
+  display: grid;
+  gap: 0.35rem;
+  margin-bottom: 0.5rem;
+}
+.character-token-variants input:not([type='checkbox']) {
+  width: 100%;
+  min-width: 0;
+  background: #181b21;
+  color: #eee;
+  border: 1px solid #555b66;
+  border-radius: 4px;
+  padding: 0.45rem;
+}
+.character-token-text-list {
+  list-style: none;
+  margin: 0 0 0.6rem;
+  padding: 0;
+}
+.character-token-text-list li {
+  border-bottom: 1px solid #ffffff28;
+  padding: 0.55rem 0;
+}
+.character-token-row,
+.character-token-switch {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.character-token-row {
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+.character-token-row small {
+  display: block;
+}
+.character-token-switch {
+  flex: none;
+  margin: 0;
+}
+.character-token-switch input {
+  appearance: none;
+  width: 34px;
+  height: 19px;
+  border: 1px solid #aaa;
+  border-radius: 12px;
+  position: relative;
+  background: #433c38;
+  cursor: pointer;
+}
+.character-token-switch input::before {
+  content: '';
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  inset: 3px auto auto 3px;
+  border-radius: 50%;
+  background: #eee;
+}
+.character-token-switch input:checked {
+  background: #487245;
+}
+.character-token-switch input:checked::before {
+  left: 18px;
+}
+.character-token-add {
+  margin-top: 0.75rem;
+}

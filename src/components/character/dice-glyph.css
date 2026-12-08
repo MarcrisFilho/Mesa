@@ -1,7 +1,41 @@
-.dice-glyph{display:block;flex:none;max-width:100%;overflow:visible;color:#e8e2d8}
-.dice-glyph-outline{fill:transparent;stroke:currentColor;stroke-width:2.1;stroke-linejoin:round}
-.dice-glyph-facets{fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
-.dice-glyph-value{fill:currentColor;stroke:#111113;stroke-width:3px;paint-order:stroke fill;font:700 17px Georgia,'Times New Roman',serif}
-.dice-glyph.is-selected .dice-glyph-outline{fill:#eee8dc;stroke:#eee8dc}
-.dice-glyph.is-selected .dice-glyph-facets{stroke:#242326}
-.dice-glyph.is-selected .dice-glyph-value{fill:#171719;stroke:#eee8dc}
+.dice-glyph {
+  display: block;
+  flex: none;
+  max-width: 100%;
+  overflow: visible;
+  color: #e8e2d8;
+}
+.dice-glyph-outline {
+  fill: transparent;
+  stroke: currentColor;
+  stroke-width: 2.1;
+  stroke-linejoin: round;
+}
+.dice-glyph-facets {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.55;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dice-glyph-value {
+  fill: currentColor;
+  stroke: #111113;
+  stroke-width: 3px;
+  paint-order: stroke fill;
+  font:
+    700 17px Georgia,
+    'Times New Roman',
+    serif;
+}
+.dice-glyph.is-selected .dice-glyph-outline {
+  fill: #eee8dc;
+  stroke: #eee8dc;
+}
+.dice-glyph.is-selected .dice-glyph-facets {
+  stroke: #242326;
+}
+.dice-glyph.is-selected .dice-glyph-value {
+  fill: #171719;
+  stroke: #eee8dc;
+}

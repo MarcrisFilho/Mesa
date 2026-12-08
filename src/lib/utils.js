@@ -1,4 +1,5 @@
-export const shortDate = (iso) => iso ? new Intl.DateTimeFormat('pt-BR', {dateStyle: 'medium'}).format(new Date(iso)) : '—'
+export const shortDate = iso =>
+  iso ? new Intl.DateTimeFormat('pt-BR', {dateStyle: 'medium'}).format(new Date(iso)) : '—'
 export function errorMessage(error) {
   if (!error) return ''
   const message = error.message || String(error)
@@ -9,7 +10,9 @@ export function errorMessage(error) {
   if (/Convite inválido/i.test(message)) return message
   return message
 }
-export function inviteUrl(code) { return `${window.location.origin}/convite/${code}` }
+export function inviteUrl(code) {
+  return `${window.location.origin}/convite/${code}`
+}
 // JSON de fichas pode vir de clientes externos; nunca renderizar objetos como PV.
 export function manualResource(value) {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
