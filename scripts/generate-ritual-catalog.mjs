@@ -1,14 +1,24 @@
-import { readFile, writeFile } from 'node:fs/promises'
+import {readFile, writeFile} from 'node:fs/promises'
 
 const root = new URL('../', import.meta.url)
 const source = new URL('MESA_rituais_catalogo/', root)
 const read = async name => JSON.parse(await readFile(new URL(name, source), 'utf8'))
-const [index, ...groups] = await Promise.all(['indice.json', ...[1, 2, 3, 4].map(n => `rituais_circulo_${n}.json`)].map(read))
+const [index, ...groups] = await Promise.all(
+  ['indice.json', ...[1, 2, 3, 4].map(n => `rituais_circulo_${n}.json`)].map(read)
+)
 const rituals = groups.flat()
-if (rituals.length !== index.total_rituais_unicos || new Set(rituals.map(row => row.id)).size !== 82 || groups.some((group, i) => group.length !== index.circulos[i + 1])) throw new Error('Contagem dos rituais inconsistente.')
-if (rituals.some(row => row.automatizacao !== 'manual_ate_validacao' || row.custo_pe_base !== null)) throw new Error('Revisar automação e custos antes de gerar o SQL.')
-const q = value => value == null ? 'null' : `'${String(value).replaceAll("'", "''")}'`
-const rows = rituals.map(row => `(${q(row.id)},${q(row.nome)},${row.circulo},${q(row.elemento)},${q(JSON.stringify(row))}::jsonb)`).join(',\n')
+if (
+  rituals.length !== index.total_rituais_unicos ||
+  new Set(rituals.map(row => row.id)).size !== 82 ||
+  groups.some((group, i) => group.length !== index.circulos[i + 1])
+)
+  throw new Error('Contagem dos rituais inconsistente.')
+if (rituals.some(row => row.automatizacao !== 'manual_ate_validacao' || row.custo_pe_base !== null))
+  throw new Error('Revisar automação e custos antes de gerar o SQL.')
+const q = value => (value == null ? 'null' : `'${String(value).replaceAll("'", "''")}'`)
+const rows = rituals
+  .map(row => `(${q(row.id)},${q(row.nome)},${row.circulo},${q(row.elemento)},${q(JSON.stringify(row))}::jsonb)`)
+  .join(',\n')
 const sql = `-- 82 rituais dos JSONs fornecidos. Não modifica fichas nem rituais personalizados.
 -- Base, Discente e Verdadeiro são versões do mesmo registro, preservadas em data.
 begin;

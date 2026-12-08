@@ -9,7 +9,7 @@ Antes de alterar um fluxo que usa rede, banco de dados, Storage, Realtime, auten
 - Inclua **Impacto de recursos** na entrega. Para mudanças sem efeito de rede, declare isso em uma linha.
 - Execute os testes aplicáveis e `git diff --check`. Use ambiente local para testes de carga ou destrutivos. Alterações em produção, deploy e serviços adicionais exigem autorização.
 
-O MESA utiliza React, Vite, Supabase e Vercel. O [relatório de Egress](RELATORIO_EGRESS_MESA_V2.md) registra a homologação das otimizações e os pontos de restauração.
+O MESA utiliza React, Vite, Supabase e Vercel. O [relatório de Egress](docs/arquivo/RELATORIO_EGRESS_MESA_V2.md) registra a homologação das otimizações e os pontos de restauração.
 
 ## Migrações Supabase
 
@@ -19,4 +19,4 @@ O MESA utiliza React, Vite, Supabase e Vercel. O [relatório de Egress](RELATORI
 - Documente a ordem entre migrações, Edge Functions e frontend. Prepare o rollback e preserve a versão estável, o histórico e o esquema relevante antes de alterações remotas.
 - Uma reparação de histórico exige evidência individual e autorização. Registre somente versões comprovadas. O esquema, os dados e permissões são avaliados separadamente.
 
-O [roteiro de desenvolvimento](README.md#publicação-de-migrações-supabase) documenta a verificação pré-publicação. Consulte o [relatório de reconciliação](RELATORIO_RECONCILIACAO_MIGRACOES.md) para o bloqueio atual do MESA.
+O [roteiro de desenvolvimento](README.md#publicação-de-migrações-supabase) documenta a verificação pré-publicação. Consulte o [relatório de reconciliação](docs/arquivo/RELATORIO_RECONCILIACAO_MIGRACOES.md) para o bloqueio atual do MESA.

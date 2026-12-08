@@ -112,7 +112,7 @@ npx --yes supabase@3.4.0 db push --remote=$env:MESA_SUPABASE_REF --dry-run --ski
 npx vercel inspect https://mesa-pi-lilac.vercel.app --scope marcrisfilhos-projects
 ```
 
-O plano deve conter `20261210125000_survivor_special_training.sql` e `20261210126000_campaign_character_token_variants.sql`, nessa ordem. Se aparecer outro arquivo, confira o destino e o histórico antes de aplicar. Guarde o deploy imutável atual e a versão das duas Edge Functions. Confira a configuração de build do projeto `mesa` para `VITE_SUPABASE_URL`, a chave pública de frontend e as duas flags de persistência do build estável. Mantenha os valores efetivos existentes e as origens CORS autorizadas. Se for usar URL imutável nova para validar funções autenticadas, confira a origem exata e trate a autorização CORS temporária pelo procedimento de publicação anterior. [Runbook de produção anterior](../RELATORIO_FINAL_MESA_LOW_EGRESS.md)
+O plano deve conter `20261210125000_survivor_special_training.sql` e `20261210126000_campaign_character_token_variants.sql`, nessa ordem. Se aparecer outro arquivo, confira o destino e o histórico antes de aplicar. Guarde o deploy imutável atual e a versão das duas Edge Functions. Confira a configuração de build do projeto `mesa` para `VITE_SUPABASE_URL`, a chave pública de frontend e as duas flags de persistência do build estável. Mantenha os valores efetivos existentes e as origens CORS autorizadas. Se for usar URL imutável nova para validar funções autenticadas, confira a origem exata e trate a autorização CORS temporária pelo procedimento de publicação anterior. [Runbook de produção anterior](arquivo/RELATORIO_FINAL_MESA_LOW_EGRESS.md)
 
 ### 2. Commit local para identificar o candidato
 

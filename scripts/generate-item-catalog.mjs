@@ -1,14 +1,20 @@
-import { readFile, writeFile } from 'node:fs/promises'
+import {readFile, writeFile} from 'node:fs/promises'
 
 // The supplied JSON files are the source of truth. This script only builds the
 // self-contained, incremental seed; it never connects to Supabase.
 const root = new URL('../', import.meta.url)
 const source = new URL('MESA_Catalogo_Itens_Com_Amaldicoados/', root)
 const read = async name => JSON.parse(await readFile(new URL(name, source), 'utf8'))
-const [weapons, ammo, protections, general, paranormal, cursed] = await Promise.all([
-  'armas.json', 'municoes.json', 'protecoes.json', 'equipamentos_gerais.json',
-  'itens_paranormais.json', 'itens_amaldicoados.json',
-].map(read))
+const [weapons, ammo, protections, general, paranormal, cursed] = await Promise.all(
+  [
+    'armas.json',
+    'municoes.json',
+    'protecoes.json',
+    'equipamentos_gerais.json',
+    'itens_paranormais.json',
+    'itens_amaldicoados.json',
+  ].map(read)
+)
 const groups = [
   ['Armas', weapons.registros.filter(item => item.item_independente !== false)],
   ['Munições', [...ammo.registros, ...ammo.recargas_adicionais_descritivas]],
@@ -17,26 +23,49 @@ const groups = [
   ['Geral', paranormal.registros],
   ['Itens Amaldiçoados', cursed.itens],
 ]
-const records = groups.flatMap(([section, items]) => items.map(item => ({
-  id: item.id,
-  section,
-  subgroup: section === 'Geral' ? item.tipo === 'item_paranormal' ? 'Paranormais' : ({ acessorios: 'Acessórios', explosivos: 'Explosivos', operacionais: 'Operacionais' })[item.subgrupo] : section === 'Itens Amaldiçoados' ? item.elemento : null,
-  name: item.nome,
-  category: item.categoria,
-  slots: typeof item.espacos === 'number' ? item.espacos : null,
-  data: item,
-})))
-if (records.length !== 106 || new Set(records.map(item => item.id)).size !== 106) throw new Error('O catálogo deve conter 106 IDs inventariáveis únicos.')
+const records = groups.flatMap(([section, items]) =>
+  items.map(item => ({
+    id: item.id,
+    section,
+    subgroup:
+      section === 'Geral'
+        ? item.tipo === 'item_paranormal'
+          ? 'Paranormais'
+          : {acessorios: 'Acessórios', explosivos: 'Explosivos', operacionais: 'Operacionais'}[item.subgrupo]
+        : section === 'Itens Amaldiçoados'
+          ? item.elemento
+          : null,
+    name: item.nome,
+    category: item.categoria,
+    slots: typeof item.espacos === 'number' ? item.espacos : null,
+    data: item,
+  }))
+)
+if (records.length !== 106 || new Set(records.map(item => item.id)).size !== 106)
+  throw new Error('O catálogo deve conter 106 IDs inventariáveis únicos.')
 const supplements = [
- ...protections.modificacoes.map(item => ({ kind: 'modification', section: 'Proteções', data: item })),
- ...general.modificacoes_acessorios.map(item => ({ kind: 'modification', section: 'Geral', data: item })),
- ...weapons.registros.filter(item => item.item_independente === false).map(item => ({ kind: 'alternative_attack', section: 'Armas', data: item })),
- ...paranormal.descricoes_nao_catalogadas.map(item => ({ kind: 'pending', section: 'Geral', data: item })),
+  ...protections.modificacoes.map(item => ({kind: 'modification', section: 'Proteções', data: item})),
+  ...general.modificacoes_acessorios.map(item => ({kind: 'modification', section: 'Geral', data: item})),
+  ...weapons.registros
+    .filter(item => item.item_independente === false)
+    .map(item => ({kind: 'alternative_attack', section: 'Armas', data: item})),
+  ...paranormal.descricoes_nao_catalogadas.map(item => ({kind: 'pending', section: 'Geral', data: item})),
 ]
-if (supplements.length !== 10 || new Set(supplements.map(entry => entry.data.id)).size !== 10) throw new Error('Referências complementares incompletas.')
-const quote = value => value == null ? 'null' : `'${String(value).replaceAll("'", "''")}'`
-const rows = records.map(item => `(${quote(item.id)},${quote(item.section)},${quote(item.subgroup)},${quote(item.name)},${quote(item.category)},${item.slots ?? 'null'},${quote(JSON.stringify(item.data))}::jsonb)`).join(',\n')
-const supplementRows = supplements.map(({ kind, section, data }) => `(${quote(data.id)},${quote(kind)},${quote(section)},${quote(data.nome)},${quote(JSON.stringify(data))}::jsonb)`).join(',\n')
+if (supplements.length !== 10 || new Set(supplements.map(entry => entry.data.id)).size !== 10)
+  throw new Error('Referências complementares incompletas.')
+const quote = value => (value == null ? 'null' : `'${String(value).replaceAll("'", "''")}'`)
+const rows = records
+  .map(
+    item =>
+      `(${quote(item.id)},${quote(item.section)},${quote(item.subgroup)},${quote(item.name)},${quote(item.category)},${item.slots ?? 'null'},${quote(JSON.stringify(item.data))}::jsonb)`
+  )
+  .join(',\n')
+const supplementRows = supplements
+  .map(
+    ({kind, section, data}) =>
+      `(${quote(data.id)},${quote(kind)},${quote(section)},${quote(data.nome)},${quote(JSON.stringify(data))}::jsonb)`
+  )
+  .join(',\n')
 const sql = `-- Catálogo oficial gerado dos seis JSONs fornecidos. Não altera fichas nem inventários.
 -- Os 8 modificadores, a coronhada e a entrada sem estatísticas completas não são itens inventariáveis.
 begin;

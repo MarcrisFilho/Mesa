@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js'
+import {createClient} from '@supabase/supabase-js'
 
 const url = import.meta.env.VITE_SUPABASE_URL?.trim()
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim()
@@ -12,7 +12,9 @@ function validConfig() {
     // Compatibilidade com anon JWT legado; rejeitar service_role e chaves secretas.
     const payload = JSON.parse(atob(key.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
     return payload.role === 'anon'
-  } catch { return false }
+  } catch {
+    return false
+  }
 }
 
 export const isConfigured = validConfig()

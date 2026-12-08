@@ -10,7 +10,7 @@ As imagens baixadas no roteiro de referência passaram de **93,21 MB a 9,40 MB**
 
 ## 2. Arquitetura atual
 
-React/Vite serve a interface na Vercel. Supabase mantém Auth, PostgREST/RPC, PostgreSQL com RLS, Realtime, Storage privado e Edge Functions. TanStack Query concentra consultas e invalidação por identidade de acesso. Mídia privada tem projeções de metadados, URLs assinadas, deduplicação binária, `Blob` e Object URLs. IndexedDB permanece opcional e limitado a mapas integrais de cenas compartilhadas com a campanha. Rolagens, alterações de recursos e início de combate continuam validados no servidor. [Política permanente](docs/performance/MESA_LOW_EGRESS.md) · [Checklist](docs/performance/OPTIMIZATION_CHECKLIST.md)
+React/Vite serve a interface na Vercel. Supabase mantém Auth, PostgREST/RPC, PostgreSQL com RLS, Realtime, Storage privado e Edge Functions. TanStack Query concentra consultas e invalidação por identidade de acesso. Mídia privada tem projeções de metadados, URLs assinadas, deduplicação binária, `Blob` e Object URLs. IndexedDB permanece opcional e limitado a mapas integrais de cenas compartilhadas com a campanha. Rolagens, alterações de recursos e início de combate continuam validados no servidor. [Política permanente](../performance/MESA_LOW_EGRESS.md) · [Checklist](../performance/OPTIMIZATION_CHECKLIST.md)
 
 ## 3. Histórico e pontos de referência
 
@@ -56,7 +56,7 @@ Em PV, PE ou SAN de uma ficha própria, o caminho interno passou de **5 → 3 op
 
 ## 9. Benchmark consolidado de sessões
 
-`node scripts/bench-low-egress-phase5.mjs` executa o replay de evidências V3/Fases 1–4 usando as mesmas frequências nos dois braços. Cada cenário representa quatro horas virtuais com um mestre e cinco jogadores. As interações são ponderadas a partir de amostras locais de HTTP, PGlite e WebSocket. A trilha de mídia executa o pool real com dois corpos sintéticos. Os vetores e frequências, por fonte, cenário e papel, estão em `phase5Consolidation.sessions`. A execução preserva as evidências, e `--record` atualiza exclusivamente a seção e as linhas novas da Fase 5. [Linha de base](docs/performance/NETWORK_BASELINE.json) · [Matriz de ações](docs/performance/ACTION_NETWORK_COSTS.csv)
+`node scripts/bench-low-egress-phase5.mjs` executa o replay de evidências V3/Fases 1–4 usando as mesmas frequências nos dois braços. Cada cenário representa quatro horas virtuais com um mestre e cinco jogadores. As interações são ponderadas a partir de amostras locais de HTTP, PGlite e WebSocket. A trilha de mídia executa o pool real com dois corpos sintéticos. Os vetores e frequências, por fonte, cenário e papel, estão em `phase5Consolidation.sessions`. A execução preserva as evidências, e `--record` atualiza exclusivamente a seção e as linhas novas da Fase 5. [Linha de base](../performance/NETWORK_BASELINE.json) · [Matriz de ações](../performance/ACTION_NETWORK_COSTS.csv)
 
 | Sessão | Frequências e recortes escolhidos |
 | --- | --- |
@@ -123,7 +123,7 @@ A meta de **menos de 1 GB/mês** é plausível para a mesa de seis pessoas no mo
 
 ## 13. Requisições por ação
 
-Por ação, a matriz registra módulo, cenário, papel, contagem por método, status, fontes de custo e as linhas comparativas das fases. Os ganhos mais frequentes são zero PATCH de autosave sem alteração, zero GET de catálogo quando fechado, zero leitura repetida de cena já vista e uma confirmação de edição visual sem buscar a lista inteira. O orçamento de validação da conta segue sendo 1 GET de 134 B por ciclo. [Matriz completa](docs/performance/ACTION_NETWORK_COSTS.csv) · [Orçamentos técnicos](docs/performance/NETWORK_BUDGETS.md)
+Por ação, a matriz registra módulo, cenário, papel, contagem por método, status, fontes de custo e as linhas comparativas das fases. Os ganhos mais frequentes são zero PATCH de autosave sem alteração, zero GET de catálogo quando fechado, zero leitura repetida de cena já vista e uma confirmação de edição visual sem buscar a lista inteira. O orçamento de validação da conta segue sendo 1 GET de 134 B por ciclo. [Matriz completa](../performance/ACTION_NETWORK_COSTS.csv) · [Orçamentos técnicos](../performance/NETWORK_BUDGETS.md)
 
 ## 14. Operações SQL
 
@@ -187,7 +187,7 @@ A contagem cruza IDs do inventário com amostras e mapeamentos explícitos de eq
 
 ## 19. Conformidade com as 32 regras
 
-Resultado no recorte consolidado. Para as regras cobertas parcialmente, o quadro registra o limite da evidência. [Política MESA LOW EGRESS](docs/performance/MESA_LOW_EGRESS.md)
+Resultado no recorte consolidado. Para as regras cobertas parcialmente, o quadro registra o limite da evidência. [Política MESA LOW EGRESS](../performance/MESA_LOW_EGRESS.md)
 
 | Regra | Classificação | Evidência ou pendência |
 | --- | --- | --- |
@@ -226,7 +226,7 @@ Resultado no recorte consolidado. Para as regras cobertas parcialmente, o quadro
 
 ## 20. Desperdícios e regressões restantes
 
-Escrita de recurso saturado é a violação reproduzida. O SQL mantém histórico e incrementa revisão até para 0 → 0, exigindo preservar reconhecimento, idempotência e sincronização do cliente anterior antes de eventual mudança. Lotes grandes de NPCs com Base64, distribuição do catálogo, múltiplas abas e a frequência de checagens de conta são recortes para medir com evidência de autorização equivalente. Manter a consulta de conta protege revogação. As Fases 1 e 4 acrescentam uma sequência operacional de duas migrações e uma Edge. O rollback compensa somente funções e preserva dados. Memória em D reteve 6.984.600 B em 12 blobs nos dois braços após uso. Heap/GC reais do navegador, p95 hospedado, CPU e estatísticas completas de PostgreSQL ficaram sem medida. [Backlog priorizado](docs/performance/OPTIMIZATION_BACKLOG.md)
+Escrita de recurso saturado é a violação reproduzida. O SQL mantém histórico e incrementa revisão até para 0 → 0, exigindo preservar reconhecimento, idempotência e sincronização do cliente anterior antes de eventual mudança. Lotes grandes de NPCs com Base64, distribuição do catálogo, múltiplas abas e a frequência de checagens de conta são recortes para medir com evidência de autorização equivalente. Manter a consulta de conta protege revogação. As Fases 1 e 4 acrescentam uma sequência operacional de duas migrações e uma Edge. O rollback compensa somente funções e preserva dados. Memória em D reteve 6.984.600 B em 12 blobs nos dois braços após uso. Heap/GC reais do navegador, p95 hospedado, CPU e estatísticas completas de PostgreSQL ficaram sem medida. [Backlog priorizado](../performance/OPTIMIZATION_BACKLOG.md)
 
 ## 21. Testes
 
@@ -399,7 +399,7 @@ O backend foi validado por testes locais dirigidos, comparação de catálogo, i
 
 **Resultado em 04/12/2026.** O proprietário informou que `15b3044` passou na homologação manual com mestre e jogador, em desktop e celular. A verificação adicional solicitada antes da promoção encontrou incompatibilidade funcional na rolagem auxiliar de rituais. A promoção foi interrompida. `/app` continua em HTTP 200 com o bundle de `e7de81a`. A origem do Preview permanece autorizada para o reteste. [Preview de homologação](https://mesa-git-codex-mesa-fase-d-preview-marcrisfilhos-projects.vercel.app/) · [Deploy estável](https://vercel.com/marcrisfilhos-projects/mesa/CMjGnq4x1ML8SbTvfodDf7mmLVmU)
 
-O candidato envia `type: 'ritual'`, a versão e a fórmula, de acordo com o fluxo de ficha. A consulta ao ambiente confirmou `dice-roll` v15 com a mesma versão e data de atualização de sua captura arquivada. Esse handler corresponde ao arquivo Git de `9a6d077`. O handler executado localmente com autenticação de fixture recusou com **HTTP 400** tanto um ritual oficial do catálogo quanto uma instância salva na ficha, antes da consulta de contexto e da escrita. O handler de `15b3044` respondeu **HTTP 200** nos mesmos casos em fixture. Os cinco testes dirigidos de rituais passaram, incluindo versões, permissões e idempotência. A diferença já existe no backend compartilhado pelos dois frontends. O SQL da Fase 4 mantém os contratos de persistência, e a aceitação do pedido `ritual` depende do código da Edge. [Componente e pedido](src/components/character/CharacterSheet.jsx) · [Handler do candidato](supabase/functions/dice-roll/handler.js) · [Testes de rituais](tests/ritual-rolls.test.mjs)
+O candidato envia `type: 'ritual'`, a versão e a fórmula, de acordo com o fluxo de ficha. A consulta ao ambiente confirmou `dice-roll` v15 com a mesma versão e data de atualização de sua captura arquivada. Esse handler corresponde ao arquivo Git de `9a6d077`. O handler executado localmente com autenticação de fixture recusou com **HTTP 400** tanto um ritual oficial do catálogo quanto uma instância salva na ficha, antes da consulta de contexto e da escrita. O handler de `15b3044` respondeu **HTTP 200** nos mesmos casos em fixture. Os cinco testes dirigidos de rituais passaram, incluindo versões, permissões e idempotência. A diferença já existe no backend compartilhado pelos dois frontends. O SQL da Fase 4 mantém os contratos de persistência, e a aceitação do pedido `ritual` depende do código da Edge. [Componente e pedido](../../src/components/character/CharacterSheet.jsx) · [Handler do candidato](../../supabase/functions/dice-roll/handler.js) · [Testes de rituais](../../tests/ritual-rolls.test.mjs)
 
 **Correção necessária.** Em autorização adicional, republicar somente `dice-roll` a partir de `15b3044`, preservando JWT e origens cadastradas. O ramo já existe nesse commit. Antes da operação, preserve a versão hospedada v15 e prepare o retorno ao pacote correspondente. Após publicar, teste no Preview a rolagem de um ritual de catálogo e de um ritual salvo na ficha. Confirme a recusa de fórmula fora da versão, o bloqueio ao jogador em uma rolagem ocultada pelo mestre e o registro único no histórico. Nenhuma migração é necessária para essa correção. Só retome o plano de promoção após o aceite dirigido.
 

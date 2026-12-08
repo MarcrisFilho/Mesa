@@ -1,6 +1,10 @@
 // Roteiros da solicitação e superfícies adicionais encontradas no repositório.
 const modules = [
-  ["Autenticação e navegação","src/context/AuthContext.jsx;src/pages/AuthPage.jsx;src/pages/PasswordPage.jsx;src/App.jsx;src/components/Shell.jsx","sessão, navegação e autorização",`
+  [
+    'Autenticação e navegação',
+    'src/context/AuthContext.jsx;src/pages/AuthPage.jsx;src/pages/PasswordPage.jsx;src/App.jsx;src/components/Shell.jsx',
+    'sessão, navegação e autorização',
+    `
 auth-abrir-o-site|Abrir o site
 auth-login|Login
 auth-logout|Logout
@@ -22,8 +26,13 @@ auth-refresh-de-sessao-auth|Refresh de sessão/Auth
 auth-trocar-senha-obrigatoria|Trocar senha obrigatória
 auth-abrir-link-direto-rota-invalida|Abrir link direto/rota inválida
 auth-retornar-a-convite-apos-login|Retornar a convite após login
-`],
-  ["Biblioteca de personagens","src/pages/Dashboard.jsx;src/lib/mesa-queries.js;src/lib/character-repository.js;src/components/character/CharacterCreator.jsx","lista, ficha, CRUD e vínculo",`
+`,
+  ],
+  [
+    'Biblioteca de personagens',
+    'src/pages/Dashboard.jsx;src/lib/mesa-queries.js;src/lib/character-repository.js;src/components/character/CharacterCreator.jsx',
+    'lista, ficha, CRUD e vínculo',
+    `
 library-open|Abrir biblioteca
 library-carregar-personagens|Carregar personagens
 library-abrir-personagem|Abrir personagem
@@ -42,8 +51,13 @@ library-reconciliar-vinculo-legado|Reconciliar vínculo legado
 library-baixar-backup-local-de-vinculo|Baixar backup local de vínculo
 library-inicializar-personagem-assistente|Inicializar personagem (assistente)
 library-previa-do-assistente-de-criacao|Prévia do assistente de criação
-`],
-  ["Ficha de personagem","src/pages/CharacterPage.jsx;src/components/character/CharacterSheet.jsx;src/lib/sheet-write-coordinator.js","estado local, autosave, comandos e revisões",`
+`,
+  ],
+  [
+    'Ficha de personagem',
+    'src/pages/CharacterPage.jsx;src/components/character/CharacterSheet.jsx;src/lib/sheet-write-coordinator.js',
+    'estado local, autosave, comandos e revisões',
+    `
 sheet-open|Abrir ficha
 sheet-fechar-ficha|Fechar ficha
 sheet-reopen|Reabrir ficha
@@ -71,8 +85,13 @@ sheet-realizar-evolucao-de-nex|Realizar evolução de NEX
 sheet-exportar-rascunho|Exportar rascunho
 sheet-recarregar-apos-conflito-de-revisao|Recarregar após conflito de revisão
 sheet-restaurar-efeitos-passivos|Restaurar efeitos passivos
-`],
-  ["Inventário e equipamentos","src/components/character/ContentPanel.jsx;src/lib/character-repository.js;src/lib/mesa-queries.js;supabase/functions/game-action/equipment.js","instâncias, catálogos e comandos de equipamento",`
+`,
+  ],
+  [
+    'Inventário e equipamentos',
+    'src/components/character/ContentPanel.jsx;src/lib/character-repository.js;src/lib/mesa-queries.js;supabase/functions/game-action/equipment.js',
+    'instâncias, catálogos e comandos de equipamento',
+    `
 inventory-open|Abrir inventário
 inventory-add|Adicionar item
 inventory-remove|Remover item
@@ -96,8 +115,13 @@ inventory-calcular-dano|Calcular dano
 inventory-modification-catalog|Consultar catálogo de modificações
 inventory-ajustar-carregamento|Ajustar carregamento
 inventory-consultar-outras-propriedades-de-arma|Consultar outras propriedades de arma
-`],
-  ["Rituais e habilidades","src/components/character/CharacterSheet.jsx;src/components/character/NexEvolutionModal.jsx;supabase/functions/dice-roll/handler.js;supabase/functions/character-progression/handler.js","catálogos, cálculo, rolagem e progressão",`
+`,
+  ],
+  [
+    'Rituais e habilidades',
+    'src/components/character/CharacterSheet.jsx;src/components/character/NexEvolutionModal.jsx;supabase/functions/dice-roll/handler.js;supabase/functions/character-progression/handler.js',
+    'catálogos, cálculo, rolagem e progressão',
+    `
 ritual-abrir-aba-de-rituais|Abrir aba de rituais
 ritual-adicionar-ritual|Adicionar ritual
 ritual-remover-ritual|Remover ritual
@@ -114,8 +138,13 @@ ritual-catalog|Consultar catálogo de rituais
 ability-catalog|Consultar catálogo de habilidades
 origin-catalog|Consultar catálogo de origens
 ritual-confirmar-progressao-nex|Confirmar progressão NEX
-`],
-  ["Campanhas","src/pages/CampaignPage.jsx;src/pages/CampaignDeletionPage.jsx;src/lib/campaign-invite.js;supabase/functions/campaign-deletion/handler.js","campanha, vínculos, convites e exclusão",`
+`,
+  ],
+  [
+    'Campanhas',
+    'src/pages/CampaignPage.jsx;src/pages/CampaignDeletionPage.jsx;src/lib/campaign-invite.js;supabase/functions/campaign-deletion/handler.js',
+    'campanha, vínculos, convites e exclusão',
+    `
 campaign-abrir-biblioteca|Abrir biblioteca
 campaign-criar-campanha|Criar campanha
 campaign-open|Abrir campanha
@@ -142,8 +171,13 @@ campaign-consultar-historico-de-eventos-de-campanha|Consultar histórico de even
 campaign-consultar-historico-de-acoes-de-campanha|Consultar histórico de ações de campanha
 campaign-consultar-estado-de-exclusao|Consultar estado de exclusão
 campaign-retomar-ou-cancelar-exclusao-de-campanha|Retomar ou cancelar exclusão de campanha
-`],
-  ["NPCs e criaturas","src/components/npcs/NarrativeNpcPanel.jsx;src/components/npcs/FullNpcPanel.jsx;src/components/creatures/CreatureSheet.jsx","entidades, mídias e permissões",`
+`,
+  ],
+  [
+    'NPCs e criaturas',
+    'src/components/npcs/NarrativeNpcPanel.jsx;src/components/npcs/FullNpcPanel.jsx;src/components/creatures/CreatureSheet.jsx',
+    'entidades, mídias e permissões',
+    `
 npc-criar-npc|Criar NPC
 npc-abrir-ficha-de-npc|Abrir ficha de NPC
 npc-editar-npc|Editar NPC
@@ -163,8 +197,13 @@ npc-abrir-editor-de-npc-narrativo|Abrir editor de NPC narrativo
 npc-copiar-ficha-pessoal-como-npc-completo|Copiar ficha pessoal como NPC completo
 npc-gerenciar-instancia-de-criatura|Gerenciar instância de criatura
 npc-adicionar-retrato-de-criatura|Adicionar retrato de criatura
-`],
-  ["Tabletop","src/pages/TabletopPage.jsx;src/components/tabletop/TabletopWorld.jsx;src/lib/tabletop-scene-sync.js;src/lib/tabletop-token-motion.js","cena, mapa, tokens e gestos",`
+`,
+  ],
+  [
+    'Tabletop',
+    'src/pages/TabletopPage.jsx;src/components/tabletop/TabletopWorld.jsx;src/lib/tabletop-scene-sync.js;src/lib/tabletop-token-motion.js',
+    'cena, mapa, tokens e gestos',
+    `
 tabletop-open|Abrir Tabletop
 tabletop-close|Fechar Tabletop
 tabletop-reabrir-tabletop|Reabrir Tabletop
@@ -208,8 +247,13 @@ tabletop-gerenciar-token-do-jogador|Gerenciar token do jogador
 tabletop-mover-token-ao-soltar-com-conflito|Mover token ao soltar com conflito
 tabletop-compartilhar-identidade-de-token|Compartilhar identidade de token
 tabletop-selecionar-cena-preparada-como-mestre|Selecionar cena preparada como mestre
-`],
-  ["Combate","src/components/encounters/EncounterPlanner.jsx;src/components/encounters/useTabletopEncounter.js;src/lib/encounters.js;supabase/migrations/20261207120000_encounter_combat_v2.sql","encontros, iniciativas e cartões",`
+`,
+  ],
+  [
+    'Combate',
+    'src/components/encounters/EncounterPlanner.jsx;src/components/encounters/useTabletopEncounter.js;src/lib/encounters.js;supabase/migrations/20261207120000_encounter_combat_v2.sql',
+    'encontros, iniciativas e cartões',
+    `
 combat-create|Criar combate
 combat-edit|Editar combate
 combat-adicionar-equipe|Adicionar equipe
@@ -245,8 +289,13 @@ combat-editar-pv-e-condicoes-de-criatura|Editar PV e condições de criatura
 combat-ler-cartoes-parciais-de-participantes|Ler cartões parciais de participantes
 combat-mover-participante-entre-equipes|Mover participante entre equipes
 combat-excluir-encontro-preparado|Excluir encontro preparado
-`],
-  ["Rolagens","src/components/character/DicePanel.jsx;src/components/character/SkillsTable.jsx;src/lib/roll-history.js;supabase/functions/dice-roll/handler.js","rolagem, histórico e eventos",`
+`,
+  ],
+  [
+    'Rolagens',
+    'src/components/character/DicePanel.jsx;src/components/character/SkillsTable.jsx;src/lib/roll-history.js;supabase/functions/dice-roll/handler.js',
+    'rolagem, histórico e eventos',
+    `
 roll-rolar-atributo|Rolar atributo
 roll-skill|Rolar perícia
 roll-rolar-ataque|Rolar ataque
@@ -263,8 +312,13 @@ roll-revalidar-acesso-ao-historico|Revalidar acesso ao histórico
 roll-reconectar-historico-apos-perda-de-evento|Reconectar histórico após perda de evento
 roll-rolar-iniciativa-individual|Rolar iniciativa individual
 roll-rolar-com-consumo-de-recurso|Rolar com consumo de recurso
-`],
-  ["Pistas, Criações e imagens","src/pages/CreationsPage.jsx;src/pages/CampaignPage.jsx;src/lib/creation-repository.js;src/lib/image-upload.js","Criações, pistas, visibilidade e arquivos",`
+`,
+  ],
+  [
+    'Pistas, Criações e imagens',
+    'src/pages/CreationsPage.jsx;src/pages/CampaignPage.jsx;src/lib/creation-repository.js;src/lib/image-upload.js',
+    'Criações, pistas, visibilidade e arquivos',
+    `
 creation-criar-pista|Criar pista
 creation-editar-pista|Editar pista
 creation-enviar-imagem|Enviar imagem
@@ -286,8 +340,13 @@ creation-criar-instancia-a-partir-de-modelo|Criar instância a partir de modelo
 creation-editar-efeito-personalizado|Editar efeito personalizado
 creation-editar-segredo-de-criacao|Editar segredo de Criação
 creation-excluir-criacao|Excluir Criação
-`],
-  ["Administração","scripts/provision-accounts.mjs;scripts/maintain-images.mjs;scripts/lib/media-inventory.mjs","CLI e rotinas administrativas",`
+`,
+  ],
+  [
+    'Administração',
+    'scripts/provision-accounts.mjs;scripts/maintain-images.mjs;scripts/lib/media-inventory.mjs',
+    'CLI e rotinas administrativas',
+    `
 admin-abrir-ferramentas-administrativas|Abrir ferramentas administrativas
 admin-consultar-contas|Consultar contas
 admin-criar-conta|Criar conta
@@ -302,10 +361,16 @@ admin-redefinir-senha-de-conta-administrada|Redefinir senha de conta administrad
 admin-inventariar-midias-por-metadados|Inventariar mídias por metadados
 admin-executar-plano-privado-de-manutencao-local|Executar plano privado de manutenção local
 admin-inspecionar-diagnosticos-autorizados|Inspecionar diagnósticos autorizados
-`]
+`,
+  ],
 ]
 
-export const inventory=modules.flatMap(([module,files,scope,entries])=>entries.trim().split('\n').map(line=>{
-  const [id,action]=line.split('|')
-  return {id,action,module,files,scope}
-}))
+export const inventory = modules.flatMap(([module, files, scope, entries]) =>
+  entries
+    .trim()
+    .split('\n')
+    .map(line => {
+      const [id, action] = line.split('|')
+      return {id, action, module, files, scope}
+    })
+)

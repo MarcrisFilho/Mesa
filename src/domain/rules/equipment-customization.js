@@ -1,6 +1,6 @@
-import catalog from './mesa_modificacoes_maldicoes.json' with { type: 'json' }
-import { favoriteCategoryReduction } from './official-ability-effects.js'
-import { officialItemData } from './official-item.js'
+import catalog from './mesa_modificacoes_maldicoes.json' with {type: 'json'}
+import {favoriteCategoryReduction} from './official-ability-effects.js'
+import {officialItemData} from './official-item.js'
 
 export const EQUIPMENT_STATE = 'equipment_customization_v1'
 export const EQUIPMENT_RITUAL_STATE = 'equipment_ritual_v1'
@@ -8,234 +8,429 @@ export const EQUIPMENT_UPGRADES = catalog.items
 export const EQUIPMENT_RULES = catalog.rules
 export const UPGRADE_BY_ID = new Map(EQUIPMENT_UPGRADES.map(entry => [entry.id, entry]))
 export const CURSE_ELEMENTS = ['conhecimento', 'energia', 'morte', 'sangue']
-export const PROTECTION_ELEMENTS = [...CURSE_ELEMENTS,'medo']
-export const CATEGORY_LABELS = ['0', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI']
+export const PROTECTION_ELEMENTS = [...CURSE_ELEMENTS, 'medo']
+export const CATEGORY_LABELS = [
+  '0',
+  'I',
+  'II',
+  'III',
+  'IV',
+  'V',
+  'VI',
+  'VII',
+  'VIII',
+  'IX',
+  'X',
+  'XI',
+  'XII',
+  'XIII',
+  'XIV',
+  'XV',
+  'XVI',
+]
 // Ordem Paranormal RPG, tabela 3.1 e relações elementais do capítulo 5.
 const rankLimits = {
- recruta: [2, 0, 0, 0],
- operador: [3, 1, 0, 0],
- agente_especial: [3, 2, 1, 0],
- oficial_de_operacoes: [3, 3, 2, 1],
- agente_de_elite: [3, 3, 3, 2],
+  recruta: [2, 0, 0, 0],
+  operador: [3, 1, 0, 0],
+  agente_especial: [3, 2, 1, 0],
+  oficial_de_operacoes: [3, 3, 2, 1],
+  agente_de_elite: [3, 3, 3, 2],
 }
-const oppressor = { conhecimento: 'sangue', energia: 'conhecimento', morte: 'energia', sangue: 'morte' }
+const oppressor = {conhecimento: 'sangue', energia: 'conhecimento', morte: 'energia', sangue: 'morte'}
 const heavyAmmo = new Set(['balas_curtas', 'balas_longas'])
-export const LARGE_CALIBER_AMMUNITION = ['balas_curtas','balas_longas','cartuchos']
-const armorTypes = { protecao_leve: 'light', protecao_pesada: 'heavy', escudo: 'shield', light: 'light', heavy: 'heavy', shield: 'shield' }
-const firearmMods = new Set(['alongada', 'calibre-grosso', 'ferrolho-automatico', 'mira-laser', 'mira-telescopica', 'silenciador', 'visao-de-calor'])
+export const LARGE_CALIBER_AMMUNITION = ['balas_curtas', 'balas_longas', 'cartuchos']
+const armorTypes = {
+  protecao_leve: 'light',
+  protecao_pesada: 'heavy',
+  escudo: 'shield',
+  light: 'light',
+  heavy: 'heavy',
+  shield: 'shield',
+}
+const firearmMods = new Set([
+  'alongada',
+  'calibre-grosso',
+  'ferrolho-automatico',
+  'mira-laser',
+  'mira-telescopica',
+  'silenciador',
+  'visao-de-calor',
+])
 const skillMods = new Set(['aprimorado', 'funcao-adicional', 'instrumental'])
 const prefix = 'modification-accessory-'
 export const ADDITIONAL_FUNCTION = prefix + 'funcao-adicional'
 export const ENHANCED = prefix + 'aprimorado'
-export const normalizeEquipmentName = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
-export const categoryLabel = value => Number.isInteger(value) ? CATEGORY_LABELS[value] ?? String(value) : '—'
-export const curseElement = (entry, application) => entry.element === 'variable' ? application.element : entry.element
-export const upgradeIdentity = application => application.id + (application.id === ENHANCED ? ':' + (application.skill ?? '') : '')
-export const ritualCanBeStored = ritual => /\b(ser(?:es)?|criatura[s]?|pessoa[s]?|area|esfera|cone|cilindro|quadrado|cubo[s]?)\b/.test(normalizeEquipmentName(ritual?.data?.alvo_ou_area).replaceAll('_',' '))
+export const normalizeEquipmentName = value =>
+  String(value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_|_$/g, '')
+export const categoryLabel = value => (Number.isInteger(value) ? (CATEGORY_LABELS[value] ?? String(value)) : '—')
+export const curseElement = (entry, application) => (entry.element === 'variable' ? application.element : entry.element)
+export const upgradeIdentity = application =>
+  application.id + (application.id === ENHANCED ? ':' + (application.skill ?? '') : '')
+export const ritualCanBeStored = ritual =>
+  /\b(ser(?:es)?|criatura[s]?|pessoa[s]?|area|esfera|cone|cilindro|quadrado|cubo[s]?)\b/.test(
+    normalizeEquipmentName(ritual?.data?.alvo_ou_area).replaceAll('_', ' ')
+  )
 export function storedEquipmentRitual(row) {
- try {return JSON.parse(row.data.state?.[EQUIPMENT_RITUAL_STATE]??'null')?.ritual??null}
- catch {return null}
+  try {
+    return JSON.parse(row.data.state?.[EQUIPMENT_RITUAL_STATE] ?? 'null')?.ritual ?? null
+  } catch {
+    return null
+  }
 }
 function storedEquipmentEffects(row) {
- try {return JSON.parse(row.data.state?.equipment_active_v1??'{}')??{}}
- catch {return {}}
+  try {
+    return JSON.parse(row.data.state?.equipment_active_v1 ?? '{}') ?? {}
+  } catch {
+    return {}
+  }
 }
 
 export function equipmentBase(row) {
- const item = officialItemData(row), snapshot = row.data.snapshot, mechanics = snapshot.mechanics ?? {}
- const properties = mechanics.properties ?? {}
- const rawGroup = item?.subgrupo ?? properties.catalog_subgroup ?? properties.equipment_type ?? mechanics.type
- const group = normalizeEquipmentName(rawGroup)
- const armorId = item?.id ?? normalizeEquipmentName(properties.armor_type)
- const armor = Object.hasOwn(armorTypes,armorId)?armorTypes[armorId]:null
- const type = item?.tipo === 'item_amaldicoado_especial' || snapshot.origin?.source === 'Itens Amaldiçoados' ? null
-  : snapshot.type === 'weapon' ? 'weapon'
-  : armor ? 'armor'
-  : item?.tipo === 'municao' || ['municao', 'ammunition'].includes(group) ? 'ammunition'
-  : ['utensilio','vestimenta'].includes(item?.id) || item?.subgrupo === 'acessorios' || ['acessorio', 'acessorios', 'accessory'].includes(group) ? 'accessory' : null
- const ammo = item?.municao_id ?? (type === 'ammunition' ? item?.id ?? properties.ammunition_type : properties.ammunition_type)
- const firearm = /^fogo(?:_|$)|^arma_de_fogo(?:_|$)|^firearm$/.test(group) || type === 'weapon' && LARGE_CALIBER_AMMUNITION.includes(ammo)
- const melee = /^corpo_a_corpo(?:_|$)|^melee$/.test(group)
- const category = item?.mecanicas?.categoria_por_circulo?.[row.data.state?.choice_circulo] ?? item?.categoria ?? mechanics.category
- const baseCategory = CATEGORY_LABELS.indexOf(String(category ?? '').toUpperCase())
- const rawSlots = item?.espacos ?? mechanics.slots
- return { item, type, armor, ammo, firearm, melee, hasBaseSlots: Number.isFinite(rawSlots) && rawSlots >= 0,
-  automatic: item?.tags?.includes('automatica') || properties.automatic === true,
-  throwable: item?.tags?.includes('arremessavel') || properties.throwable === true,
-  baseSkill: row.data.state?.choice_pericia ?? properties.skill,
-  baseCategory: baseCategory < 0 ? null : baseCategory, baseLabel: category, baseSlots: Number.isFinite(rawSlots) && rawSlots >= 0 ? rawSlots : item?.id === 'mochila_militar' ? 0 : 1 }
+  const item = officialItemData(row),
+    snapshot = row.data.snapshot,
+    mechanics = snapshot.mechanics ?? {}
+  const properties = mechanics.properties ?? {}
+  const rawGroup = item?.subgrupo ?? properties.catalog_subgroup ?? properties.equipment_type ?? mechanics.type
+  const group = normalizeEquipmentName(rawGroup)
+  const armorId = item?.id ?? normalizeEquipmentName(properties.armor_type)
+  const armor = Object.hasOwn(armorTypes, armorId) ? armorTypes[armorId] : null
+  const type =
+    item?.tipo === 'item_amaldicoado_especial' || snapshot.origin?.source === 'Itens Amaldiçoados'
+      ? null
+      : snapshot.type === 'weapon'
+        ? 'weapon'
+        : armor
+          ? 'armor'
+          : item?.tipo === 'municao' || ['municao', 'ammunition'].includes(group)
+            ? 'ammunition'
+            : ['utensilio', 'vestimenta'].includes(item?.id) ||
+                item?.subgrupo === 'acessorios' ||
+                ['acessorio', 'acessorios', 'accessory'].includes(group)
+              ? 'accessory'
+              : null
+  const ammo =
+    item?.municao_id ?? (type === 'ammunition' ? (item?.id ?? properties.ammunition_type) : properties.ammunition_type)
+  const firearm =
+    /^fogo(?:_|$)|^arma_de_fogo(?:_|$)|^firearm$/.test(group) ||
+    (type === 'weapon' && LARGE_CALIBER_AMMUNITION.includes(ammo))
+  const melee = /^corpo_a_corpo(?:_|$)|^melee$/.test(group)
+  const category =
+    item?.mecanicas?.categoria_por_circulo?.[row.data.state?.choice_circulo] ?? item?.categoria ?? mechanics.category
+  const baseCategory = CATEGORY_LABELS.indexOf(String(category ?? '').toUpperCase())
+  const rawSlots = item?.espacos ?? mechanics.slots
+  return {
+    item,
+    type,
+    armor,
+    ammo,
+    firearm,
+    melee,
+    hasBaseSlots: Number.isFinite(rawSlots) && rawSlots >= 0,
+    automatic: item?.tags?.includes('automatica') || properties.automatic === true,
+    throwable: item?.tags?.includes('arremessavel') || properties.throwable === true,
+    baseSkill: row.data.state?.choice_pericia ?? properties.skill,
+    baseCategory: baseCategory < 0 ? null : baseCategory,
+    baseLabel: category,
+    baseSlots: Number.isFinite(rawSlots) && rawSlots >= 0 ? rawSlots : item?.id === 'mochila_militar' ? 0 : 1,
+  }
 }
 
 export function legacyEquipmentUpgrade(model, type, baseSkill) {
- const legacy = model?.origin?.id?.match(/^official-modification:([a-z_]+)$/)?.[1]
- if (!legacy) return null
- const id = 'modification-' + type + '-' + legacy.replaceAll('_', '-')
- if (!UPGRADE_BY_ID.has(id)) return null
- return id === ENHANCED && baseSkill ? { id, skill: baseSkill } : { id }
+  const legacy = model?.origin?.id?.match(/^official-modification:([a-z_]+)$/)?.[1]
+  if (!legacy) return null
+  const id = 'modification-' + type + '-' + legacy.replaceAll('_', '-')
+  if (!UPGRADE_BY_ID.has(id)) return null
+  return id === ENHANCED && baseSkill ? {id, skill: baseSkill} : {id}
 }
 
 export function equipmentConfiguration(row, base = equipmentBase(row)) {
- const raw = row.data.state?.[EQUIPMENT_STATE]
- if (typeof raw === 'string') {
-  try {
-   const parsed = JSON.parse(raw)
-   if (Array.isArray(parsed?.upgrades)) return parsed
-  } catch { /* invalid saved configuration */ }
-  return { upgrades: [] }
- }
- return { upgrades: (row.data.modifications ?? []).map(model => legacyEquipmentUpgrade(model, base.type, base.baseSkill)).filter(Boolean) }
+  const raw = row.data.state?.[EQUIPMENT_STATE]
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed?.upgrades)) return parsed
+    } catch {
+      /* invalid saved configuration */
+    }
+    return {upgrades: []}
+  }
+  return {
+    upgrades: (row.data.modifications ?? [])
+      .map(model => legacyEquipmentUpgrade(model, base.type, base.baseSkill))
+      .filter(Boolean),
+  }
 }
 
-export const accessorySkills = sheet => (sheet?.skills ?? []).filter(skill => !['luta', 'pontaria'].includes(normalizeEquipmentName(skill.id)) && !['luta', 'pontaria'].includes(normalizeEquipmentName(skill.name)))
+export const accessorySkills = sheet =>
+  (sheet?.skills ?? []).filter(
+    skill =>
+      !['luta', 'pontaria'].includes(normalizeEquipmentName(skill.id)) &&
+      !['luta', 'pontaria'].includes(normalizeEquipmentName(skill.name))
+  )
 export const findEquipmentSkill = (sheet, value) => {
- const key = normalizeEquipmentName(value)
- return key ? accessorySkills(sheet).find(skill => normalizeEquipmentName(skill.id) === key || normalizeEquipmentName(skill.name) === key)?.id : undefined
+  const key = normalizeEquipmentName(value)
+  return key
+    ? accessorySkills(sheet).find(
+        skill => normalizeEquipmentName(skill.id) === key || normalizeEquipmentName(skill.name) === key
+      )?.id
+    : undefined
 }
-const upgradesWithEffect = (entries, effectType) => entries.flatMap(({ entry, application }) =>
- entry.effects.filter(effect => effect.type === effectType).map(effect => ({ ...effect, entry, application })))
+const upgradesWithEffect = (entries, effectType) =>
+  entries.flatMap(({entry, application}) =>
+    entry.effects.filter(effect => effect.type === effectType).map(effect => ({...effect, entry, application}))
+  )
 
 export function equipmentProfile(row, sheet, rows = [], configuration) {
- const base = equipmentBase(row)
- const config = configuration ?? equipmentConfiguration(row, base)
- const entries = (config?.upgrades ?? []).flatMap(application => {
-  const entry = UPGRADE_BY_ID.get(application?.id)
-  return entry?.targetType === base.type ? [{ entry, application }] : []
- })
- const modifications = entries.filter(({ entry }) => entry.kind === 'modification')
- const curses = entries.filter(({ entry }) => entry.kind === 'curse')
- const categoryIncrease = modifications.length * EQUIPMENT_RULES.modificationCategoryIncrease
-  + (curses.length ? EQUIPMENT_RULES.curseCategoryIncrease.first + (curses.length - 1) * EQUIPMENT_RULES.curseCategoryIncrease.additional : 0)
- const reduction = base.type === 'weapon' ? favoriteCategoryReduction(sheet, rows, row.id) : 0
- const category = base.baseCategory === null ? null : Math.max(0, base.baseCategory + categoryIncrease - reduction)
- const slots = Math.max(0, base.baseSlots + upgradesWithEffect(entries, 'spaces_delta').reduce((sum, effect) => sum + effect.value, 0))
- const active = row.data.equipped === true && row.data.quantity > 0
- const validArmor = !base.armor || base.armor==='shield' || !rows.some(other=>{
-  if(other.id===row.id||!other.data?.equipped||other.data.quantity<=0)return false
-  return ['light','heavy'].includes(equipmentBase(other).armor)
- })
- const use = active && validArmor && (base.item?.id !== 'utensilio' && base.armor !== 'shield' || row.data.state?.in_hand === true)
- const effects = entries.flatMap(({ entry, application }) => entry.effects.map(effect => ({ ...effect, entry, application })))
- const availableEffects = effects.filter(effect => effect.entry.kind === 'modification' || use)
- const skills = []
- const baseSkill = findEquipmentSkill(sheet, base.baseSkill)
- const extraSkill = findEquipmentSkill(sheet, modifications.find(({ entry }) => entry.id === ADDITIONAL_FUNCTION)?.application.skill)
- for (const skill of new Set([baseSkill, extraSkill].filter(Boolean))) {
-  const enhanced = modifications.some(({ entry, application }) => entry.id === ENHANCED && (findEquipmentSkill(sheet, application.skill) ?? baseSkill) === skill)
-  skills.push({ skill, value: enhanced ? 5 : 2 })
- }
- return { ...base, active, use, held:row.data.state?.in_hand===true, config, entries, modifications, curses, category, categoryIncrease, slots, skills, effects, availableEffects,
-  storedRitual:storedEquipmentRitual(row), activeEffects:storedEquipmentEffects(row),
-  automatic: base.automatic || effects.some(effect => effect.type === 'set_automatic') }
+  const base = equipmentBase(row)
+  const config = configuration ?? equipmentConfiguration(row, base)
+  const entries = (config?.upgrades ?? []).flatMap(application => {
+    const entry = UPGRADE_BY_ID.get(application?.id)
+    return entry?.targetType === base.type ? [{entry, application}] : []
+  })
+  const modifications = entries.filter(({entry}) => entry.kind === 'modification')
+  const curses = entries.filter(({entry}) => entry.kind === 'curse')
+  const categoryIncrease =
+    modifications.length * EQUIPMENT_RULES.modificationCategoryIncrease +
+    (curses.length
+      ? EQUIPMENT_RULES.curseCategoryIncrease.first +
+        (curses.length - 1) * EQUIPMENT_RULES.curseCategoryIncrease.additional
+      : 0)
+  const reduction = base.type === 'weapon' ? favoriteCategoryReduction(sheet, rows, row.id) : 0
+  const category = base.baseCategory === null ? null : Math.max(0, base.baseCategory + categoryIncrease - reduction)
+  const slots = Math.max(
+    0,
+    base.baseSlots + upgradesWithEffect(entries, 'spaces_delta').reduce((sum, effect) => sum + effect.value, 0)
+  )
+  const active = row.data.equipped === true && row.data.quantity > 0
+  const validArmor =
+    !base.armor ||
+    base.armor === 'shield' ||
+    !rows.some(other => {
+      if (other.id === row.id || !other.data?.equipped || other.data.quantity <= 0) return false
+      return ['light', 'heavy'].includes(equipmentBase(other).armor)
+    })
+  const use =
+    active &&
+    validArmor &&
+    ((base.item?.id !== 'utensilio' && base.armor !== 'shield') || row.data.state?.in_hand === true)
+  const effects = entries.flatMap(({entry, application}) =>
+    entry.effects.map(effect => ({...effect, entry, application}))
+  )
+  const availableEffects = effects.filter(effect => effect.entry.kind === 'modification' || use)
+  const skills = []
+  const baseSkill = findEquipmentSkill(sheet, base.baseSkill)
+  const extraSkill = findEquipmentSkill(
+    sheet,
+    modifications.find(({entry}) => entry.id === ADDITIONAL_FUNCTION)?.application.skill
+  )
+  for (const skill of new Set([baseSkill, extraSkill].filter(Boolean))) {
+    const enhanced = modifications.some(
+      ({entry, application}) =>
+        entry.id === ENHANCED && (findEquipmentSkill(sheet, application.skill) ?? baseSkill) === skill
+    )
+    skills.push({skill, value: enhanced ? 5 : 2})
+  }
+  return {
+    ...base,
+    active,
+    use,
+    held: row.data.state?.in_hand === true,
+    config,
+    entries,
+    modifications,
+    curses,
+    category,
+    categoryIncrease,
+    slots,
+    skills,
+    effects,
+    availableEffects,
+    storedRitual: storedEquipmentRitual(row),
+    activeEffects: storedEquipmentEffects(row),
+    automatic: base.automatic || effects.some(effect => effect.type === 'set_automatic'),
+  }
 }
 
 export function ammunitionChoices(row, sheet, rows, configuration) {
- const weapon = equipmentProfile(row, sheet, rows, configuration)
- const large = weapon.effects.some(effect => effect.type === 'ammunition_requirement')
- if (weapon.type !== 'weapon' || !weapon.ammo) return []
- return rows.filter(candidate => {
-  if (candidate.data.quantity <= 0) return false
-  const base = equipmentBase(candidate)
-  return base.type === 'ammunition' && base.ammo === weapon.ammo && Boolean(equipmentConfiguration(candidate, base).large) === large
- })
+  const weapon = equipmentProfile(row, sheet, rows, configuration)
+  const large = weapon.effects.some(effect => effect.type === 'ammunition_requirement')
+  if (weapon.type !== 'weapon' || !weapon.ammo) return []
+  return rows.filter(candidate => {
+    if (candidate.data.quantity <= 0) return false
+    const base = equipmentBase(candidate)
+    return (
+      base.type === 'ammunition' &&
+      base.ammo === weapon.ammo &&
+      Boolean(equipmentConfiguration(candidate, base).large) === large
+    )
+  })
 }
 
 function requirementMessage(entry, base, automatic) {
- if ((entry.requirements?.includes('firearm') || firearmMods.has(entry.id.slice('modification-weapon-'.length)) && entry.targetType === 'weapon') && !base.firearm) return 'Exige uma arma de fogo.'
- if (entry.requirements?.includes('automatic_weapon') && !automatic) return 'Exige uma arma automática ou Ferrolho Automático.'
- if (entry.requirements?.includes('short_or_long_bullets') && !heavyAmmo.has(base.ammo)) return 'Disponível para balas curtas ou longas.'
- if (entry.requirements?.includes('heavy_armor') && base.armor !== 'heavy') return 'Exige proteção pesada.'
- if (entry.requirements?.includes('light_armor') && base.armor !== 'light') return 'Exige proteção leve.'
- if (entry.requirements?.includes('melee_weapon') && !base.melee) return 'Exige uma arma corpo a corpo.'
- if (entry.id === 'modification-weapon-calibre-grosso' && !LARGE_CALIBER_AMMUNITION.includes(base.ammo)) return 'Exige uma arma que use munição compatível com calibre grosso.'
- return ''
+  if (
+    (entry.requirements?.includes('firearm') ||
+      (firearmMods.has(entry.id.slice('modification-weapon-'.length)) && entry.targetType === 'weapon')) &&
+    !base.firearm
+  )
+    return 'Exige uma arma de fogo.'
+  if (entry.requirements?.includes('automatic_weapon') && !automatic)
+    return 'Exige uma arma automática ou Ferrolho Automático.'
+  if (entry.requirements?.includes('short_or_long_bullets') && !heavyAmmo.has(base.ammo))
+    return 'Disponível para balas curtas ou longas.'
+  if (entry.requirements?.includes('heavy_armor') && base.armor !== 'heavy') return 'Exige proteção pesada.'
+  if (entry.requirements?.includes('light_armor') && base.armor !== 'light') return 'Exige proteção leve.'
+  if (entry.requirements?.includes('melee_weapon') && !base.melee) return 'Exige uma arma corpo a corpo.'
+  if (entry.id === 'modification-weapon-calibre-grosso' && !LARGE_CALIBER_AMMUNITION.includes(base.ammo))
+    return 'Exige uma arma que use munição compatível com calibre grosso.'
+  return ''
 }
 
 export function equipmentUpgradeError(entry, configuration, profile) {
- if (entry.targetType !== profile.type) return 'Incompatível com este equipamento.'
- const automatic = profile.automatic || configuration.upgrades.some(applied => applied.id === 'modification-weapon-ferrolho-automatico')
- const required = requirementMessage(entry, profile, automatic)
- if (required) return required
- if (configuration.upgrades.some(applied => entry.incompatibleWith?.includes(applied.id))) return 'Incompatível com uma melhoria aplicada.'
- if (entry.element && entry.element !== 'variable' && profile.curses.some(({entry:other,application})=>{
-  const element=curseElement(other,application)
-  return oppressor[element]===entry.element||oppressor[entry.element]===element
- }))return 'Elemento opressor de uma maldição aplicada.'
- return ''
+  if (entry.targetType !== profile.type) return 'Incompatível com este equipamento.'
+  const automatic =
+    profile.automatic ||
+    configuration.upgrades.some(applied => applied.id === 'modification-weapon-ferrolho-automatico')
+  const required = requirementMessage(entry, profile, automatic)
+  if (required) return required
+  if (configuration.upgrades.some(applied => entry.incompatibleWith?.includes(applied.id)))
+    return 'Incompatível com uma melhoria aplicada.'
+  if (
+    entry.element &&
+    entry.element !== 'variable' &&
+    profile.curses.some(({entry: other, application}) => {
+      const element = curseElement(other, application)
+      return oppressor[element] === entry.element || oppressor[entry.element] === element
+    })
+  )
+    return 'Elemento opressor de uma maldição aplicada.'
+  return ''
 }
 
-export function validateEquipmentConfiguration(row, configuration, { sheet, rows, master = false, ritualIds = new Set(), preview = false }) {
- if (!configuration || Object.keys(configuration).some(key => !['upgrades', 'ammo', 'large'].includes(key))
-  || !Array.isArray(configuration.upgrades) || configuration.upgrades.length > 40) throw Error('Configuração inválida.')
- const base = equipmentBase(row)
- if (!base.type || row.data.quantity < 1) throw Error('O item não está disponível para personalização.')
- const old = equipmentConfiguration(row, base)
- const next = { upgrades: [] }
- const skills = new Set(accessorySkills(sheet).map(skill => skill.id))
- const baseSkill = findEquipmentSkill(sheet, base.baseSkill)
- const additional = configuration.upgrades.find(application => application?.id === ADDITIONAL_FUNCTION)?.skill
- const automatic = base.automatic || configuration.upgrades.some(application => application?.id === 'modification-weapon-ferrolho-automatico')
- const seen = new Set(), elements = new Set()
- for (const application of configuration.upgrades) {
-  const entry = UPGRADE_BY_ID.get(application?.id)
-  if (!entry || entry.targetType !== base.type) throw Error('Melhoria incompatível com este item.')
-  const required = requirementMessage(entry, base, automatic)
-  if (required) throw Error(required)
-  if (configuration.upgrades.some(other => entry.incompatibleWith?.includes(other?.id))) throw Error(entry.name + ' é incompatível com outra melhoria aplicada.')
-  const valid = { id: entry.id }
-  if (entry.targetType === 'accessory' && entry.kind === 'modification' && skillMods.has(entry.id.slice(prefix.length))) {
-   if (!skills.has(application.skill)) throw Error('Selecione uma perícia válida para ' + entry.name + '.')
-   if (entry.id === ENHANCED && application.skill !== baseSkill && application.skill !== additional) throw Error('Aprimorado exige uma das perícias do acessório.')
-   if (entry.id === ADDITIONAL_FUNCTION && (application.skill === baseSkill || !master && !old.upgrades?.some(oldEntry => oldEntry.id === entry.id && oldEntry.skill === application.skill))) {
-    throw Error(application.skill === baseSkill ? 'A função adicional exige outra perícia.' : 'A Função Adicional precisa ser configurada pelo mestre.')
-   }
-   valid.skill = application.skill
+export function validateEquipmentConfiguration(
+  row,
+  configuration,
+  {sheet, rows, master = false, ritualIds = new Set(), preview = false}
+) {
+  if (
+    !configuration ||
+    Object.keys(configuration).some(key => !['upgrades', 'ammo', 'large'].includes(key)) ||
+    !Array.isArray(configuration.upgrades) ||
+    configuration.upgrades.length > 40
+  )
+    throw Error('Configuração inválida.')
+  const base = equipmentBase(row)
+  if (!base.type || row.data.quantity < 1) throw Error('O item não está disponível para personalização.')
+  const old = equipmentConfiguration(row, base)
+  const next = {upgrades: []}
+  const skills = new Set(accessorySkills(sheet).map(skill => skill.id))
+  const baseSkill = findEquipmentSkill(sheet, base.baseSkill)
+  const additional = configuration.upgrades.find(application => application?.id === ADDITIONAL_FUNCTION)?.skill
+  const automatic =
+    base.automatic ||
+    configuration.upgrades.some(application => application?.id === 'modification-weapon-ferrolho-automatico')
+  const seen = new Set(),
+    elements = new Set()
+  for (const application of configuration.upgrades) {
+    const entry = UPGRADE_BY_ID.get(application?.id)
+    if (!entry || entry.targetType !== base.type) throw Error('Melhoria incompatível com este item.')
+    const required = requirementMessage(entry, base, automatic)
+    if (required) throw Error(required)
+    if (configuration.upgrades.some(other => entry.incompatibleWith?.includes(other?.id)))
+      throw Error(entry.name + ' é incompatível com outra melhoria aplicada.')
+    const valid = {id: entry.id}
+    if (
+      entry.targetType === 'accessory' &&
+      entry.kind === 'modification' &&
+      skillMods.has(entry.id.slice(prefix.length))
+    ) {
+      if (!skills.has(application.skill)) throw Error('Selecione uma perícia válida para ' + entry.name + '.')
+      if (entry.id === ENHANCED && application.skill !== baseSkill && application.skill !== additional)
+        throw Error('Aprimorado exige uma das perícias do acessório.')
+      if (
+        entry.id === ADDITIONAL_FUNCTION &&
+        (application.skill === baseSkill ||
+          (!master &&
+            !old.upgrades?.some(oldEntry => oldEntry.id === entry.id && oldEntry.skill === application.skill)))
+      ) {
+        throw Error(
+          application.skill === baseSkill
+            ? 'A função adicional exige outra perícia.'
+            : 'A Função Adicional precisa ser configurada pelo mestre.'
+        )
+      }
+      valid.skill = application.skill
+    }
+    if (entry.parameters?.targetElement) {
+      if (!entry.parameters.targetElement.includes(application.targetElement))
+        throw Error('Selecione o elemento alvo de Antielemento.')
+      valid.targetElement = application.targetElement
+    }
+    if (entry.element === 'variable') {
+      if (!PROTECTION_ELEMENTS.includes(application.element)) throw Error('Selecione um elemento paranormal válido.')
+      valid.element = application.element
+    }
+    if (entry.parameters?.ritual) {
+      if (
+        !ritualIds.has(application.ritual) &&
+        !(preview && typeof application.ritual === 'string' && application.ritual)
+      )
+        throw Error('Selecione um ritual oficial de 1º círculo.')
+      valid.ritual = application.ritual
+    }
+    if (entry.effects.some(effect => effect.activation === 'one_day_of_use_manual') && application.day === true)
+      valid.day = true
+    if (Object.keys(application).some(key => !Object.hasOwn(valid, key)))
+      throw Error('Parâmetros incompatíveis com ' + entry.name + '.')
+    const identity = upgradeIdentity(valid)
+    if (seen.has(identity)) throw Error('Melhoria repetida para a mesma função.')
+    seen.add(identity)
+    const element = curseElement(entry, valid)
+    if (element && [...elements].some(other => oppressor[other] === element || oppressor[element] === other))
+      throw Error('Maldições de elementos opressores não podem coexistir no mesmo item.')
+    if (element) elements.add(element)
+    next.upgrades.push(valid)
   }
-  if (entry.parameters?.targetElement) {
-   if (!entry.parameters.targetElement.includes(application.targetElement)) throw Error('Selecione o elemento alvo de Antielemento.')
-   valid.targetElement = application.targetElement
+  if (configuration.large === true) {
+    if (base.type !== 'ammunition' || !LARGE_CALIBER_AMMUNITION.includes(base.ammo))
+      throw Error('Pacote incompatível com calibre grosso.')
+    next.large = true
+  } else if (configuration.large !== undefined) throw Error('Calibre inválido.')
+  if (configuration.ammo !== undefined) {
+    if (!ammunitionChoices(row, sheet, rows, next).some(ammo => ammo.id === configuration.ammo))
+      throw Error('A munição selecionada não é compatível com a arma.')
+    next.ammo = configuration.ammo
   }
-  if (entry.element === 'variable') {
-   if (!PROTECTION_ELEMENTS.includes(application.element)) throw Error('Selecione um elemento paranormal válido.')
-   valid.element = application.element
+  const before = equipmentProfile(row, sheet, rows, old)
+  const after = equipmentProfile(row, sheet, rows, next)
+  const newCurse = after.curses.some(({entry}) => !before.curses.some(oldEntry => oldEntry.entry.id === entry.id))
+  const additions = after.entries.some(
+    ({application}) =>
+      !before.entries.some(oldEntry => upgradeIdentity(oldEntry.application) === upgradeIdentity(application))
+  )
+  if (!master && additions) {
+    const rank = normalizeEquipmentName(sheet.identity?.rank)
+    const limits = Object.hasOwn(rankLimits, rank) ? rankLimits[rank] : null
+    if (
+      newCurse &&
+      !EQUIPMENT_RULES.cursedItemUsage.eligibleRanks.some(value => normalizeEquipmentName(value) === rank)
+    )
+      throw Error('A patente não permite requisitar maldições. Consulte o mestre.')
+    if (after.category === null || after.category > 4 || !limits)
+      throw Error('Categoria ou patente fora dos limites de requisição. Consulte o mestre.')
+    if (after.category > 0) {
+      const count = rows
+        .filter(other => other.id !== row.id && other.data.quantity > 0)
+        .filter(other => equipmentProfile(other, sheet, rows).category === after.category)
+        .reduce((sum, other) => sum + other.data.quantity, row.data.quantity)
+      if (count > limits[after.category - 1])
+        throw Error('A requisição excede o limite de categoria ' + categoryLabel(after.category) + ' da patente.')
+    }
   }
-  if (entry.parameters?.ritual) {
-   if (!ritualIds.has(application.ritual) && !(preview && typeof application.ritual === 'string' && application.ritual)) throw Error('Selecione um ritual oficial de 1º círculo.')
-   valid.ritual = application.ritual
-  }
-  if (entry.effects.some(effect => effect.activation === 'one_day_of_use_manual') && application.day === true) valid.day = true
-  if (Object.keys(application).some(key => !Object.hasOwn(valid, key))) throw Error('Parâmetros incompatíveis com ' + entry.name + '.')
-  const identity = upgradeIdentity(valid)
-  if (seen.has(identity)) throw Error('Melhoria repetida para a mesma função.')
-  seen.add(identity)
-  const element = curseElement(entry, valid)
-  if (element && [...elements].some(other => oppressor[other] === element || oppressor[element] === other)) throw Error('Maldições de elementos opressores não podem coexistir no mesmo item.')
-  if (element) elements.add(element)
-  next.upgrades.push(valid)
- }
- if (configuration.large === true) {
-  if (base.type !== 'ammunition' || !LARGE_CALIBER_AMMUNITION.includes(base.ammo)) throw Error('Pacote incompatível com calibre grosso.')
-  next.large = true
- } else if (configuration.large !== undefined) throw Error('Calibre inválido.')
- if (configuration.ammo !== undefined) {
-  if (!ammunitionChoices(row, sheet, rows, next).some(ammo => ammo.id === configuration.ammo)) throw Error('A munição selecionada não é compatível com a arma.')
-  next.ammo = configuration.ammo
- }
- const before = equipmentProfile(row, sheet, rows, old)
- const after = equipmentProfile(row, sheet, rows, next)
- const newCurse = after.curses.some(({ entry }) => !before.curses.some(oldEntry => oldEntry.entry.id === entry.id))
- const additions = after.entries.some(({application})=>!before.entries.some(oldEntry=>upgradeIdentity(oldEntry.application)===upgradeIdentity(application)))
- if (!master && additions) {
-  const rank = normalizeEquipmentName(sheet.identity?.rank)
-  const limits = Object.hasOwn(rankLimits,rank)?rankLimits[rank]:null
-  if (newCurse && !EQUIPMENT_RULES.cursedItemUsage.eligibleRanks.some(value => normalizeEquipmentName(value) === rank)) throw Error('A patente não permite requisitar maldições. Consulte o mestre.')
-  if (after.category === null || after.category > 4 || !limits) throw Error('Categoria ou patente fora dos limites de requisição. Consulte o mestre.')
-  if (after.category > 0) {
-   const count = rows.filter(other => other.id !== row.id && other.data.quantity > 0)
-    .filter(other => equipmentProfile(other, sheet, rows).category === after.category)
-    .reduce((sum, other) => sum + other.data.quantity, row.data.quantity)
-   if (count > limits[after.category - 1]) throw Error('A requisição excede o limite de categoria ' + categoryLabel(after.category) + ' da patente.')
-  }
- }
- if (JSON.stringify(next).length > 2000) throw Error('Configuração excede o limite do inventário.')
- return next
+  if (JSON.stringify(next).length > 2000) throw Error('Configuração excede o limite do inventário.')
+  return next
 }

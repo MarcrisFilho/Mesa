@@ -47,7 +47,7 @@ npx --yes supabase@3.4.0 db push --remote=$env:MESA_SUPABASE_REF --dry-run --ski
 
 É viável automatizar a comparação das versões no terminal ou num job manual, usando o JSON da CLI e uma lista explícita no plano de cada release. A verificação deve falhar se o projeto, as versões, a ordem ou a leitura forem inesperados. Ela deve usar acesso de leitura, executar apenas sob demanda e encerrar antes de qualquer escrita. Pode ser integrada à infraestrutura existente, sem sondagem contínua e sem serviço pago. A aprovação humana continua necessária para divergências e reparações históricas.
 
-O [relatório de reconciliação](RELATORIO_RECONCILIACAO_MIGRACOES.md) documenta o bloqueio atual. As referências de etapas antigas abaixo descrevem o que mudou e as dependências, sob as regras de publicação acima. [Guia de migrações do Supabase](https://supabase.com/docs/guides/deployment/database-migrations) · [Referência da CLI](https://supabase.com/docs/reference/cli/supabase-migration-list)
+O [relatório de reconciliação](docs/arquivo/RELATORIO_RECONCILIACAO_MIGRACOES.md) documenta o bloqueio atual. As referências de etapas antigas abaixo descrevem o que mudou e as dependências, sob as regras de publicação acima. [Guia de migrações do Supabase](https://supabase.com/docs/guides/deployment/database-migrations) · [Referência da CLI](https://supabase.com/docs/reference/cli/supabase-migration-list)
 
 ## Escopo e documentação
 

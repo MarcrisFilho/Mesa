@@ -10,7 +10,7 @@ from PIL import Image, ImageOps
 ROOT = Path(__file__).resolve().parents[1]
 CASES = [
     ("cover", ROOT / "public/assets/backgrounds/ordem-paranormal-mural.webp", (1600, 900), (460, 259)),
-    ("token", ROOT / "public/assets/branding/mesa-logo.png", (512, 512), (320, 320)),
+    ("token", ROOT / "scripts/fixtures/sample-token.png", (512, 512), (320, 320)),
 ]
 
 

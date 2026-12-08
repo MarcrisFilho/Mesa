@@ -1,20 +1,57 @@
-import { readFile, writeFile } from 'node:fs/promises'
+import {readFile, writeFile} from 'node:fs/promises'
 
 // Generates a self-contained SQL seed from the supplied text data. No network access.
 const root = new URL('../', import.meta.url)
 const source = new URL('MESA_habilidades_catalogo/', root)
 const read = async name => JSON.parse(await readFile(new URL(name, source), 'utf8'))
-const [combatente, especialista, ocultista, paranormal, milestones, manifest] = await Promise.all([
- 'combatente.json', 'especialista.json', 'ocultista.json', 'poderes_paranormais.json', 'marcos_nex.json', 'manifest.json',
-].map(read))
+const [combatente, especialista, ocultista, paranormal, milestones, manifest] = await Promise.all(
+  [
+    'combatente.json',
+    'especialista.json',
+    'ocultista.json',
+    'poderes_paranormais.json',
+    'marcos_nex.json',
+    'manifest.json',
+  ].map(read)
+)
 const abilities = [
- ...[combatente, especialista, ocultista].flatMap(file => file.habilidades.map(data => ({ id: data.id, family: data.classe, group: data.grupo, track: data.trilha ?? null, element: null, nex: data.nex ?? null, name: data.nome, data }))),
- ...paranormal.poderes.map(data => ({ id: data.id, family: 'paranormal', group: 'poder_paranormal', track: null, element: data.elemento, nex: null, name: data.nome, data })),
+  ...[combatente, especialista, ocultista].flatMap(file =>
+    file.habilidades.map(data => ({
+      id: data.id,
+      family: data.classe,
+      group: data.grupo,
+      track: data.trilha ?? null,
+      element: null,
+      nex: data.nex ?? null,
+      name: data.nome,
+      data,
+    }))
+  ),
+  ...paranormal.poderes.map(data => ({
+    id: data.id,
+    family: 'paranormal',
+    group: 'poder_paranormal',
+    track: null,
+    element: data.elemento,
+    nex: null,
+    name: data.nome,
+    data,
+  })),
 ]
-const stages = Object.entries(milestones).flatMap(([classId, rows]) => rows.map(row => ({ classId, ...row })))
-if (abilities.length !== manifest.quantidade_total || new Set(abilities.map(row => row.id)).size !== abilities.length || stages.length !== 60) throw new Error('Contagem ou IDs do catálogo inconsistentes.')
-const q = value => value == null ? 'null' : `'${String(value).replaceAll("'", "''")}'`
-const abilityRows = abilities.map(row => `(${q(row.id)},${q(row.family)},${q(row.group)},${q(row.track)},${q(row.element)},${row.nex ?? 'null'},${q(row.name)},${q(JSON.stringify(row.data))}::jsonb)`).join(',\n')
+const stages = Object.entries(milestones).flatMap(([classId, rows]) => rows.map(row => ({classId, ...row})))
+if (
+  abilities.length !== manifest.quantidade_total ||
+  new Set(abilities.map(row => row.id)).size !== abilities.length ||
+  stages.length !== 60
+)
+  throw new Error('Contagem ou IDs do catálogo inconsistentes.')
+const q = value => (value == null ? 'null' : `'${String(value).replaceAll("'", "''")}'`)
+const abilityRows = abilities
+  .map(
+    row =>
+      `(${q(row.id)},${q(row.family)},${q(row.group)},${q(row.track)},${q(row.element)},${row.nex ?? 'null'},${q(row.name)},${q(JSON.stringify(row.data))}::jsonb)`
+  )
+  .join(',\n')
 const stageRows = stages.map(row => `(${q(row.classId)},${row.nex},${q(row.marco)})`).join(',\n')
 const sql = `-- Catálogo oficial gerado dos JSONs fornecidos; origens usam public.official_origins.
 -- Não modifica fichas, conteúdo personalizado nem eventos de progressão antigos.

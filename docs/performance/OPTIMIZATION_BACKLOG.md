@@ -34,7 +34,7 @@ Segurança, correção mecânica, revisão concorrente e qualidade visual são c
 | 3 e 5 | Projeção de conta com cinco campos e compartilhamento concorrente da verificação da mesma sessão. Leitura pós-troca de senha continua obrigatória |
 | 4, 6, 8, 9 e 10 | Aguardam as próximas fases |
 
-O [comparativo](../../RELATORIO_CONSUMO_MESA_V3.md#fase-1--correção-de-desperdícios-comprovados) registra a bancada, os riscos, o ponto de rollback e a migração pendente.
+O [comparativo](../arquivo/RELATORIO_CONSUMO_MESA_V3.md#fase-1--correção-de-desperdícios-comprovados) registra a bancada, os riscos, o ponto de rollback e a migração pendente.
 
 ## Situação após a Fase 2
 
@@ -45,7 +45,7 @@ O [comparativo](../../RELATORIO_CONSUMO_MESA_V3.md#fase-1--correção-de-desperd
 | Miniaturas de tokens nos NPCs simples | Avaliação pontual de MESA-E21. Separar do lote inicial poupou bytes com poucos editores, mas elevou a transferência no cenário completo. Manter o lote até haver uma alternativa que conserve o custo de todos os fluxos |
 | 8, 9 e 10 | Realtime, consultas internas de iniciativa e rotinas de fundo seguem para fases próprias |
 
-A [comparação da Fase 2](../../RELATORIO_CONSUMO_MESA_V3.md#fase-2--consultas-cache-e-payloads) registra os treze cenários, os limites da bancada, a autorização e o ponto de restauração.
+A [comparação da Fase 2](../arquivo/RELATORIO_CONSUMO_MESA_V3.md#fase-2--consultas-cache-e-payloads) registra os treze cenários, os limites da bancada, a autorização e o ponto de restauração.
 
 ## Situação após a Fase 3
 
@@ -57,7 +57,7 @@ A [comparação da Fase 2](../../RELATORIO_CONSUMO_MESA_V3.md#fase-2--consultas-
 | Broadcast e abas | Os escopos atuais têm consumidores e requisitos de acesso distintos. O replay não justificou remover canais, migrar para Broadcast privado ou compartilhar validações entre abas |
 | 9 | Otimização interna do início de combate e demais operações Edge segue para a Fase 4 |
 
-A [comparação da Fase 3](../../RELATORIO_CONSUMO_MESA_V3.md#fase-3--realtime-revalidações-e-atividades-em-repouso) reúne os resultados antes e depois, os controles de fan-out e repouso, as limitações e a tag de rollback.
+A [comparação da Fase 3](../arquivo/RELATORIO_CONSUMO_MESA_V3.md#fase-3--realtime-revalidações-e-atividades-em-repouso) reúne os resultados antes e depois, os controles de fan-out e repouso, as limitações e a tag de rollback.
 
 ## Situação após a Fase 4
 
@@ -71,7 +71,7 @@ A [comparação da Fase 3](../../RELATORIO_CONSUMO_MESA_V3.md#fase-3--realtime-r
 | Índices | Os planos de inventário usam os dois índices de chave de ficha existentes. A amostra local não justifica novo índice |
 | Publicação | Fase 1 antes da migração da Fase 4. Publicação posterior apenas de `game-action`. Compensação de SQL validada localmente, com rollback da Edge primeiro |
 
-A [comparação da Fase 4](../../RELATORIO_CONSUMO_MESA_V3.md#fase-4--edge-functions-e-postgresql) encerra as correções prioritárias do V3. A linha hospedada, a experiência de sessão e o cache persistente ficam para homologação autorizada.
+A [comparação da Fase 4](../arquivo/RELATORIO_CONSUMO_MESA_V3.md#fase-4--edge-functions-e-postgresql) encerra as correções prioritárias do V3. A linha hospedada, a experiência de sessão e o cache persistente ficam para homologação autorizada.
 
 ## Pendências verificadas na Fase 5
 
@@ -86,7 +86,7 @@ A [comparação da Fase 4](../../RELATORIO_CONSUMO_MESA_V3.md#fase-4--edge-funct
 | Conforme nova evidência | Repouso | 1.440 GETs de conta em quatro horas virtuais em seis abas preservam revogação. Avaliar alternativa só com equivalência comprovada, inclusive em volta de foco e reconexão |
 | Conforme janela de medição | Egress e cobertura | Medir os caminhos ainda indisponíveis quando identificados e observar painel Supabase/Vercel após janela controlada. Latência hospedada, passagem de turno, custos de rituais e transferência integral continuam sem atribuição de custo |
 
-[Consolidação e evidências](../../RELATORIO_FINAL_MESA_LOW_EGRESS.md) · [Matriz](ACTION_NETWORK_COSTS.csv)
+[Consolidação e evidências](../arquivo/RELATORIO_FINAL_MESA_LOW_EGRESS.md) · [Matriz](ACTION_NETWORK_COSTS.csv)
 
 ## Retenção de ataques combinados
 
@@ -97,4 +97,4 @@ A [comparação da Fase 4](../../RELATORIO_CONSUMO_MESA_V3.md#fase-4--edge-funct
 - **Correção preparada e risco de expiração.** A proposta altera só o ramo provado de ataques combinados com tombstone correspondente. Ela foi testada localmente e continuou fora de produção. Se ativada na forma atual, a próxima rolagem no mesmo escopo pode expirar resultados existentes. A futura migração independente precisa acrescentar e testar a proteção explícita do conjunto preservado antes da autorização de execução.
 - **Limite do rollback.** A compensação restaura a definição anterior da função de retenção. Recuperar resultados já expirados exigiria um plano de dados com cópia verificável e checagem de referências e idempotência. A aprovação do histórico por baseline não autoriza a ativação do SQL nem a expiração dos 91 resultados.
 
-O SQL corretivo, a compensação e o teste da proposta permanecem como rascunhos locais da manutenção de retenção. [Evidência e baseline registrada](../../RELATORIO_RECONCILIACAO_MIGRACOES.md#conclusão-do-histórico-e-do-backend)
+O SQL corretivo, a compensação e o teste da proposta permanecem como rascunhos locais da manutenção de retenção. [Evidência e baseline registrada](../arquivo/RELATORIO_RECONCILIACAO_MIGRACOES.md#conclusão-do-histórico-e-do-backend)
