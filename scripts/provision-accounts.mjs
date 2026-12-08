@@ -52,8 +52,21 @@ async function main() {
     process.exitCode = 1
   }
 }
-main().catch(() => {
+const friendlyErrors = {
+  PASSWORD_INPUT:
+    'Senha recusada: as duas digitações precisam ser iguais e ter de 12 a 72 caracteres. A conta dessa senha não foi criada; rode o comando de novo e ele cria só as que faltam.',
+  TTY_REQUIRED: 'Rode o comando diretamente em um terminal interativo para digitar as senhas.',
+  CANCELLED: 'Operação cancelada. Contas já criadas continuam; a reexecução cria só as que faltam.',
+}
+main().catch(error => {
   // Nunca imprimir exceções do SDK: podem conter e-mails, tokens ou corpo de requisição.
+  // Só códigos internos conhecidos ganham mensagem específica.
+  const friendly = friendlyErrors[error?.message]
+  if (friendly) {
+    console.error(friendly)
+    process.exitCode = 1
+    return
+  }
   console.error(
     'Operação interrompida. Verifique configuração, flags, credenciais e identidades no Dashboard. Não exclua nem recrie usuários automaticamente. Nenhuma senha, e-mail ou chave foi impressa.'
   )
