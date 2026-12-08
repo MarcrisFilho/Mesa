@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import {execFileSync} from 'node:child_process'
 import {readFile} from 'node:fs/promises'
 import test from 'node:test'
 import {fixtureId as id} from '../scripts/lib/action-audit-fixture.mjs'
@@ -18,7 +17,8 @@ const saveEncounter='public.save_encounter_v2($1,$2,$3,$4,$5::jsonb)'
 const origin='https://preview.example.test'
 
 async function legacyHandler(){
-  const source=execFileSync('git',['show',`${commit}:${handlerPath}`],{cwd:root,encoding:'utf8'})
+  // Snapshot versionado do handler em e7de81a: funciona em clone raso e no CI.
+  const source=await readFile(new URL(`./fixtures/legacy/game-action-handler-${commit}.js`,import.meta.url),'utf8')
   const resolved=source.replace(/from '(\.\.?\/[^']+)'/g,(_match,path)=>`from '${new URL(path,handlerUrl)}'`)
   return (await import('data:text/javascript;base64,'+Buffer.from(resolved).toString('base64'))).createGameActionHandler
 }
