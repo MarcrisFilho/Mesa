@@ -73,11 +73,12 @@ function fixture({normalize = false, wrongLogin = false} = {}) {
     stats: () => ({creates, signouts, prompts}),
   }
 }
-test('Gmail preserva pontos e gera sete aliases + únicos', () => {
+test('Gmail preserva pontos e gera aliases + únicos para as nove contas', () => {
   assert.equal(gmailBase(' CONTA.Teste@GMAIL.COM '), base)
   assert.equal(plan[0].email, 'conta.teste+mesa-mestre-marcris@gmail.com')
   assert.equal(plan[4].email, 'conta.teste+mesa-jogador-joao@gmail.com')
-  assert.equal(new Set(plan.map(a => a.email)).size, 7)
+  assert.equal(new Set(plan.map(a => a.email)).size, 9)
+  assert.equal(plan[7].email, 'conta.teste+mesa-mestre-claude@gmail.com')
   assert.equal(plan[4].display_name, 'Jogador João')
 })
 test('Gmail inválido ou já marcado é recusado sem correção silenciosa', () => {
@@ -104,17 +105,35 @@ test('validação somente leitura não cria contas nem pede senhas', async () =>
   assert.equal(await runAccounts({...f, plan}), false)
   assert.deepEqual(f.stats(), {creates: 0, signouts: 0, prompts: 0})
 })
-test('provisionamento confere sete UUIDs, troca obrigatória e reexecução sem sobrescrita', async () => {
+test('provisionamento confere nove UUIDs, troca obrigatória e reexecução sem sobrescrita', async () => {
   const f = fixture()
   assert.equal(await runAccounts({...f, plan, apply: true, checkLogins: true}), true)
-  assert.equal(new Set(f.users.map(u => u.id)).size, 7)
+  assert.equal(new Set(f.users.map(u => u.id)).size, 9)
   assert.ok(f.managed.every(a => a.must_change_password === true))
   f.managed[0].must_change_password = false
   const before = structuredClone(f.managed)
   assert.equal(await runAccounts({...f, plan, apply: true, checkLogins: true}), true)
   assert.deepEqual(f.managed, before)
-  assert.equal(f.stats().creates, 7)
-  assert.equal(f.stats().signouts, 14)
+  assert.equal(f.stats().creates, 9)
+  assert.equal(f.stats().signouts, 18)
+})
+test('provisionamento acrescenta só as contas novas sem pedir senha das existentes', async () => {
+  const f = fixture()
+  const firstSeven = plan.slice(0, 7)
+  assert.equal(await runAccounts({...f, plan: firstSeven, apply: true}), true)
+  assert.deepEqual(f.stats(), {creates: 7, signouts: 7, prompts: 14})
+  const before = structuredClone(f.managed)
+  assert.equal(await runAccounts({...f, plan, apply: true}), true)
+  // Duas contas novas: duas senhas temporárias com confirmação e um login conferido cada.
+  assert.deepEqual(f.stats(), {creates: 9, signouts: 9, prompts: 18})
+  assert.deepEqual(f.managed.slice(0, 7), before)
+  assert.deepEqual(
+    f.managed.slice(7).map(a => [a.username, a.role, a.must_change_password]),
+    [
+      ['mestre.claude', 'master', true],
+      ['jogador.claude', 'player', true],
+    ]
+  )
 })
 test('normalização inesperada interrompe na primeira criação, sem vínculo errado', async () => {
   const f = fixture({normalize: true})
@@ -144,7 +163,7 @@ test('falha parcial Auth sem vínculo é recuperada sem redefinir conta ou senha
   f.users.push({id: 'prior-fixture', email: plan[0].email, app_metadata: {mesa_username: plan[0].username}})
   assert.equal(await runAccounts({...f, plan, apply: true, checkLogins: true}), true)
   assert.equal(f.managed[0].user_id, 'prior-fixture')
-  assert.equal(f.stats().creates, 6)
+  assert.equal(f.stats().creates, plan.length - 1)
 })
 test('chaves modernas e legadas são resolvidas sem confundir privilégios', () => {
   assert.deepEqual(

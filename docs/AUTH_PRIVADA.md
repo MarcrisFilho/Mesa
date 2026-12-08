@@ -1,5 +1,7 @@
 # Autenticação privada — implantação e validação
 
+> Atualização de 08/12/2026: foram acrescentadas duas contas para o Claude testar o site, `mestre.claude` (master) e `jogador.claude` (player), totalizando nove. Nenhuma migração ou Edge Function muda: o login consulta `managed_accounts` e o banco não limita a quantidade. Para criá-las, o proprietário executa `npm run accounts:provision` na própria máquina. O script cria só as contas ausentes, pede a senha temporária de cada nova conta e confere o login delas. As sete contas existentes não são alteradas e, desde esta data, o `--apply` não pede mais a senha atual delas (use `accounts:validate -- --check-logins` para isso). Onde este documento diz "sete contas", leia "contas oficiais".
+
 > Atualização da Etapa 02 (05/11/2026): o proprietário informou publicação e sete contas funcionando, com 001/002/003 aplicadas manualmente. A 003 removeu o trigger mesa_managed_creation e sua função require_managed_creation; as descrições abaixo desse trigger e do provisionamento pendente são históricas. Não reexecutar migrations nem provisionar novamente. Hook, signup desativado no serviço e managed_accounts continuam essenciais. A inspeção de catálogo/histórico e o próximo procedimento seguro estão em [FUNDACAO_ETAPA_02.md](FUNDACAO_ETAPA_02.md). Nenhum fluxo de Auth foi alterado nesta etapa.
 
 Data: 05/11/2026. Estado remoto informado pelo proprietário: 001 e 002 aplicadas, Custom Access Token Hook ativado, cadastro público desabilitado, CLI autenticada e projeto vinculado. Não é necessário repetir login/link nem executar migrations novamente. Edge Function ainda não publicada e sete contas ainda não provisionadas, segundo esse estado informado.
@@ -31,6 +33,8 @@ Limites persistentes/atômicos: 10 requisições por username em 15 minutos, mai
 | Jogador João | jogador.joao | player |
 | Jogador Scalabrine | jogador.scalabrine | player |
 | Jogador Matheus | jogador.matheus | player |
+| Mestre Claude | mestre.claude | master |
+| Jogador Claude | jogador.claude | player |
 
 São sete UUIDs Auth independentes. O normalizador aceita, por exemplo, `Jogador João` e `JOGADOR.JOAO` como `jogador.joao`. O banco só aceita o identificador ASCII em minúsculas, com UNIQUE, e mantém o nome exibido com acentuação. Contas mestre/jogador de uma mesma pessoa não compartilham fichas. Esta tabela é um plano, não comprovação de criação remota.
 

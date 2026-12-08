@@ -22,8 +22,9 @@ async function main() {
   if (apply && (!flags.has('--verify-aliases') || validate)) throw new Error('CONFIRM_ALIAS_VERIFICATION_REQUIRED')
   const {SUPABASE_URL: url, MESA_ADMIN_EMAIL: base} = process.env
   const keys = backendKeys(process.env)
-  const checkLogins = apply || flags.has('--check-logins')
-  if (!url || !keys.adminKey || (checkLogins && !keys.publicKey)) throw new Error('ENV_REQUIRED')
+  // No --apply só as contas criadas agora têm o login conferido; as existentes não pedem senha.
+  const checkLogins = flags.has('--check-logins')
+  if (!url || !keys.adminKey || ((apply || checkLogins) && !keys.publicKey)) throw new Error('ENV_REQUIRED')
   const plan = aliasPlan(base)
   const options = key => ({
     auth: {persistSession: false, autoRefreshToken: false, detectSessionInUrl: false},
@@ -32,7 +33,7 @@ async function main() {
   const admin = createClient(url, keys.adminKey, options(keys.adminKey))
   console.log(
     apply
-      ? 'Operação autorizada pelas flags: criar apenas contas oficiais ausentes, associar e verificar cada login. Não há exclusões.'
+      ? 'Operação autorizada pelas flags: criar apenas contas oficiais ausentes, associar e verificar o login de cada conta criada. Contas existentes não são alteradas nem pedem senha. Não há exclusões.'
       : checkLogins
         ? 'Verificação de contas existentes: gera e encerra somente sessões desta validação.'
         : 'Verificação administrativa somente leitura; não cria usuários nem sessões.'

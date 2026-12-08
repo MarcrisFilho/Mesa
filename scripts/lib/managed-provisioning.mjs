@@ -81,7 +81,10 @@ export async function runAccounts({admin, authClient, plan, apply = false, check
     const state = await snapshot(admin, plan)
     const verified = state.entries.find(e => e.account.username === account.username)
     if (verified?.user?.id !== user.id || verified.binding?.user_id !== user.id) throw new Error('IDENTITY_CONFLICT')
-    if (checkLogins) {
+    // Conta recém-criada sempre tem o login conferido com a senha temporária já digitada.
+    // Contas existentes só pedem a senha atual quando a verificação de logins for pedida.
+    const verifyLogin = checkLogins || password !== undefined
+    if (verifyLogin) {
       if (!binding.active) throw new Error('ACCOUNT_BLOCKED')
       password ??= await prompt(`Senha atual de ${account.display_name} para verificar login (entrada oculta): `)
       await checkPasswordLogin({authClient, account, user, password})
@@ -89,12 +92,14 @@ export async function runAccounts({admin, authClient, plan, apply = false, check
     }
     report(
       account,
-      checkLogins
+      verifyLogin
         ? 'identidade e login conferidos; senha e permissões preservadas'
-        : 'identidade conferida; login ainda não verificado'
+        : found && existing
+          ? 'já existente; identidade conferida, senha e permissões preservadas'
+          : 'identidade conferida; login ainda não verificado'
     )
   }
-  // Sucesso completo exige todas as sete identidades e vínculos distintos.
+  // Sucesso completo exige todas as identidades oficiais e vínculos distintos.
   const final = await snapshot(admin, plan)
   return final.entries.every(e => e.user && e.binding)
 }

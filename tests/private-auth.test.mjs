@@ -55,12 +55,15 @@ function fixture({active = true, missing = false, rate = true, authError = false
   })
   return {handler, calls: () => called, updates: () => updated, loginEmails}
 }
-test('sete contas independentes, nomes e papéis oficiais', () => {
-  assert.equal(officialAccounts.length, 7)
-  assert.equal(new Set(officialAccounts.map(a => a.username)).size, 7)
+test('nove contas independentes, nomes e papéis oficiais', () => {
+  assert.equal(officialAccounts.length, 9)
+  assert.equal(new Set(officialAccounts.map(a => a.username)).size, 9)
   assert.equal(officialAccounts.filter(a => a.role === 'admin').length, 1)
-  assert.equal(officialAccounts.filter(a => a.role === 'master').length, 1)
-  assert.equal(officialAccounts.filter(a => a.role === 'player').length, 5)
+  assert.equal(officialAccounts.filter(a => a.role === 'master').length, 2)
+  assert.equal(officialAccounts.filter(a => a.role === 'player').length, 6)
+  assert.equal(officialAccounts.find(a => a.username === 'mestre.claude').role, 'master')
+  assert.equal(officialAccounts.find(a => a.username === 'jogador.claude').role, 'player')
+  for (const a of officialAccounts) assert.match(a.username, /^[a-z][a-z0-9._-]{2,59}$/)
   assert.equal(officialAccounts.find(a => a.username === 'jogador.joao').display_name, 'Jogador João')
   assert.equal(normalizeUsername('  JOGADOR João  '), 'jogador.joao')
 })
