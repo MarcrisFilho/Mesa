@@ -37,7 +37,7 @@ export function createPrivateImagePersistence({indexedDB=browserDatabase(),subtl
   }).catch(()=>null)
   return connection
  }
- async function use(mode,work){
+ async function withDatabase(mode,work){
   const db=await open().catch(()=>null)
   if(!db)return null
   try{
@@ -67,9 +67,9 @@ export function createPrivateImagePersistence({indexedDB=browserDatabase(),subtl
  const validBlob=(blob,current)=>Boolean(blob instanceof Blob&&MIME.has(blob.type)&&
   blob.type===current.mime&&blob.size===current.bytes&&blob.size>0&&blob.size<=maxBytes)
 
- function begin(user){return use('readonly',({epochs})=>epoch(epochs,user))}
+ function begin(user){return withDatabase('readonly',({epochs})=>epoch(epochs,user))}
  async function get(key,user,generation,current,signal){
-  const result=await use('readwrite',async({records,blobs,epochs,markChanged})=>{
+  const result=await withDatabase('readwrite',async({records,blobs,epochs,markChanged})=>{
    if(signal?.aborted||await epoch(epochs,user)!==generation)return null
    const row=await request(records.get(key))
    if(row?.user!==user)return null
@@ -85,7 +85,7 @@ export function createPrivateImagePersistence({indexedDB=browserDatabase(),subtl
   if(!result||signal?.aborted)return null
   const matches=await digest(result.blob).then(value=>value===result.row.digest,()=>false)
   if(!matches){
-   await use('readwrite',async({records,blobs,markChanged})=>{
+   await withDatabase('readwrite',async({records,blobs,markChanged})=>{
     const currentRow=await request(records.get(key))
     if(currentRow?.digest===result.row.digest&&currentRow.version===result.row.version){remove(records,blobs,key);markChanged()}
    })
@@ -98,7 +98,7 @@ export function createPrivateImagePersistence({indexedDB=browserDatabase(),subtl
   if(!validBlob(blob,current)||signal?.aborted)return false
   const hash=await digest(blob).catch(()=>null)
   if(!hash||signal?.aborted)return false
-  return Boolean(await use('readwrite',async({records,blobs,epochs,markChanged})=>{
+  return Boolean(await withDatabase('readwrite',async({records,blobs,epochs,markChanged})=>{
    if(await epoch(epochs,identity.user)!==generation||signal?.aborted)return false
    // IndexedDB é compartilhado por todas as contas da origem. O mesmo teto
    // vale por dispositivo, mesmo se uma aba tiver sido fechada antes do logout.
@@ -129,7 +129,7 @@ export function createPrivateImagePersistence({indexedDB=browserDatabase(),subtl
 
  function purge(user,{context,campaign,id,expanded,otherRolesThan}={}){
   if(!user)return Promise.resolve(false)
-  return use('readwrite',async({records,blobs,epochs,markChanged})=>{
+  return withDatabase('readwrite',async({records,blobs,epochs,markChanged})=>{
    const next=await epoch(epochs,user)+1
    const rows=await account(records,user)
    const removed=rows.filter(row=>(!context||row.context===context)&&(!campaign||row.context===campaign||row.context.startsWith(campaign+':'))&&
@@ -144,7 +144,7 @@ export function createPrivateImagePersistence({indexedDB=browserDatabase(),subtl
  }
  async function stats(user){
   if(!user)return null
-  const rows=await use('readonly',({records})=>account(records,user))
+  const rows=await withDatabase('readonly',({records})=>account(records,user))
   if(!rows)return null
   const categories={}
   let bytes=0

@@ -1,0 +1,11 @@
+dist/
+node_modules/
+output/
+tmp/
+public/
+docs/
+*.md
+package-lock.json
+supabase/migrations/
+tests/fixtures/legacy/
+src/domain/rules/*.json

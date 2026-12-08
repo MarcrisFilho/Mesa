@@ -23,6 +23,7 @@ export async function checkPasswordLogin({authClient, account, user, password}) 
   } finally {
     // Revogar somente a sessão desta verificação, sem encerrar outras sessões do jogador.
     const {error}=await client.auth.signOut({scope:'local'})
+    // eslint-disable-next-line no-unsafe-finally -- falha na limpeza da sessão deve prevalecer
     if(error) throw new Error('VALIDATION_SESSION_CLEANUP_FAILED')
   }
 }
