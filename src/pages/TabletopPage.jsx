@@ -13,7 +13,8 @@ import {obsoleteSceneImages} from '../lib/private-image-policy'
 import {createSceneNoticeQueue,createSceneRequestGate,readActiveScene,requestSceneImageCleanup,saveTabletopRow,sceneImageWasReplaced,subscribeSceneChanges} from '../lib/tabletop-scene-sync'
 import {errorMessage} from '../lib/utils'
 import {mergeCampaignEntityRows,mergeTeamStatusRows,patchCampaignTeamVitals,patchOriginalLinkRows,patchTeamStatusRow} from '../lib/campaign-character-links'
-import {clampZoom,wheelCamera,zoomCameraAt} from '../lib/tabletop-camera'
+import {clampZoom} from '../lib/tabletop-camera'
+import {useTabletopCamera} from '../components/tabletop/useTabletopCamera'
 import {applyTokenChange,clampTokenSize,mergeTokenSnapshot,tabletopTokenAppearance,tabletopVariantFile,tokenTransform} from '../lib/tabletop-token-motion'
 import {mergeFog} from '../lib/tabletop-fog.js'
 import {cacheKey,cacheScope,currentQueryIdentity,dropCampaignAccess,fetchCached,guardedQuery,queryClient} from '../lib/query-cache'
@@ -69,7 +70,7 @@ export default function TabletopPage(){
  const [draft,setDraft]=useState(null),[newName,setNewName]=useState(''),[newMap,setNewMap]=useState(null),[newCover,setNewCover]=useState(null)
  const [freeTokenName,setFreeTokenName]=useState(''),[freeImageId,setFreeImageId]=useState(''),[freeBlob,setFreeBlob]=useState(null)
  const [availableImages,setAvailableImages]=useState([]),[chosenImage,setChosenImage]=useState(null),[tokenNameDraft,setTokenNameDraft]=useState('')
- const [mapAsset,setMapAsset]=useState(null),[mapPreview,setMapPreview]=useState(null),[tokenImages,setTokenImages]=useState({}),[tokenPreview,setTokenPreview]=useState(null),[sceneCovers,setSceneCovers]=useState({}),[camera,setCamera]=useState({zoom:1,x:0,y:0}),[viewportSize,setViewportSize]=useState({width:0,height:0})
+ const [mapAsset,setMapAsset]=useState(null),[mapPreview,setMapPreview]=useState(null),[tokenImages,setTokenImages]=useState({}),[tokenPreview,setTokenPreview]=useState(null),[sceneCovers,setSceneCovers]=useState({}),[viewportSize,setViewportSize]=useState({width:0,height:0})
  const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[panel,setPanel]=useState(params.get('aba')==='combate'?'combat':'character'),[sidebarOpen,setSidebarOpen]=useState(true),[modal,setModal]=useState('')
  const [masterOpen,setMasterOpen]=useState(params.get('aba')==='combate'),[masterTab,setMasterTab]=useState(params.get('aba')==='combate'?'combat':'characters')
  const [masterSelection,setMasterSelection]=useState(''),[masterDetail,setMasterDetail]=useState('general')
@@ -87,21 +88,15 @@ export default function TabletopPage(){
  entitiesRef.current=entities
  scenesRef.current=scenes
  campaignRef.current=campaign
- const world=useRef(null),viewport=useRef(null),sideContent=useRef(null),drag=useRef(null),pan=useRef(null),lock=useRef(false),generation=useRef(0),sceneGeneration=useRef(createSceneRequestGate()),activeCheck=useRef(createSceneRequestGate()),activeSceneRef=useRef(''),currentSceneRef=useRef(sceneId)
- const cameraRef=useRef(camera),wheelFrame=useRef(0),wheelNext=useRef(null)
+ const world=useRef(null),viewport=useRef(null),sideContent=useRef(null),drag=useRef(null),lock=useRef(false),generation=useRef(0),sceneGeneration=useRef(createSceneRequestGate()),activeCheck=useRef(createSceneRequestGate()),activeSceneRef=useRef(''),currentSceneRef=useRef(sceneId)
  const tokenCursor=useRef({sceneId:'',revision:null})
  const sceneSnapshot=useRef(null),deletedTokens=useRef(new Set()),refreshSceneRef=useRef(null)
  const renderHandlers=useRef(null)
  const clearMapPreview=useCallback(()=>setMapPreview(null),[])
  const clearTokenPreview=useCallback(()=>setTokenPreview(null),[])
  const clearSelection=useCallback(()=>setSelected(''),[])
- useEffect(()=>{cameraRef.current=camera},[camera])
+ const {camera,cameraRef,pan,setCamera,startPan,movePan,endPan,zoomBy}=useTabletopCamera({sceneId:scene?.id,panResetKey:sceneId,initialZoom:scene?.initial_zoom,loading,viewport,world,drag,onPanStart:clearSelection})
  useEffect(()=>{if(sidebarOpen&&sideContent.current)sideContent.current.scrollTop=0},[panel,selected,sidebarOpen])
- useEffect(()=>()=>{
-  const gesture=pan.current;pan.current=null
-  if(gesture?.frame)cancelAnimationFrame(gesture.frame)
-  if(gesture?.element.hasPointerCapture(gesture.pointer))gesture.element.releasePointerCapture(gesture.pointer)
- },[sceneId])
  useEffect(()=>{if(!error)return;const timer=setTimeout(()=>setError(''),4500);return()=>clearTimeout(timer)},[error])
  const sceneAssetIds=useRef([])
  currentSceneRef.current=sceneId
@@ -406,18 +401,6 @@ export default function TabletopPage(){
   }})
   return()=>{alive=false;sceneGeneration.current.invalidate();clearTimeout(fallback);clearTimeout(timer);void supabase.removeChannel(channel)}
  },[sceneId,user.id,refreshScene,recordTokenChange,master,refreshFog,scope])
- useEffect(()=>{setCamera({zoom:clampZoom(Number(scene?.initial_zoom??1)),x:0,y:0})},[scene?.id])
- useEffect(()=>{const element=viewport.current;if(!element||!scene?.id)return
-  const onWheel=event=>{event.preventDefault();if(drag.current||pan.current)return
-   const bounds=element.getBoundingClientRect(),next=wheelCamera(wheelNext.current??cameraRef.current,event,bounds)
-   wheelNext.current=next
-   if(!wheelFrame.current)wheelFrame.current=requestAnimationFrame(()=>{wheelFrame.current=0;const latest=wheelNext.current;wheelNext.current=null;if(!latest||drag.current||pan.current)return
-    if(world.current){world.current.style.transform=`translate(${latest.x}px,${latest.y}px) scale(${latest.zoom})`;world.current.style.setProperty('--tt-inverse-zoom',1/latest.zoom)}
-    cameraRef.current=latest;setCamera(latest)})
-  }
-  element.addEventListener('wheel',onWheel,{passive:false})
-  return()=>{element.removeEventListener('wheel',onWheel);if(wheelFrame.current)cancelAnimationFrame(wheelFrame.current);wheelFrame.current=0;wheelNext.current=null}
- },[scene?.id,loading])
  useEffect(()=>{if(!scene?.map_asset_id){setMapAsset(null);return}let alive=true
   setMapAsset(peekAssetById(user.id,scene.map_asset_id,{thumbnail:false})??null)
   void assetsById(supabase,user.id,[scene.map_asset_id],{thumbnail:false}).then(rows=>{if(alive)setMapAsset(rows[scene.map_asset_id])}).catch(cause=>{if(alive){setMapAsset(null);setError(errorMessage(cause))}})
@@ -622,29 +605,6 @@ export default function TabletopPage(){
    setSceneId(copy.id)
   },undefined,true)
   if(ok){setModal('');setDraft(null)}
- }
- function startPan(event){
-  if(event.button!==0||!event.isPrimary||event.target.closest('.tt-token,button')||pan.current||drag.current)return
-  clearSelection()
-  if(!world.current)return
-  event.preventDefault()
-  event.currentTarget.setPointerCapture(event.pointerId)
-  pan.current={element:event.currentTarget,pointer:event.pointerId,x:event.clientX,y:event.clientY,start:cameraRef.current,next:cameraRef.current,frame:0}
- }
- function movePan(event){const current=pan.current;if(current?.pointer!==event.pointerId)return
-  current.next={...current.start,x:current.start.x+event.clientX-current.x,y:current.start.y+event.clientY-current.y}
-  if(!current.frame)current.frame=requestAnimationFrame(()=>{current.frame=0;if(pan.current!==current||!world.current)return
-   const next=current.next;world.current.style.transform=`translate(${next.x}px,${next.y}px) scale(${next.zoom})`})
- }
- function endPan(event){const current=pan.current;if(current?.pointer!==event.pointerId)return
-  if(event.type==='pointerup')movePan(event)
-  if(current.frame)cancelAnimationFrame(current.frame)
-  pan.current=null
-  if(current.element.hasPointerCapture(current.pointer))current.element.releasePointerCapture(current.pointer)
-  cameraRef.current=current.next;setCamera(current.next)
- }
- function zoomBy(step){const bounds=viewport.current?.getBoundingClientRect();if(!bounds||drag.current||pan.current)return
-  setCamera(value=>zoomCameraAt(value,value.zoom+step,bounds.left+bounds.width/2,bounds.top+bounds.height/2,bounds))
  }
  const tokenItems=useMemo(()=>tokens.map(token=>{
   const {state}=tabletopTokenAppearance(token,visualTeam.get(token.campaign_character_id))

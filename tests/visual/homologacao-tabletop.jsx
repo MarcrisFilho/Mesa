@@ -1,6 +1,6 @@
 import React,{useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import 'bootstrap/dist/css/bootstrap.min.css'
+import '../../src/base.css'
 import '../../src/styles.css'
 import '../../src/theme.css'
 import {MemoryRouter,Route,Routes} from 'react-router-dom'
