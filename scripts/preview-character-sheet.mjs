@@ -15,8 +15,8 @@ await build({entryPoints:['tests/fixtures/character-preview.jsx'],bundle:true,ou
 await writeFile(join(dir,'index.html'),'<html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/preview.css"><div id="root"></div><script src="/preview.js"></script></html>')
 createServer(async(req,res)=>{
  const name=req.url.split('?')[0],file=['/preview.js','/preview.css'].includes(name)?name.slice(1):'index.html'
- if(['/assets/sheet/attributes-wheel.png','/assets/sheet/dossier-marks.svg'].includes(name)){
-  try{res.setHeader('Content-Type',name.endsWith('.png')?'image/png':'image/svg+xml');res.end(await readFile(join('public',name)))}catch{res.statusCode=404;res.end()}
+ if(['/assets/sheet/attributes-wheel.webp','/assets/sheet/dossier-marks.svg'].includes(name)){
+  try{res.setHeader('Content-Type',name.endsWith('.webp')?'image/webp':'image/svg+xml');res.end(await readFile(join('public',name)))}catch{res.statusCode=404;res.end()}
   return
  }
  try{res.setHeader('Content-Type',file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':'text/html');res.end(await readFile(join(dir,file)))}catch{res.statusCode=404;res.end()}

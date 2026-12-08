@@ -13,7 +13,7 @@ body{
  color:var(--mesa-text);
 }
 body:has(#root > :is(.shell:not(.shell-plain),.auth-page,.setup-screen,.invite-screen)){
- background-image:linear-gradient(var(--mesa-background-overlay),var(--mesa-background-overlay)),url('/assets/backgrounds/ordem-paranormal-mural.webp?v=2');
+ background-image:linear-gradient(var(--mesa-background-overlay),var(--mesa-background-overlay)),url('/assets/backgrounds/ordem-paranormal-mural.webp?v=3');
  background-position:center center,var(--mesa-background-position);
  background-size:cover,cover;
  background-repeat:no-repeat,no-repeat;

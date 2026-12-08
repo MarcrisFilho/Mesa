@@ -31,7 +31,7 @@ export function AttributePanel({sheet,change,instances=[],editable=true,onRoll,r
  const setAdjustment=(key,value)=>change(d=>moduleValue(d.sheet_data,'attribute_adjustments',{[key]:value??0}))
  return <section className="sheet-section attributes-panel"><h2>Atributos</h2><div className="attribute-wheel-shell">
   <div className="attribute-wheel" role="group" aria-label="Testes puros de atributos">
-   <img src="/assets/sheet/attributes-wheel.png" alt="" draggable="false"/>
+   <img src="/assets/sheet/attributes-wheel.webp" alt="" draggable="false"/>
    {attributes.map(({key,name,effective})=><button type="button" key={key} className={`attribute-wheel-value attribute-wheel-${key}`}
     title={`Rolar teste puro de ${name}`} aria-label={`Rolar teste puro de ${name} (${effective??'não definido'})`}
     aria-busy={rolling===key} disabled={!onRoll||effective==null} onClick={()=>onRoll(key,name)}>{effective??'—'}</button>)}
