@@ -10,7 +10,8 @@
     "test": "node --test tests/*.test.mjs",
     "accounts:plan": "node scripts/provision-accounts.mjs",
     "accounts:provision": "node --env-file-if-exists=.env.admin.local scripts/provision-accounts.mjs --apply --verify-aliases",
-    "accounts:validate": "node --env-file-if-exists=.env.admin.local scripts/provision-accounts.mjs --validate"
+    "accounts:validate": "node --env-file-if-exists=.env.admin.local scripts/provision-accounts.mjs --validate",
+    "preview:ficha": "node scripts/preview-character-sheet.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.60.0",

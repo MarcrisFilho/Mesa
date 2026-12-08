@@ -2,11 +2,13 @@
 import React,{useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {BrowserRouter} from 'react-router-dom'
+import {QueryClient,QueryClientProvider} from '@tanstack/react-query'
 import CharacterCreator from '../../src/components/character/CharacterCreator'
 import CharacterSheet from '../../src/components/character/CharacterSheet'
 import {Modal} from '../../src/components/UI.jsx'
 import {AuthContext} from '../../src/context/AuthContext'
 import {emptySheet,basicSkills} from '../../src/domain/character-sheet'
+import '../../src/base.css'
 import '../../src/styles.css'
 import '../../src/pages/tabletop.css'
 const sheet=emptySheet()
@@ -65,4 +67,5 @@ function Preview(){
  if(new URLSearchParams(location.search).has('modal'))return <BrowserRouter><div className="tt-page" style={{height:'100dvh',background:'#09090a',padding:24,color:'#eee8dc'}}><div style={{display:'flex',gap:12,alignItems:'center'}}><strong>MESA · TABLETOP LOCAL</strong><button type="button" onClick={()=>setMapZoom(value=>value+10)}>Zoom {mapZoom}%</button><button type="button" onClick={()=>setModalOpen(true)}>Abrir ficha</button></div><div style={{height:'75%',display:'grid',placeItems:'center',marginTop:24,background:'#1c1d20'}}>Mapa · {mapZoom}%</div>{modalOpen&&<Modal className="tt-sheet-modal" ariaLabel="Ficha do personagem" onClose={()=>setModalOpen(false)}><div className="tt-sheet-window"><div className="tt-sheet-window-bar"><span>FICHA DO PERSONAGEM</span><button type="button" onClick={()=>setModalOpen(false)} aria-label="Fechar ficha">×</button></div><div className="tt-sheet-window-body">{sheet}</div></div></Modal>}</div></BrowserRouter>
  return <BrowserRouter><div style={{padding:8,background:'#30353e',textAlign:'center',fontSize:12}}>PRÉVIA LOCAL · DADOS FICTÍCIOS · SEM SUPABASE OU GRAVAÇÕES REMOTAS</div><div className="shell"><aside className="sidebar"><strong>MESA</strong><p className="hint">Prévia da ficha</p></aside><div className="workspace"><main className="workspace-main">{creating?<CharacterCreator player="Jogador de teste local" onCancel={()=>setCreating(false)} onCreate={async draft=>{row={...row,...draft,revision:1};setCreating(false)}}/>:<CharacterSheet key={generation} row={structuredClone(row)} table="characters" client={client} editable={!new URLSearchParams(location.search).has('readonly')} backTo="/" onReload={()=>setGeneration(x=>x+1)} onDeleted={()=>{}}/>}</main></div></div></BrowserRouter>
 }
-createRoot(document.getElementById('root')).render(<AuthContext.Provider value={{user:{id:'fixture'},account:{active:true,must_change_password:false}}}><Preview/></AuthContext.Provider> )
+const queryClient=new QueryClient()
+createRoot(document.getElementById('root')).render(<QueryClientProvider client={queryClient}><AuthContext.Provider value={{user:{id:'fixture'},account:{active:true,must_change_password:false}}}><Preview/></AuthContext.Provider></QueryClientProvider>)
