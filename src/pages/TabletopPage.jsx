@@ -1191,7 +1191,7 @@ export default function TabletopPage() {
   const steps = useMemo(() => {
     const available = new Set(['rail-left', 'tool-select', 'tool-custom'])
     for (const key of toolbar) available.add('tool-' + key)
-    if (master) available.add('rail-right')
+    if (master) available.add('master-launch')
     return tourSteps(master, available)
   }, [master, toolbar])
   const hasScene = Boolean(scene)
@@ -2012,10 +2012,6 @@ export default function TabletopPage() {
     setMasterTab(key)
     setMasterOpen(true)
   }
-  const toggleMasterTab = key => {
-    if (masterOpen && masterTab === key) setMasterOpen(false)
-    else openMasterTab(key)
-  }
   function dropMap(files) {
     const file = imageFile(files)
     if (!file) {
@@ -2280,50 +2276,20 @@ export default function TabletopPage() {
         )}
       </nav>
     ) : null
+  // Cenas, personagens, combate e dados ficam só nas abas do Painel do Mestre (botão no topo).
+  // Aqui sobra apenas o que é ação do mapa.
   const rightRail = master ? (
-    <nav className="tt-rail tt-rail-right" aria-label="Ferramentas do mestre" data-tour="rail-right">
-      <RailButton
-        icon={MapIcon}
-        label="Cenas e pastas"
-        description="Escolhe, organiza em pastas e anota os mapas."
-        active={masterOpen && masterTab === 'scenes'}
-        onClick={() => toggleMasterTab('scenes')}
-      />
-      <RailButton
-        icon={UserRound}
-        label="Personagens e tokens"
-        description="Coloca personagens, NPCs e tokens livres na cena."
-        active={masterOpen && masterTab === 'characters'}
-        onClick={() => toggleMasterTab('characters')}
-      />
-      <RailButton
-        icon={Swords}
-        label="Combate"
-        description="Iniciativa, turnos e ataques da cena."
-        active={masterOpen && masterTab === 'combat'}
-        badge={encounterLive && <span className="tt-rail-dot" aria-hidden="true" />}
-        onClick={() => toggleMasterTab('combat')}
-      />
-      <RailButton
-        icon={Dices}
-        label="Dados"
-        description="Rolagens do mestre (sempre escondidas dos jogadores)."
-        active={masterOpen && masterTab === 'dice'}
-        onClick={() => toggleMasterTab('dice')}
-      />
-      {scene?.status === 'active' && (
-        <>
-          <span className="tt-rail-sep" aria-hidden="true" />
-          <RailButton
-            icon={LocateFixed}
-            label="Trazer todos para cá"
-            description="Leva a tela de todos os jogadores para o ponto que você está vendo."
-            how="Posicione o mapa e clique."
-            onClick={sendBringHere}
-          />
-        </>
-      )}
-    </nav>
+    scene?.status === 'active' ? (
+      <nav className="tt-rail tt-rail-right" aria-label="Ações do mestre no mapa">
+        <RailButton
+          icon={LocateFixed}
+          label="Trazer todos para cá"
+          description="Leva a tela de todos os jogadores para o ponto que você está vendo."
+          how="Posicione o mapa e clique."
+          onClick={sendBringHere}
+        />
+      </nav>
+    ) : null
   ) : !sidebarOpen ? (
     <nav className="tt-rail tt-rail-right" aria-label="Painéis do jogador">
       {[
@@ -2585,11 +2551,14 @@ export default function TabletopPage() {
               className="tt-master-launch"
               type="button"
               ref={masterOpener}
+              data-tour="master-launch"
               aria-controls="tt-master-window"
               aria-expanded={masterOpen}
+              aria-label={encounterLive ? 'Painel do Mestre (combate em andamento)' : undefined}
               onClick={() => setMasterOpen(value => !value)}
             >
               <PanelsTopLeft size={16} /> Painel do Mestre
+              {encounterLive && <span className="tt-rail-dot tt-master-launch-dot" aria-hidden="true" />}
             </button>
           )}
           {!master && !sidebarOpen && (

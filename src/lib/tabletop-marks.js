@@ -226,9 +226,9 @@ export const TOUR_STEPS = [
     text: 'Escolha quais ferramentas aparecem. Dá para desligar as que você não usa e rever este tour.',
   },
   {
-    target: 'rail-right',
+    target: 'master-launch',
     title: 'Painel do mestre',
-    text: 'Cenas e pastas, personagens, combate e dados. “Trazer todos para cá” leva a tela dos jogadores até você.',
+    text: 'Abre cenas e pastas, personagens, combate e dados, cada um na sua aba. Com a cena ativa, “Trazer todos para cá” (à direita do mapa) leva a tela dos jogadores até você.',
     master: true,
   },
 ]

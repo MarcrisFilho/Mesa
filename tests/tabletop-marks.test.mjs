@@ -147,12 +147,12 @@ test('áreas medem pelo quadrado da régua (1 quadrado = 1,5 m)', () => {
 test('barra personalizável e tour mostram só o que existe', () => {
   assert.deepEqual(toggleTool(DEFAULT_TOOLBAR, 'laser').includes('laser'), false)
   assert.deepEqual(toggleTool(['zoom'], 'measure'), ['measure', 'zoom'])
-  const player = tourSteps(false, new Set(['rail-left', 'tool-select', 'tool-custom', 'rail-right']))
+  const player = tourSteps(false, new Set(['rail-left', 'tool-select', 'tool-custom', 'master-launch']))
   assert.deepEqual(
     player.map(step => step.target),
     ['rail-left', 'tool-select', 'tool-custom']
   )
-  assert.ok(tourSteps(true).some(step => step.target === 'rail-right'))
+  assert.ok(tourSteps(true).some(step => step.target === 'master-launch'))
   assert.notEqual(personColor('x'), 'tinta')
   assert.equal(personColor('abc'), personColor('abc'))
 })

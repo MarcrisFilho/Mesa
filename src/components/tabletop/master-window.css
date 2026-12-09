@@ -56,8 +56,15 @@
   white-space: nowrap;
 }
 .tt-master-launch {
+  position: relative;
   margin-left: auto;
   flex: none;
+}
+.tt-master-launch .tt-master-launch-dot {
+  top: -3px;
+  right: -3px;
+  background: #e0c094;
+  box-shadow: 0 0 0 2px #1b1715;
 }
 .tt-master-launch:hover,
 .tt-master-launch[aria-expanded='true'],
