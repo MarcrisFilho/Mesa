@@ -549,19 +549,15 @@ function CampaignThumb({asset, eager, campaignId}) {
   )
 }
 
-const campaignStatus = status => (status === 'archived' ? 'Arquivada' : status === 'active' ? 'Ativa' : 'Em preparação')
-
 function CampaignLibraryCard({campaign, asset, eager, player = false, master}) {
   return (
-    <article className="item-card campaign-library-card folder-card" title={campaign.description || undefined}>
+    <article className="item-card campaign-library-card folder-card" data-status={campaign.status}>
       <Link className="campaign-card-main" to={`/campanhas/${campaign.id}`}>
         <CampaignThumb asset={asset} eager={eager} campaignId={campaign.id} />
         <div className="item-body">
           <span className="folder-label">Campanha</span>
           <h2>{campaign.name}</h2>
-          <span className="folder-field">
-            Status: <b>{campaignStatus(campaign.status)}</b>
-          </span>
+          {campaign.description && <p className="folder-synopsis">{campaign.description}</p>}
           {master && (
             <span className="folder-field">
               Mestre: <b>{master}</b>
