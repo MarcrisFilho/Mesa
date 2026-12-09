@@ -1,331 +1,397 @@
-/* Identidade MESA — biblioteca: personagens e campanhas como pastas kraft. */
+/* Identidade MESA v3 — biblioteca: crachás de agente na cor da classe e
+   capas de caso para as campanhas. A cor vem de data-tint (tokens.css). */
 
-.dashboard-page .item-card {
-  --folder-tab: 14px;
-  --folder-shape: polygon(0 var(--folder-tab), 52% var(--folder-tab), 57% 0, 100% 0, 100% 100%, 0 100%);
+.dashboard-page .card-grid > .item-card:not(#\#) {
+  --acc-fallback: var(--brand-evidencia, #a3302c);
   isolation: isolate;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  filter: drop-shadow(0 14px 18px rgb(0 0 0 / 55%));
-  transition:
-    transform 0.26s var(--ease-settle),
-    filter 0.26s var(--ease-out);
-}
-/* A pasta em si: kraft com aba, desenhada atrás do conteúdo. */
-.dashboard-page .item-card::before,
-.dashboard-page .campaign-library-card::before {
-  content: '';
-  display: block;
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border: 0;
-  background: linear-gradient(160deg, #c3b597, var(--brand-kraft) 45%, #a49579), var(--brand-ruido);
-  clip-path: var(--folder-shape);
-  pointer-events: none;
-}
-.dashboard-page .item-card:hover,
-.dashboard-page .item-card:focus-visible,
-.dashboard-page .item-card:focus-within {
-  transform: translateY(-5px);
-  filter: drop-shadow(0 20px 26px rgb(0 0 0 / 65%));
-  box-shadow: none;
-}
-.dashboard-page .item-card:active {
-  transform: translateY(-2px) scale(0.99);
-}
-.dashboard-page .item-card:focus-visible {
-  outline: none;
-}
-.dashboard-page .item-card:focus-visible .item-body {
-  outline: 2px solid var(--brand-evidencia);
-  outline-offset: -4px;
-}
-/* As três barras vermelhas na aba da pasta. */
-.dashboard-page .item-card::after {
-  content: '';
-  position: absolute;
-  z-index: 3;
-  top: 3px;
-  right: 12px;
-  width: 34px;
-  height: 6px;
-  background: repeating-linear-gradient(90deg, var(--brand-evidencia) 0 8px, transparent 8px 13px);
-  transform: skewX(-30deg);
-  pointer-events: none;
-}
-
-/* Personagem: foto presa com clipe e etiqueta datilografada. */
-.dashboard-jogador .character-library-card {
-  aspect-ratio: 3 / 4.15;
-}
-.character-library-card .item-art {
-  inset: calc(var(--folder-tab) + 10px) 12px 86px;
-  width: auto;
-  height: auto;
-  border: 5px solid #ece6d8;
-  background: #2a2723;
-  box-shadow: 0 3px 8px rgb(0 0 0 / 35%);
-  transform: rotate(-1.4deg);
-  transition: transform 0.3s var(--ease-settle);
-  grid-template: 100% / 100%;
-  justify-content: stretch;
-}
-.character-library-card:nth-child(even) .item-art {
-  transform: rotate(1.2deg);
-}
-.character-library-card:hover .item-art,
-.character-library-card:focus-visible .item-art {
-  transform: rotate(0deg) scale(1.02);
-}
-/* Clipe de papel desenhado em CSS. */
-.character-library-card .item-art::before {
-  content: '';
-  position: absolute;
-  z-index: 2;
-  top: -12px;
-  left: 14px;
-  width: 11px;
-  height: 30px;
-  border: 2px solid #8d8a83;
-  border-radius: 6px;
-  box-shadow: inset 0 0 0 2px transparent;
-  pointer-events: none;
-}
-.character-library-card .item-art > span,
-.character-library-card .item-art .private-image-pending {
-  font-family: var(--font-title);
-  font-size: 56px;
-  color: #6f6555;
-  background: radial-gradient(circle at 50% 35%, #3a352e, #1b1916 75%), var(--brand-ruido);
-}
-.character-library-card .item-body {
-  inset: auto 10px 10px;
-  gap: 2px;
-  padding: 8px 10px 9px;
-  background: linear-gradient(var(--brand-papel), #ddd5c3), var(--brand-ruido);
-  color: var(--brand-tinta);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 25%);
-}
-.character-library-card .item-body .tag {
-  border-color: rgb(11 11 11 / 45%);
-  background: transparent;
-  color: #3b352c;
-  font-size: 9px;
-}
-.character-library-card .item-body h2 {
-  color: var(--brand-tinta);
-  font-family: var(--font-sans);
-  font-weight: 600;
-  font-size: clamp(15px, 1.04vw, 17px);
-  text-shadow: none;
-}
-.character-library-card .item-concept {
-  color: #3b352c;
-  font-family: var(--font-sans);
-}
-.character-library-card .item-meta {
-  color: #4a4337;
-  font-family: var(--font-sans);
-  font-size: 10px;
-  white-space: nowrap;
-}
-.character-library-card .item-cta {
-  right: 8px;
-  bottom: 8px;
-  border-color: rgb(11 11 11 / 45%);
-  background: transparent;
-  color: var(--brand-tinta);
-}
-.character-library-card:hover .item-cta,
-.character-library-card:focus-visible .item-cta {
-  background: var(--brand-tinta);
-  color: var(--brand-papel);
-}
-
-/* Campanha: pasta deitada com a capa como fotografia e a sinopse como folha. */
-.dashboard-page .campaign-library-card {
-  --folder-tab: 16px;
-  --folder-shape: polygon(0 0, 40% 0, 45% var(--folder-tab), 100% var(--folder-tab), 100% 100%, 0 100%);
-  padding: calc(var(--folder-tab) + 10px) 12px 12px;
-  overflow: visible;
-}
-.dashboard-page .campaign-library-card::after {
-  top: calc(var(--folder-tab) + 18px);
-  right: 22px;
-  z-index: 4;
-}
-.campaign-library-card .campaign-cover {
-  border: 5px solid #ece6d8;
-  box-shadow: 0 3px 8px rgb(0 0 0 / 35%);
   overflow: hidden;
-  display: grid;
-  grid-template: 100% / 100%;
-}
-.campaign-library-card .campaign-cover::after {
-  display: none;
-}
-.campaign-library-card .campaign-cover img {
-  filter: grayscale(0.35) contrast(1.05);
-  transition:
-    filter 0.4s var(--ease-out),
-    transform 0.6s var(--ease-out);
-}
-.campaign-library-card:hover .campaign-cover img,
-.campaign-library-card:focus-within .campaign-cover img {
+  border: 1px solid var(--brand-linha);
+  border-top: 4px solid var(--acc, var(--acc-fallback));
+  border-radius: 16px;
+  background: linear-gradient(180deg, #1d1c1a, #131211);
+  box-shadow: 0 14px 28px rgb(0 0 0 / 45%);
   filter: none;
-  transform: scale(1.03);
+  animation: mesa-deal-in 0.5s var(--ease-settle) backwards;
+  animation-delay: calc(min(var(--deal-i, 0), 12) * 50ms + 100ms);
+  transition:
+    transform 0.22s var(--ease-out),
+    border-color 0.2s,
+    box-shadow 0.22s;
 }
-.campaign-library-card .campaign-cover .private-image-pending,
-.campaign-library-card .campaign-cover > span {
-  font-family: var(--font-mono);
-  color: #8c8475;
-  background: radial-gradient(circle, #2c2924, #141312 75%), var(--brand-ruido);
+.dashboard-page .card-grid > .item-card:not(#\#)::before,
+.dashboard-page .card-grid > .item-card:not(#\#)::after {
+  content: none;
 }
-.campaign-library-card .item-body {
-  margin-top: 10px;
-  background: linear-gradient(var(--brand-papel), #ddd5c3), var(--brand-ruido);
-  color: var(--brand-tinta);
+.dashboard-page .card-grid > .item-card:not(#\#):hover,
+.dashboard-page .card-grid > .item-card:not(#\#):focus-visible,
+.dashboard-page .card-grid > .item-card:not(#\#):focus-within {
+  transform: translateY(-6px);
+  border-color: color-mix(in srgb, var(--acc-hi, #d0405a) 70%, var(--brand-linha));
+  box-shadow:
+    0 22px 36px rgb(0 0 0 / 55%),
+    0 0 0 1px color-mix(in srgb, var(--acc-hi, #d0405a) 35%, transparent),
+    0 0 34px color-mix(in srgb, var(--acc, #a3302c) 30%, transparent);
 }
-.campaign-library-card .item-body .tag {
-  font-family: var(--font-mono);
-  font-weight: 600;
-  border-color: var(--brand-evidencia);
-  background: transparent;
-  color: var(--brand-evidencia);
-}
-.campaign-library-card .item-body h2 {
-  font-family: var(--font-title);
-  font-weight: 400;
-  color: var(--brand-tinta);
-}
-.campaign-library-card .item-body p {
-  font-family: var(--font-sans);
-  color: #3b352c;
-}
-.campaign-card-meta {
-  border-top-color: rgb(11 11 11 / 22%);
-  color: #4a4337;
-  font-family: var(--font-mono);
-}
-.campaign-library-card .item-cta {
-  border-color: var(--brand-tinta);
-  color: var(--brand-tinta);
-  font-family: var(--font-sans);
-  font-weight: 600;
-}
-.campaign-library-card:hover .item-cta,
-.campaign-library-card:focus-visible .item-cta,
-.campaign-library-card .campaign-card-main:focus-visible .item-cta {
-  background: var(--brand-tinta);
-  color: var(--brand-papel);
-}
-.campaign-tabletop-link {
-  margin: 10px 0 0;
-  border-color: var(--brand-tinta);
-  background: rgb(11 11 11 / 88%);
-  color: var(--brand-papel);
-  font-family: var(--font-sans);
-  font-weight: 600;
-}
-.campaign-tabletop-link:hover,
-.campaign-tabletop-link:focus-visible {
-  background: var(--brand-tinta);
-  color: #fff;
-}
-
-/* Barra de busca e contagem */
-.library-toolbar {
-  border-bottom-color: var(--brand-linha);
-}
-.result-count {
-  font-family: var(--font-mono);
-  color: var(--brand-kraft);
-}
-.subsection-title h2,
-.dashboard-page h2.subsection-title {
-  font-family: var(--font-title);
-}
-
-/* v2: fichas maiores, data sem corte e as pastas "distribuídas" na mesa ao
-   abrir a página (uma vez, em sequência). */
-.dashboard-jogador .card-grid:not(.campaign-cards) {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
-  gap: clamp(16px, 1.4vw, 24px);
-}
-.character-library-card .item-art {
-  inset: calc(var(--folder-tab) + 12px) 14px 100px;
-}
-.character-library-card .item-body {
-  padding: 10px 12px 11px;
-}
-.character-library-card .item-body h2 {
-  font-size: clamp(17px, 1.2vw, 20px);
-}
-.character-library-card .item-meta {
-  font-size: 11px;
-  padding-right: 34px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.dashboard-page .card-grid > .item-card:not(#\#):focus-visible {
+  outline: 2px solid var(--acc-hi, #d0405a);
+  outline-offset: 3px;
 }
 @keyframes mesa-deal-in {
   from {
     opacity: 0;
-    transform: translate(-24px, 34px) rotate(-7deg) scale(0.96);
-  }
-  60% {
-    opacity: 1;
+    transform: translateY(26px) scale(0.96);
   }
   to {
     opacity: 1;
     transform: none;
   }
 }
-.dashboard-page .card-grid > .item-card {
-  animation: mesa-deal-in 0.55s var(--ease-settle) backwards;
-  animation-delay: calc(min(var(--deal-i, 0), 12) * 55ms + 120ms);
+
+/* ---- Crachá de agente ---- */
+.dashboard-jogador .card-grid:not(.campaign-cards) {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  gap: clamp(16px, 1.4vw, 24px);
 }
-.dashboard-page .card-grid > .item-card:nth-child(2) {
-  --deal-i: 1;
+.character-library-card:not(#\#) {
+  position: relative;
+  aspect-ratio: 3 / 4.2;
+  min-height: 0;
 }
-.dashboard-page .card-grid > .item-card:nth-child(3) {
-  --deal-i: 2;
+.character-library-card:not(#\#) .item-art {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  padding: 0;
+  border: 0;
+  transform: none;
+  box-shadow: none;
+  background:
+    radial-gradient(circle at 50% 32%, color-mix(in srgb, var(--acc, #a3302c) 38%, transparent), transparent 62%),
+    repeating-linear-gradient(135deg, rgb(255 255 255 / 2.5%) 0 2px, transparent 2px 12px), #151413;
 }
-.dashboard-page .card-grid > .item-card:nth-child(4) {
-  --deal-i: 3;
+.character-library-card:not(#\#) .item-art::before,
+.character-library-card:not(#\#) .item-art::after {
+  content: none;
 }
-.dashboard-page .card-grid > .item-card:nth-child(5) {
-  --deal-i: 4;
+.character-library-card:not(#\#) .item-art img,
+.character-library-card:not(#\#) .item-art .library-portrait-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 24%;
+  transition:
+    transform 0.6s var(--ease-out),
+    filter 0.3s;
 }
-.dashboard-page .card-grid > .item-card:nth-child(6) {
-  --deal-i: 5;
+.character-library-card:not(#\#):hover .item-art img {
+  transform: scale(1.06);
 }
-.dashboard-page .card-grid > .item-card:nth-child(7) {
-  --deal-i: 6;
+.character-library-card:not(#\#) .item-art > span,
+.character-library-card:not(#\#) .item-art .private-image-pending {
+  position: absolute;
+  inset: 0 0 34%;
+  display: grid;
+  place-items: center;
+  width: auto;
+  height: auto;
+  border: 0;
+  background: none;
+  color: color-mix(in srgb, var(--acc-hi, #d0405a) 75%, #fff);
+  font-family: var(--font-title);
+  font-size: clamp(64px, 6vw, 96px);
+  opacity: 0.85;
+  text-shadow: 0 0 30px color-mix(in srgb, var(--acc, #a3302c) 60%, transparent);
 }
-.dashboard-page .card-grid > .item-card:nth-child(8) {
-  --deal-i: 7;
+/* O texto fica numa faixa escura no pé do crachá. */
+.character-library-card:not(#\#) .item-body {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  padding: 44px 14px 13px;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(180deg, transparent, rgb(12 11 10 / 88%) 34%, #0e0d0c);
+  color: var(--brand-papel);
+  transform: none;
+  box-shadow: none;
 }
-.dashboard-page .card-grid > .item-card:nth-child(9) {
-  --deal-i: 8;
+.character-library-card:not(#\#) .item-body .tag {
+  order: 4;
+  padding: 1px 6px;
+  border: 1px solid rgb(229 223 208 / 22%);
+  background: transparent;
+  color: var(--brand-texto-2);
+  font-family: var(--font-mono);
+  font-size: 9px;
 }
-.dashboard-page .card-grid > .item-card:nth-child(10) {
-  --deal-i: 9;
+.character-library-card:not(#\#) .item-body h2 {
+  margin: 0;
+  color: #fff;
+  font-family: var(--font-title);
+  font-weight: 400;
+  font-size: clamp(19px, 1.35vw, 23px);
+  line-height: 1.08;
+  text-shadow: 0 2px 8px rgb(0 0 0 / 80%);
 }
-.dashboard-page .card-grid > .item-card:nth-child(11) {
-  --deal-i: 10;
+.character-library-card .item-class {
+  padding: 2px 16px 2px 8px;
+  background: var(--acc, #a3302c);
+  color: var(--acc-ink, #fff);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
 }
-.dashboard-page .card-grid > .item-card:nth-child(n + 12) {
-  --deal-i: 11;
+.character-library-card:not(#\#) .item-concept {
+  max-height: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--brand-texto-2);
+  font-size: 12px;
+  opacity: 0;
+  transition:
+    max-height 0.22s var(--ease-out),
+    opacity 0.2s;
 }
-/* Ao passar o mouse a pasta inclina na direção da mesa e a foto se endireita. */
-.dashboard-page .character-library-card:hover,
-.dashboard-page .character-library-card:focus-visible {
-  transform: translateY(-8px) rotate(-1deg);
+.character-library-card:not(#\#):hover .item-concept,
+.character-library-card:not(#\#):focus-visible .item-concept {
+  max-height: 40px;
+  opacity: 1;
 }
-.dashboard-page .character-library-card:nth-child(even):hover,
-.dashboard-page .character-library-card:nth-child(even):focus-visible {
-  transform: translateY(-8px) rotate(1deg);
+.character-library-card:not(#\#) .item-meta {
+  order: 5;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  margin: 0;
+  padding-right: 34px;
+  overflow: hidden;
+  color: rgb(229 223 208 / 50%);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.character-library-card:not(#\#) .item-cta {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--acc, #a3302c);
+  color: var(--acc-ink, #fff);
+  transition: transform 0.2s var(--ease-out);
+}
+.character-library-card:not(#\#):hover .item-cta {
+  transform: translate(2px, -2px);
+}
+
+/* ---- Capa de caso (campanhas) ---- */
+.dashboard-page .campaign-cards:not(#\#) {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: clamp(18px, 1.6vw, 28px);
+}
+.dashboard-page .campaign-library-card:not(#\#) {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+.campaign-library-card:not(#\#) .campaign-card-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  color: inherit;
+}
+.campaign-library-card:not(#\#) .campaign-cover {
+  position: relative;
+  height: auto;
+  aspect-ratio: 16 / 8;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  box-shadow: none;
+  background:
+    radial-gradient(circle at 70% 30%, color-mix(in srgb, var(--acc, #a3302c) 30%, transparent), transparent 65%),
+    repeating-linear-gradient(135deg, rgb(255 255 255 / 2.5%) 0 2px, transparent 2px 14px), #151413;
+}
+.campaign-library-card:not(#\#) .campaign-cover::before,
+.campaign-library-card:not(#\#) .campaign-cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: auto;
+  height: auto;
+  transform: none;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(180deg, transparent 45%, #171615);
+  pointer-events: none;
+}
+.campaign-library-card:not(#\#) .campaign-cover::before {
+  content: none;
+}
+.campaign-library-card:not(#\#) .campaign-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.7s var(--ease-out);
+}
+.campaign-library-card:not(#\#):hover .campaign-cover img {
+  transform: scale(1.05);
+}
+.campaign-library-card:not(#\#) .campaign-cover > span,
+.campaign-library-card:not(#\#) .campaign-cover .private-image-pending {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: 14px 16px;
+  background: none;
+  color: rgb(229 223 208 / 30%);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+}
+.campaign-library-card:not(#\#) .item-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  z-index: 2;
+  margin: -34px 0 0;
+  padding: 0 18px 16px;
+  border: 0;
+  background: none;
+  color: var(--brand-papel);
+}
+.campaign-library-card:not(#\#) .item-body .tag {
+  border: 1px solid var(--acc-hi, #d0405a);
+  background: rgb(11 11 11 / 70%);
+  color: var(--brand-papel);
+  font-family: var(--font-mono);
+}
+.campaign-library-card:not(#\#) .item-body h2 {
+  margin: 0;
+  padding: 4px 26px 4px 12px;
+  background: var(--acc, #a3302c);
+  color: #fff;
+  font-family: var(--font-title);
+  font-weight: 400;
+  font-size: clamp(22px, 1.7vw, 28px);
+  line-height: 1.1;
+  clip-path: var(--slant);
+}
+.campaign-library-card:not(#\#) .item-body p {
+  margin: 0;
+  color: var(--brand-texto-2);
+  font-size: 14px;
+}
+.campaign-library-card:not(#\#) .campaign-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: auto;
+  padding-top: 10px;
+  width: 100%;
+  border-top: 1px dashed var(--brand-linha);
+  color: rgb(229 223 208 / 55%);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.campaign-library-card:not(#\#) .campaign-card-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.campaign-library-card:not(#\#) .item-cta {
+  position: static;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 40px;
+  margin: 2px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--acc, #a3302c);
+  color: #fff;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 700;
+  clip-path: var(--slant-both);
+  transition: background-color 0.16s;
+}
+.campaign-library-card:not(#\#):hover .item-cta,
+.campaign-library-card:not(#\#) .campaign-card-main:focus-visible .item-cta {
+  background: var(--acc-hi, #d0405a);
+}
+.campaign-library-card:not(#\#) .campaign-tabletop-link {
+  position: static;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0 18px 16px;
+  min-height: 38px;
+  border: 1px solid var(--brand-linha);
+  border-radius: 0;
+  background: transparent;
+  color: var(--brand-papel);
+  font-weight: 600;
+  clip-path: var(--slant-both);
+}
+.campaign-library-card:not(#\#) .campaign-tabletop-link:hover,
+.campaign-library-card:not(#\#) .campaign-tabletop-link:focus-visible {
+  background: rgb(229 223 208 / 8%);
+  color: #fff;
+}
+
+/* ---- Cabeçalho e barra de busca ---- */
+.dashboard-page .library-toolbar {
+  align-items: center;
+  margin-bottom: 22px;
+  padding: 10px 12px;
+  border: 1px solid var(--brand-linha);
+  border-radius: 14px;
+  background: rgb(18 17 16 / 85%);
+}
+.dashboard-page .library-toolbar .form-control {
+  border-radius: 10px;
+}
+.result-count {
+  font-family: var(--font-mono);
+  color: var(--brand-texto-2);
+}
+.subsection-title h2,
+.dashboard-page h2.subsection-title {
+  font-family: var(--font-title);
+}
+.dashboard-page > .section-head h1 {
+  display: inline-block;
+  padding: 4px 30px 4px 16px;
+  background: var(--acc, #a3302c);
+  color: #fff;
+  clip-path: var(--slant);
+  animation: center-banner-wipe 0.6s var(--ease-out) 0.05s backwards;
+}
+@keyframes center-banner-wipe {
+  from {
+    clip-path: polygon(0 0, 0 0, 0 100%, 0 100%);
+  }
 }

@@ -125,7 +125,9 @@ export const contentModelsQuery = (client, scope, campaignId) => ({
 })
 
 const characterCardFields =
-  'id,name,concept,ruleset,created_at,revision,portrait_asset_id:sheet_data->modules->mesa_editor_v1->>portrait_asset_id'
+  'id,name,concept,ruleset,created_at,revision,portrait_asset_id:sheet_data->modules->mesa_editor_v1->>portrait_asset_id,' +
+  'class_id:sheet_data->identity->class->>id,nex:sheet_data->identity->>nex,affinity:sheet_data->identity->>affinity,' +
+  'affinity_choice:sheet_data->modules->official_ability_choices_v1->>affinity_element'
 const campaignCardFields = 'id,owner_id,name,description,rule_pack,status,created_at,revision'
 export const characterCard = row => ({
   id: row.id,
@@ -135,6 +137,14 @@ export const characterCard = row => ({
   created_at: row.created_at,
   revision: row.revision,
   portrait_asset_id: row.sheet_data?.modules?.mesa_editor_v1?.portrait_asset_id ?? row.portrait_asset_id ?? null,
+  class_id: row.sheet_data?.identity?.class?.id ?? row.class_id ?? null,
+  nex: row.sheet_data?.identity?.nex ?? row.nex ?? null,
+  affinity:
+    row.sheet_data?.identity?.affinity ??
+    row.sheet_data?.modules?.official_ability_choices_v1?.affinity_element ??
+    row.affinity ??
+    row.affinity_choice ??
+    null,
 })
 export const campaignCard = row => ({
   id: row.id,

@@ -22,6 +22,25 @@ import {
   peekAssetById,
   peekLatestAsset,
 } from '../lib/private-image-cache'
+import {sheetAffinityTheme, sheetClassTheme} from '../components/character/sheet-theme'
+
+const classNames = {
+  combatente: 'Combatente',
+  especialista: 'Especialista',
+  ocultista: 'Ocultista',
+  sobrevivente: 'Sobrevivente',
+}
+const cardSheet = c => ({identity: {nex: c.nex, affinity: c.affinity, class: {id: c.class_id}}})
+const cardTint = c => {
+  const affinity = sheetAffinityTheme(cardSheet(c))
+  return affinity !== 'neutral' ? affinity : sheetClassTheme(cardSheet(c))
+}
+const cardClassLine = c => {
+  const name = classNames[sheetClassTheme(cardSheet(c))]
+  const nex = Number(c.nex)
+  if (!name) return Number.isFinite(nex) && c.nex != null ? `NEX ${nex}%` : ''
+  return Number.isFinite(nex) && c.nex != null ? `${name} · NEX ${nex}%` : name
+}
 
 export default function Dashboard() {
   const [params] = useSearchParams()
@@ -409,6 +428,8 @@ export default function Dashboard() {
                     to={`/personagens/${c.id}`}
                     key={c.id}
                     className="item-card character-library-card"
+                    data-tint={cardTint(c)}
+                    style={{'--deal-i': index}}
                     aria-label={`Abrir ficha de ${c.name}`}
                   >
                     <div className="item-art portrait-placeholder">
@@ -433,6 +454,7 @@ export default function Dashboard() {
                     <div className="item-body">
                       <Tag>{c.ruleset === 'base_survival' ? 'BASE + SUPLEMENTO' : 'LIVRO BÁSICO'}</Tag>
                       <h2>{c.name}</h2>
+                      {cardClassLine(c) && <span className="item-class">{cardClassLine(c)}</span>}
                       <p className="item-concept">{c.concept || 'Sem conceito informado.'}</p>
                       <span className="item-meta" title={`Criado em ${shortDate(c.created_at)}`}>
                         <CalendarDays size={12} />
