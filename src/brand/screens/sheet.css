@@ -1199,3 +1199,34 @@
 .sheet-dossier .dice-board:not(#\#) {
   grid-template-columns: minmax(0, 1fr);
 }
+
+/* Perícias esticam até o fim da coluna: Vontade sempre encosta no pé.
+   Cada linha cresce igual entre 22px e 40px, acompanhando a altura da tela. */
+.sheet-dossier.character-sheet-view .sheet-center {
+  display: flex;
+  flex-direction: column;
+}
+.sheet-dossier.character-sheet-view .sheet-center > .skills-panel {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+.sheet-dossier.character-sheet-view .skills-panel > * {
+  flex: none;
+}
+.sheet-dossier.character-sheet-view .skills-panel > .skill-item {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  margin-bottom: 2px;
+}
+.sheet-dossier.character-sheet-view .skills-panel > .skill-item:not(:has(.skill-advanced:not([hidden]))) {
+  max-height: 40px;
+}
+.sheet-dossier.character-sheet-view .skills-panel > .skill-item > .skill-compact {
+  flex: 1 1 auto;
+  min-height: 22px;
+  max-height: 38px;
+  margin-bottom: 0;
+}
