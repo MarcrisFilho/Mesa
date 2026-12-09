@@ -113,8 +113,9 @@
   border: 2px solid var(--dossier-accent);
   border-radius: var(--radius-sm);
   color: var(--dossier-accent);
-  font-family: var(--font-title);
-  font-size: 13px;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-size: 12px;
   letter-spacing: 0.1em;
   vertical-align: 4px;
   transform: rotate(-4deg);
@@ -147,57 +148,6 @@
   transition: width 0.45s var(--ease-settle);
 }
 
-/* Rolagem: o cartão do resultado e o crítico. */
-@keyframes mesa-critical {
-  0% {
-    transform: translateX(0);
-    box-shadow: 0 16px 42px #000e;
-  }
-  12% {
-    transform: translateX(-4px) rotate(-0.4deg);
-    box-shadow:
-      0 0 46px 6px var(--roll-accent),
-      0 16px 42px #000e;
-  }
-  24% {
-    transform: translateX(4px) rotate(0.4deg);
-  }
-  36% {
-    transform: translateX(-2px);
-  }
-  48% {
-    transform: none;
-  }
-  100% {
-    transform: none;
-    box-shadow:
-      0 0 18px 0 color-mix(in srgb, var(--roll-accent) 45%, transparent),
-      0 16px 42px #000e;
-  }
-}
-.mesa-roll-layer {
-  font-family: var(--font-sans);
-}
-.mesa-roll-layer[data-affinity='neutral'] {
-  --roll-accent: var(--brand-papel);
-}
-.mesa-roll-card {
-  border-color: var(--brand-linha-forte);
-  background: #121212 url('/assets/sheet/dossier-marks.svg') center/cover;
-}
-.mesa-roll-card.is-critical {
-  border-color: var(--roll-accent);
-  animation:
-    mesa-roll-enter 0.18s ease-out both,
-    mesa-critical 0.9s var(--ease-out) 0.18s both;
-}
-.mesa-roll-critical-banner {
-  font-family: var(--font-title);
-  letter-spacing: 0.12em;
-}
-.mesa-roll-title {
-  font-family: var(--font-title);
-}
 .sheet-dossier.character-sheet-view .sheet-regions {
   box-shadow:
     inset 0 3px 0 var(--el-color),

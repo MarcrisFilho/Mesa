@@ -1,0 +1,62 @@
+/* Cartão de rolagem com a identidade do MESA. Importado só pelo
+   RollFeedback, depois de roll-feedback.css, para não arrastar o tema da
+   ficha para um chunk compartilhado. */
+/* Rolagem: o cartão do resultado e o crítico. */
+@keyframes mesa-critical {
+  0% {
+    transform: translateX(0);
+    box-shadow: 0 16px 42px #000e;
+  }
+  12% {
+    transform: translateX(-4px) rotate(-0.4deg);
+    box-shadow:
+      0 0 46px 6px var(--roll-accent),
+      0 16px 42px #000e;
+  }
+  24% {
+    transform: translateX(4px) rotate(0.4deg);
+  }
+  36% {
+    transform: translateX(-2px);
+  }
+  48% {
+    transform: none;
+  }
+  100% {
+    transform: none;
+    box-shadow:
+      0 0 22px color-mix(in srgb, var(--roll-accent) 35%, transparent),
+      0 16px 42px #000e,
+      inset 0 0 0 3px #0b0b0d,
+      inset 0 0 0 4px #795d31;
+  }
+}
+.mesa-roll-layer {
+  font-family: var(--font-sans);
+}
+.mesa-roll-layer[data-affinity='neutral'] {
+  --roll-accent: var(--brand-papel);
+}
+.mesa-roll-card {
+  border-color: var(--brand-linha-forte);
+  background: #121212 url('/assets/sheet/dossier-marks.svg') center/cover;
+}
+.mesa-roll-card.is-critical {
+  border-color: var(--roll-accent);
+  animation:
+    mesa-roll-enter 0.18s ease-out both,
+    mesa-critical 0.9s var(--ease-out) 0.18s both;
+}
+.mesa-roll-card.is-critical.is-leaving {
+  animation: mesa-roll-exit 0.24s ease-in forwards;
+}
+/* Textos pequenos: mono e sans; Special Elite só em tamanho grande. */
+.mesa-roll-critical-banner {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+}
+.mesa-roll-title {
+  font-family: var(--font-sans);
+  font-weight: 600;
+}

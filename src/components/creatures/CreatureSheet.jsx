@@ -22,7 +22,7 @@ import useSessionSheetWriter from '../character/useSessionSheetWriter.js'
 import CreatureInstanceResources from './CreatureInstanceResources'
 import MasterResource from '../tabletop/MasterResource.jsx'
 import './creature-sheet.css'
-import '../../brand/screens/creations.css'
+import '../../brand/screens/creature.css'
 
 const numberValue = value => (value === '' ? null : Number(value))
 const numberInput = (value, change, min = 0, disabled = false) => (

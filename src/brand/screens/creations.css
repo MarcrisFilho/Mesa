@@ -48,7 +48,7 @@ button.creation-list-row:focus-visible::before {
   background: #2a2723;
   color: #8c8475;
   font-family: var(--font-title);
-  font-size: 18px;
+  font-size: 22px;
   transform: rotate(-2deg);
   box-shadow: 0 2px 5px rgb(0 0 0 / 45%);
 }
@@ -99,7 +99,8 @@ button.creation-list-row:focus-visible::before {
   padding: 0 6px;
   border: 2px solid var(--brand-evidencia-texto);
   color: var(--brand-evidencia-texto);
-  font-family: var(--font-title);
+  font-family: var(--font-mono);
+  font-weight: 600;
   font-size: 12px;
   letter-spacing: 0.1em;
   transform: rotate(-3deg);
@@ -108,68 +109,4 @@ button.creation-list-row:focus-visible::before {
   border: 5px solid #ece6d8;
   background: radial-gradient(circle, #2c2924, #141312 75%), var(--brand-ruido);
   box-shadow: 0 6px 16px rgb(0 0 0 / 45%);
-}
-
-/* Ficha de criatura: registro de ameaça. */
-.creature-sheet h1,
-.creature-sheet h2 {
-  font-family: var(--font-title);
-  font-weight: 400;
-}
-.creature-heading h1 {
-  font-family: var(--font-title);
-  font-weight: 400;
-}
-.creature-overview {
-  position: relative;
-  border: 1px solid var(--brand-linha-forte);
-  background:
-    repeating-linear-gradient(-45deg, rgb(143 41 41 / 5%) 0 12px, transparent 12px 24px),
-    linear-gradient(180deg, #1d1c1a, #141312);
-}
-.creature-overview::after {
-  content: 'AMEAÇA';
-  position: absolute;
-  top: 10px;
-  right: 14px;
-  padding: 0 8px;
-  border: 2px solid var(--brand-evidencia-texto);
-  color: var(--brand-evidencia-texto);
-  font-family: var(--font-title);
-  font-size: 18px;
-  letter-spacing: 0.12em;
-  transform: rotate(-5deg);
-  opacity: 0.85;
-  pointer-events: none;
-}
-.creature-portrait {
-  border: 5px solid #ece6d8;
-  background: #2a2723;
-  box-shadow: 0 4px 10px rgb(0 0 0 / 45%);
-  transform: rotate(-1.5deg);
-}
-.creature-tabs {
-  border-bottom: 2px solid var(--brand-kraft);
-}
-.creature-tabs button {
-  border: 1px solid var(--brand-linha);
-  border-bottom: 0;
-  background: linear-gradient(180deg, #2c2a27, #1e1d1b);
-  color: var(--brand-texto-2);
-  font-family: var(--font-sans);
-  font-weight: 600;
-  clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 100%, 0 100%);
-}
-.creature-tabs button.active {
-  background: linear-gradient(180deg, #c3b597, var(--brand-kraft));
-  border-color: var(--brand-kraft);
-  color: var(--brand-tinta);
-}
-.creature-tabs ~ * {
-  animation: mesa-page-in 0.28s var(--ease-out) backwards;
-}
-.creature-attributes > div,
-.creature-stats > div {
-  border-color: var(--brand-linha);
-  font-family: var(--font-mono);
 }

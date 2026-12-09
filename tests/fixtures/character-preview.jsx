@@ -8,9 +8,12 @@ import CharacterSheet from '../../src/components/character/CharacterSheet'
 import {Modal} from '../../src/components/UI.jsx'
 import {AuthContext} from '../../src/context/AuthContext'
 import {emptySheet, basicSkills} from '../../src/domain/character-sheet'
+import '../../src/brand/fonts.css'
 import '../../src/base.css'
 import '../../src/styles.css'
 import '../../src/pages/tabletop.css'
+import '../../src/brand/tokens.css'
+import '../../src/brand/components.css'
 const sheet = emptySheet()
 sheet.identity = {class: {id: 'combatente', version: 'manual-1', label: 'Combatente'}, nex: 15}
 sheet.skills = basicSkills()
