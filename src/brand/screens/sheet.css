@@ -904,3 +904,298 @@
   pointer-events: none;
   z-index: 0;
 }
+
+/* ===== Aba Dados: mesa de rolagem à esquerda, histórico à direita ===== */
+.dice-board:not(#\#) {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .dice-board:not(#\#) {
+    grid-template-columns: 1fr;
+  }
+}
+.dice-board .dice-roller,
+.dice-board .dice-history {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--brand-linha, #3a3632);
+  border-top: 3px solid var(--acc);
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgb(255 255 255 / 3%), rgb(0 0 0 / 25%));
+}
+/* Alternância rápido / avançado como faixas. */
+.dice-board .dice-mode {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  background: rgb(0 0 0 / 35%);
+}
+.dice-board .dice-mode button {
+  flex: 1;
+  min-height: 34px;
+  border: 0;
+  background: transparent;
+  color: var(--brand-texto-2, #b9b2a6);
+  font-weight: 600;
+  font-size: 13px;
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  transition:
+    background-color 0.16s,
+    color 0.16s;
+}
+.dice-board .dice-mode button:hover {
+  color: var(--brand-papel, #e5dfd0);
+}
+.dice-board .dice-mode button[aria-pressed='true'] {
+  background: var(--acc);
+  color: var(--acc-ink, #fff);
+}
+/* Dados como fichas de jogo. */
+.dice-board .dice-quick:not(#\#) {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.dice-board .dice-face:not(#\#) {
+  min-width: 0;
+  min-height: 74px;
+  border: 1px solid var(--brand-linha, #3a3632);
+  border-radius: 12px;
+  background: radial-gradient(circle at 50% 30%, rgb(255 255 255 / 5%), transparent 70%), #141312;
+  color: var(--brand-texto-2, #b9b2a6);
+  font-family: var(--font-mono);
+  transition:
+    transform 0.16s var(--ease-out),
+    border-color 0.16s,
+    background-color 0.16s,
+    color 0.16s;
+}
+.dice-board .dice-face:not(#\#):hover {
+  transform: translateY(-2px);
+  border-color: var(--acc-hi);
+  color: var(--brand-papel, #e5dfd0);
+}
+.dice-board .dice-face.is-selected:not(#\#) {
+  border-color: var(--acc-hi);
+  background:
+    radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--acc) 45%, transparent), transparent 75%), #1a1816;
+  color: #fff;
+  box-shadow:
+    0 0 0 1px var(--acc-hi),
+    0 0 18px color-mix(in srgb, var(--acc) 35%, transparent);
+}
+/* Quantidade e modificador com botões − e +. */
+.dice-board .dice-steppers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.dice-board .dice-steppers label,
+.dice-board .dice-expression-field {
+  display: grid;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--brand-texto-2, #b9b2a6);
+}
+.dice-board .dice-stepper {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) 38px;
+  overflow: hidden;
+  border: 1px solid var(--brand-linha, #3a3632);
+  border-radius: 10px;
+  background: #121110;
+}
+.dice-board .dice-stepper button {
+  border: 0;
+  background: rgb(255 255 255 / 4%);
+  color: var(--brand-papel, #e5dfd0);
+  font-size: 18px;
+  line-height: 1;
+}
+.dice-board .dice-stepper button:hover {
+  background: var(--acc);
+  color: var(--acc-ink, #fff);
+}
+.dice-board .dice-stepper .form-control:not(#\#) {
+  min-height: 40px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: center;
+  font-family: var(--font-title);
+  font-size: 20px;
+  -moz-appearance: textfield;
+}
+.dice-board .dice-stepper .form-control::-webkit-inner-spin-button,
+.dice-board .dice-stepper .form-control::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.dice-board .dice-expression-field .form-control {
+  min-height: 44px;
+  border-radius: 10px;
+  font-family: var(--font-mono);
+  font-size: 16px;
+}
+/* Expressão e botão de rolar na mesma linha. */
+.dice-board .dice-roll-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: 10px;
+}
+.dice-board .dice-expression {
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  border: 1px dashed var(--brand-linha, #3a3632);
+  border-radius: 10px;
+  color: var(--brand-papel, #e5dfd0);
+  font-family: var(--font-title);
+  font-size: 22px;
+  overflow-wrap: anywhere;
+}
+.dice-board .dice-roll-button:not(#\#) {
+  min-height: 48px;
+  min-width: 130px;
+  padding: 8px 28px;
+  border: 0;
+  border-radius: 0;
+  background: var(--acc);
+  color: var(--acc-ink, #fff);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  clip-path: var(--slant-both);
+  transition:
+    background-color 0.16s,
+    transform 0.16s var(--ease-out);
+}
+.dice-board .dice-roll-button:not(#\#):hover:not(:disabled) {
+  background: var(--acc-hi);
+  transform: translateY(-1px);
+}
+.dice-board .dice-roll-button:not(#\#):active:not(:disabled) {
+  transform: scale(0.97);
+}
+.dice-board .dice-hidden-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+/* Histórico como lista de registros. */
+.dice-board .dice-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.dice-board .dice-history-head h3 {
+  margin: 0;
+  padding: 2px 18px 2px 10px;
+  background: var(--acc);
+  color: var(--acc-ink, #fff);
+  font-family: var(--font-title);
+  font-weight: 400;
+  font-size: 17px;
+  clip-path: var(--slant);
+}
+.dice-board .dice-history-head .btn {
+  min-height: 32px;
+  padding: 4px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+.dice-board .dice-history-list {
+  display: grid;
+  gap: 6px;
+  max-height: min(52dvh, 520px);
+  margin: 0;
+  padding: 0 4px 0 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.dice-board .dice-history-list details {
+  border: 1px solid var(--brand-linha, #3a3632);
+  border-left: 3px solid var(--acc);
+  border-radius: 10px;
+  background: rgb(0 0 0 / 28%);
+  transition: background-color 0.16s;
+}
+.dice-board .dice-history-list details[open],
+.dice-board .dice-history-list details:hover {
+  background: rgb(255 255 255 / 4%);
+}
+.dice-board .dice-history-list summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'name total'
+    'time total'
+    'kind total';
+  align-items: center;
+  column-gap: 12px;
+  padding: 8px 12px;
+  cursor: pointer;
+  list-style: none;
+}
+.dice-board .dice-history-list summary::-webkit-details-marker {
+  display: none;
+}
+.dice-board .dice-hist-name {
+  grid-area: name;
+  overflow: hidden;
+  color: var(--brand-papel, #e5dfd0);
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.dice-board .dice-hist-total {
+  grid-area: total;
+  min-width: 52px;
+  padding: 2px 10px;
+  border-radius: 8px;
+  background: var(--acc);
+  color: var(--acc-ink, #fff);
+  font-family: var(--font-title);
+  font-weight: 400;
+  font-size: 22px;
+  text-align: center;
+}
+.dice-board .dice-history-list time {
+  grid-area: time;
+  color: var(--brand-texto-2, #b9b2a6);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+.dice-board .dice-hist-kind {
+  grid-area: kind;
+  color: var(--brand-texto-2, #b9b2a6);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+.dice-board .dice-history-list details > :not(summary) {
+  margin: 0 12px 10px;
+}
+.dice-board .dice-history-empty {
+  margin: 0;
+  padding: 18px;
+  border: 1px dashed var(--brand-linha, #3a3632);
+  border-radius: 10px;
+  color: var(--brand-texto-2, #b9b2a6);
+  font-size: 13px;
+  text-align: center;
+}
+/* Na coluna da ficha o espaço é estreito: rolagem em cima, histórico embaixo. */
+.sheet-dossier .dice-board:not(#\#) {
+  grid-template-columns: minmax(0, 1fr);
+}
