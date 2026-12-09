@@ -44,7 +44,16 @@ function NumberStepper({label, value, min, max, onChange}) {
   )
 }
 
-export default function DicePanel({client, campaignId, master = false, open, onClose, onRoll, tabletop = false}) {
+export default function DicePanel({
+  client,
+  campaignId,
+  master = false,
+  open,
+  onClose,
+  onRoll,
+  tabletop = false,
+  inline = false,
+}) {
   const [sides, setSides] = useState(20),
     [quantity, setQuantity] = useState(1),
     [modifier, setModifier] = useState('0'),
@@ -365,6 +374,15 @@ export default function DicePanel({client, campaignId, master = false, open, onC
       </details>
     )
   if (!open) return null
+  if (inline)
+    return (
+      <section className="sheet-section dice-tab-panel" aria-label="Dados e histórico">
+        <div className="section-heading-inline">
+          <h2>Dados e histórico</h2>
+        </div>
+        {body}
+      </section>
+    )
   return (
     <aside className="sheet-dice-popover" role="dialog" aria-label="Dados e histórico">
       <div className="section-heading-inline">

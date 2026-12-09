@@ -1,8 +1,18 @@
 import {useCallback, useEffect, useId, useMemo, useRef, useState} from 'react'
 import {flushSync} from 'react-dom'
 import {Link} from 'react-router-dom'
-import {Backpack, BookOpen, HeartPulse, ScanFace, ScrollText, Sparkles, Swords, TrendingUp} from 'lucide-react'
-import DiceGlyph from './DiceGlyph.jsx'
+import {
+  ArrowLeft,
+  Backpack,
+  BookOpen,
+  Dices,
+  MoreHorizontal,
+  ScanFace,
+  ScrollText,
+  Sparkles,
+  Swords,
+  TrendingUp,
+} from 'lucide-react'
 import {adaptSheet, prepareSheetSave} from '../../domain/character-sheet'
 import {createCharacterRepository} from '../../lib/character-repository'
 import {IdentityPanel, AttributePanel} from './IdentityPanel'
@@ -12,7 +22,7 @@ import {useAuth} from '../../context/AuthContext.jsx'
 import SkillsTable from './SkillsTable'
 import CharacterPortrait from './CharacterPortrait'
 import ContentPanel from './ContentPanel'
-import {ConditionsPanel, DescriptionPanel, ProgressionPanel} from './DetailPanels'
+import {DescriptionPanel, ProgressionPanel} from './DetailPanels'
 import CombatPanel from './CombatPanel.jsx'
 import DefensePanel from './DefensePanel.jsx'
 import {sheetAffinityTheme} from './sheet-theme.js'
@@ -46,7 +56,7 @@ const TABS = [
   ['abilities', 'Habilidades', Sparkles],
   ['rituals', 'Rituais', BookOpen],
   ['inventory', 'Inventário', Backpack],
-  ['conditions', 'Condições', HeartPulse],
+  ['dice', 'Dados', Dices],
   ['description', 'Descrição', ScrollText],
   ['progression', 'Evolução', TrendingUp],
   ['tokens', 'Tokens', ScanFace],
@@ -734,7 +744,6 @@ export default function CharacterSheet({
   const s = draft.sheet_data,
     panels = {
       combat: CombatPanel,
-      conditions: ConditionsPanel,
       description: DescriptionPanel,
       progression: ProgressionPanel,
     },
@@ -896,53 +905,7 @@ export default function CharacterSheet({
     )
   return (
     <div className="full-sheet character-sheet-view sheet-dossier" data-affinity={sheetAffinityTheme(s)}>
-      <div className="sheet-title">
-        <div>
-          {onBack ? (
-            <button type="button" className="back-link" onClick={onBack}>
-              ← Voltar
-            </button>
-          ) : (
-            <Link className="back-link" to={backTo}>
-              ← Voltar
-            </Link>
-          )}
-          <div className="eyebrow">
-            {table === 'characters' ? 'ORIGINAL PESSOAL' : 'INSTÂNCIA DA CAMPANHA'} · {editable ? 'EDIÇÃO' : 'CONSULTA'}
-          </div>
-          <h1>{draft.name}</h1>
-        </div>
-        <div className="sheet-title-actions">
-          <button
-            type="button"
-            className="icon-action"
-            title="Dados e histórico"
-            aria-label="Abrir dados e histórico"
-            aria-expanded={diceOpen}
-            onClick={() => setDiceOpen(value => !value)}
-          >
-            <DiceGlyph sides={20} size={18} />
-          </button>
-          <details className="sheet-tools sheet-more">
-            <summary aria-label="Mais opções" title="Mais opções">
-              ⋯
-            </summary>
-            <div className="sheet-more-content">
-              <button type="button" className="btn btn-outline" onClick={exportDraft}>
-                Exportar rascunho
-              </button>
-              <button type="button" className="btn btn-outline" onClick={reloadSheet}>
-                Recarregar ficha
-              </button>
-              {editable && table === 'characters' && !campaignId && (
-                <button type="button" className="btn btn-danger-outline" disabled={occupied || dirty} onClick={remove}>
-                  Excluir original
-                </button>
-              )}
-            </div>
-          </details>
-        </div>
-      </div>
+      <h1 className="visually-hidden">{draft.name}</h1>
       <div className="sheet-utilities">
         {s.effects.length > 0 && (
           <details className="sheet-tools">
@@ -1039,6 +1002,44 @@ export default function CharacterSheet({
       <form id="character-sheet-form" onSubmit={save}>
         <div className="sheet-regions">
           <div className="sheet-left" id="region-identity" tabIndex={-1}>
+            <div className="sheet-corner-actions">
+              {onBack ? (
+                <button type="button" className="back-link" onClick={onBack}>
+                  <ArrowLeft size={14} aria-hidden="true" /> Voltar
+                </button>
+              ) : (
+                <Link className="back-link" to={backTo}>
+                  <ArrowLeft size={14} aria-hidden="true" /> Voltar
+                </Link>
+              )}
+              <details className="sheet-tools sheet-more">
+                <summary aria-label="Mais opções" title="Mais opções">
+                  <MoreHorizontal size={16} aria-hidden="true" />
+                </summary>
+                <div className="sheet-more-content">
+                  <p className="sheet-more-meta">
+                    {table === 'characters' ? 'Original pessoal' : 'Instância da campanha'} ·{' '}
+                    {editable ? 'Edição' : 'Consulta'}
+                  </p>
+                  <button type="button" className="btn btn-outline" onClick={exportDraft}>
+                    Exportar rascunho
+                  </button>
+                  <button type="button" className="btn btn-outline" onClick={reloadSheet}>
+                    Recarregar ficha
+                  </button>
+                  {editable && table === 'characters' && !campaignId && (
+                    <button
+                      type="button"
+                      className="btn btn-danger-outline"
+                      disabled={occupied || dirty}
+                      onClick={remove}
+                    >
+                      Excluir original
+                    </button>
+                  )}
+                </div>
+              </details>
+            </div>
             <div className="sheet-identity-top">
               <CharacterPortrait
                 client={client}
@@ -1105,39 +1106,42 @@ export default function CharacterSheet({
               >
                 {['inventory', 'abilities', 'rituals'].includes(key)
                   ? renderContent(key)
-                  : key === 'tokens'
+                  : key === 'dice'
                     ? key === tab && (
-                        <CharacterTokenTab
+                        <DicePanel
                           client={client}
-                          user={user?.id}
-                          link={campaignId ? (row.linkId ?? (row.kind === 'player_character' ? row.id : null)) : null}
-                          character={campaignId ? null : row.id}
+                          campaignId={campaignId}
                           master={campaignMaster}
-                          canAct={canAct}
-                          target={target}
-                          mediaScope={campaignId ? 'campaign:' + campaignId : 'personal'}
-                          sheet={s}
-                          canEdit={editable || Boolean(campaignId && canAct)}
-                          allowNew={editable && (!campaignMaster || row.owner_id === user?.id)}
-                          onSetting={setTokenSetting}
-                          onRename={editable ? renameToken : undefined}
+                          open
+                          inline
+                          onRoll={handleRoll}
                         />
                       )
-                    : key === tab && renderPanel(Panel)}
+                    : key === 'tokens'
+                      ? key === tab && (
+                          <CharacterTokenTab
+                            client={client}
+                            user={user?.id}
+                            link={campaignId ? (row.linkId ?? (row.kind === 'player_character' ? row.id : null)) : null}
+                            character={campaignId ? null : row.id}
+                            master={campaignMaster}
+                            canAct={canAct}
+                            target={target}
+                            mediaScope={campaignId ? 'campaign:' + campaignId : 'personal'}
+                            sheet={s}
+                            canEdit={editable || Boolean(campaignId && canAct)}
+                            allowNew={editable && (!campaignMaster || row.owner_id === user?.id)}
+                            onSetting={setTokenSetting}
+                            onRename={editable ? renameToken : undefined}
+                          />
+                        )
+                      : key === tab && renderPanel(Panel)}
               </div>
             ))}
           </div>
         </div>
       </form>
       {renderEquipment()}
-      <DicePanel
-        client={client}
-        campaignId={campaignId}
-        master={campaignMaster}
-        open={diceOpen}
-        onClose={() => setDiceOpen(false)}
-        onRoll={handleRoll}
-      />
       {editable && compatibilityOpen && compatibilityIssues.length > 0 && (
         <PassiveCompatibilityModal
           issues={compatibilityIssues}
