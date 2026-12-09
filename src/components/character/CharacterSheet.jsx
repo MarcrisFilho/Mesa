@@ -129,14 +129,16 @@ export default function CharacterSheet({
     [equipmentAttack, setEquipmentAttack] = useState(null)
   const equipmentLock = useRef(false),
     equipmentCommands = useRef(new Map())
-  const [attributeRolling, setAttributeRolling] = useState(''),
-    [attributeSecret, setAttributeSecret] = useState(false)
+  const [attributeRolling, setAttributeRolling] = useState('')
   const attributeLock = useRef(false),
     attributeCommands = useRef(new Map())
   const [ritualRolling, setRitualRolling] = useState(false)
   const ritualLock = useRef(false),
     ritualCommand = useRef(null)
-  const [ritualVisibility] = useDiceVisibility(client, campaignId, campaignMaster)
+  // One choice for every roll the master makes in this campaign; hidden by default.
+  const [rollVisibility, setRollVisibility] = useDiceVisibility(client, campaignId, campaignMaster)
+  const ritualVisibility = rollVisibility,
+    attributeSecret = rollVisibility === 'master'
   const [instancesLoaded, setInstancesLoaded] = useState(false),
     [compatibilityOpen, setCompatibilityOpen] = useState(true),
     [inventoryRefresh, setInventoryRefresh] = useState(0)
@@ -435,7 +437,7 @@ export default function CharacterSheet({
   async function rollAttribute(key, name) {
     if (attributeLock.current || !canAct) return
     attributeLock.current = true
-    const visibility = campaignId ? (attributeSecret ? 'master' : 'campaign') : 'personal'
+    const visibility = rollVisibility
     const requestKey = `${key}:${visibility}`,
       commandId = attributeCommands.current.get(requestKey) ?? crypto.randomUUID()
     const trace = beginRollTrace(commandId)
@@ -797,6 +799,7 @@ export default function CharacterSheet({
         client={client}
         target={target}
         campaignId={campaignId}
+        rollVisibility={rollVisibility}
         beforeRoll={() => (writer.dirty ? writer.flush() : undefined)}
         onRoll={handleRoll}
         onEquipment={openEquipment}
@@ -1070,7 +1073,7 @@ export default function CharacterSheet({
               onRoll={canAct ? rollAttribute : undefined}
               rolling={attributeRolling}
               secret={attributeSecret}
-              setSecret={campaignMaster ? setAttributeSecret : undefined}
+              setSecret={campaignMaster ? secret => setRollVisibility(secret ? 'master' : 'campaign') : undefined}
             />
             <ResourceTracker
               sheet={s}
@@ -1097,6 +1100,7 @@ export default function CharacterSheet({
               client={client}
               target={target}
               campaignId={campaignId}
+              rollVisibility={rollVisibility}
               beforeRoll={() => (writer.dirty ? writer.flush() : undefined)}
               onRoll={handleRoll}
             />
