@@ -199,6 +199,7 @@ export const TabletopWorld = memo(function TabletopWorld({
   fog,
   variantClient,
   viewer,
+  children,
 }) {
   return (
     <div
@@ -233,6 +234,7 @@ export const TabletopWorld = memo(function TabletopWorld({
             />
           )
       )}
+      {children}
     </div>
   )
 })

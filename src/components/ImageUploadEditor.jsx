@@ -11,6 +11,7 @@ export default function ImageUploadEditor({
   disabled = false,
   onConfirm,
   onCancel,
+  initialFile = null,
 }) {
   const settings = imageProfile(profile)
   const [bitmap, setBitmap] = useState(null),
@@ -35,6 +36,12 @@ export default function ImageUploadEditor({
     }
   }, [])
   useEffect(() => () => bitmap?.close(), [bitmap])
+  // Arquivo solto sobre a mesa: abre o enquadramento direto, sem escolher de novo.
+  const chooseRef = useRef(null)
+  chooseRef.current = choose
+  useEffect(() => {
+    if (initialFile) void chooseRef.current(initialFile)
+  }, [initialFile])
   useEffect(() => {
     preparedImage.current = null
   }, [bitmap, profile, mode, view])

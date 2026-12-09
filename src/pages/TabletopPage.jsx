@@ -14,6 +14,16 @@ import {
   Swords,
   UserRound,
   PanelsTopLeft,
+  Hand,
+  Ruler,
+  Radar,
+  LocateFixed,
+  Users,
+  Map as MapIcon,
+  PanelLeftClose,
+  Rows3,
+  LayoutGrid,
+  ImageUp,
 } from 'lucide-react'
 import Shell from '../components/Shell'
 import {Modal, Spinner} from '../components/UI'
@@ -83,8 +93,20 @@ import TabletopSheetWindow from '../components/tabletop/TabletopSheetWindow'
 import TabletopMasterPanel from '../components/tabletop/TabletopMasterPanel.jsx'
 import MasterWindow from '../components/tabletop/MasterWindow.jsx'
 import TabletopEncounter from '../components/encounters/TabletopEncounter'
+import SceneNotes from '../components/tabletop/SceneNotes.jsx'
+import {
+  MapToolLayer,
+  RailButton,
+  cameraFor,
+  readSquareSize,
+  storeSquareSize,
+  useTabletopSignals,
+  useToolShortcuts,
+  viewCenter,
+} from '../components/tabletop/TabletopTools.jsx'
 import './tabletop.css'
 import '../brand/screens/tabletop.css'
+import '../components/tabletop/tabletop-tools.css'
 
 const EncounterPlanner = lazy(() => import('../components/encounters/EncounterPlanner.jsx'))
 
@@ -126,6 +148,18 @@ function reconcileSceneImages(previous, next, master) {
   if (!expandedPrivateImagesEnabled()) return
   for (const {context, id} of obsoleteSceneImages(previous, next, {master})) revokePrivateImageContext(context, id)
 }
+const TEAM_VIEW_KEY = 'mesa:tt-equipe'
+const readTeamView = () => {
+  try {
+    const value = localStorage.getItem(TEAM_VIEW_KEY)
+    return ['full', 'compact', 'hidden'].includes(value) ? value : 'full'
+  } catch {
+    return 'full'
+  }
+}
+const imageFile = list => [...(list ?? [])].find(file => /^image\/(png|jpeg|webp)$/.test(file.type))
+const percent = (current, max) =>
+  Number(max) > 0 ? Math.max(0, Math.min(100, (100 * Number(current)) / Number(max))) : 0
 const ordered = rows =>
   [...rows].sort((a, b) => a.sort_order - b.sort_order || new Date(b.created_at) - new Date(a.created_at))
 
@@ -177,6 +211,31 @@ export default function TabletopPage() {
   const masterOpener = useRef(null)
   const closeMaster = useCallback(() => setMasterOpen(false), [])
   const [sceneToDelete, setSceneToDelete] = useState(null)
+  const [folders, setFolders] = useState(null),
+    [toolMode, setToolMode] = useState('select'),
+    [squareSize, setSquareSize] = useState(70),
+    [teamView, setTeamViewState] = useState(readTeamView),
+    [droppedMap, setDroppedMap] = useState(null),
+    [dragActive, setDragActive] = useState(false),
+    [toast, setToast] = useState('')
+  useEffect(() => {
+    if (!modal) setDroppedMap(null)
+  }, [modal])
+  const toastTimer = useRef(0)
+  const showToast = useCallback(text => {
+    clearTimeout(toastTimer.current)
+    setToast(text)
+    toastTimer.current = setTimeout(() => setToast(''), 2600)
+  }, [])
+  useEffect(() => () => clearTimeout(toastTimer.current), [])
+  const setTeamView = useCallback(value => {
+    setTeamViewState(value)
+    try {
+      localStorage.setItem(TEAM_VIEW_KEY, value)
+    } catch {
+      // Sem armazenamento local: a escolha vale só nesta aba.
+    }
+  }, [])
   const [sheetWindowId, setSheetWindowId] = useState('')
   const [combatSlot, setCombatSlot] = useState(null),
     [encounterLive, setEncounterLive] = useState(false)
@@ -989,6 +1048,69 @@ export default function TabletopPage() {
     ? Math.max(0, Math.min((viewportSize.width - 24) / scene.width, (viewportSize.height - 24) / scene.height))
     : 0
   const tokenBase = scene && fit ? Math.max(30, Math.min(scene.width, scene.height) * fit * 0.09) : 52
+  const viewRef = useRef({scene, fit})
+  viewRef.current = {scene, fit}
+  useEffect(() => {
+    setSquareSize(sceneId ? readSquareSize(sceneId) : 70)
+    setToolMode('select')
+  }, [sceneId])
+  const bringHere = useCallback(
+    payload => {
+      const {scene: current, fit: currentFit} = viewRef.current
+      if (!current || !currentFit || drag.current || pan.current) return
+      setCamera(cameraFor(payload, clampZoom(Number(payload.zoom) || 1), current, currentFit))
+      showToast('O mestre trouxe a sua visão para cá.')
+    },
+    [setCamera, pan, showToast]
+  )
+  const signals = useTabletopSignals({
+    client: supabase,
+    sceneId: scene?.id ?? '',
+    userId: user.id,
+    name: account?.display_name ?? '',
+    master,
+    ownerId: campaign?.owner_id,
+    onBring: bringHere,
+  })
+  const sendBringHere = () => {
+    if (!scene || !fit) return
+    const center = viewCenter(camera, scene, fit)
+    if (center && signals.sendBring({...center, zoom: camera.zoom})) showToast('Visão de todos levada para cá.')
+  }
+  const fitMap = () => {
+    if (!drag.current && !pan.current) setCamera({zoom: 1, x: 0, y: 0})
+  }
+  const chooseTool = mode => setToolMode(current => (current === mode && mode !== 'select' ? 'select' : mode))
+  const changeSquare = delta => {
+    setSquareSize(current => {
+      const next = Math.max(10, Math.min(600, current + delta))
+      if (sceneId) storeSquareSize(sceneId, next)
+      return next
+    })
+  }
+  useToolShortcuts(
+    {
+      v: () => setToolMode('select'),
+      m: () => chooseTool('measure'),
+      p: () => chooseTool('ping'),
+      f: fitMap,
+      Escape: () => setToolMode('select'),
+    },
+    Boolean(scene)
+  )
+  const loadFolders = useCallback(async () => {
+    const {data, error: cause} = await supabase
+      .from('tabletop_scene_folders')
+      .select('id,campaign_id,parent_id,name,sort_order')
+      .eq('campaign_id', id)
+      .order('sort_order')
+    // Sem a migração das pastas, a lista continua funcionando como antes.
+    setFolders(cause ? null : (data ?? []))
+  }, [id])
+  useEffect(() => {
+    if (master) void loadFolders()
+    else setFolders(null)
+  }, [master, loadFolders])
 
   async function run(operation, _message, refreshList = false) {
     if (lock.current) return false
@@ -1293,6 +1415,74 @@ export default function TabletopPage() {
       setDraft(null)
     }
   }
+  async function createFolder(name, parentId) {
+    let created = null
+    const ok = await run(async () => {
+      const siblings = (folders ?? []).filter(folder => (folder.parent_id ?? null) === (parentId ?? null))
+      created = await result(
+        supabase
+          .from('tabletop_scene_folders')
+          .insert({
+            campaign_id: id,
+            parent_id: parentId ?? null,
+            name,
+            sort_order: siblings.reduce((top, folder) => Math.max(top, folder.sort_order ?? 0), 0) + 1,
+          })
+          .select('id,campaign_id,parent_id,name,sort_order')
+          .single()
+      )
+    })
+    if (ok && created) {
+      setFolders(current => [...(current ?? []), created])
+      showToast('Pasta “' + created.name + '” criada.')
+    }
+    return ok
+  }
+  async function renameFolder(folder, name) {
+    let updated = null
+    const ok = await run(async () => {
+      updated = await result(
+        supabase
+          .from('tabletop_scene_folders')
+          .update({name})
+          .eq('id', folder.id)
+          .select('id,campaign_id,parent_id,name,sort_order')
+          .single()
+      )
+    })
+    if (ok && updated) setFolders(current => (current ?? []).map(item => (item.id === updated.id ? updated : item)))
+    return ok
+  }
+  async function deleteFolder(folder) {
+    const ok = await run(
+      async () => {
+        await result(supabase.from('tabletop_scene_folders').delete().eq('id', folder.id).select('id'))
+      },
+      undefined,
+      true
+    )
+    if (ok) {
+      setFolders(current =>
+        (current ?? [])
+          .filter(item => item.id !== folder.id)
+          .map(item => (item.parent_id === folder.id ? {...item, parent_id: null} : item))
+      )
+      showToast('Pasta excluída. Os mapas foram para “Soltos”.')
+    }
+    return ok
+  }
+  async function moveSceneToFolder(item, folderId) {
+    if ((item.folder_id ?? null) === (folderId ?? null)) return
+    let updated = null
+    const ok = await run(async () => {
+      updated = await save('tabletop_scenes', item, {folder_id: folderId ?? null})
+    })
+    if (ok && updated) {
+      updateScene(updated)
+      const target = folders?.find(folder => folder.id === folderId)
+      showToast('“' + item.name + '” foi para ' + (target ? '“' + target.name + '”' : '“Soltos”') + '.')
+    }
+  }
   async function reorder(item, neighbor) {
     await run(
       async () => {
@@ -1383,6 +1573,7 @@ export default function TabletopPage() {
               width,
               height,
               initial_zoom,
+              ...(item.folder_id ? {folder_id: item.folder_id} : {}),
             })
             .select('id')
             .single()
@@ -1417,72 +1608,129 @@ export default function TabletopPage() {
     [tokens, gestures.pending, visualTeam, tokenImages, selected, canMove, tokenBase, tokenPreview]
   )
   renderHandlers.current = {...gestures, selectToken, clearMapPreview, clearTokenPreview}
+  const memberStatus = member => {
+    const down = isDown(member),
+      wounded = member.pv_current != null && Number(member.pv_current) <= Number(member.pv_max) / 2
+    return {
+      down,
+      text: down
+        ? 'Caído'
+        : wounded
+          ? 'Ferido'
+          : member.pe_current != null && Number(member.pe_current) <= 0
+            ? 'Sem PE'
+            : '',
+    }
+  }
+  const memberPhoto = member => (
+    <PrivateImage
+      asset={teamPortraits[member.portrait_asset_id]}
+      compact
+      mediaScope={campaignMediaScope(id)}
+      variant="portrait"
+      alt=""
+      loading="lazy"
+      fallback={<UserRound size={26} aria-hidden="true" />}
+    />
+  )
+  const compactTeam = teamView === 'compact'
   const sidebar = (
-    <div className={'tt-sidebar-layout tt-session-sidebar' + (master ? ' tt-session-master' : '')}>
-      <section className="tt-current-scene" aria-label="Cena atual">
-        <h2 className="sidebar-kicker">CENA ATUAL</h2>
-        <SceneCover
-          mediaScope={campaignMediaScope(id, 'scene:' + activeScene?.id)}
-          scene={activeScene}
-          asset={sceneCovers[activeScene?.cover_asset_id]}
-        />
-      </section>
+    <div
+      className={
+        'tt-sidebar-layout tt-session-sidebar' +
+        (master ? ' tt-session-master' : '') +
+        (compactTeam ? ' tt-team-compact' : '')
+      }
+    >
+      {!compactTeam && (
+        <section className="tt-current-scene" aria-label="Cena atual">
+          <h2 className="sidebar-kicker">CENA ATUAL</h2>
+          <SceneCover
+            mediaScope={campaignMediaScope(id, 'scene:' + activeScene?.id)}
+            scene={activeScene}
+            asset={sceneCovers[activeScene?.cover_asset_id]}
+          />
+        </section>
+      )}
       <section className="tt-team" aria-label="Equipe">
-        <div className="sidebar-kicker">
-          EQUIPE <span>{team.length}</span>
+        <div className="sidebar-kicker tt-team-kicker">
+          <span className="tt-team-title">
+            <span className="tt-team-word">EQUIPE </span>
+            <span>{team.length}</span>
+          </span>
+          <span className="tt-team-view" role="group" aria-label="Como mostrar a equipe">
+            <button
+              type="button"
+              title={compactTeam ? 'Mostrar barras completas' : 'Mostrar só os retratos'}
+              aria-label={compactTeam ? 'Mostrar barras completas' : 'Mostrar só os retratos'}
+              onClick={() => setTeamView(compactTeam ? 'full' : 'compact')}
+            >
+              {compactTeam ? <Rows3 size={14} aria-hidden="true" /> : <LayoutGrid size={14} aria-hidden="true" />}
+            </button>
+            <button
+              type="button"
+              title="Esconder a equipe nesta tela"
+              aria-label="Esconder a equipe nesta tela"
+              onClick={() => setTeamView('hidden')}
+            >
+              <PanelLeftClose size={14} aria-hidden="true" />
+            </button>
+          </span>
         </div>
         <div className="tt-team-list">
           {team.map(member => {
+            const {down, text: status} = memberStatus(member)
             const stats = [
               ['pv', 'PV', member.pv_current, member.pv_max],
               ['pe', 'PE', member.pe_current, member.pe_max],
               ['san', 'SAN', member.san_current, member.san_max],
             ]
-            const down = isDown(member),
-              wounded = member.pv_current != null && Number(member.pv_current) <= Number(member.pv_max) / 2
-            const status = down
-              ? 'Caído'
-              : wounded
-                ? 'Ferido'
-                : member.pe_current != null && Number(member.pe_current) <= 0
-                  ? 'Sem PE'
-                  : ''
+            if (compactTeam) {
+              const summary = stats.map(
+                ([, label, current, max]) => label + ' ' + (current ?? '—') + '/' + (max ?? '—')
+              )
+              return (
+                <article
+                  key={member.link_id}
+                  className={'tt-member-mini' + (down ? ' is-down' : '')}
+                  title={member.name + ' · ' + summary.join(' · ') + (status ? ' · ' + status : '')}
+                  aria-label={member.name + ': ' + summary.join(', ') + (status ? ', ' + status : '')}
+                  style={{
+                    '--tt-pv': percent(member.pv_current, member.pv_max) + '%',
+                    '--tt-san': percent(member.san_current, member.san_max) + '%',
+                  }}
+                >
+                  <div className="tt-member-ring">
+                    <div className="tt-member-photo">{memberPhoto(member)}</div>
+                  </div>
+                  <strong>{member.name}</strong>
+                  {status && <small>{status}</small>}
+                </article>
+              )
+            }
             return (
               <article key={member.link_id} className={'tt-member' + (down ? ' is-down' : '')}>
                 <div className="tt-member-head">
-                  <div className="tt-member-photo">
-                    <PrivateImage
-                      asset={teamPortraits[member.portrait_asset_id]}
-                      compact
-                      mediaScope={campaignMediaScope(id)}
-                      variant="portrait"
-                      alt=""
-                      loading="lazy"
-                      fallback={<UserRound size={26} aria-hidden="true" />}
-                    />
-                  </div>
+                  <div className="tt-member-photo">{memberPhoto(member)}</div>
                   <div>
                     <strong>{member.name}</strong>
                     {status && <small>{status}</small>}
                   </div>
                 </div>
                 <div className="tt-member-stats">
-                  {stats.map(([key, label, current, max]) => {
-                    const fill = Number(max) > 0 ? Math.max(0, Math.min(100, (100 * Number(current)) / Number(max))) : 0
-                    return (
-                      <div className={'tt-stat tt-stat-' + key} key={key}>
-                        <span>{label}</span>
-                        <div className="tt-stat-track" aria-hidden="true">
-                          <i style={{width: fill + '%'}} />
-                        </div>
-                        <b>
-                          {current ?? '—'}
-                          <em>/</em>
-                          {max ?? '—'}
-                        </b>
+                  {stats.map(([key, label, current, max]) => (
+                    <div className={'tt-stat tt-stat-' + key} key={key}>
+                      <span>{label}</span>
+                      <div className="tt-stat-track" aria-hidden="true">
+                        <i style={{width: percent(current, max) + '%'}} />
                       </div>
-                    )
-                  })}
+                      <b>
+                        {current ?? '—'}
+                        <em>/</em>
+                        {max ?? '—'}
+                      </b>
+                    </div>
+                  ))}
                 </div>
               </article>
             )
@@ -1649,8 +1897,173 @@ export default function TabletopPage() {
         setError('')
         setModal('create')
       }}
+      folders={folders}
+      onCreateFolder={folders ? createFolder : undefined}
+      onRenameFolder={renameFolder}
+      onDeleteFolder={deleteFolder}
+      onMoveScene={folders ? moveSceneToFolder : undefined}
     />
   )
+  const openMasterTab = key => {
+    setMasterTab(key)
+    setMasterOpen(true)
+  }
+  const toggleMasterTab = key => {
+    if (masterOpen && masterTab === key) setMasterOpen(false)
+    else openMasterTab(key)
+  }
+  function dropMap(files) {
+    const file = imageFile(files)
+    if (!file) {
+      showToast('Solte uma imagem PNG, JPEG ou WebP.')
+      return
+    }
+    setError('')
+    if (scene) openSceneEditor(scene)
+    else {
+      setNewName(current => current || file.name.replace(/\.[^.]+$/, '').slice(0, 120))
+      setModal('create')
+    }
+    setDroppedMap(file)
+  }
+  const leftRail =
+    scene || teamView === 'hidden' ? (
+      <nav className="tt-rail tt-rail-left" aria-label="Ferramentas da mesa">
+        {teamView === 'hidden' && (
+          <RailButton
+            icon={Users}
+            label="Mostrar equipe"
+            description="Volta o painel com o status dos personagens."
+            onClick={() => setTeamView('full')}
+          />
+        )}
+        {scene && (
+          <>
+            <RailButton
+              icon={Hand}
+              label="Mover"
+              shortcut="V"
+              description="Arrasta o mapa e os tokens."
+              how="Clique e arraste. A roda do mouse dá zoom."
+              active={toolMode === 'select'}
+              pressable
+              onClick={() => setToolMode('select')}
+            />
+            <RailButton
+              icon={Ruler}
+              label="Medir"
+              shortcut="M"
+              description="Mostra a distância em quadrados e metros (1 quadrado = 1,5 m)."
+              how="Arraste do ponto de partida até o destino."
+              active={toolMode === 'measure'}
+              pressable
+              onClick={() => chooseTool('measure')}
+            />
+            <RailButton
+              icon={Radar}
+              label="Ping"
+              shortcut="P"
+              description="Faz um ponto piscar no mapa para todos da mesa."
+              how="Clique no lugar que quer mostrar."
+              active={toolMode === 'ping'}
+              pressable
+              onClick={() => chooseTool('ping')}
+            />
+            <span className="tt-rail-sep" aria-hidden="true" />
+            <RailButton icon={Plus} label="Aumentar zoom" onClick={() => zoomBy(0.2)} />
+            <span className="tt-rail-zoom" aria-label="Zoom atual">
+              {Math.round(camera.zoom * 100)}%
+            </span>
+            <RailButton icon={Minus} label="Reduzir zoom" onClick={() => zoomBy(-0.2)} />
+            <RailButton
+              icon={Focus}
+              label="Ajustar à tela"
+              shortcut="F"
+              description="Mostra o mapa inteiro de novo."
+              onClick={fitMap}
+            />
+          </>
+        )}
+        {scene && toolMode === 'measure' && (
+          <div className="tt-rail-square" role="group" aria-label="Tamanho do quadrado da régua">
+            <span>Quadrado no mapa</span>
+            <button type="button" aria-label="Diminuir quadrado" onClick={() => changeSquare(-5)}>
+              −
+            </button>
+            <output>{squareSize} px</output>
+            <button type="button" aria-label="Aumentar quadrado" onClick={() => changeSquare(5)}>
+              +
+            </button>
+          </div>
+        )}
+      </nav>
+    ) : null
+  const rightRail = master ? (
+    <nav className="tt-rail tt-rail-right" aria-label="Ferramentas do mestre">
+      <RailButton
+        icon={MapIcon}
+        label="Cenas e pastas"
+        description="Escolhe, organiza em pastas e anota os mapas."
+        active={masterOpen && masterTab === 'scenes'}
+        onClick={() => toggleMasterTab('scenes')}
+      />
+      <RailButton
+        icon={UserRound}
+        label="Personagens e tokens"
+        description="Coloca personagens, NPCs e tokens livres na cena."
+        active={masterOpen && masterTab === 'characters'}
+        onClick={() => toggleMasterTab('characters')}
+      />
+      <RailButton
+        icon={Swords}
+        label="Combate"
+        description="Iniciativa, turnos e ataques da cena."
+        active={masterOpen && masterTab === 'combat'}
+        badge={encounterLive && <span className="tt-rail-dot" aria-hidden="true" />}
+        onClick={() => toggleMasterTab('combat')}
+      />
+      <RailButton
+        icon={Dices}
+        label="Dados"
+        description="Rolagens do mestre (sempre escondidas dos jogadores)."
+        active={masterOpen && masterTab === 'dice'}
+        onClick={() => toggleMasterTab('dice')}
+      />
+      {scene?.status === 'active' && (
+        <>
+          <span className="tt-rail-sep" aria-hidden="true" />
+          <RailButton
+            icon={LocateFixed}
+            label="Trazer todos para cá"
+            description="Leva a tela de todos os jogadores para o ponto que você está vendo."
+            how="Posicione o mapa e clique."
+            onClick={sendBringHere}
+          />
+        </>
+      )}
+    </nav>
+  ) : !sidebarOpen ? (
+    <nav className="tt-rail tt-rail-right" aria-label="Painéis do jogador">
+      {[
+        ['character', 'Meu personagem', UserRound, 'Sua ficha, seu token e as variações.'],
+        ['tools', 'Mapa', Focus, 'Zoom e atualizar a cena.'],
+        ['dice', 'Dados', Dices, 'Role dados para a mesa.'],
+        ['combat', 'Combate', Swords, 'Sua vez, ataques e iniciativa.'],
+      ].map(([key, label, Icon, description]) => (
+        <RailButton
+          key={key}
+          icon={Icon}
+          label={label}
+          description={description}
+          badge={key === 'combat' && encounterLive && <span className="tt-rail-dot" aria-hidden="true" />}
+          onClick={() => {
+            setPanel(key)
+            setSidebarOpen(true)
+          }}
+        />
+      ))}
+    </nav>
+  ) : null
   const locateToken = token => {
     setSelected(token.id)
     if (!scene || !fit || drag.current || pan.current) return
@@ -1875,7 +2288,7 @@ export default function TabletopPage() {
   const draftHasMap = draft?.map === undefined ? Boolean(draft?.item.map_asset_id) : Boolean(draft.map)
   const sceneIssue = error
   return (
-    <Shell mode={master ? 'mestre' : 'jogador'} sceneSidebar={sidebar} tabletop>
+    <Shell mode={master ? 'mestre' : 'jogador'} sceneSidebar={teamView === 'hidden' ? null : sidebar} tabletop>
       <div className="tt-page">
         <header className="tt-header">
           <Link to={'/campanhas/' + id} className="back-link">
@@ -1924,9 +2337,24 @@ export default function TabletopPage() {
             <main className="tt-main">
               <div className={'tt-stage' + (!master && sidebarOpen ? '' : ' is-collapsed')}>
                 <div
-                  className="tt-viewport"
+                  className={'tt-viewport' + (dragActive ? ' is-dropping' : '') + (scene ? ' is-' + toolMode : '')}
                   ref={viewport}
                   onDragStart={event => event.preventDefault()}
+                  onDragOver={event => {
+                    if (!master || !event.dataTransfer?.types?.includes('Files')) return
+                    event.preventDefault()
+                    event.dataTransfer.dropEffect = 'copy'
+                    if (!dragActive) setDragActive(true)
+                  }}
+                  onDragLeave={event => {
+                    if (!event.currentTarget.contains(event.relatedTarget)) setDragActive(false)
+                  }}
+                  onDrop={event => {
+                    if (!master) return
+                    event.preventDefault()
+                    setDragActive(false)
+                    dropMap(event.dataTransfer?.files)
+                  }}
                   onPointerDown={startPan}
                   onPointerMove={movePan}
                   onPointerUp={endPan}
@@ -1957,17 +2385,60 @@ export default function TabletopPage() {
                         revision: fogRevision,
                         busy: fogPending === sceneId,
                       }}
-                    />
+                    >
+                      <MapToolLayer
+                        mode={fogMode ? 'select' : toolMode}
+                        scene={scene}
+                        pings={signals.pings}
+                        onPing={signals.sendPing}
+                        squareSize={squareSize}
+                      />
+                    </TabletopWorld>
                   ) : (
-                    <div className="tt-empty">
-                      {master
-                        ? scenes.length
-                          ? 'Selecione uma cena no Painel do Mestre.'
-                          : 'Crie uma cena no Painel do Mestre para começar.'
-                        : 'O mestre ainda não iniciou uma cena.'}
+                    <div className="tt-empty tt-ready-card" role="status">
+                      <span className="tt-ready-kicker">ARQUIVO DA MESA</span>
+                      <MapIcon size={30} strokeWidth={1.4} aria-hidden="true" />
+                      <h2>Mesa pronta</h2>
+                      <p>
+                        {master
+                          ? scenes.length
+                            ? 'Escolha uma cena no painel ou arraste um mapa para cá.'
+                            : 'Crie a primeira cena ou arraste a imagem de um mapa para cá.'
+                          : 'Aguardando o mestre abrir uma cena.'}
+                      </p>
+                      {master && (
+                        <div className="tt-ready-actions">
+                          <button
+                            type="button"
+                            className="tt-ready-primary"
+                            onClick={() => {
+                              setError('')
+                              setModal('create')
+                            }}
+                          >
+                            <ImageUp size={16} aria-hidden="true" /> Nova cena
+                          </button>
+                          <button type="button" onClick={() => openMasterTab('scenes')}>
+                            <MapIcon size={16} aria-hidden="true" /> Abrir cenas
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {dragActive && (
+                    <div className="tt-drop-hint" aria-hidden="true">
+                      <ImageUp size={28} strokeWidth={1.4} />
+                      Solte o mapa aqui
                     </div>
                   )}
                 </div>
+                {leftRail}
+                {rightRail}
+                {toast && (
+                  <div className="tt-toast" role="status">
+                    {toast}
+                  </div>
+                )}
                 {!master && sidebarOpen && (
                   <aside className="tt-right-sidebar tt-player-tools" aria-label="Ferramentas do jogador">
                     <div className="tt-right-heading">
@@ -2028,6 +2499,7 @@ export default function TabletopPage() {
                           <h3>Mapa da cena</h3>
                           {mapTools}
                           {sceneTools}
+                          {scene && <SceneNotes client={supabase} sceneId={scene.id} sceneName={scene.name} />}
                         </section>
                       </div>
                     )}
@@ -2147,8 +2619,14 @@ export default function TabletopPage() {
                     profile="map"
                     label={newMap ? 'Trocar mapa selecionado' : 'Selecionar mapa (opcional)'}
                     disabled={busy}
-                    onConfirm={setNewMap}
+                    initialFile={droppedMap}
+                    onConfirm={prepared => {
+                      setDroppedMap(null)
+                      setNewMap(prepared)
+                    }}
+                    onCancel={() => setDroppedMap(null)}
                   />
+                  {newMap && <small>Mapa enquadrado e pronto para envio.</small>}
                   {newMap && (
                     <button type="button" className="btn btn-outline" disabled={busy} onClick={() => setNewMap(null)}>
                       Remover mapa
@@ -2218,7 +2696,12 @@ export default function TabletopPage() {
                       profile="map"
                       label={draftHasMap ? 'Substituir mapa' : 'Enviar mapa'}
                       disabled={busy}
-                      onConfirm={selectMap}
+                      initialFile={droppedMap}
+                      onConfirm={prepared => {
+                        setDroppedMap(null)
+                        return selectMap(prepared)
+                      }}
+                      onCancel={() => setDroppedMap(null)}
                     />
                     {draftHasMap && (
                       <button
