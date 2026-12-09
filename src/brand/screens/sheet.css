@@ -853,3 +853,54 @@
   display: grid;
   gap: 10px;
 }
+
+/* ---- Cor da classe: vale até o NEX 50%, quando o elemento assume. ---- */
+.sheet-dossier[data-affinity='neutral'][data-class='combatente'] {
+  --acc: #c2581f;
+  --acc-hi: #e7783a;
+  --acc-ink: #fff4ea;
+  --acc-soft: rgb(194 88 31 / 20%);
+  --el-color: #c2581f;
+  --el-tint: rgb(194 88 31 / 18%);
+  --dossier-accent: #eb9a62;
+  --dossier-border: #6e3c20;
+}
+.sheet-dossier[data-affinity='neutral'][data-class='especialista'] {
+  --acc: #1f8a7a;
+  --acc-hi: #2fb7a2;
+  --acc-ink: #effcf9;
+  --acc-soft: rgb(31 138 122 / 22%);
+  --el-color: #1f8a7a;
+  --el-tint: rgb(31 138 122 / 18%);
+  --dossier-accent: #63cdbb;
+  --dossier-border: #1d5048;
+}
+.sheet-dossier[data-affinity='neutral'][data-class='ocultista'] {
+  --acc: #3a5bd9;
+  --acc-hi: #6283f5;
+  --acc-ink: #f1f4ff;
+  --acc-soft: rgb(58 91 217 / 22%);
+  --el-color: #3a5bd9;
+  --el-tint: rgb(58 91 217 / 18%);
+  --dossier-accent: #8ea5ff;
+  --dossier-border: #2c3c7a;
+}
+.sheet-dossier[data-affinity='neutral'][data-class='sobrevivente'] {
+  --acc: #7d8f3a;
+  --acc-hi: #a3b851;
+  --acc-ink: #f7fae9;
+  --acc-soft: rgb(125 143 58 / 22%);
+  --el-color: #7d8f3a;
+  --el-tint: rgb(125 143 58 / 18%);
+  --dossier-accent: #c0d27a;
+  --dossier-border: #4a5524;
+}
+.sheet-dossier[data-affinity='neutral']:not([data-class='none']) .sheet-regions::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 120px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--el-color) 20%, transparent), transparent);
+  pointer-events: none;
+  z-index: 0;
+}

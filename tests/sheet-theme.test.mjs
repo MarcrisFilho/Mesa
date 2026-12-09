@@ -32,3 +32,13 @@ test('tema do elemento só a partir de NEX 50% com afinidade válida', () => {
   assert.equal(sheetAffinityTheme(sheetAt(80, 'fogo')), 'neutral')
   assert.equal(sheetAffinityTheme(null), 'neutral')
 })
+
+test('cor da classe para fichas sem elemento', async () => {
+  const {sheetClassTheme} = await import('../src/components/character/sheet-theme.js')
+  for (const id of ['combatente', 'especialista', 'ocultista', 'sobrevivente'])
+    assert.equal(sheetClassTheme({identity: {class: {id}}}), id)
+  assert.equal(sheetClassTheme({identity: {class: {id: 'Ocultista'}}}), 'ocultista')
+  assert.equal(sheetClassTheme({identity: {class: {id: 'mago'}}}), 'none')
+  assert.equal(sheetClassTheme({identity: {}}), 'none')
+  assert.equal(sheetClassTheme(undefined), 'none')
+})

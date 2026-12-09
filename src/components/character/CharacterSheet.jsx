@@ -25,7 +25,7 @@ import ContentPanel from './ContentPanel'
 import {DescriptionPanel, ProgressionPanel} from './DetailPanels'
 import CombatPanel from './CombatPanel.jsx'
 import DefensePanel from './DefensePanel.jsx'
-import {sheetAffinityTheme} from './sheet-theme.js'
+import {sheetAffinityTheme, sheetClassTheme} from './sheet-theme.js'
 import {transitionEffectState} from '../../domain/effects/engine.js'
 import DicePanel from './DicePanel.jsx'
 import {RollToast} from './RollFeedback.jsx'
@@ -840,7 +840,11 @@ export default function CharacterSheet({
   )
   if (compactSection)
     return (
-      <div className="character-sheet-view sheet-dossier tt-master-sheet" data-affinity={sheetAffinityTheme(s)}>
+      <div
+        className="character-sheet-view sheet-dossier tt-master-sheet"
+        data-affinity={sheetAffinityTheme(s)}
+        data-class={sheetClassTheme(s)}
+      >
         {(error || view.error) && (
           <div className="notice notice-error" role="alert">
             {view.error || error}
@@ -904,7 +908,11 @@ export default function CharacterSheet({
       </div>
     )
   return (
-    <div className="full-sheet character-sheet-view sheet-dossier" data-affinity={sheetAffinityTheme(s)}>
+    <div
+      className="full-sheet character-sheet-view sheet-dossier"
+      data-affinity={sheetAffinityTheme(s)}
+      data-class={sheetClassTheme(s)}
+    >
       <h1 className="visually-hidden">{draft.name}</h1>
       <div className="sheet-utilities">
         {s.effects.length > 0 && (

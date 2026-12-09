@@ -1,6 +1,6 @@
 import {useEffect, useMemo, useRef, useState} from 'react'
 import {createPortal} from 'react-dom'
-import {sheetAffinityTheme} from './sheet-theme.js'
+import {sheetAffinityTheme, sheetClassTheme} from './sheet-theme.js'
 import {previewNexProgression} from '../../domain/rules/progression.js'
 import {
   advancementRequirements,
@@ -393,7 +393,11 @@ export default function NexEvolutionModal({sheet, client, target, next, command,
       </>
     )
   return createPortal(
-    <div className="nex-modal-backdrop sheet-dossier" data-affinity={sheetAffinityTheme(sheet)}>
+    <div
+      className="nex-modal-backdrop sheet-dossier"
+      data-affinity={sheetAffinityTheme(sheet)}
+      data-class={sheetClassTheme(sheet)}
+    >
       <section
         ref={dialogRef}
         tabIndex={-1}

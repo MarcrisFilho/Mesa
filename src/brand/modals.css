@@ -1,0 +1,220 @@
+/* Identidade MESA — janelas e modais. Uma linguagem só para todos: painel
+   em carvão com fio da cor de destaque, título em faixa inclinada, botões
+   em bloco. Seletores com :not(#\#) porque o CSS de cada janela chega em
+   chunks carregados depois. */
+@keyframes modal-v3-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes modal-v3-banner {
+  from {
+    clip-path: polygon(0 0, 0 0, 0 100%, 0 100%);
+  }
+  to {
+    clip-path: var(--slant);
+  }
+}
+
+:is(
+  .edit-dialog,
+  .tt-modal,
+  .nex-modal,
+  .equipment-dialog,
+  .image-editor-dialog,
+  .item-links-dialog,
+  .passive-compatibility-dialog,
+  .token-preview-dialog
+):not(#\#) {
+  position: relative;
+  border: 1px solid var(--brand-linha);
+  border-top: 4px solid var(--acc);
+  border-radius: var(--radius-md);
+  background:
+    radial-gradient(ellipse 70% 45% at 0% 0%, var(--acc-soft), transparent 70%),
+    linear-gradient(180deg, #1b1a19, #121111 70%), var(--brand-ruido);
+  color: var(--brand-papel);
+  box-shadow:
+    0 30px 90px rgb(0 0 0 / 75%),
+    0 0 0 1px rgb(0 0 0 / 60%);
+  animation: modal-v3-in 0.32s var(--ease-settle) both;
+}
+
+/* Título: faixa inclinada na cor de destaque. */
+:is(
+  .edit-dialog > h2,
+  .edit-dialog > header h2,
+  .tt-modal h2,
+  .nex-modal header h2,
+  .equipment-dialog h2,
+  .image-editor-dialog h2,
+  .item-links-dialog h2,
+  .passive-compatibility-dialog h2,
+  .token-preview-dialog h2
+):not(#\#) {
+  display: inline-block;
+  align-self: flex-start;
+  width: auto;
+  margin: 0;
+  padding: 4px 28px 3px 12px;
+  background: linear-gradient(180deg, var(--acc-hi), var(--acc) 60%);
+  color: var(--acc-ink);
+  font-family: var(--font-title);
+  font-weight: 400;
+  font-size: 22px;
+  letter-spacing: 0.03em;
+  line-height: 1.15;
+  clip-path: var(--slant);
+  animation: modal-v3-banner 0.45s var(--ease-out) 0.12s backwards;
+}
+
+/* Linha de apoio acima do título. */
+.nex-modal header small:not(#\#) {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--brand-texto-2);
+  font: 500 11px var(--font-mono);
+  letter-spacing: 0.08em;
+}
+
+/* Cabeçalho e rodapé. */
+:is(.nex-modal header, .nex-modal footer):not(#\#) {
+  border-color: var(--brand-linha);
+  padding: 14px 20px;
+}
+.nex-modal footer:not(#\#) {
+  background: rgb(0 0 0 / 25%);
+}
+
+/* Botão de fechar quadrado com a cor de destaque no hover. */
+:is(.nex-modal header .icon-action, .edit-dialog .icon-action, .tt-modal .tt-close):not(#\#) {
+  border: 1px solid var(--brand-linha);
+  border-radius: 0;
+  background: rgb(255 255 255 / 5%);
+  color: var(--brand-papel);
+  transition:
+    background-color 0.15s,
+    color 0.15s,
+    transform 0.2s var(--ease-settle);
+}
+:is(.nex-modal header .icon-action, .edit-dialog .icon-action, .tt-modal .tt-close):not(#\#):hover {
+  background: var(--acc);
+  color: var(--acc-ink);
+  transform: rotate(90deg);
+}
+
+/* Botões dentro das janelas: blocos inclinados. */
+:is(
+    .edit-dialog,
+    .tt-modal,
+    .nex-modal,
+    .equipment-dialog,
+    .image-editor-dialog,
+    .item-links-dialog,
+    .passive-compatibility-dialog,
+    .token-preview-dialog
+  )
+  .btn:not(#\#) {
+  border-radius: 0;
+  clip-path: var(--slant-both);
+  padding-inline: 20px;
+}
+:is(
+    .edit-dialog,
+    .tt-modal,
+    .nex-modal,
+    .equipment-dialog,
+    .image-editor-dialog,
+    .item-links-dialog,
+    .passive-compatibility-dialog,
+    .token-preview-dialog
+  )
+  .btn-accent:not(#\#) {
+  border-color: var(--acc);
+  background: linear-gradient(180deg, var(--acc-hi), var(--acc));
+  color: var(--acc-ink);
+}
+
+/* Campos dentro das janelas. */
+:is(.nex-modal-body select, .nex-modal-body input, .nex-modal-body textarea):not(#\#) {
+  border: 1px solid var(--brand-linha-forte);
+  border-radius: var(--radius-sm);
+  background: rgb(0 0 0 / 35%);
+  color: var(--brand-papel);
+  font-family: var(--font-sans);
+}
+:is(.nex-modal-body select, .nex-modal-body input, .nex-modal-body textarea):not(#\#):focus {
+  border-color: var(--acc-hi);
+  outline: 2px solid color-mix(in srgb, var(--acc) 45%, transparent);
+  outline-offset: 1px;
+}
+.nex-modal-body label:not(#\#) {
+  font: 600 12px var(--font-sans);
+  color: var(--brand-papel-sombra);
+}
+.nex-modal-body details:not(#\#) {
+  border-left: 3px solid var(--acc);
+  background: rgb(255 255 255 / 4%);
+}
+.nex-modal-body details summary:not(#\#) {
+  color: var(--brand-papel);
+  font-weight: 600;
+}
+.nex-modal-body .hint:not(#\#) {
+  font: 500 12px var(--font-mono);
+  color: var(--brand-texto-2);
+}
+
+/* Ganhos da evolução: blocos grandes com a cor de cada recurso. */
+.nex-gains:not(#\#) {
+  gap: 8px;
+}
+.nex-gains > div:not(#\#) {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 0;
+  color: #fff;
+  clip-path: var(--slant-both);
+  animation: modal-v3-in 0.4s var(--ease-settle) backwards;
+}
+.nex-gains > div:nth-child(2):not(#\#) {
+  animation-delay: 0.08s;
+}
+.nex-gains > div:nth-child(3):not(#\#) {
+  animation-delay: 0.16s;
+}
+.nex-gains > .nex-gain-pv:not(#\#) {
+  background: linear-gradient(180deg, #d5505b, #a3303b);
+}
+.nex-gains > .nex-gain-pe:not(#\#) {
+  background: linear-gradient(180deg, #e3a543, #b47a1d);
+}
+.nex-gains > .nex-gain-sanidade:not(#\#) {
+  background: linear-gradient(180deg, #a77ae6, #6e43b5);
+}
+.nex-gains > div span:not(#\#) {
+  font: 700 14px var(--font-sans);
+  letter-spacing: 0.08em;
+}
+.nex-gains > div strong:not(#\#) {
+  color: #fff;
+  font: 400 30px/1 var(--font-title);
+  text-shadow: 0 2px 4px rgb(0 0 0 / 40%);
+}
+
+/* Fundo das janelas: escuro com leve desfoque. */
+.nex-modal-backdrop:not(#\#),
+.passive-compatibility-backdrop:not(#\#),
+.token-preview-backdrop:not(#\#) {
+  background: rgb(6 6 6 / 82%);
+  backdrop-filter: blur(6px);
+}

@@ -68,3 +68,13 @@
   --bs-font-sans-serif: var(--font-sans);
   --bs-font-monospace: var(--font-mono);
 }
+
+/* Cor de destaque padrão do site (a ficha troca pela classe ou elemento). */
+:root {
+  --acc: #a3302c;
+  --acc-hi: #c9443e;
+  --acc-ink: #f4efe6;
+  --acc-soft: rgb(163 48 44 / 18%);
+  --slant: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+  --slant-both: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+}

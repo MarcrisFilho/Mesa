@@ -6,7 +6,7 @@ import {
   survivorTrainingPlan,
   SURVIVOR_CLASSES,
 } from '../../domain/rules/survivor-transition.js'
-import {sheetAffinityTheme} from './sheet-theme.js'
+import {sheetAffinityTheme, sheetClassTheme} from './sheet-theme.js'
 import {modalPortalTarget} from '../UI.jsx'
 
 const blank = () => ({
@@ -134,7 +134,11 @@ export default function SurvivorEvolutionModal({sheet, client, target, command, 
   const setRitual = (index, patch) =>
     change({rituals: choices.rituals.map((ritual, i) => (i === index ? {...ritual, ...patch} : ritual))})
   return createPortal(
-    <div className="nex-modal-backdrop sheet-dossier" data-affinity={sheetAffinityTheme(sheet)}>
+    <div
+      className="nex-modal-backdrop sheet-dossier"
+      data-affinity={sheetAffinityTheme(sheet)}
+      data-class={sheetClassTheme(sheet)}
+    >
       <section
         ref={dialog}
         tabIndex={-1}
