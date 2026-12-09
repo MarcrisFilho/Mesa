@@ -35,7 +35,7 @@
 }
 .equipment-header h2 {
   margin: 0;
-  font-family: var(--font-heading, Georgia, serif);
+  font-family: var(--font-heading, var(--mesa-serif));
   font-size: clamp(1.4rem, 3vw, 2.15rem);
   color: var(--equipment-ink);
   overflow-wrap: anywhere;
@@ -168,7 +168,7 @@
 .equipment-columns h3,
 .equipment-active-effects h3 {
   margin: 0 0 9px;
-  font-family: var(--font-heading, Georgia, serif);
+  font-family: var(--font-heading, var(--mesa-serif));
   color: var(--equipment-ink);
   font-size: 1.15rem;
 }

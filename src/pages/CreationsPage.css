@@ -193,9 +193,7 @@
   clip-path: polygon(3% 0, 95% 2%, 100% 13%, 97% 77%, 100% 95%, 4% 100%, 0 85%, 2% 39%);
 }
 .creations .creation-header .eyebrow {
-  font:
-    700 12px Georgia,
-    serif;
+  font: 700 12px var(--mesa-serif);
   letter-spacing: 0.2em;
   color: #cbb89a;
 }

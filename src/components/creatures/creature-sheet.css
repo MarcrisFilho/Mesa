@@ -17,9 +17,7 @@
   margin-bottom: 18px;
 }
 .creature-heading h1 {
-  font:
-    700 clamp(27px, 3vw, 39px) Georgia,
-    serif;
+  font: 700 clamp(27px, 3vw, 39px) var(--mesa-serif);
 }
 .creature-heading small {
   display: flex;
@@ -97,9 +95,7 @@
   border: 1px solid #675d4d;
 }
 .creature-attributes strong {
-  font:
-    700 24px Georgia,
-    serif;
+  font: 700 24px var(--mesa-serif);
 }
 .creature-stats {
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -112,9 +108,7 @@
   border-radius: 4px;
   background: transparent;
   color: inherit;
-  font:
-    700 24px Georgia,
-    serif;
+  font: 700 24px var(--mesa-serif);
 }
 .creature-attribute-roll:not(:disabled) {
   cursor: pointer;
@@ -152,9 +146,7 @@
   margin-top: 7px;
 }
 .creature-sheet h2 {
-  font:
-    700 19px Georgia,
-    serif;
+  font: 700 19px var(--mesa-serif);
   margin: 20px 0 9px;
 }
 .creature-roll-row,

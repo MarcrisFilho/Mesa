@@ -65,7 +65,7 @@
   flex: none;
   background: var(--dossier-accent);
   color: var(--dossier-ink);
-  font-family: Georgia, 'Times New Roman', serif;
+  font-family: var(--mesa-serif);
   font-size: 16px;
   font-weight: 800;
   letter-spacing: -0.025em;
@@ -103,7 +103,7 @@
   margin-bottom: -1px;
 }
 .sheet-dossier .sheet-section h3 {
-  font-family: Georgia, serif;
+  font-family: var(--mesa-serif);
   color: #e4e0d7;
   font-size: 16px;
   text-transform: uppercase;
@@ -149,9 +149,7 @@
   border-bottom: 1px solid var(--sheet-line);
 }
 .sheet-dossier .identity-panel > label > .form-control {
-  font:
-    700 clamp(17px, 1.35vw, 24px) Georgia,
-    serif;
+  font: 700 clamp(17px, 1.35vw, 24px) var(--mesa-serif);
   padding: 3px 22px 6px 0 !important;
   background: transparent !important;
   border: 0 !important;
@@ -168,9 +166,7 @@
 .sheet-dossier .identity-reference {
   display: flex;
   gap: 8px;
-  font:
-    13px Georgia,
-    serif;
+  font: 13px var(--mesa-serif);
   border-bottom: 1px solid var(--sheet-line);
   padding: 5px 0;
   min-width: 0;
@@ -184,9 +180,7 @@
   flex: none;
 }
 .sheet-dossier .identity-nex {
-  font:
-    14px Georgia,
-    serif;
+  font: 14px var(--mesa-serif);
   padding: 5px 0;
   margin: 0;
 }
@@ -210,7 +204,7 @@
   margin: 0 auto;
 }
 .sheet-dossier .attribute-wheel-value {
-  font-family: Georgia, serif;
+  font-family: var(--mesa-serif);
   font-weight: 400;
   font-size: clamp(19px, 9cqw, 36px);
   text-shadow: 0 2px 3px #000;
@@ -254,9 +248,7 @@
   gap: 4px;
 }
 .sheet-dossier .resource-title strong {
-  font:
-    700 12px Georgia,
-    serif;
+  font: 700 12px var(--mesa-serif);
   letter-spacing: 0;
   color: #eeebe5;
 }
@@ -332,17 +324,13 @@
   text-align: center;
 }
 .sheet-dossier .combat-indicators span {
-  font:
-    10px Georgia,
-    serif;
+  font: 10px var(--mesa-serif);
   color: #d7d3ca;
   text-transform: uppercase;
   letter-spacing: 0;
 }
 .sheet-dossier .combat-indicators strong {
-  font:
-    26px Georgia,
-    serif;
+  font: 26px var(--mesa-serif);
   color: #eee9dc;
 }
 .sheet-dossier .combat-resistances {
@@ -398,9 +386,7 @@
   padding: 7px 5px;
   border: 1px solid #777166;
   color: #c5c1b8;
-  font:
-    11px Georgia,
-    serif;
+  font: 11px var(--mesa-serif);
   text-transform: uppercase;
 }
 .sheet-dossier .skills-column-head > span:not(:first-child) {
@@ -423,9 +409,7 @@
   text-align: center;
 }
 .sheet-dossier .attribute-tag {
-  font:
-    11px Georgia,
-    serif;
+  font: 11px var(--mesa-serif);
 }
 .sheet-dossier .skill-grade {
   font-size: 10px;
@@ -488,9 +472,7 @@
 }
 .sheet-dossier .attack-identity strong {
   display: block;
-  font:
-    700 19px Georgia,
-    serif;
+  font: 700 19px var(--mesa-serif);
   overflow-wrap: anywhere;
   color: #ece7dd;
 }
@@ -509,9 +491,7 @@
   white-space: nowrap;
 }
 .sheet-dossier .attack-stat small {
-  font:
-    11px Georgia,
-    serif;
+  font: 11px var(--mesa-serif);
 }
 .sheet-dossier .attack-stat strong {
   font-size: 15px;
@@ -854,7 +834,7 @@
   color: #e9e7e1;
 }
 .sheet-dossier .nex-modal header h2 {
-  font-family: Georgia, serif;
+  font-family: var(--mesa-serif);
   color: var(--dossier-accent);
 }
 .sheet-dossier .nex-modal header small,

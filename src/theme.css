@@ -5,9 +5,7 @@
   --mesa-background-position: center center;
 }
 body:has(#root > :is(.shell:not(.shell-plain), .auth-page, .setup-screen, .invite-screen)) {
-  background-image:
-    linear-gradient(var(--mesa-background-overlay), var(--mesa-background-overlay)),
-    url('/assets/backgrounds/ordem-paranormal-mural.webp?v=3');
+  background-image: linear-gradient(var(--mesa-background-overlay), var(--mesa-background-overlay));
   background-position:
     center center,
     var(--mesa-background-position);
@@ -23,7 +21,7 @@ h1,
 h2,
 h3,
 h4 {
-  font-family: Georgia, 'Times New Roman', serif;
+  font-family: var(--mesa-serif);
   letter-spacing: 0;
 }
 a,
@@ -87,9 +85,7 @@ button {
   border-radius: 0;
   background: transparent;
   color: #e5dbca;
-  font:
-    700 clamp(12px, 0.92vw, 15px) Georgia,
-    serif;
+  font: 700 clamp(12px, 0.92vw, 15px) var(--mesa-serif);
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
@@ -121,9 +117,7 @@ button {
   gap: 12px;
   list-style: none;
   cursor: pointer;
-  font:
-    14px Georgia,
-    serif;
+  font: 14px var(--mesa-serif);
   color: #eee6d7;
 }
 .account-menu > summary::-webkit-details-marker {
@@ -145,9 +139,7 @@ button {
   border-radius: 2px;
   background: #14120f;
   color: #e9dcc5;
-  font:
-    18px Georgia,
-    serif;
+  font: 18px var(--mesa-serif);
 }
 .account-menu-content {
   position: absolute;
@@ -220,7 +212,7 @@ button {
   border-top: 1px solid #51493e;
   color: #8e8679;
   background: #0a0908;
-  font-family: Georgia, serif;
+  font-family: var(--mesa-serif);
 }
 .section-head {
   align-items: center;
@@ -228,9 +220,7 @@ button {
 }
 .section-head .eyebrow {
   color: #cbb89a;
-  font:
-    700 12px Georgia,
-    serif;
+  font: 700 12px var(--mesa-serif);
   letter-spacing: 0.25em;
 }
 .section-head h1 {
@@ -248,15 +238,13 @@ button {
   box-shadow: inset 0 0 0 2px #5c4c39;
 }
 .section-head p {
-  font:
-    16px Georgia,
-    serif;
+  font: 16px var(--mesa-serif);
   color: #cbbca6;
   max-width: 770px;
 }
 .btn {
   border-radius: 2px;
-  font-family: Georgia, serif;
+  font-family: var(--mesa-serif);
 }
 .btn-accent {
   background: linear-gradient(115deg, #bda98a, #e7d8bc 35%, #c9b493);
@@ -298,9 +286,7 @@ button {
   border-color: #85745e;
   color: #dfcfb4;
   background: #16130ff0;
-  font:
-    700 10px Georgia,
-    serif;
+  font: 700 10px var(--mesa-serif);
   letter-spacing: 0.12em;
 }
 .panel-section,
@@ -362,7 +348,7 @@ button {
 }
 .auth-form-wrap h1,
 .invite-wrap > h1 {
-  font-family: Georgia, serif;
+  font-family: var(--mesa-serif);
   color: #eadcc5;
 }
 .auth-form-wrap .eyebrow,
@@ -386,16 +372,12 @@ button {
   color: transparent;
 }
 .library-toolbar .search-label .form-control {
-  font:
-    16px Georgia,
-    serif;
+  font: 16px var(--mesa-serif);
   min-height: 48px;
   padding-left: 18px;
 }
 .result-count {
-  font:
-    700 12px Georgia,
-    serif;
+  font: 700 12px var(--mesa-serif);
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: #d2bea1;
@@ -424,7 +406,7 @@ button {
     0 0 0 1px #d8c5a5;
 }
 .dashboard-page .item-body h2 {
-  font-family: Georgia, serif;
+  font-family: var(--mesa-serif);
 }
 .dashboard-jogador .character-library-card {
   position: relative;
@@ -460,9 +442,7 @@ button {
   width: 100%;
   height: 100%;
   border: 0;
-  font:
-    58px Georgia,
-    serif;
+  font: 58px var(--mesa-serif);
   color: #8c7b66;
   background: radial-gradient(circle at 50% 30%, #322c25, #0e0c0a 70%);
 }
@@ -497,9 +477,7 @@ button {
   opacity: 0;
   margin: 0;
   color: #e1d3bf;
-  font:
-    11px/1.25 Georgia,
-    serif;
+  font: 11px/1.25 var(--mesa-serif);
   overflow: hidden;
   transition:
     max-height 0.18s,
@@ -517,9 +495,7 @@ button {
   margin-top: 2px;
   padding-right: 20px;
   color: #e1d3bf;
-  font:
-    10px Georgia,
-    serif;
+  font: 10px var(--mesa-serif);
 }
 .character-library-card .item-cta {
   position: absolute;
@@ -569,9 +545,7 @@ button {
   padding: 9px;
   border: 1px solid #7f6745;
   color: #e9c991;
-  font:
-    700 12px Georgia,
-    serif;
+  font: 700 12px var(--mesa-serif);
   text-decoration: none;
 }
 .campaign-tabletop-link:hover,
@@ -620,9 +594,7 @@ button {
   border-radius: 50%;
   background: #110d09;
   color: #d8b677;
-  font:
-    18px Georgia,
-    serif;
+  font: 18px var(--mesa-serif);
 }
 .campaign-library-card .campaign-cover img {
   position: absolute;
@@ -639,9 +611,7 @@ button {
   width: 100%;
   height: 100%;
   color: #bba98e;
-  font:
-    12px Georgia,
-    serif;
+  font: 12px var(--mesa-serif);
   letter-spacing: 0.16em;
   background: radial-gradient(circle, #2c241b, #0c0b09 75%);
 }
@@ -651,9 +621,7 @@ button {
   background: radial-gradient(circle at 92% 20%, #31201855, transparent 34%), #0d0b09;
 }
 .campaign-library-card .item-body .tag {
-  font:
-    700 10px Georgia,
-    serif;
+  font: 700 10px var(--mesa-serif);
   letter-spacing: 0.08em;
   color: #e6cf9e;
   border-color: #8b7145;
@@ -669,9 +637,7 @@ button {
   overflow: hidden;
 }
 .campaign-library-card .item-body p {
-  font:
-    14px/1.35 Georgia,
-    serif;
+  font: 14px/1.35 var(--mesa-serif);
   color: #dfcdb3;
   -webkit-line-clamp: 3;
   min-height: 3.8em;
@@ -685,9 +651,7 @@ button {
   padding-top: 9px;
   border-top: 1px solid #6f5c45;
   color: #d4bd98;
-  font:
-    11px Georgia,
-    serif;
+  font: 11px var(--mesa-serif);
 }
 .campaign-card-meta span {
   display: inline-flex;
@@ -705,9 +669,7 @@ button {
   border: 1px solid #ad8650;
   border-radius: 2px;
   color: #e5c28e;
-  font:
-    700 13px Georgia,
-    serif;
+  font: 700 13px var(--mesa-serif);
 }
 .campaign-library-card:hover .item-cta,
 .campaign-library-card:focus-visible .item-cta {
@@ -718,9 +680,7 @@ button {
   display: block;
   margin: 2px 0 8px;
   color: #b8a68b;
-  font:
-    12px Georgia,
-    serif;
+  font: 12px var(--mesa-serif);
 }
 .joined-item {
   border-bottom-color: #65594b;

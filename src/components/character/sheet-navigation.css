@@ -107,9 +107,7 @@
   flex: 0 1 auto;
   background: transparent;
   color: var(--panel-ink);
-  font:
-    700 clamp(18px, 5cqw, 26px)/1.1 Georgia,
-    serif;
+  font: 700 clamp(18px, 5cqw, 26px)/1.1 var(--mesa-serif);
   letter-spacing: -0.025em;
   text-transform: none;
   padding: 1px 0 3px;
@@ -125,9 +123,7 @@
 }
 .sheet-dossier .sheet-right .sheet-section h3 {
   color: #e7d7bd;
-  font:
-    700 15px/1.22 Georgia,
-    serif;
+  font: 700 15px/1.22 var(--mesa-serif);
   text-transform: none;
   letter-spacing: 0;
 }
@@ -482,9 +478,7 @@
   min-width: 0;
 }
 .sheet-dossier .sheet-right .ritual-card-heading strong {
-  font:
-    700 17px/1.1 Georgia,
-    serif;
+  font: 700 17px/1.1 var(--mesa-serif);
   overflow-wrap: anywhere;
 }
 .sheet-dossier .sheet-right .ritual-card-meta {
@@ -612,9 +606,7 @@
   color: var(--ritual-ink);
 }
 .sheet-dossier .sheet-right .ritual-version-header h4 {
-  font:
-    700 14px/1.1 Georgia,
-    serif;
+  font: 700 14px/1.1 var(--mesa-serif);
   margin: 0;
 }
 .sheet-dossier .sheet-right .ritual-version-header span {

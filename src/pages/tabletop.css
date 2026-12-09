@@ -890,9 +890,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font:
-    700 13px Georgia,
-    serif;
+  font: 700 13px var(--mesa-serif);
   color: #eee1cc;
 }
 .tt-member-head small {
@@ -961,9 +959,7 @@
   border-top: 1px solid #ffffff12;
 }
 .tt-my-row > strong {
-  font:
-    700 12px Georgia,
-    serif;
+  font: 700 12px var(--mesa-serif);
   color: #eee1cc;
 }
 .tt-my-actions {
@@ -1260,10 +1256,7 @@
   border-bottom: 1px solid #ffffff4a;
 }
 .tt-right-heading strong {
-  font:
-    700 22px/1 Georgia,
-    'Times New Roman',
-    serif;
+  font: 700 22px/1 var(--mesa-serif);
   letter-spacing: 0.02em;
   color: #eee8dc;
 }
@@ -1361,10 +1354,7 @@
 .tt-dice-panel h2 {
   margin: 0 0 10px;
   padding: 0;
-  font:
-    700 27px/1.1 Georgia,
-    'Times New Roman',
-    serif;
+  font: 700 27px/1.1 var(--mesa-serif);
   color: #eee8dc;
 }
 .tt-drawer p,
@@ -1544,10 +1534,7 @@ button.tt-scene-cover {
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  font:
-    700 16px/1.15 Georgia,
-    'Times New Roman',
-    serif;
+  font: 700 16px/1.15 var(--mesa-serif);
 }
 .tt-current-scene .tt-scene-cover,
 .tt-scene-card.is-active .tt-scene-cover {
@@ -1688,10 +1675,7 @@ button.tt-scene-cover {
   min-width: 0;
 }
 .tt-member-head strong {
-  font:
-    700 15px/1.2 Georgia,
-    'Times New Roman',
-    serif;
+  font: 700 15px/1.2 var(--mesa-serif);
   color: #eee8dc;
 }
 .tt-member-head small {
@@ -1900,10 +1884,7 @@ button.tt-scene-cover {
   min-height: 23px;
   text-align: center;
   color: #d9d3ca;
-  font:
-    italic 15px Georgia,
-    'Times New Roman',
-    serif;
+  font: italic 15px var(--mesa-serif);
 }
 .tt-roll-button {
   width: 100%;
@@ -1913,10 +1894,7 @@ button.tt-scene-cover {
   border-radius: 4px;
   background: #eee8dc;
   color: #0b0b0c;
-  font:
-    700 17px Georgia,
-    'Times New Roman',
-    serif;
+  font: 700 17px var(--mesa-serif);
   letter-spacing: 0.02em;
   cursor: pointer;
   transition:
@@ -1987,10 +1965,7 @@ button.tt-scene-cover {
 }
 .tt-roll-history h3 {
   margin: 0 0 6px;
-  font:
-    700 21px Georgia,
-    'Times New Roman',
-    serif;
+  font: 700 21px var(--mesa-serif);
   color: #eee8dc;
 }
 .tt-roll-history > p {
@@ -2021,10 +1996,7 @@ button.tt-scene-cover {
   font-size: 13px;
 }
 .tt-roll-row summary > strong {
-  font:
-    700 15px Georgia,
-    'Times New Roman',
-    serif;
+  font: 700 15px var(--mesa-serif);
   color: #eee8dc;
 }
 .tt-roll-row:hover summary {
@@ -2126,9 +2098,7 @@ button.tt-scene-cover {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: #f2ede5;
-  font:
-    700 15px Georgia,
-    serif;
+  font: 700 15px var(--mesa-serif);
 }
 .tt-my-identity span {
   flex: none;

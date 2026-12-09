@@ -5,7 +5,7 @@
   z-index: 2000;
   pointer-events: none;
   color: #eeeae3;
-  font-family: Georgia, 'Times New Roman', serif;
+  font-family: var(--mesa-serif);
 }
 .mesa-roll-layer[data-affinity='sangue'] {
   --roll-accent: #d16b70;
@@ -119,9 +119,7 @@
   fill: #f7f2e6;
   stroke: #131215;
   stroke-width: 4px;
-  font:
-    700 25px Georgia,
-    serif;
+  font: 700 25px var(--mesa-serif);
 }
 .mesa-roll-summary-body {
   display: flex;
@@ -155,9 +153,7 @@
 }
 .mesa-roll-numbers b {
   color: #f4eee3;
-  font:
-    700 25px Georgia,
-    serif;
+  font: 700 25px var(--mesa-serif);
   letter-spacing: 0;
 }
 .mesa-roll-card.is-critical .mesa-roll-numbers b,
@@ -275,9 +271,7 @@
   letter-spacing: 0.08em;
 }
 .mesa-roll-detail-totals b {
-  font:
-    700 22px Georgia,
-    serif;
+  font: 700 22px var(--mesa-serif);
   color: #f1ede5;
 }
 .mesa-roll-values {

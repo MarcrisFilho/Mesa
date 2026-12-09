@@ -23,10 +23,7 @@
   stroke: #111113;
   stroke-width: 3px;
   paint-order: stroke fill;
-  font:
-    700 17px Georgia,
-    'Times New Roman',
-    serif;
+  font: 700 17px var(--mesa-serif);
 }
 .dice-glyph.is-selected .dice-glyph-outline {
   fill: #eee8dc;

@@ -806,9 +806,7 @@
   padding: 6px 11px 6px 14px;
 }
 .tt-player-tools .tt-right-heading strong {
-  font:
-    700 16px Georgia,
-    serif;
+  font: 700 16px var(--mesa-serif);
   color: #ead7be;
 }
 .tt-player-tools .tt-right-heading button {

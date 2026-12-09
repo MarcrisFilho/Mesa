@@ -1,0 +1,295 @@
+/* Identidade MESA — peças comuns compartilhadas por todas as telas. */
+
+/* Fundo: mesa escura com vinheta e grão leve (substitui o mural da Ordem). */
+body,
+body:has(#root > :is(.shell:not(.shell-plain), .auth-page, .setup-screen, .invite-screen)),
+body:has(.shell-plain) {
+  background-color: var(--brand-abismo);
+  background-image:
+    radial-gradient(ellipse 120% 70% at 50% -10%, rgb(182 167 139 / 9%), transparent 60%),
+    radial-gradient(ellipse 140% 90% at 50% 120%, rgb(0 0 0 / 65%), transparent 70%), var(--brand-ruido);
+  background-size:
+    auto,
+    auto,
+    160px 160px;
+  background-repeat: no-repeat, no-repeat, repeat;
+  background-attachment: fixed, fixed, fixed;
+  background-position:
+    center,
+    center,
+    0 0;
+}
+body {
+  font-family: var(--font-sans);
+  color: var(--brand-papel);
+  -webkit-font-smoothing: antialiased;
+}
+::selection {
+  background: var(--brand-evidencia);
+  color: var(--brand-papel);
+}
+
+/* Títulos: Special Elite só em tamanho grande. */
+h1,
+h2 {
+  font-family: var(--font-title);
+  font-weight: 400;
+  letter-spacing: 0.01em;
+}
+h3,
+h4 {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.eyebrow,
+.section-head .eyebrow,
+.auth-form-wrap .eyebrow,
+.invite-wrap .eyebrow {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--brand-kraft);
+}
+.section-head h1 {
+  font-family: var(--font-title);
+  font-weight: 400;
+  background: linear-gradient(100deg, #cdc2a8, var(--brand-papel) 22%, #ddd5c1 78%, #c6b99c);
+  color: var(--brand-tinta);
+  box-shadow: none;
+  text-transform: none;
+  letter-spacing: 0.02em;
+}
+.section-head p {
+  font-family: var(--font-sans);
+  color: var(--brand-texto-2);
+}
+label {
+  font-family: var(--font-sans);
+  color: var(--brand-texto-2);
+}
+.muted,
+.hint {
+  color: var(--brand-texto-2);
+}
+
+/* Foco visível em tudo. */
+:focus-visible {
+  outline: 2px solid var(--brand-papel);
+  outline-offset: 3px;
+}
+
+/* Botões */
+.btn {
+  position: relative;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  min-height: 42px;
+  transition:
+    background-color 0.16s var(--ease-out),
+    border-color 0.16s var(--ease-out),
+    color 0.16s var(--ease-out),
+    transform 0.12s var(--ease-out),
+    box-shadow 0.16s var(--ease-out);
+}
+.btn:not(:disabled):active {
+  transform: translateY(1px) scale(0.985);
+}
+.btn-accent {
+  background: var(--brand-papel);
+  border: 1px solid var(--brand-papel);
+  color: var(--brand-tinta);
+  box-shadow: 0 1px 0 var(--brand-kraft-escuro);
+}
+.btn-accent:hover,
+.btn-accent:focus-visible {
+  background: #f3eee2;
+  border-color: #f3eee2;
+  color: var(--brand-tinta);
+  box-shadow:
+    0 1px 0 var(--brand-kraft-escuro),
+    0 6px 18px rgb(229 223 208 / 12%);
+}
+.btn-outline {
+  background: rgb(11 11 11 / 55%);
+  border: 1px solid var(--brand-linha-forte);
+  color: var(--brand-papel);
+}
+.btn-outline:hover {
+  background: var(--brand-carvao-alto);
+  border-color: var(--brand-kraft);
+  color: #fff;
+}
+.btn-danger-outline {
+  background: transparent;
+  border: 1px solid rgb(143 41 41 / 80%);
+  color: #eaa59f;
+}
+.btn-danger-outline:hover {
+  background: var(--brand-evidencia);
+  border-color: var(--brand-evidencia);
+  color: var(--brand-papel);
+}
+.icon-button {
+  transition:
+    color 0.15s,
+    background-color 0.15s,
+    transform 0.12s;
+}
+.icon-button:active {
+  transform: scale(0.94);
+}
+
+/* Campos: linha de formulário datilografado. */
+.form-control,
+.form-select {
+  background-color: #121212 !important;
+  color: var(--brand-papel) !important;
+  border: 1px solid var(--brand-linha) !important;
+  border-bottom-color: var(--brand-kraft-escuro) !important;
+  border-radius: var(--radius-sm) !important;
+  font-family: var(--font-sans);
+  transition:
+    border-color 0.16s,
+    box-shadow 0.16s,
+    background-color 0.16s;
+}
+.form-control:hover,
+.form-select:hover {
+  border-color: var(--brand-linha-forte) !important;
+}
+.form-control:focus,
+.form-select:focus {
+  background-color: #161514 !important;
+  border-color: var(--brand-kraft) !important;
+  outline: none;
+  box-shadow:
+    0 0 0 1px var(--brand-kraft),
+    0 0 0 4px rgb(182 167 139 / 14%) !important;
+}
+.form-control::placeholder {
+  color: #8c8475;
+}
+input[type='number'].form-control,
+.mono {
+  font-family: var(--font-mono);
+}
+
+/* Etiquetas */
+.tag {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  border: 1px solid var(--brand-linha-forte);
+  border-radius: var(--radius-sm);
+  background: rgb(26 26 26 / 92%);
+  color: var(--brand-papel-sombra);
+}
+.tag-accent {
+  border-color: rgb(143 41 41 / 85%);
+  color: #eaa59f;
+}
+
+/* Painéis e cartões documentais */
+.panel-section,
+.creation-card,
+.edit-dialog,
+.invite-card,
+.setup-panel,
+.empty {
+  border: 1px solid var(--brand-linha);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(180deg, rgb(35 33 32 / 96%), rgb(22 21 20 / 97%)), var(--brand-ruido);
+  box-shadow:
+    inset 0 1px 0 rgb(229 223 208 / 5%),
+    0 18px 40px rgb(0 0 0 / 38%);
+}
+.panel-section h2,
+.creation-head h2,
+.edit-dialog h2,
+.modal-overlay h2 {
+  color: var(--brand-papel);
+}
+.empty > svg {
+  color: var(--brand-kraft);
+}
+
+/* Avisos */
+.notice,
+.hint-box {
+  background: #151413;
+  border-color: var(--brand-linha);
+  color: var(--brand-papel-sombra);
+  border-radius: var(--radius-sm);
+}
+.notice-error {
+  border-left-color: var(--brand-evidencia-texto);
+  color: #f2c4bf;
+  background: #1c1312;
+}
+.notice-success {
+  border-left-color: var(--brand-kraft);
+}
+
+/* Diálogos: a folha desliza para fora da pasta e assenta. */
+.modal-overlay::backdrop {
+  background: rgb(5 5 5 / 82%);
+  backdrop-filter: blur(2px);
+}
+.edit-dialog {
+  border-top: 2px solid var(--brand-kraft);
+}
+
+/* Barra de rolagem discreta */
+* {
+  scrollbar-color: #4a443a transparent;
+  scrollbar-width: thin;
+}
+
+/* Peças de acabamento reutilizáveis */
+.stamp {
+  display: inline-block;
+  padding: 2px 10px;
+  border: 2px solid currentColor;
+  border-radius: var(--radius-sm);
+  color: var(--brand-evidencia-texto);
+  font-family: var(--font-title);
+  font-size: 20px;
+  line-height: 1.2;
+  letter-spacing: 0.08em;
+  transform: rotate(-7deg);
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+.tape {
+  position: absolute;
+  width: 70px;
+  height: 18px;
+  background: rgb(143 41 41 / 85%);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 40%);
+}
+.folder-bars {
+  display: inline-flex;
+  gap: 4px;
+}
+.folder-bars::before,
+.folder-bars::after,
+.folder-bars > i {
+  content: '';
+  display: block;
+  width: 14px;
+  height: 6px;
+  background: var(--brand-evidencia);
+  transform: skewX(-30deg);
+}
+.save-stamp {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 1200;
+  background: rgb(11 11 11 / 85%);
+}

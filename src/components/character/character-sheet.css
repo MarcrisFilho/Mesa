@@ -1473,7 +1473,7 @@ button.attribute-wheel-value:focus-visible {
   font-size: 11px;
 }
 .character-sheet-view .sheet-title h1 {
-  font-family: Georgia, serif;
+  font-family: var(--mesa-serif);
   font-size: 25px;
   line-height: 1.08;
   color: #f1e5d5;

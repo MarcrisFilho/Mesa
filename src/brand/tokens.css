@@ -1,0 +1,70 @@
+/*
+ * Identidade MESA — tokens (manual V2).
+ * Carregado depois de styles.css e theme.css: remapeia as variáveis antigas
+ * para a paleta institucional e cria os tokens novos usados pelas telas.
+ */
+:root {
+  /* Paleta institucional */
+  --brand-abismo: #0b0b0b;
+  --brand-carvao: #1a1a1a;
+  --brand-carvao-alto: #232120;
+  --brand-kraft: #b6a78b;
+  --brand-kraft-escuro: #7d715c;
+  --brand-papel: #e5dfd0;
+  --brand-papel-sombra: #cfc6b2;
+  --brand-tinta: #0b0b0b;
+  --brand-evidencia: #8f2929;
+  /* Vermelho só para texto pequeno e ícones sobre fundo escuro (AA). */
+  --brand-evidencia-texto: #d2564f;
+  --brand-linha: rgb(182 167 139 / 34%);
+  --brand-linha-forte: rgb(182 167 139 / 62%);
+  --brand-texto-2: #b3aa98;
+
+  /* Elementos (só tema, rituais e manifestações) */
+  --el-sangue: #981f32;
+  --el-morte: #555555;
+  --el-conhecimento: #c8a34f;
+  --el-energia: #873dd1;
+  --el-medo: #dadde5;
+  --el-evidencia: #8f2929;
+
+  /* Tipografia */
+  --font-title: 'Special Elite', 'Courier New', monospace;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', monospace;
+  --font-sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  /* Ritmo */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --radius-sm: 2px;
+  --radius-md: 6px;
+  --ease-settle: cubic-bezier(0.2, 1.25, 0.4, 1);
+  --ease-out: cubic-bezier(0.2, 0.7, 0.3, 1);
+
+  /* Textura de papel em SVG embutido: nenhuma requisição extra. */
+  --brand-ruido: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+
+  /* Remapeamento das variáveis antigas */
+  --mesa-bg: var(--brand-abismo);
+  --mesa-sidebar: #121212;
+  --mesa-surface: var(--brand-carvao);
+  --mesa-surface-hover: var(--brand-carvao-alto);
+  --mesa-border: #5f5748;
+  --mesa-text: var(--brand-papel);
+  --mesa-text-secondary: var(--brand-texto-2);
+  --mesa-primary: var(--brand-papel);
+  --mesa-paper: var(--brand-papel);
+  --mesa-paper-ink: var(--brand-tinta);
+  --mesa-line: #5f5748;
+  --mesa-radius: 3px;
+  --mesa-font: var(--font-sans);
+  --mesa-serif: var(--font-sans);
+  --font-heading: var(--font-title);
+  --bs-body-font-family: var(--font-sans);
+  --bs-font-sans-serif: var(--font-sans);
+  --bs-font-monospace: var(--font-mono);
+}

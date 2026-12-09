@@ -36,9 +36,7 @@
 .encounter-library h2,
 .encounter-planner-heading h2,
 .encounter-window-title h2 {
-  font:
-    700 clamp(21px, 2vw, 29px)/1.1 Georgia,
-    serif;
+  font: 700 clamp(21px, 2vw, 29px)/1.1 var(--mesa-serif);
   color: var(--encounter-gold);
   margin: 0;
   overflow-wrap: anywhere;
@@ -100,9 +98,7 @@
   cursor: pointer;
 }
 .encounter-library-select > strong {
-  font:
-    700 17px/1.2 Georgia,
-    serif;
+  font: 700 17px/1.2 var(--mesa-serif);
   overflow-wrap: anywhere;
 }
 .encounter-library-select > span:not(.encounter-status) {
@@ -231,9 +227,7 @@
   border: 0;
   background: none;
   color: var(--encounter-muted);
-  font:
-    700 clamp(11px, 1.2vw, 14px) Georgia,
-    serif;
+  font: 700 clamp(11px, 1.2vw, 14px) var(--mesa-serif);
   text-align: left;
 }
 .encounter-steps button:disabled {
@@ -282,9 +276,7 @@
   display: grid;
   gap: 5px;
   color: var(--encounter-ink);
-  font:
-    700 14px Georgia,
-    serif;
+  font: 700 14px var(--mesa-serif);
   min-width: 0;
 }
 .encounter-field input,
@@ -297,9 +289,7 @@
   border: 0;
 }
 .encounter-quantity legend {
-  font:
-    700 15px Georgia,
-    serif;
+  font: 700 15px var(--mesa-serif);
   margin-bottom: 9px;
 }
 .encounter-quantity > div {
@@ -318,9 +308,7 @@
   border-radius: 4px;
   color: var(--encounter-ink);
   background: #1a1815;
-  font:
-    700 14px Georgia,
-    serif;
+  font: 700 14px var(--mesa-serif);
   cursor: pointer;
 }
 .encounter-quantity button svg {
@@ -397,9 +385,7 @@
   flex: 1;
   min-width: 0;
   color: var(--encounter-ink);
-  font:
-    700 14px/1.2 Georgia,
-    serif;
+  font: 700 14px/1.2 var(--mesa-serif);
   overflow-wrap: anywhere;
 }
 .encounter-compose-heading span,
@@ -434,9 +420,7 @@
 }
 .encounter-compose-member strong,
 .encounter-catalog-list li strong {
-  font:
-    700 13px/1.3 Georgia,
-    serif;
+  font: 700 13px/1.3 var(--mesa-serif);
   overflow-wrap: anywhere;
 }
 .encounter-compose-member small,
@@ -470,9 +454,7 @@
 .encounter-record-order h3 {
   margin: 0;
   color: var(--encounter-gold);
-  font:
-    700 17px Georgia,
-    serif;
+  font: 700 17px var(--mesa-serif);
 }
 .encounter-catalog-head .encounter-team-mark {
   font: inherit;
@@ -633,9 +615,7 @@
   border-radius: 4px;
 }
 .tt-encounter-summary h3 {
-  font:
-    700 18px/1.2 Georgia,
-    serif;
+  font: 700 18px/1.2 var(--mesa-serif);
   margin: 3px 0 0;
   overflow-wrap: anywhere;
 }
@@ -679,9 +659,7 @@
   font-size: clamp(17px, 2vw, 25px);
 }
 .encounter-window-title p {
-  font:
-    13px Georgia,
-    serif;
+  font: 13px var(--mesa-serif);
   margin-top: 4px;
 }
 .encounter-window-title .encounter-icon {
@@ -902,9 +880,7 @@
   -webkit-line-clamp: 2;
   overflow: hidden;
   overflow-wrap: anywhere;
-  font:
-    700 clamp(13px, 8.4cqi, 17px)/1.12 Georgia,
-    serif;
+  font: 700 clamp(13px, 8.4cqi, 17px)/1.12 var(--mesa-serif);
   color: #f2e6d3;
 }
 .encounter-vitals {
@@ -948,9 +924,7 @@
   border-top: 1px solid #a78a573f;
   padding-top: 3px;
   color: #d9bf9b;
-  font:
-    italic 12px/1.1 Georgia,
-    serif;
+  font: italic 12px/1.1 var(--mesa-serif);
 }
 .encounter-status-hidden svg {
   flex: none;
@@ -1097,9 +1071,7 @@
   gap: 2px;
 }
 .encounter-order-person > strong {
-  font:
-    700 14px/1.2 Georgia,
-    serif;
+  font: 700 14px/1.2 var(--mesa-serif);
   overflow-wrap: anywhere;
 }
 .encounter-order-person details {
@@ -1113,9 +1085,7 @@
   min-width: 45px;
   text-align: center;
   color: #f1d1a0;
-  font:
-    700 18px Georgia,
-    serif;
+  font: 700 18px var(--mesa-serif);
 }
 .encounter-initiative-value.form-control {
   min-height: 28px;

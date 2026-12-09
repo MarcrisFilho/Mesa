@@ -3,10 +3,27 @@ import {useEffect, useRef} from 'react'
 import {ChevronRight, LoaderCircle, ShieldCheck} from 'lucide-react'
 import DiceGlyph from './character/DiceGlyph.jsx'
 
-export function Brand({to = '/'}) {
+export function Brand({to = '/', variant = 'original'}) {
+  if (variant === 'header')
+    return (
+      <Link to={to} className="brand brand-header" aria-label="MESA, início">
+        <img src="/assets/branding/mesa-symbol-v1.svg" alt="" width="34" height="34" decoding="async" />
+        <span className="brand-wordmark" aria-hidden="true">
+          MESA
+        </span>
+      </Link>
+    )
   return (
-    <Link to={to} className="brand" aria-label="MESA, início">
-      <img src="/assets/branding/mesa-logo.svg" alt="MESA" decoding="async" />
+    <Link to={to} className="brand brand-original" aria-label="MESA, início">
+      <img
+        src="/assets/branding/mesa-logo-original-376-v1.webp"
+        srcSet="/assets/branding/mesa-logo-original-376-v1.webp 376w, /assets/branding/mesa-logo-original-v1.webp 751w"
+        sizes="(max-width: 700px) 80vw, 376px"
+        width="376"
+        height="205"
+        alt="MESA"
+        decoding="async"
+      />
     </Link>
   )
 }

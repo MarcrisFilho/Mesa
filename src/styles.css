@@ -1283,9 +1283,7 @@ textarea {
 }
 .survivor-specializations h3 {
   margin: 0 0 12px;
-  font:
-    700 18px Georgia,
-    serif;
+  font: 700 18px var(--mesa-serif);
   color: var(--mesa-text);
 }
 .survivor-specializations > div {

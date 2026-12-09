@@ -40,7 +40,7 @@ export default function Shell({children, mode = 'jogador', sceneSidebar = null, 
       </a>
       <div className="workspace">
         <header className="topbar">
-          <Brand to="/app?modo=jogador" />
+          <Brand to="/app?modo=jogador" variant="header" />
           <button
             type="button"
             className="nav-toggle"
