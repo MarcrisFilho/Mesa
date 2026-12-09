@@ -1,10 +1,12 @@
-import {useMemo, useState} from 'react'
+import {useMemo, useRef, useState} from 'react'
 import {Heart, Flame, Brain, Settings2, Plus} from 'lucide-react'
 import {calculateResource} from '../../domain/rules/character-calculations'
 import {resourcePercent} from '../../domain/rules/resource-bar.js'
 import {ATTRIBUTES} from '../../domain/rules/registry'
 import {CheckField, NumberField, SelectField, TextField, moduleValue} from './Fields'
 import MasterResource from '../tabletop/MasterResource.jsx'
+import {manifest} from '../../brand/motion.js'
+import {sheetAffinityTheme} from './sheet-theme.js'
 const standardKeys = ['pv', 'pe', 'sanidade']
 const standardLabels = {pv: 'PV', pe: 'PE', sanidade: 'SAN'}
 export default function ResourceTracker({
@@ -23,10 +25,16 @@ export default function ResourceTracker({
     [targets, setTargets] = useState({}),
     [newKey, setNewKey] = useState(''),
     [reason, setReason] = useState({})
+  const rows = useRef({})
   const submit = (key, delta, why, onConfirmed) => {
     if (!actionEnabled || !Number.isFinite(delta) || delta === 0) return
     try {
       onAction(key, delta, why)
+      // Dano e perda de sanidade: a cor do elemento invade a linha do recurso por um instante.
+      if (delta < 0 && (key === 'pv' || key === 'sanidade')) {
+        const affinity = sheetAffinityTheme(sheet)
+        manifest(rows.current[key], affinity === 'neutral' ? 'evidencia' : affinity)
+      }
       onConfirmed?.()
     } catch (e) {
       report(e.message)
@@ -140,6 +148,9 @@ export default function ResourceTracker({
           <div
             className={`resource-tracker resource-${key} ${['pv', 'pe', 'sanidade'].includes(key) ? '' : 'resource-extra'}`}
             key={key}
+            ref={el => {
+              rows.current[key] = el
+            }}
           >
             <div className="resource-title">
               <strong>

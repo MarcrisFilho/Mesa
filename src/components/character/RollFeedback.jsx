@@ -2,6 +2,7 @@ import {useEffect, useState} from 'react'
 import {createPortal} from 'react-dom'
 import DiceGlyph from './DiceGlyph.jsx'
 import './roll-feedback.css'
+import '../../brand/screens/sheet.css'
 
 const criticalOf = result =>
   result?.details?.critical?.automaticCritical === true ||

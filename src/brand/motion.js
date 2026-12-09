@@ -13,7 +13,11 @@ function canAnimate(el) {
 export function manifest(el, element = 'evidencia') {
   if (!canAnimate(el)) return null
   const tone = ELEMENTS.has(element) ? element : 'evidencia'
-  const color = `var(--el-${tone})`
+  const resolved =
+    typeof globalThis.getComputedStyle === 'function'
+      ? globalThis.getComputedStyle(el).getPropertyValue(`--el-${tone}`).trim()
+      : ''
+  const color = resolved || `var(--el-${tone})`
   return el.animate(
     [
       {boxShadow: `0 0 0 0 transparent, inset 0 0 0 0 transparent`, filter: 'none', transform: 'translateX(0)'},

@@ -40,6 +40,7 @@ import {catalogQuery} from '../../lib/mesa-queries.js'
 import './character-sheet.css'
 import './sheet-redesign.css'
 import './sheet-navigation.css'
+import '../../brand/screens/sheet.css'
 const TABS = [
   ['combat', 'Combate', Swords],
   ['abilities', 'Habilidades', Sparkles],

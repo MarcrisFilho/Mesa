@@ -1,0 +1,205 @@
+/*
+ * Identidade MESA — ficha. A partir de NEX 50% com afinidade, o elemento vira o
+ * tema estético da ficha (cor, atmosfera, motivo de fundo e selo).
+ * Sem afinidade, a ficha fica na paleta institucional.
+ */
+.sheet-dossier {
+  --el-color: var(--brand-kraft);
+  --el-tint: rgb(182 167 139 / 7%);
+  --el-motif: none;
+  --dossier-accent: var(--brand-papel);
+  --dossier-border: #5f5748;
+}
+.sheet-dossier[data-affinity='sangue'] {
+  --el-color: var(--el-sangue);
+  --el-tint: rgb(152 31 50 / 34%);
+  --dossier-accent: #e07a7f;
+  --dossier-border: #7a3940;
+  --el-motif: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cg fill='%23981F32' fill-opacity='.16'%3E%3Ccircle cx='40' cy='50' r='14'/%3E%3Ccircle cx='62' cy='38' r='5'/%3E%3Ccircle cx='24' cy='74' r='3'/%3E%3Ccircle cx='190' cy='160' r='22'/%3E%3Ccircle cx='222' cy='138' r='6'/%3E%3Ccircle cx='168' cy='196' r='4'/%3E%3Cpath d='M186 182q4 40 2 60q-2 6-4 0q-2-20 2-60z'/%3E%3Ccircle cx='120' cy='230' r='7'/%3E%3C/g%3E%3C/svg%3E");
+}
+.sheet-dossier[data-affinity='morte'] {
+  --el-color: #8a8a8a;
+  --el-tint: rgb(140 140 140 / 22%);
+  --dossier-accent: #b9bdb8;
+  --dossier-border: #55595a;
+  --el-motif: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cg fill='none' stroke='%23a0a0a0' stroke-opacity='.09'%3E%3Cpath d='M120 120m-6 0a6 6 0 1 1 12 0a12 12 0 1 1-24 0a20 20 0 1 1 40 0a30 30 0 1 1-60 0a42 42 0 1 1 84 0a56 56 0 1 1-112 0'/%3E%3C/g%3E%3C/svg%3E");
+}
+.sheet-dossier[data-affinity='conhecimento'] {
+  --el-color: var(--el-conhecimento);
+  --el-tint: rgb(200 163 79 / 24%);
+  --dossier-accent: #e0c27a;
+  --dossier-border: #7a6638;
+  --el-motif: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cg fill='none' stroke='%23C8A34F' stroke-opacity='.11'%3E%3Ccircle cx='110' cy='110' r='54'/%3E%3Ccircle cx='110' cy='110' r='40'/%3E%3Cpath d='M110 56 157 137H63Z'/%3E%3Cpath d='M110 30v20M110 170v20M30 110h20M170 110h20'/%3E%3C/g%3E%3C/svg%3E");
+}
+.sheet-dossier[data-affinity='energia'] {
+  --el-color: var(--el-energia);
+  --el-tint: rgb(135 61 209 / 32%);
+  --dossier-accent: #c79cf4;
+  --dossier-border: #6c4a8c;
+  --el-motif: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='160'%3E%3Cg fill='none' stroke='%23A866F0' stroke-opacity='.13' stroke-width='1.5'%3E%3Cpath d='M0 40l30-14 22 22 28-30 26 34 30-20 24 18 34-26 46 20'/%3E%3Cpath d='M0 120l40 10 18-24 30 30 24-28 36 18 22-16 40 22 30-10'/%3E%3C/g%3E%3C/svg%3E");
+}
+.sheet-dossier[data-affinity='medo'] {
+  --el-color: var(--el-medo);
+  --el-tint: rgb(218 221 229 / 14%);
+  --dossier-accent: #f1f2f4;
+  --dossier-border: #8d9096;
+  --el-motif: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cg fill='none' stroke='%23DADDE5' stroke-opacity='.08'%3E%3Cpath d='M20 0l18 46-10 30 24 40M38 46l30 8M200 260l-12-50 16-36-20-44M188 210l-34 14M204 174l30-6'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* Atmosfera: brilho do elemento no canto e motivo sutil por trás do dossiê. */
+.sheet-dossier .sheet-regions {
+  border-color: var(--dossier-border);
+  border-top: 3px solid var(--el-color);
+  background:
+    radial-gradient(ellipse 70% 55% at 88% 0%, var(--el-tint), transparent 70%),
+    radial-gradient(ellipse 60% 50% at 0% 100%, var(--el-tint), transparent 70%),
+    var(--el-motif),
+    #0d0d0c url('/assets/sheet/dossier-marks.svg') repeat;
+  transition:
+    border-color 0.4s,
+    box-shadow 0.4s;
+}
+.sheet-dossier .sheet-left,
+.sheet-dossier .sheet-center {
+  background: rgb(6 6 6 / 22%);
+}
+.sheet-dossier .sheet-right {
+  background:
+    radial-gradient(ellipse 90% 40% at 100% 0%, var(--el-tint), transparent 75%),
+    rgb(8 8 8 / 55%) url('/assets/sheet/dossier-marks.svg') right bottom/100% auto no-repeat;
+}
+/* Luz do elemento vazando pela borda de cima do dossiê. */
+.sheet-dossier .sheet-regions {
+  position: relative;
+}
+.sheet-dossier:not([data-affinity='neutral']) .sheet-regions::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 120px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--el-color) 22%, transparent), transparent);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Etiquetas de seção: papel com a cor do elemento. */
+.sheet-dossier .sheet-section h2 {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+/* Nome e NEX */
+.sheet-dossier .identity-nex {
+  font-family: var(--font-mono);
+}
+.sheet-dossier .identity-nex strong {
+  font-family: var(--font-title);
+  font-weight: 400;
+  font-size: 26px;
+}
+.sheet-dossier .identity-nex-track {
+  border-color: var(--dossier-border);
+}
+.sheet-dossier .identity-nex-track span {
+  background: linear-gradient(90deg, var(--el-color), var(--dossier-accent));
+}
+
+/* Selo da afinidade, carimbado ao lado do NEX. */
+.sheet-dossier:not([data-affinity='neutral']) .identity-nex::after {
+  display: inline-block;
+  margin-left: 12px;
+  padding: 1px 8px;
+  border: 2px solid var(--dossier-accent);
+  border-radius: var(--radius-sm);
+  color: var(--dossier-accent);
+  font-family: var(--font-title);
+  font-size: 13px;
+  letter-spacing: 0.1em;
+  vertical-align: 4px;
+  transform: rotate(-4deg);
+  animation: mesa-stamp-in 0.45s var(--ease-settle) 0.25s backwards;
+}
+.sheet-dossier[data-affinity='sangue'] .identity-nex::after {
+  content: 'SANGUE';
+}
+.sheet-dossier[data-affinity='morte'] .identity-nex::after {
+  content: 'MORTE';
+}
+.sheet-dossier[data-affinity='conhecimento'] .identity-nex::after {
+  content: 'CONHECIMENTO';
+}
+.sheet-dossier[data-affinity='energia'] .identity-nex::after {
+  content: 'ENERGIA';
+}
+.sheet-dossier[data-affinity='medo'] .identity-nex::after {
+  content: 'MEDO';
+}
+
+/* Recursos */
+.sheet-dossier .resource-tracker {
+  border-radius: var(--radius-sm);
+}
+.sheet-dossier .resource-title b {
+  font-family: var(--font-mono);
+}
+.sheet-dossier .resource-bar-fill {
+  transition: width 0.45s var(--ease-settle);
+}
+
+/* Rolagem: o cartão do resultado e o crítico. */
+@keyframes mesa-critical {
+  0% {
+    transform: translateX(0);
+    box-shadow: 0 16px 42px #000e;
+  }
+  12% {
+    transform: translateX(-4px) rotate(-0.4deg);
+    box-shadow:
+      0 0 46px 6px var(--roll-accent),
+      0 16px 42px #000e;
+  }
+  24% {
+    transform: translateX(4px) rotate(0.4deg);
+  }
+  36% {
+    transform: translateX(-2px);
+  }
+  48% {
+    transform: none;
+  }
+  100% {
+    transform: none;
+    box-shadow:
+      0 0 18px 0 color-mix(in srgb, var(--roll-accent) 45%, transparent),
+      0 16px 42px #000e;
+  }
+}
+.mesa-roll-layer {
+  font-family: var(--font-sans);
+}
+.mesa-roll-layer[data-affinity='neutral'] {
+  --roll-accent: var(--brand-papel);
+}
+.mesa-roll-card {
+  border-color: var(--brand-linha-forte);
+  background: #121212 url('/assets/sheet/dossier-marks.svg') center/cover;
+}
+.mesa-roll-card.is-critical {
+  border-color: var(--roll-accent);
+  animation:
+    mesa-roll-enter 0.18s ease-out both,
+    mesa-critical 0.9s var(--ease-out) 0.18s both;
+}
+.mesa-roll-critical-banner {
+  font-family: var(--font-title);
+  letter-spacing: 0.12em;
+}
+.mesa-roll-title {
+  font-family: var(--font-title);
+}
+.sheet-dossier.character-sheet-view .sheet-regions {
+  box-shadow:
+    inset 0 3px 0 var(--el-color),
+    inset 0 0 30px #0009;
+}
