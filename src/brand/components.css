@@ -293,3 +293,9 @@ input[type='number'].form-control,
   z-index: 1200;
   background: rgb(11 11 11 / 85%);
 }
+input[type='checkbox'],
+input[type='radio'],
+input[type='range'],
+progress {
+  accent-color: var(--brand-evidencia);
+}

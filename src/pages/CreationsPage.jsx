@@ -11,6 +11,7 @@ import EffectsEditor from '../components/creations/EffectsEditor'
 import CreationImage from '../components/creations/CreationImage'
 import CreationThumb from '../components/creations/CreationThumb'
 import './CreationsPage.css'
+import '../brand/screens/creations.css'
 function DiceField({label, value, onChange, onInvalid}) {
   const [text, setText] = useState(diceText(value))
   const [error, setError] = useState('')
