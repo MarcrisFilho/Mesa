@@ -7,6 +7,8 @@ import './brand/fonts.css'
 import './brand/tokens.css'
 import './brand/components.css'
 import './brand/motion.css'
+import './brand/screens/entry.css'
+import './brand/screens/shell.css'
 import App from './App.jsx'
 
 createRoot(document.getElementById('root')).render(

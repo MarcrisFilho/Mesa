@@ -30,7 +30,7 @@ body {
 }
 
 /* Títulos: Special Elite só em tamanho grande. */
-h1,
+h1:not(#\#),
 h2 {
   font-family: var(--font-title);
   font-weight: 400;
