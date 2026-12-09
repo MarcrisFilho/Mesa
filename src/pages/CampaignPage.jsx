@@ -162,29 +162,18 @@ function Cover({campaignId, campaign, master}) {
   }
   return (
     <div className="center-campaign-card">
-      <Link
-        className="center-campaign-link"
-        to={`/campanhas/${campaignId}/tabletop`}
-        aria-label={`Abrir Tabletop de ${campaign.name}`}
-      >
-        <div className="center-campaign-cover">
-          <PrivateImage
-            asset={asset}
-            compact
-            mediaScope={'campaign:' + campaignId}
-            variant="cover"
-            pendingBlob={previewBlob}
-            onPreviewLoaded={() => setPreviewBlob(null)}
-            alt=""
-            fallback={<span>Sem capa</span>}
-          />
-        </div>
-        <div className="center-campaign-body">
-          <Tag>{statusLabel[campaign.status] ?? campaign.status}</Tag>
-          <strong>{campaign.name}</strong>
-          <span>Abrir Tabletop →</span>
-        </div>
-      </Link>
+      <div className="center-campaign-cover" aria-hidden="true">
+        <PrivateImage
+          asset={asset}
+          compact
+          mediaScope={'campaign:' + campaignId}
+          variant="cover"
+          pendingBlob={previewBlob}
+          onPreviewLoaded={() => setPreviewBlob(null)}
+          alt=""
+          fallback={<span>Sem capa</span>}
+        />
+      </div>
       {master && (
         <div className="center-campaign-actions">
           <ImageUploadEditor
@@ -669,14 +658,31 @@ export default function CampaignPage() {
               </Link>
             </div>
           ) : (
-            <div className="center-hero">
-              <SectionHeading
-                eyebrow={isMaster ? 'CENTRAL DO MESTRE' : 'CAMPANHA'}
-                title={campaign.name}
-                description={campaign.description || 'Sem sinopse.'}
-              />
+            <header className="center-hero">
               <Cover key={id} campaignId={id} campaign={campaign} master={isMaster} />
-            </div>
+              <div className="center-hero-info">
+                <div className="center-hero-kicker">
+                  <span className="eyebrow">{isMaster ? 'Central do mestre' : 'Campanha'}</span>
+                  <Tag>{statusLabel[campaign.status] ?? campaign.status}</Tag>
+                </div>
+                <h1>{campaign.name}</h1>
+                <p>{campaign.description || 'Sem sinopse.'}</p>
+                <ul className="center-hero-stats" aria-label="Resumo da campanha">
+                  <li>
+                    <b>{members.length}</b> participantes
+                  </li>
+                  <li>
+                    <b>{playerEntities.length}</b> fichas
+                  </li>
+                  <li>
+                    <b>{otherEntities.filter(e => e.kind === 'creature').length}</b> criaturas
+                  </li>
+                </ul>
+                <Link className="btn btn-accent center-hero-open" to={`/campanhas/${id}/tabletop`}>
+                  Abrir Tabletop
+                </Link>
+              </div>
+            </header>
           )}
           {currentError && (
             <p className="notice notice-error" role="alert">
@@ -713,11 +719,6 @@ export default function CampaignPage() {
           )}
           {tab === 'overview' && (
             <>
-              <div className="campaign-summary">
-                <span>{members.length} participantes</span>
-                <span>{playerEntities.length} fichas</span>
-                <span>{otherEntities.filter(e => e.kind === 'creature').length} criaturas</span>
-              </div>
               {section(
                 'Participantes',
                 members.length ? (
