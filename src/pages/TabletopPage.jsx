@@ -84,6 +84,7 @@ import TabletopMasterPanel from '../components/tabletop/TabletopMasterPanel.jsx'
 import MasterWindow from '../components/tabletop/MasterWindow.jsx'
 import TabletopEncounter from '../components/encounters/TabletopEncounter'
 import './tabletop.css'
+import '../brand/screens/tabletop.css'
 
 const EncounterPlanner = lazy(() => import('../components/encounters/EncounterPlanner.jsx'))
 

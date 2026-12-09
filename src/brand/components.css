@@ -299,3 +299,9 @@ input[type='range'],
 progress {
   accent-color: var(--brand-evidencia);
 }
+
+/* Rótulos pequenos de barra lateral: mono, nunca Special Elite. */
+.sidebar-kicker {
+  font-family: var(--font-mono);
+  font-weight: 500;
+}

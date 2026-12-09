@@ -1,0 +1,106 @@
+/* Identidade no Tabletop: o mapa é o protagonista. Nenhuma animação contínua
+   sobre o mapa; só cor, papel e tipografia nas bordas da mesa. */
+
+/* Cabeçalho: o símbolo não pode esticar como o logo antigo. */
+.shell-tabletop .topbar {
+  background: var(--brand-ruido), var(--brand-abismo);
+  border-bottom-color: var(--brand-linha);
+}
+.shell-tabletop .topbar .brand-header img {
+  width: 30px;
+  height: 30px;
+  max-height: none;
+}
+.shell-tabletop .topbar .brand-wordmark {
+  font-size: 19px;
+}
+
+/* Barra da cena: etiqueta datilografada para o título. */
+.tt-header {
+  background: var(--brand-carvao);
+  border-bottom-color: var(--brand-linha);
+}
+.tt-campaign-name {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--brand-texto-2);
+}
+.tt-scene-title {
+  font-family: var(--font-title);
+  font-weight: 400;
+  font-size: 16px;
+  color: var(--brand-papel);
+}
+.tt-prepared {
+  font-family: var(--font-mono);
+  color: var(--brand-kraft);
+}
+.tt-header-divider {
+  background: var(--brand-linha);
+}
+
+/* Painéis laterais em Carvão com fio Kraft. */
+.shell-tabletop .scene-panel,
+.tt-right-sidebar {
+  background: var(--brand-ruido), var(--brand-carvao);
+  border-color: var(--brand-linha);
+}
+.tt-right-heading {
+  border-bottom-color: var(--brand-linha-forte);
+}
+.tt-right-heading strong {
+  font: 400 22px/1 var(--font-title);
+  letter-spacing: 0.01em;
+  color: var(--brand-papel);
+}
+.tt-current-scene .sidebar-kicker,
+.tt-team .sidebar-kicker,
+.tt-my-character .sidebar-kicker {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  color: var(--brand-kraft);
+}
+
+/* Janela do mestre: folha em Carvão com borda Kraft. */
+.tt-master-window {
+  --mp-edge: var(--brand-linha);
+  --mp-gold: var(--brand-papel);
+  --mp-muted: var(--brand-texto-2);
+  --mp-bg: var(--brand-carvao);
+  border-color: var(--brand-kraft-escuro);
+  border-top: 3px solid var(--brand-kraft);
+  border-radius: var(--radius-md);
+}
+
+/* Combate: títulos datilografados e a ordem como fichas empilhadas. */
+.encounter-planner:not(#\#),
+.tt-encounter-sidebar:not(#\#),
+.encounter-window:not(#\#),
+.encounter-confirm:not(#\#) {
+  --encounter-gold: var(--brand-papel);
+  --encounter-border: var(--brand-kraft-escuro);
+  --encounter-muted: var(--brand-texto-2);
+  --encounter-ink: var(--brand-papel);
+}
+.encounter-library h2:not(#\#),
+.encounter-planner-heading h2:not(#\#),
+.encounter-window-title h2:not(#\#) {
+  font-family: var(--font-title);
+  font-weight: 400;
+}
+.encounter-order-list > li:not(#\#) {
+  border-color: var(--brand-linha);
+  border-left: 3px solid var(--brand-kraft-escuro);
+  border-radius: var(--radius-sm);
+  background: var(--brand-carvao-alto);
+  box-shadow: 0 2px 0 #0007;
+}
+.encounter-order-position:not(#\#),
+.encounter-order-total:not(#\#) {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.encounter-order-total:not(#\#) {
+  color: var(--brand-papel);
+}
