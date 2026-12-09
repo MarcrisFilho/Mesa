@@ -241,7 +241,6 @@ export default function ResourceTracker({
                       !Number.isInteger(target) ||
                       !Number.isInteger(target - current) ||
                       target < 0 ||
-                      target > Math.max(current, calc.effective) ||
                       target === current ||
                       Math.abs(target - current) > 1000000
                     }

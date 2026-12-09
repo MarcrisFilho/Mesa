@@ -98,3 +98,51 @@ test('servidor usa máximo da ficha e ignora valor calculado pelo cliente', asyn
   assert.equal(call.p_delta, -5)
   assert.equal(call.p_actor, actor)
 })
+test('recuperação pode passar do máximo, a não ser que a ficha limite ao máximo', async () => {
+  const actor = '00000000-0000-4000-8000-000000000001',
+    character = '00000000-0000-4000-8000-000000000002'
+  const sheetWith = config => ({
+    schema_version: 1,
+    rules: {system: 'mesa-manual', version: '1', modules: [], options: {}},
+    identity: {},
+    attributes: {},
+    skills: [],
+    resources: {pv: {current: 38, max: 40}},
+    combat: {},
+    progression: [],
+    effects: [],
+    conditions: [],
+    annotations: [],
+    modules: {resource_pv: {mode: 'manual', manual_base: 40, ...config}},
+    extensions: {},
+  })
+  const send = async sheet => {
+    let call
+    const admin = {
+      auth: {getUser: async () => ({data: {user: {id: actor}}})},
+      rpc: async (name, args) => {
+        if (name === 'load_resource_action_context_v1')
+          return {data: {status: 'ready', row: {revision: 1, sheet_data: sheet}, instances: []}}
+        call = args
+        return {data: {id: crypto.randomUUID()}}
+      },
+    }
+    const response = await createGameActionHandler({admin, allowedOrigins: []})(
+      new Request('https://mesa.test', {
+        method: 'POST',
+        headers: {authorization: 'Bearer token'},
+        body: JSON.stringify({
+          command_id: crypto.randomUUID(),
+          character_id: character,
+          resource: 'pv',
+          delta: 10,
+          reason: 'Teste',
+        }),
+      })
+    )
+    assert.equal(response.status, 200, await response.text())
+    return call.p_max
+  }
+  assert.equal(await send(sheetWith({})), 48)
+  assert.equal(await send(sheetWith({limit_current: true})), 40)
+})

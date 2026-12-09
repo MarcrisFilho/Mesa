@@ -110,6 +110,14 @@ export function createGameActionHandler({admin, allowedOrigins = []}) {
         return reply(422, 'Recurso sem valores válidos.')
       }
 
+      // Regra da mesa: o jogador pode passar do máximo de PV/PE/SAN. A
+      // recuperação só para no máximo quando a ficha liga "limitar ao
+      // máximo" (limit_current), igual ao cálculo da ficha no navegador.
+      const current = row.sheet_data.resources[body.resource].current
+      const cap = row.sheet_data.modules?.[`resource_${body.resource}`]?.limit_current
+        ? maximum
+        : Math.max(maximum, current + body.delta)
+
       const bytes = new TextEncoder().encode(JSON.stringify(body))
       const digest = await crypto.subtle.digest('SHA-256', bytes)
       const hash = Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, '0')).join('')
@@ -124,7 +132,7 @@ export function createGameActionHandler({admin, allowedOrigins = []}) {
         p_campaign_character: campaignCharacter,
         p_key: body.resource,
         p_delta: body.delta,
-        p_max: maximum,
+        p_max: cap,
         p_reason: body.reason,
         p_revision: row.revision,
       })

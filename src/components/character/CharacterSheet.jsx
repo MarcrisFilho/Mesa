@@ -162,10 +162,18 @@ export default function CharacterSheet({
     save: (prior, payload) => createCharacterRepository(client).save(table, prior, payload),
     load: () => createCharacterRepository(client).load(table, row.id),
     act: async op => {
-      const {data, error: callError} = await client.functions.invoke('game-action', {
+      const {
+        data,
+        error: callError,
+        response,
+      } = await client.functions.invoke('game-action', {
         body: {command_id: op.command_id, ...target, resource: op.key, delta: op.delta, reason: op.reason},
       })
-      if (callError) throw callError
+      if (callError) {
+        // Mostra o motivo enviado pelo servidor, não o genérico "non-2xx".
+        const payload = await (response ?? callError.context)?.json?.().catch(() => null)
+        throw new Error(payload?.error ?? callError.message)
+      }
       return data
     },
     adapt: saved => {

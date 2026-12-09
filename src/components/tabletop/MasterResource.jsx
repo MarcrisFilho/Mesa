@@ -16,7 +16,6 @@ export default function MasterResource({resource, label, current, max, enabled, 
       edit.trim() &&
       Number.isInteger(value) &&
       value >= 0 &&
-      value <= Math.max(current, max) &&
       Math.abs(value - current) <= 1_000_000 &&
       value !== current
     )
@@ -62,7 +61,6 @@ export default function MasterResource({resource, label, current, max, enabled, 
           type="number"
           aria-label={label + ' atual'}
           min="0"
-          max={Math.max(max ?? 0, current ?? 0)}
           step="1"
           disabled={!usable}
           value={edit ?? current ?? ''}
