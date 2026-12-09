@@ -753,163 +753,177 @@ export default function CreationsPage() {
                 {busy ? 'Salvando…' : 'Salvar'}
               </button>
             </div>
-            <fieldset disabled={busy || (!owned && Boolean(row))}>
-              <div className="creation-grid">
-                <TextField
-                  label="Nome"
-                  maxLength={120}
-                  value={draft.name}
-                  onChange={v =>
-                    change(d => {
-                      d.name = v
-                    })
-                  }
-                />
-                <SelectField label="Escopo" value={scope} disabled={Boolean(row)} onChange={setScope}>
-                  <option value="personal">Pessoal</option>
-                  {campaigns.map(c => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </SelectField>
-              </div>
-              <TextField
-                multiline
-                label={draft.type === 'ritual' ? 'Efeito principal / descrição' : 'Descrição'}
-                value={draft.description}
-                onChange={v =>
-                  change(d => {
-                    d.description = v
-                  })
-                }
-              />
-              <div className="creation-grid">
-                <SelectField
-                  label="Elemento"
-                  value={draft.element ?? ''}
-                  onChange={v =>
-                    change(d => {
-                      if (v) d.element = v
-                      else delete d.element
-                    })
-                  }
-                >
-                  <option value="">Sem elemento</option>
-                  {ELEMENTS.map(e => (
-                    <option key={e} value={e}>
-                      {e}
-                    </option>
-                  ))}
-                </SelectField>
-                <SelectField
-                  label="Visibilidade"
-                  value={visibility}
-                  disabled={scope === 'personal'}
-                  onChange={setVisibility}
-                >
-                  <option value="private">Privada</option>
-                  <option value="campaign">Participantes da campanha</option>
-                </SelectField>
-              </div>
-              <div className="creation-grid">
-                <TextField
-                  label="Vínculo opcional (origem, classe, trilha ou outra Criação)"
-                  value={draft.origin?.label ?? ''}
-                  onChange={v =>
-                    change(d => {
-                      if (v)
-                        d.origin = {
-                          id: `custom:${v
-                            .toLocaleLowerCase()
-                            .normalize('NFD')
-                            .replace(/[\u0300-\u036f]/g, '')
-                            .replace(/[^a-z0-9]+/g, '_')
-                            .slice(0, 70)}`,
-                          label: v,
-                          version: 'manual-1',
-                        }
-                      else delete d.origin
-                    })
-                  }
-                />
-              </div>
-              <div className="creation-elements">
-                {ELEMENTS.map(e => (
-                  <label key={e}>
-                    <input
-                      type="checkbox"
-                      checked={draft.secondary_elements.includes(e)}
-                      onChange={event =>
+            <div
+              className={row ? 'creation-workspace has-side' : 'creation-workspace'}
+              data-tint={draft.element || undefined}
+            >
+              <fieldset className="creation-main" disabled={busy || (!owned && Boolean(row))}>
+                <section className="creation-panel">
+                  <h2>Identificação</h2>
+                  <div className="creation-grid">
+                    <TextField
+                      label="Nome"
+                      maxLength={120}
+                      value={draft.name}
+                      onChange={v =>
                         change(d => {
-                          d.secondary_elements = event.target.checked
-                            ? [...d.secondary_elements, e]
-                            : d.secondary_elements.filter(x => x !== e)
+                          d.name = v
                         })
                       }
                     />
-                    {e}
-                  </label>
-                ))}
-              </div>
-              <TypeFields
-                document={draft}
-                change={change}
-                onInvalid={(key, bad) => setInvalidDice(v => ({...v, [key]: bad}))}
-              />
-              <EffectsEditor document={draft} change={change} />
-            </fieldset>
-            {row && (
-              <>
-                <CreationImage client={supabase} row={row} editable={owned} />
-                {owned && row.campaign_id && ['npc', 'creature'].includes(row.document.type) && (
-                  <section className="creation-secret">
-                    <h2>Informações reservadas ao mestre</h2>
-                    <p className="hint">Este texto fica em entity_secrets e não integra a Criação pública.</p>
-                    <TextField
-                      multiline
-                      label="Segredo, comportamento, fraquezas e estratégia"
-                      maxLength={20000}
-                      value={secretDraft}
-                      onChange={setSecretDraft}
-                    />
-                    <button className="btn btn-accent" disabled={busy} onClick={saveSecret}>
-                      Salvar segredo
-                    </button>
-                  </section>
-                )}
-                {owned && !row.campaign_id && (
-                  <section className="creation-share">
-                    <h2>Oferecer a uma campanha</h2>
-                    <select
-                      aria-label="Campanha de destino"
-                      value={shareTarget}
-                      onChange={e => setShareTarget(e.target.value)}
-                    >
-                      <option value="">Selecione uma campanha</option>
-                      {memberships.map(j => (
-                        <option key={j.campaign_id} value={j.campaign_id}>
-                          {j.campaigns.name}
+                    <SelectField label="Escopo" value={scope} disabled={Boolean(row)} onChange={setScope}>
+                      <option value="personal">Pessoal</option>
+                      {campaigns.map(c => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
                         </option>
                       ))}
-                    </select>
-                    <button className="btn btn-outline" disabled={busy || !shareTarget} onClick={offer}>
-                      Enviar para aprovação
-                    </button>
-                  </section>
-                )}
-                {owned && (
-                  <div className="creation-actions">
-                    <button className="btn btn-outline" onClick={duplicate}>
-                      Duplicar
-                    </button>
-                    <button className="btn btn-danger-outline" onClick={remove}>
-                      Excluir
-                    </button>
+                    </SelectField>
                   </div>
-                )}
-              </>
-            )}
+                  <TextField
+                    multiline
+                    label={draft.type === 'ritual' ? 'Efeito principal / descrição' : 'Descrição'}
+                    value={draft.description}
+                    onChange={v =>
+                      change(d => {
+                        d.description = v
+                      })
+                    }
+                  />
+                  <div className="creation-grid">
+                    <SelectField
+                      label="Elemento"
+                      value={draft.element ?? ''}
+                      onChange={v =>
+                        change(d => {
+                          if (v) d.element = v
+                          else delete d.element
+                        })
+                      }
+                    >
+                      <option value="">Sem elemento</option>
+                      {ELEMENTS.map(e => (
+                        <option key={e} value={e}>
+                          {e}
+                        </option>
+                      ))}
+                    </SelectField>
+                    <SelectField
+                      label="Visibilidade"
+                      value={visibility}
+                      disabled={scope === 'personal'}
+                      onChange={setVisibility}
+                    >
+                      <option value="private">Privada</option>
+                      <option value="campaign">Participantes da campanha</option>
+                    </SelectField>
+                  </div>
+                  <div className="creation-grid">
+                    <TextField
+                      label="Vínculo opcional (origem, classe, trilha ou outra Criação)"
+                      value={draft.origin?.label ?? ''}
+                      onChange={v =>
+                        change(d => {
+                          if (v)
+                            d.origin = {
+                              id: `custom:${v
+                                .toLocaleLowerCase()
+                                .normalize('NFD')
+                                .replace(/[\u0300-\u036f]/g, '')
+                                .replace(/[^a-z0-9]+/g, '_')
+                                .slice(0, 70)}`,
+                              label: v,
+                              version: 'manual-1',
+                            }
+                          else delete d.origin
+                        })
+                      }
+                    />
+                  </div>
+                  <span className="creation-elements-label">Elementos secundários</span>
+                  <div className="creation-elements">
+                    {ELEMENTS.map(e => (
+                      <label key={e}>
+                        <input
+                          type="checkbox"
+                          checked={draft.secondary_elements.includes(e)}
+                          onChange={event =>
+                            change(d => {
+                              d.secondary_elements = event.target.checked
+                                ? [...d.secondary_elements, e]
+                                : d.secondary_elements.filter(x => x !== e)
+                            })
+                          }
+                        />
+                        {e}
+                      </label>
+                    ))}
+                  </div>
+                </section>
+                <section className="creation-panel">
+                  <h2>{TYPES[draft.type] ?? 'Detalhes'}</h2>
+                  <TypeFields
+                    document={draft}
+                    change={change}
+                    onInvalid={(key, bad) => setInvalidDice(v => ({...v, [key]: bad}))}
+                  />
+                </section>
+                <section className="creation-panel">
+                  <EffectsEditor document={draft} change={change} />
+                </section>
+              </fieldset>
+              {row && (
+                <aside className="creation-side">
+                  <CreationImage client={supabase} row={row} editable={owned} />
+                  {owned && row.campaign_id && ['npc', 'creature'].includes(row.document.type) && (
+                    <section className="creation-secret">
+                      <h2>Informações reservadas ao mestre</h2>
+                      <p className="hint">Este texto fica em entity_secrets e não integra a Criação pública.</p>
+                      <TextField
+                        multiline
+                        label="Segredo, comportamento, fraquezas e estratégia"
+                        maxLength={20000}
+                        value={secretDraft}
+                        onChange={setSecretDraft}
+                      />
+                      <button className="btn btn-accent" disabled={busy} onClick={saveSecret}>
+                        Salvar segredo
+                      </button>
+                    </section>
+                  )}
+                  {owned && !row.campaign_id && (
+                    <section className="creation-share">
+                      <h2>Oferecer a uma campanha</h2>
+                      <select
+                        aria-label="Campanha de destino"
+                        value={shareTarget}
+                        onChange={e => setShareTarget(e.target.value)}
+                      >
+                        <option value="">Selecione uma campanha</option>
+                        {memberships.map(j => (
+                          <option key={j.campaign_id} value={j.campaign_id}>
+                            {j.campaigns.name}
+                          </option>
+                        ))}
+                      </select>
+                      <button className="btn btn-outline" disabled={busy || !shareTarget} onClick={offer}>
+                        Enviar para aprovação
+                      </button>
+                    </section>
+                  )}
+                  {owned && (
+                    <div className="creation-actions">
+                      <button className="btn btn-outline" onClick={duplicate}>
+                        Duplicar
+                      </button>
+                      <button className="btn btn-danger-outline" onClick={remove}>
+                        Excluir
+                      </button>
+                    </div>
+                  )}
+                </aside>
+              )}
+            </div>
           </>
         ) : (
           <>
@@ -955,42 +969,54 @@ export default function CreationsPage() {
                 ))}
               </div>
             )}
-            <section className="creation-share">
-              <h2>Pedidos de compartilhamento</h2>
-              {shares.map(item => (
-                <div className="creation-list-row" key={item.id}>
-                  <strong>{item.name}</strong>
-                  <span>{item.status}</span>
-                  {item.status === 'pending' && campaigns.some(c => c.id === item.campaign_id) && (
-                    <>
-                      <button className="btn btn-outline" onClick={() => decide(item, 'approved')}>
-                        Aprovar
+            {shares.length > 0 && (
+              <section className="creation-share">
+                <h2>Pedidos de compartilhamento</h2>
+                {shares.map(item => (
+                  <div className="creation-list-row" key={item.id}>
+                    <strong>{item.name}</strong>
+                    <span>{item.status}</span>
+                    {item.status === 'pending' && campaigns.some(c => c.id === item.campaign_id) && (
+                      <>
+                        <button className="btn btn-outline" onClick={() => decide(item, 'approved')}>
+                          Aprovar
+                        </button>
+                        <button className="btn btn-outline" onClick={() => decide(item, 'rejected')}>
+                          Rejeitar
+                        </button>
+                      </>
+                    )}
+                    {item.status === 'approved' && campaigns.some(c => c.id === item.campaign_id) && (
+                      <button className="btn btn-outline" onClick={() => incorporate(item)}>
+                        Incorporar cópia
                       </button>
-                      <button className="btn btn-outline" onClick={() => decide(item, 'rejected')}>
-                        Rejeitar
-                      </button>
-                    </>
-                  )}
-                  {item.status === 'approved' && campaigns.some(c => c.id === item.campaign_id) && (
-                    <button className="btn btn-outline" onClick={() => incorporate(item)}>
-                      Incorporar cópia
-                    </button>
-                  )}
-                </div>
-              ))}
-            </section>
+                    )}
+                  </div>
+                ))}
+              </section>
+            )}
             <div className="creation-list">
-              {visible.map(r => (
-                <button className="creation-list-row" key={r.id} onClick={() => navigate(`/criacoes/${r.id}`)}>
+              {visible.map((r, index) => (
+                <button
+                  className="creation-list-row"
+                  key={r.id}
+                  data-tint={r.element || undefined}
+                  data-type={r.type}
+                  style={{'--deal-i': Math.min(index, 12)}}
+                  onClick={() => navigate(`/criacoes/${r.id}`)}
+                >
                   <span className="creation-row-title">
                     <CreationThumb client={supabase} id={r.id} name={r.name} campaignId={r.campaign_id} />
                     <strong>{r.name}</strong>
                   </span>
-                  <span>{TYPES[r.type] ?? r.type}</span>
-                  <ElementTag element={r.element} />
+                  <span className="creation-row-type">{TYPES[r.type] ?? r.type}</span>
+                  <span className="creation-row-element">
+                    <ElementTag element={r.element} />
+                  </span>
                   <small>{r.campaign_id ? 'Campanha' : 'Pessoal'}</small>
                 </button>
               ))}
+              {!visible.length && <p className="creation-empty">Nenhuma criação encontrada com esses filtros.</p>}
             </div>
           </>
         )}
