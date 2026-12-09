@@ -18,6 +18,7 @@ export default function SkillsTable({
   client,
   target,
   campaignId,
+  rollVisibility,
   beforeRoll,
   onRoll,
 }) {
@@ -38,8 +39,10 @@ export default function SkillsTable({
   async function roll(skill) {
     if (lock.current) return
     lock.current = true
-    const commandId = commands.current[skill.id] ?? crypto.randomUUID()
-    commands.current[skill.id] = commandId
+    const visibility = rollVisibility ?? (campaignId ? 'campaign' : 'personal'),
+      commandKey = `${skill.id}:${visibility}`
+    const commandId = commands.current[commandKey] ?? crypto.randomUUID()
+    commands.current[commandKey] = commandId
     const trace = beginRollTrace(commandId)
     flushSync(() => {
       setRolling(skill.id)
@@ -56,7 +59,7 @@ export default function SkillsTable({
           type: 'skill',
           ...target,
           campaign_id: campaignId ?? undefined,
-          visibility: campaignId ? 'campaign' : 'personal',
+          visibility,
           skill_id: skill.id,
           contexts: contexts[skill.id] ?? [],
         },
@@ -64,7 +67,7 @@ export default function SkillsTable({
       trace.confirmed(response)
       if (error) throw error
       if (!data?.result) throw Error('Resultado não confirmado.')
-      delete commands.current[skill.id]
+      delete commands.current[commandKey]
       flushSync(() => onRoll?.({roll: data}))
       trace.rendered()
     } catch (e) {

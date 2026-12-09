@@ -27,6 +27,7 @@ export default function CombatPanel({
   client,
   target,
   campaignId,
+  rollVisibility,
   beforeRoll,
   onRoll,
   onEquipment,
@@ -102,9 +103,15 @@ export default function CombatPanel({
       (requestedMode === 'burst' && attack.automatic) || (requestedMode === 'throw' && attack.throwing)
         ? requestedMode
         : undefined
-    const commandKey = [type, key, mode, effect?.id, effect?.type === 'conditional_damage' ? defenses[key] : ''].join(
-      ':'
-    )
+    const visibility = rollVisibility ?? (campaignId ? 'campaign' : 'personal')
+    const commandKey = [
+      type,
+      key,
+      mode,
+      effect?.id,
+      effect?.type === 'conditional_damage' ? defenses[key] : '',
+      visibility,
+    ].join(':')
     const commandId = command.current[commandKey] ?? crypto.randomUUID()
     command.current[commandKey] = commandId
     const trace = beginRollTrace(commandId)
@@ -120,7 +127,7 @@ export default function CombatPanel({
         type,
         ...target,
         campaign_id: campaignId ?? undefined,
-        visibility: campaignId ? 'campaign' : 'personal',
+        visibility,
         attack_id: key,
       }
       if (mode) body.attack_mode = mode
