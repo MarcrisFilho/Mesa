@@ -107,7 +107,7 @@
   display: inline-block;
   padding: 2px 24px 2px 12px;
   background: var(--acc);
-  color: #fff;
+  color: var(--acc-ink, #fff);
   clip-path: var(--slant);
 }
 /* Janela do mestre */
@@ -139,7 +139,7 @@
   font-size: 11px;
 }
 .tt-master-window:not(#\#) .tt-master-icon:hover {
-  color: #fff;
+  color: var(--acc-ink, #fff);
   background: var(--acc);
 }
 .tt-master-nav:not(#\#),
@@ -174,7 +174,7 @@
 .tt-master-detail-nav:not(#\#) button[aria-current='page'],
 .tt-master-detail-nav:not(#\#) button[aria-pressed='true'] {
   background: var(--acc);
-  color: #fff;
+  color: var(--acc-ink, #fff);
   box-shadow: none;
 }
 .tt-master-nav:not(#\#) button[aria-current='page']::after,
@@ -198,7 +198,7 @@
 .tt-master-filters:not(#\#) button[aria-pressed='true'] {
   border-color: var(--acc);
   background: var(--acc);
-  color: #fff;
+  color: var(--acc-ink, #fff);
 }
 .tt-master-search:not(#\#) input,
 .tt-master-search:not(#\#) {
@@ -265,7 +265,7 @@
 .tt-member:not(#\#) .tt-member-head small {
   padding: 0 8px;
   background: var(--acc);
-  color: #fff;
+  color: var(--acc-ink, #fff);
   font-family: var(--font-mono);
   clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
 }

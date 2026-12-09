@@ -71,10 +71,11 @@
 
 /* Cor de destaque padrão do site (a ficha troca pela classe ou elemento). */
 :root {
-  --acc: #a3302c;
-  --acc-hi: #c9443e;
-  --acc-ink: #f4efe6;
-  --acc-soft: rgb(163 48 44 / 18%);
+  /* Bege de papel, como a faixa rasgada da marca: o vermelho fica para Sangue. */
+  --acc: #d6c6a3;
+  --acc-hi: #ece0c4;
+  --acc-ink: #17130e;
+  --acc-soft: rgb(214 198 163 / 16%);
   --slant: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
   --slant-both: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
 }

@@ -116,7 +116,7 @@ button.creation-list-row:focus-visible::before {
   display: inline-block;
   padding: 4px 30px 4px 16px;
   background: var(--acc, #a3302c);
-  color: #fff;
+  color: var(--acc-ink, #fff);
   font-family: var(--font-title);
   font-weight: 400;
   text-transform: none;
