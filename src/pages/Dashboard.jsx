@@ -22,7 +22,6 @@ import {
   peekAssetById,
   peekLatestAsset,
 } from '../lib/private-image-cache'
-import {sheetAffinityTheme, sheetClassTheme} from '../components/character/sheet-theme'
 
 const classNames = {
   combatente: 'Combatente',
@@ -30,17 +29,11 @@ const classNames = {
   ocultista: 'Ocultista',
   sobrevivente: 'Sobrevivente',
 }
-const cardSheet = c => ({identity: {nex: c.nex, affinity: c.affinity, class: {id: c.class_id}}})
-const cardTint = c => {
-  const affinity = sheetAffinityTheme(cardSheet(c))
-  return affinity !== 'neutral' ? affinity : sheetClassTheme(cardSheet(c))
+const cardClassName = c => {
+  const id = typeof c.class_id === 'string' ? c.class_id.toLocaleLowerCase('pt-BR') : ''
+  return classNames[id] ?? 'Sem classe'
 }
-const cardClassLine = c => {
-  const name = classNames[sheetClassTheme(cardSheet(c))]
-  const nex = Number(c.nex)
-  if (!name) return Number.isFinite(nex) && c.nex != null ? `NEX ${nex}%` : ''
-  return Number.isFinite(nex) && c.nex != null ? `${name} · NEX ${nex}%` : name
-}
+const cardNex = c => (c.nex != null && Number.isFinite(Number(c.nex)) ? `${Number(c.nex)}%` : '—')
 
 export default function Dashboard() {
   const [params] = useSearchParams()
@@ -406,7 +399,13 @@ export default function Dashboard() {
               campaigns.length ? (
                 <div className="card-grid campaign-cards">
                   {visibleCampaigns.map((c, index) => (
-                    <CampaignLibraryCard key={c.id} campaign={c} asset={coverAssets[c.id]} eager={index < 4} />
+                    <CampaignLibraryCard
+                      key={c.id}
+                      campaign={c}
+                      asset={coverAssets[c.id]}
+                      eager={index < 4}
+                      master={account?.display_name}
+                    />
                   ))}
                 </div>
               ) : (
@@ -427,9 +426,9 @@ export default function Dashboard() {
                   <Link
                     to={`/personagens/${c.id}`}
                     key={c.id}
-                    className="item-card character-library-card"
-                    data-tint={cardTint(c)}
+                    className="item-card character-library-card folder-card"
                     style={{'--deal-i': index}}
+                    title={c.concept || undefined}
                     aria-label={`Abrir ficha de ${c.name}`}
                   >
                     <div className="item-art portrait-placeholder">
@@ -452,11 +451,14 @@ export default function Dashboard() {
                       )}
                     </div>
                     <div className="item-body">
-                      <Tag>{c.ruleset === 'base_survival' ? 'BASE + SUPLEMENTO' : 'LIVRO BÁSICO'}</Tag>
+                      <span className="folder-label">Agente</span>
                       <h2>{c.name}</h2>
-                      {cardClassLine(c) && <span className="item-class">{cardClassLine(c)}</span>}
-                      <p className="item-concept">{c.concept || 'Sem conceito informado.'}</p>
+                      <span className="folder-field">NEX: {cardNex(c)}</span>
+                      <span className="folder-field">
+                        Classe: <b>{cardClassName(c)}</b>
+                      </span>
                       <span className="item-meta" title={`Criado em ${shortDate(c.created_at)}`}>
+                        <Tag>{c.ruleset === 'base_survival' ? 'BASE + SUPLEMENTO' : 'LIVRO BÁSICO'}</Tag>
                         <CalendarDays size={12} />
                         {shortDate(c.created_at)}
                       </span>
@@ -547,42 +549,35 @@ function CampaignThumb({asset, eager, campaignId}) {
   )
 }
 
-function CampaignLibraryCard({campaign, asset, eager, player = false}) {
-  const body = (
-    <>
-      <CampaignThumb asset={asset} eager={eager} campaignId={campaign.id} />
-      <div className="item-body">
-        <Tag>
-          {campaign.status === 'archived'
-            ? 'ARQUIVADA'
-            : campaign.status === 'active'
-              ? 'EM ANDAMENTO'
-              : 'EM PREPARAÇÃO'}
-        </Tag>
-        <h2>{campaign.name}</h2>
-        <p>{campaign.description || 'Sem sinopse.'}</p>
-        <div className="campaign-card-meta">
-          <span>
-            <BookOpen size={13} />
-            {campaign.rule_pack === 'base_survival'
-              ? 'Ordem Paranormal · Base + Sobrevivendo ao Horror'
-              : 'Ordem Paranormal · Livro básico'}
+const campaignStatus = status => (status === 'archived' ? 'Arquivada' : status === 'active' ? 'Ativa' : 'Em preparação')
+
+function CampaignLibraryCard({campaign, asset, eager, player = false, master}) {
+  return (
+    <article className="item-card campaign-library-card folder-card" title={campaign.description || undefined}>
+      <Link className="campaign-card-main" to={`/campanhas/${campaign.id}`}>
+        <CampaignThumb asset={asset} eager={eager} campaignId={campaign.id} />
+        <div className="item-body">
+          <span className="folder-label">Campanha</span>
+          <h2>{campaign.name}</h2>
+          <span className="folder-field">
+            Status: <b>{campaignStatus(campaign.status)}</b>
           </span>
-          <span>
-            <CalendarDays size={13} />
-            {shortDate(campaign.created_at)}
+          {master && (
+            <span className="folder-field">
+              Mestre: <b>{master}</b>
+            </span>
+          )}
+          <span className="folder-field">
+            Regras: <b>{campaign.rule_pack === 'base_survival' ? 'Base + Sobrevivendo ao Horror' : 'Livro básico'}</b>
+          </span>
+          <span className="item-meta">
+            <BookOpen size={12} />
+            Criada em {shortDate(campaign.created_at)}
+          </span>
+          <span className="item-cta">
+            {player ? 'Abrir campanha' : 'Abrir Central do Mestre'} <ArrowUpRight size={15} />
           </span>
         </div>
-        <span className="item-cta">
-          {player ? 'Abrir campanha' : 'Abrir Central do Mestre'} <ArrowUpRight size={16} />
-        </span>
-      </div>
-    </>
-  )
-  return (
-    <article className="item-card campaign-library-card">
-      <Link className="campaign-card-main" to={`/campanhas/${campaign.id}`}>
-        {body}
       </Link>
       {player && (
         <Link className="campaign-tabletop-link" to={`/campanhas/${campaign.id}/tabletop`}>
