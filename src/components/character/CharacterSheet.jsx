@@ -135,10 +135,9 @@ export default function CharacterSheet({
   const [ritualRolling, setRitualRolling] = useState(false)
   const ritualLock = useRef(false),
     ritualCommand = useRef(null)
-  // One choice for every roll the master makes in this campaign; hidden by default.
-  const [rollVisibility, setRollVisibility] = useDiceVisibility(client, campaignId, campaignMaster)
-  const ritualVisibility = rollVisibility,
-    attributeSecret = rollVisibility === 'master'
+  // Every roll the master makes in a campaign is hidden from the players.
+  const [rollVisibility] = useDiceVisibility(client, campaignId, campaignMaster)
+  const ritualVisibility = rollVisibility
   const [instancesLoaded, setInstancesLoaded] = useState(false),
     [compatibilityOpen, setCompatibilityOpen] = useState(true),
     [inventoryRefresh, setInventoryRefresh] = useState(0)
@@ -1072,8 +1071,6 @@ export default function CharacterSheet({
               editable={editable}
               onRoll={canAct ? rollAttribute : undefined}
               rolling={attributeRolling}
-              secret={attributeSecret}
-              setSecret={campaignMaster ? secret => setRollVisibility(secret ? 'master' : 'campaign') : undefined}
             />
             <ResourceTracker
               sheet={s}

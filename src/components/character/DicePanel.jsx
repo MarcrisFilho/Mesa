@@ -59,7 +59,7 @@ export default function DicePanel({
     [modifier, setModifier] = useState('0'),
     [advanced, setAdvanced] = useState(false),
     [advancedExpression, setAdvancedExpression] = useState('1d20')
-  const [visibility, setVisibility] = useDiceVisibility(client, campaignId, master)
+  const [visibility] = useDiceVisibility(client, campaignId, master)
   const expression = advanced
     ? advancedExpression
     : `${quantity}d${sides}${Number(modifier) > 0 ? `+${modifier}` : Number(modifier) < 0 ? String(modifier) : ''}`
@@ -204,17 +204,9 @@ export default function DicePanel({
             />
           </label>
           {master && (
-            <label className="tt-hidden-roll">
-              <input
-                type="checkbox"
-                checked={visibility === 'master'}
-                onChange={event => {
-                  command.current = null
-                  setVisibility(event.target.checked ? 'master' : 'campaign')
-                }}
-              />{' '}
-              Rolagem oculta
-            </label>
+            <p className="tt-hidden-roll hint" role="note">
+              Suas rolagens ficam ocultas dos jogadores.
+            </p>
           )}
         </details>
         {error && (
@@ -374,17 +366,9 @@ export default function DicePanel({
           </button>
         </div>
         {master && (
-          <label className="dice-hidden-toggle">
-            <input
-              type="checkbox"
-              checked={visibility === 'master'}
-              onChange={event => {
-                command.current = null
-                setVisibility(event.target.checked ? 'master' : 'campaign')
-              }}
-            />{' '}
-            Rolagem oculta do mestre
-          </label>
+          <p className="dice-hidden-toggle hint" role="note">
+            Rolagens do mestre ficam sempre ocultas dos jogadores.
+          </p>
         )}
         {!valid && <p className="hint">Use, por exemplo, 2d6+3 ou 1d12+1d6.</p>}
         {error && (

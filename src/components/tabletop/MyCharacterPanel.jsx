@@ -31,11 +31,12 @@ export default function MyCharacterPanel({
           row => row.link_id === member.link_id && row.kind === 'variant' && row.available
         )
         return (
-          <article className="tt-my-row" key={member.link_id}>
+          <article className={`tt-my-row${down ? ' is-down' : ''}`} key={member.link_id}>
             <div className="tt-my-identity">
-              <strong>{member.name}</strong>
-              <span>{token ? 'Na cena' : 'Fora da cena'}</span>
+              <strong title={member.name}>{member.name}</strong>
+              <span className={`tt-my-status${token ? ' is-on' : ''}`}>{token ? 'Na cena' : 'Fora da cena'}</span>
             </div>
+            {down && <span className="tt-my-down">Caído / Morrendo</span>}
             <div className="tt-my-actions">
               <button type="button" className="tt-my-primary" onClick={() => onOpenSheet(member.link_id)}>
                 <BookOpen size={16} /> Abrir ficha
@@ -81,6 +82,7 @@ export default function MyCharacterPanel({
                     <button
                       type="button"
                       key={item.id}
+                      className={item.active && !down ? 'is-active' : ''}
                       aria-pressed={item.active && !down}
                       disabled={!token || busy || down || item.active}
                       onClick={() => onChooseVariant(item)}
@@ -91,7 +93,6 @@ export default function MyCharacterPanel({
                 </div>
               </div>
             )}
-            {down && <span className="tt-my-down">Caído / Morrendo</span>}
           </article>
         )
       })}
