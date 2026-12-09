@@ -46,6 +46,12 @@ export default function AuthPage() {
       <header className="auth-left">
         <Brand />
         <span className="auth-left-bottom">PLATAFORMA PRIVADA DE RPG</span>
+        <ul className="auth-classes" aria-hidden="true">
+          <li data-tint="combatente">Combatente</li>
+          <li data-tint="especialista">Especialista</li>
+          <li data-tint="ocultista">Ocultista</li>
+          <li data-tint="sobrevivente">Sobrevivente</li>
+        </ul>
       </header>
       <main className="auth-right">
         <div className="auth-form-wrap">
