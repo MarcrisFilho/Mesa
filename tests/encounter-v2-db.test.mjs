@@ -660,9 +660,11 @@ test('encontros V2 preservam fichas, persistem iniciativas e expõem somente car
     dice = 0
     assert.equal((await start(id(110), 1)).status, 200)
     await as(4)
-    assert.deepEqual((await db.query("select visibility from public.dice_rolls where action_type='attribute'")).rows, [
-      {visibility: 'campaign'},
-    ])
+    // Rolagens do mestre ficam sempre ocultas, mesmo quando enviadas como públicas.
+    assert.deepEqual(
+      (await db.query("select visibility from public.dice_rolls where action_type='attribute'")).rows,
+      []
+    )
     await as(1)
     await rpc('public.remove_campaign_member($1,$2,$3)', [id(10), id(2), id(300)])
     assert.equal((await read()).encounter.participants.find(item => item.id === id(211)).campaign_character_id, null)

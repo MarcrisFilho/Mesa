@@ -56,7 +56,6 @@ export default function CreatureSheet({
   const [error, setError] = useState(''),
     [rollNotice, setRollNotice] = useState(null),
     [images, setImages] = useState({})
-  const [attributeSecret, setAttributeSecret] = useState(true)
   const rollSequence = useRef(0),
     table = 'campaign_characters'
   const [writer, view] = useSessionSheetWriter([table, row.id], {
@@ -416,7 +415,7 @@ export default function CreatureSheet({
                         type: 'attribute',
                         campaign_character_id: row.id,
                         attribute_id: key,
-                        visibility: attributeSecret ? 'master' : 'campaign',
+                        visibility: 'master',
                       })
                     }
                   >
@@ -426,14 +425,6 @@ export default function CreatureSheet({
               )
             })}
           </div>
-          <label className="creature-secret">
-            <input
-              type="checkbox"
-              checked={attributeSecret}
-              onChange={event => setAttributeSecret(event.target.checked)}
-            />{' '}
-            Testes puros ocultos
-          </label>
           <div className="creature-stats">
             <span>
               Defesa <strong>{doc.defense ?? '—'}</strong>

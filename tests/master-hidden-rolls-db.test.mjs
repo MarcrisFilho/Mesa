@@ -7,7 +7,7 @@ const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 
 // O banco (RLS) é quem esconde as rolagens ocultas do mestre: um jogador não
 // recebe a linha nem consultando a tabela diretamente.
-test('rolagem oculta do mestre não chega aos jogadores pelo banco', async () => {
+test('nenhuma rolagem do mestre chega aos jogadores pelo banco', async () => {
   const db = new PGlite()
   const as = async (actor, sql, args = []) => {
     await db.exec(`set role authenticated;select set_config('request.jwt.claim.sub','${id(actor)}',false)`)
@@ -45,23 +45,30 @@ test('rolagem oculta do mestre não chega aos jogadores pelo banco', async () =>
     }
     await db.query('insert into public.campaigns(id,owner_id,name) values($1,$2,$3)', [id(10), id(1), 'Rolagens'])
     await db.query('insert into public.campaign_members(campaign_id,user_id) values($1,$2)', [id(10), id(2)])
-    for (const [n, visibility, name] of [
-      [1, 'master', 'Oculta do mestre'],
-      [2, 'campaign', 'Pública do mestre'],
+    await db.query(
+      "insert into public.campaign_characters(id,campaign_id,owner_id,kind,name,sheet_data) values($1,$2,$3,'player_character','Jogador','{}')",
+      [id(20), id(10), id(2)]
+    )
+    // O mestre rola como oculta, como pública e na ficha do jogador; o jogador rola na própria ficha.
+    for (const [n, actor, visibility, sheet, name] of [
+      [1, 1, 'master', null, 'Oculta do mestre'],
+      [2, 1, 'campaign', null, 'Pública do mestre'],
+      [3, 1, 'campaign', id(20), 'Mestre na ficha do jogador'],
+      [4, 2, 'campaign', id(20), 'Jogador na própria ficha'],
     ])
       await db.query(
-        "insert into public.dice_rolls(actor_id,command_id,request_hash,campaign_id,visibility,action_type,name,result) values($1,$2,$3,$4,$5,'manual',$6,$7)",
-        [id(1), id(100 + n), 'c'.repeat(64), id(10), visibility, name, {name, total: 10, dice: [10]}]
+        "insert into public.dice_rolls(actor_id,command_id,request_hash,campaign_character_id,campaign_id,visibility,action_type,name,result) values($1,$2,$3,$4,$5,$6,'manual',$7,$8)",
+        [id(actor), id(100 + n), 'c'.repeat(64), sheet, id(10), visibility, name, {name, total: 10, dice: [10]}]
       )
     const player = await as(2, 'select name from public.dice_rolls where campaign_id=$1 order by name', [id(10)])
     assert.deepEqual(
       player.map(row => row.name),
-      ['Pública do mestre']
+      ['Jogador na própria ficha']
     )
     const master = await as(1, 'select name from public.dice_rolls where campaign_id=$1 order by name', [id(10)])
     assert.deepEqual(
       master.map(row => row.name),
-      ['Oculta do mestre', 'Pública do mestre']
+      ['Jogador na própria ficha', 'Mestre na ficha do jogador', 'Oculta do mestre', 'Pública do mestre']
     )
   } finally {
     await db.close()
