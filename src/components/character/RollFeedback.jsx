@@ -59,6 +59,12 @@ function Calculation({result, label}) {
         Dados: {expressionText(result.expression)}
         {selection && ` · ${selection}`}
       </p>
+      {Number.isInteger(details.advantage) && details.advantage !== 0 && (
+        <p className="mesa-roll-effect">
+          Vantagens: {details.advantage > 0 ? `+${details.advantage}` : `−${-details.advantage}`} (atributo{' '}
+          {details.baseAttribute ?? '—'} → {details.attribute ?? '—'})
+        </p>
+      )}
       {details.skill != null && (
         <dl className="mesa-roll-breakdown">
           {details.attribute != null && (

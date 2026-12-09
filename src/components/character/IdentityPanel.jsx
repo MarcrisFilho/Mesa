@@ -1,9 +1,10 @@
 import {useEffect, useRef} from 'react'
-import {Settings2} from 'lucide-react'
+import {ChevronDown, ChevronUp, Settings2} from 'lucide-react'
 import OriginEditor from './OriginEditor'
 import {ATTRIBUTES, CLASSES} from '../../domain/rules/registry'
 import {SURVIVOR_SPECIALIZATIONS} from '../../domain/rules/survivor-specialization.js'
 import {attributeBreakdown} from '../../domain/rules/character-calculations'
+import {ROLL_ADVANTAGE_LIMIT, rollAdvantage} from '../../domain/rules/test-profile.js'
 import {TextField, NumberField, SelectField, moduleValue} from './Fields'
 export function IdentityPanel({draft, change}) {
   const s = draft.sheet_data
@@ -177,6 +178,14 @@ export function AttributePanel({sheet, change, instances = [], editable = true, 
     })
   const setAdjustment = (key, value) =>
     change(d => moduleValue(d.sheet_data, 'attribute_adjustments', {[key]: value ?? 0}))
+  const advantage = rollAdvantage(sheet)
+  const stepAdvantage = delta =>
+    change(d => {
+      const next = Math.max(-ROLL_ADVANTAGE_LIMIT, Math.min(ROLL_ADVANTAGE_LIMIT, rollAdvantage(d.sheet_data) + delta))
+      if (next) moduleValue(d.sheet_data, 'roll_advantage_v1', {value: next})
+      else delete d.sheet_data.modules.roll_advantage_v1
+    })
+  const advantageText = advantage > 0 ? `+${advantage}` : advantage < 0 ? `−${-advantage}` : '0'
   return (
     <section className="sheet-section attributes-panel">
       <h2>Atributos</h2>
@@ -197,6 +206,39 @@ export function AttributePanel({sheet, change, instances = [], editable = true, 
               {effective ?? '—'}
             </button>
           ))}
+        </div>
+        <div
+          className={`attribute-advantage${advantage > 0 ? ' is-positive' : advantage < 0 ? ' is-negative' : ''}`}
+          role="group"
+          aria-label="Vantagens"
+          title="Vantagens: soma ao atributo em toda rolagem (0 = normal)"
+        >
+          <span className="attribute-advantage-label">Vantagens</span>
+          <div className="attribute-advantage-control">
+            {editable && (
+              <button
+                type="button"
+                aria-label="Diminuir vantagens"
+                disabled={advantage <= -ROLL_ADVANTAGE_LIMIT}
+                onClick={() => stepAdvantage(-1)}
+              >
+                <ChevronDown size={14} aria-hidden="true" />
+              </button>
+            )}
+            <output aria-live="polite" aria-label={`Vantagens ${advantageText}`}>
+              {advantageText}
+            </output>
+            {editable && (
+              <button
+                type="button"
+                aria-label="Aumentar vantagens"
+                disabled={advantage >= ROLL_ADVANTAGE_LIMIT}
+                onClick={() => stepAdvantage(1)}
+              >
+                <ChevronUp size={14} aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </div>
         <details
           className="attribute-wheel-settings"

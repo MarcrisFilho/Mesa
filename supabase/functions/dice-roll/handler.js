@@ -1,6 +1,12 @@
 import {parseDiceExpression, evaluateDice} from '../../../src/domain/dice/engine.js'
 import {calculateResource, effectiveAttribute} from '../../../src/domain/rules/character-calculations.js'
-import {attributeTestProfile, creatureSkillProfile, sheetSkillProfile} from '../../../src/domain/rules/test-profile.js'
+import {
+  advantagedAttribute,
+  attributeTestProfile,
+  creatureSkillProfile,
+  rollAdvantage,
+  sheetSkillProfile,
+} from '../../../src/domain/rules/test-profile.js'
 import {ATTRIBUTES} from '../../../src/domain/rules/registry.js'
 import {resolveAttackSkill} from '../../../src/domain/rules/attack-skills.js'
 import {resolveEffects, resolveDiceEffects} from '../../../src/domain/effects/engine.js'
@@ -356,9 +362,11 @@ export function createDiceHandler({admin, allowedOrigins = [], die, expiredComma
         const entry = ATTRIBUTES.find(([id, short]) => (isCreature ? short.toLowerCase() === key : id === key))
         if (!entry || (isCreature && !CREATURE_ATTRIBUTES.includes(key)))
           return fail(422, 'Atributo indisponível.', headers)
-        const attribute = isCreature
+        const baseAttribute = isCreature
           ? creature.attributes[key]
           : effectiveAttribute(sheet, key, instances, true, sources)
+        const advantage = isCreature || !Number.isInteger(baseAttribute) ? 0 : rollAdvantage(sheet)
+        const attribute = advantagedAttribute(baseAttribute, advantage)
         try {
           ;({expression, selection} = attributeTestProfile(attribute, isCreature ? 100 : 20))
         } catch (cause) {
@@ -366,6 +374,7 @@ export function createDiceHandler({admin, allowedOrigins = [], die, expiredComma
         }
         name = `${row.name} · Teste puro de ${entry[2]}`
         details = {attribute, attributeKey: key, revision: row.revision}
+        if (advantage) Object.assign(details, {advantage, baseAttribute})
       }
       if (isCreature && body.type !== 'attribute') {
         if (
@@ -482,6 +491,8 @@ export function createDiceHandler({admin, allowedOrigins = [], die, expiredComma
           resolution: calc.resolution,
           revision: row.revision,
         }
+        if (profile.advantage)
+          Object.assign(details, {advantage: profile.advantage, baseAttribute: profile.baseAttribute})
         if (profile.dicePenalty) details.equipmentDicePenalty = profile.dicePenalty
         if (attackSkill) {
           const kind = attackSkill.kind

@@ -1265,6 +1265,72 @@ button.attribute-wheel-value:focus-visible {
   left: 72%;
   top: 76%;
 }
+/* Vantagens: contador pequeno no canto livre da roda, espelhando a engrenagem. */
+.attributes-panel .attribute-advantage {
+  position: absolute;
+  top: 2%;
+  left: 0;
+  z-index: 3;
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  padding: 3px 2px;
+  border-radius: 5px;
+  color: #aeb4bd;
+  font-family: Inter, Arial, sans-serif;
+  line-height: 1;
+}
+.attribute-advantage-label {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.attribute-advantage-control {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+.attribute-advantage output {
+  min-width: 2ch;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  text-shadow: 0 1px 3px #000;
+}
+.attribute-advantage.is-positive output {
+  color: #9fd8a4;
+}
+.attribute-advantage.is-negative output {
+  color: #f08a8a;
+}
+.attribute-advantage button {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  color: #aeb4bd;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.attribute-advantage button:hover:not(:disabled) {
+  color: #fff;
+  background: #111419a8;
+}
+.attribute-advantage button:focus-visible {
+  outline: 2px solid #cbb789;
+  outline-offset: 1px;
+  color: #fff;
+}
+.attribute-advantage button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
 .attributes-panel .attribute-wheel-settings {
   position: absolute;
   top: 2%;
