@@ -37,6 +37,7 @@ import {
 import {useRollHistory} from '../lib/use-roll-history'
 import {uploadPrivateAsset} from '../lib/image-upload.js'
 import './campaign-center.css'
+import '../brand/screens/campaign.css'
 
 const masterTabs = [
   ['overview', 'Visão geral'],

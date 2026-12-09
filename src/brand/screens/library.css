@@ -1,0 +1,250 @@
+/* Identidade MESA — biblioteca: personagens e campanhas como pastas kraft. */
+
+.dashboard-page .item-card {
+  --folder-tab: 14px;
+  --folder-shape: polygon(0 var(--folder-tab), 52% var(--folder-tab), 57% 0, 100% 0, 100% 100%, 0 100%);
+  isolation: isolate;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  filter: drop-shadow(0 14px 18px rgb(0 0 0 / 55%));
+  transition:
+    transform 0.26s var(--ease-settle),
+    filter 0.26s var(--ease-out);
+}
+/* A pasta em si: kraft com aba, desenhada atrás do conteúdo. */
+.dashboard-page .item-card::before,
+.dashboard-page .campaign-library-card::before {
+  content: '';
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border: 0;
+  background: linear-gradient(160deg, #c3b597, var(--brand-kraft) 45%, #a49579), var(--brand-ruido);
+  clip-path: var(--folder-shape);
+  pointer-events: none;
+}
+.dashboard-page .item-card:hover,
+.dashboard-page .item-card:focus-visible,
+.dashboard-page .item-card:focus-within {
+  transform: translateY(-5px);
+  filter: drop-shadow(0 20px 26px rgb(0 0 0 / 65%));
+  box-shadow: none;
+}
+.dashboard-page .item-card:active {
+  transform: translateY(-2px) scale(0.99);
+}
+.dashboard-page .item-card:focus-visible {
+  outline: none;
+}
+.dashboard-page .item-card:focus-visible .item-body {
+  outline: 2px solid var(--brand-evidencia);
+  outline-offset: -4px;
+}
+/* As três barras vermelhas na aba da pasta. */
+.dashboard-page .item-card::after {
+  content: '';
+  position: absolute;
+  z-index: 3;
+  top: 3px;
+  right: 12px;
+  width: 34px;
+  height: 6px;
+  background: repeating-linear-gradient(90deg, var(--brand-evidencia) 0 8px, transparent 8px 13px);
+  transform: skewX(-30deg);
+  pointer-events: none;
+}
+
+/* Personagem: foto presa com clipe e etiqueta datilografada. */
+.dashboard-jogador .character-library-card {
+  aspect-ratio: 3 / 4.15;
+}
+.character-library-card .item-art {
+  inset: calc(var(--folder-tab) + 10px) 12px 86px;
+  width: auto;
+  height: auto;
+  border: 5px solid #ece6d8;
+  background: #2a2723;
+  box-shadow: 0 3px 8px rgb(0 0 0 / 35%);
+  transform: rotate(-1.4deg);
+  transition: transform 0.3s var(--ease-settle);
+  grid-template: 100% / 100%;
+  justify-content: stretch;
+}
+.character-library-card:nth-child(even) .item-art {
+  transform: rotate(1.2deg);
+}
+.character-library-card:hover .item-art,
+.character-library-card:focus-visible .item-art {
+  transform: rotate(0deg) scale(1.02);
+}
+/* Clipe de papel desenhado em CSS. */
+.character-library-card .item-art::before {
+  content: '';
+  position: absolute;
+  z-index: 2;
+  top: -12px;
+  left: 14px;
+  width: 11px;
+  height: 30px;
+  border: 2px solid #8d8a83;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 2px transparent;
+  pointer-events: none;
+}
+.character-library-card .item-art > span,
+.character-library-card .item-art .private-image-pending {
+  font-family: var(--font-title);
+  font-size: 56px;
+  color: #6f6555;
+  background: radial-gradient(circle at 50% 35%, #3a352e, #1b1916 75%), var(--brand-ruido);
+}
+.character-library-card .item-body {
+  inset: auto 10px 10px;
+  gap: 2px;
+  padding: 8px 10px 9px;
+  background: linear-gradient(var(--brand-papel), #ddd5c3), var(--brand-ruido);
+  color: var(--brand-tinta);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 25%);
+}
+.character-library-card .item-body .tag {
+  border-color: rgb(11 11 11 / 45%);
+  background: transparent;
+  color: #3b352c;
+  font-size: 9px;
+}
+.character-library-card .item-body h2 {
+  color: var(--brand-tinta);
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: clamp(15px, 1.04vw, 17px);
+  text-shadow: none;
+}
+.character-library-card .item-concept {
+  color: #3b352c;
+  font-family: var(--font-sans);
+}
+.character-library-card .item-meta {
+  color: #4a4337;
+  font-family: var(--font-sans);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.character-library-card .item-cta {
+  right: 8px;
+  bottom: 8px;
+  border-color: rgb(11 11 11 / 45%);
+  background: transparent;
+  color: var(--brand-tinta);
+}
+.character-library-card:hover .item-cta,
+.character-library-card:focus-visible .item-cta {
+  background: var(--brand-tinta);
+  color: var(--brand-papel);
+}
+
+/* Campanha: pasta deitada com a capa como fotografia e a sinopse como folha. */
+.dashboard-page .campaign-library-card {
+  --folder-tab: 16px;
+  --folder-shape: polygon(0 0, 40% 0, 45% var(--folder-tab), 100% var(--folder-tab), 100% 100%, 0 100%);
+  padding: calc(var(--folder-tab) + 10px) 12px 12px;
+  overflow: visible;
+}
+.dashboard-page .campaign-library-card::after {
+  top: calc(var(--folder-tab) + 18px);
+  right: 22px;
+  z-index: 4;
+}
+.campaign-library-card .campaign-cover {
+  border: 5px solid #ece6d8;
+  box-shadow: 0 3px 8px rgb(0 0 0 / 35%);
+  overflow: hidden;
+  display: grid;
+  grid-template: 100% / 100%;
+}
+.campaign-library-card .campaign-cover::after {
+  display: none;
+}
+.campaign-library-card .campaign-cover img {
+  filter: grayscale(0.35) contrast(1.05);
+  transition:
+    filter 0.4s var(--ease-out),
+    transform 0.6s var(--ease-out);
+}
+.campaign-library-card:hover .campaign-cover img,
+.campaign-library-card:focus-within .campaign-cover img {
+  filter: none;
+  transform: scale(1.03);
+}
+.campaign-library-card .campaign-cover .private-image-pending,
+.campaign-library-card .campaign-cover > span {
+  font-family: var(--font-mono);
+  color: #8c8475;
+  background: radial-gradient(circle, #2c2924, #141312 75%), var(--brand-ruido);
+}
+.campaign-library-card .item-body {
+  margin-top: 10px;
+  background: linear-gradient(var(--brand-papel), #ddd5c3), var(--brand-ruido);
+  color: var(--brand-tinta);
+}
+.campaign-library-card .item-body .tag {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  border-color: var(--brand-evidencia);
+  background: transparent;
+  color: var(--brand-evidencia);
+}
+.campaign-library-card .item-body h2 {
+  font-family: var(--font-title);
+  font-weight: 400;
+  color: var(--brand-tinta);
+}
+.campaign-library-card .item-body p {
+  font-family: var(--font-sans);
+  color: #3b352c;
+}
+.campaign-card-meta {
+  border-top-color: rgb(11 11 11 / 22%);
+  color: #4a4337;
+  font-family: var(--font-mono);
+}
+.campaign-library-card .item-cta {
+  border-color: var(--brand-tinta);
+  color: var(--brand-tinta);
+  font-family: var(--font-sans);
+  font-weight: 600;
+}
+.campaign-library-card:hover .item-cta,
+.campaign-library-card:focus-visible .item-cta,
+.campaign-library-card .campaign-card-main:focus-visible .item-cta {
+  background: var(--brand-tinta);
+  color: var(--brand-papel);
+}
+.campaign-tabletop-link {
+  margin: 10px 0 0;
+  border-color: var(--brand-tinta);
+  background: rgb(11 11 11 / 88%);
+  color: var(--brand-papel);
+  font-family: var(--font-sans);
+  font-weight: 600;
+}
+.campaign-tabletop-link:hover,
+.campaign-tabletop-link:focus-visible {
+  background: var(--brand-tinta);
+  color: #fff;
+}
+
+/* Barra de busca e contagem */
+.library-toolbar {
+  border-bottom-color: var(--brand-linha);
+}
+.result-count {
+  font-family: var(--font-mono);
+  color: var(--brand-kraft);
+}
+.subsection-title h2,
+.dashboard-page h2.subsection-title {
+  font-family: var(--font-title);
+}
