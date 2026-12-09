@@ -24,6 +24,13 @@ import {
   Rows3,
   LayoutGrid,
   ImageUp,
+  MousePointer2,
+  Shapes,
+  Pencil,
+  Eraser,
+  Undo2,
+  Trash2,
+  CircleHelp,
 } from 'lucide-react'
 import Shell from '../components/Shell'
 import {Modal, Spinner} from '../components/UI'
@@ -94,6 +101,20 @@ import TabletopMasterPanel from '../components/tabletop/TabletopMasterPanel.jsx'
 import MasterWindow from '../components/tabletop/MasterWindow.jsx'
 import TabletopEncounter from '../components/encounters/TabletopEncounter'
 import SceneNotes from '../components/tabletop/SceneNotes.jsx'
+import {MarksLayer, TabletopTour} from '../components/tabletop/TabletopMarks.jsx'
+import {
+  AREA_SHAPES,
+  DEFAULT_TOOLBAR,
+  MARK_COLORS,
+  OPTIONAL_TOOLS,
+  markTourSeen,
+  personColor,
+  readToolbar,
+  storeToolbar,
+  toggleTool,
+  tourSeen,
+  tourSteps,
+} from '../lib/tabletop-marks.js'
 import {
   MapToolLayer,
   RailButton,
@@ -148,6 +169,17 @@ function reconcileSceneImages(previous, next, master) {
   if (!expandedPrivateImagesEnabled()) return
   for (const {context, id} of obsoleteSceneImages(previous, next, {master})) revokePrivateImageContext(context, id)
 }
+const MARK_COLOR_KEY = 'mesa:tt-cor'
+const readMarkColor = userId => {
+  try {
+    const saved = localStorage.getItem(MARK_COLOR_KEY)
+    if (MARK_COLORS.some(([key]) => key === saved)) return saved
+  } catch {
+    // Sem armazenamento local: usa a cor automática.
+  }
+  return personColor(userId)
+}
+const TOOL_OF_MODE = {measure: 'measure', ping: 'ping', laser: 'laser', area: 'area', draw: 'draw', erase: 'draw'}
 const TEAM_VIEW_KEY = 'mesa:tt-equipe'
 const readTeamView = () => {
   try {
@@ -217,7 +249,24 @@ export default function TabletopPage() {
     [teamView, setTeamViewState] = useState(readTeamView),
     [droppedMap, setDroppedMap] = useState(null),
     [dragActive, setDragActive] = useState(false),
-    [toast, setToast] = useState('')
+    [toast, setToast] = useState(''),
+    [toolbar, setToolbarState] = useState(readToolbar),
+    [markColor, setMarkColorState] = useState(() => readMarkColor(user?.id)),
+    [areaShape, setAreaShape] = useState('circle'),
+    [customOpen, setCustomOpen] = useState(false),
+    [tourIndex, setTourIndex] = useState(-1)
+  const setToolbar = useCallback(next => {
+    setToolbarState(next)
+    storeToolbar(next)
+  }, [])
+  const setMarkColor = useCallback(next => {
+    setMarkColorState(next)
+    try {
+      localStorage.setItem(MARK_COLOR_KEY, next)
+    } catch {
+      // Sem armazenamento local: a cor vale só nesta aba.
+    }
+  }, [])
   useEffect(() => {
     if (!modal) setDroppedMap(null)
   }, [modal])
@@ -1071,6 +1120,7 @@ export default function TabletopPage() {
     master,
     ownerId: campaign?.owner_id,
     onBring: bringHere,
+    color: markColor,
   })
   const sendBringHere = () => {
     if (!scene || !fit) return
@@ -1088,16 +1138,70 @@ export default function TabletopPage() {
       return next
     })
   }
-  useToolShortcuts(
-    {
-      v: () => setToolMode('select'),
-      m: () => chooseTool('measure'),
-      p: () => chooseTool('ping'),
-      f: fitMap,
-      Escape: () => setToolMode('select'),
+  const hasTool = key => toolbar.includes(key)
+  // Ferramenta desligada na barra não fica ativa escondida.
+  useEffect(() => {
+    const tool = TOOL_OF_MODE[toolMode]
+    if (tool && !toolbar.includes(tool)) setToolMode('select')
+  }, [toolbar, toolMode])
+  const undoMark = () => {
+    if (!signals.undoMark()) showToast('Nada seu para desfazer nesta cena.')
+  }
+  const clearMarks = scope => {
+    if (signals.clearMarks(scope))
+      showToast(scope === 'all' ? 'Todas as marcações foram apagadas.' : 'Suas marcações foram apagadas.')
+  }
+  const shortcutMap = {
+    v: () => setToolMode('select'),
+    f: () => hasTool('zoom') && fitMap(),
+    Escape: () => {
+      setCustomOpen(false)
+      setToolMode('select')
     },
-    Boolean(scene)
-  )
+  }
+  if (hasTool('measure')) shortcutMap.m = () => chooseTool('measure')
+  if (hasTool('ping')) shortcutMap.p = () => chooseTool('ping')
+  if (hasTool('laser')) shortcutMap.l = () => chooseTool('laser')
+  if (hasTool('area')) shortcutMap.a = () => chooseTool('area')
+  if (hasTool('draw')) {
+    shortcutMap.d = () => chooseTool('draw')
+    shortcutMap.e = () => chooseTool('erase')
+  }
+  useToolShortcuts(shortcutMap, Boolean(scene) && tourIndex < 0)
+  const undoRef = useRef(undoMark)
+  undoRef.current = undoMark
+  const canUndo = Boolean(scene) && (toolbar.includes('draw') || toolbar.includes('area'))
+  useEffect(() => {
+    if (!canUndo) return
+    const onKey = event => {
+      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.key.toLowerCase() !== 'z') return
+      const target = event.target
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+      )
+        return
+      event.preventDefault()
+      undoRef.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [canUndo])
+  // Tour na primeira vez que a pessoa abre uma cena; dá para rever pela barra.
+  const steps = useMemo(() => {
+    const available = new Set(['rail-left', 'tool-select', 'tool-custom'])
+    for (const key of toolbar) available.add('tool-' + key)
+    if (master) available.add('rail-right')
+    return tourSteps(master, available)
+  }, [master, toolbar])
+  const hasScene = Boolean(scene)
+  useEffect(() => {
+    if (hasScene && !tourSeen()) setTourIndex(0)
+  }, [hasScene])
+  const closeTour = useCallback(() => {
+    markTourSeen()
+    setTourIndex(-1)
+  }, [])
   const loadFolders = useCallback(async () => {
     const {data, error: cause} = await supabase
       .from('tabletop_scene_folders')
@@ -1926,9 +2030,41 @@ export default function TabletopPage() {
     }
     setDroppedMap(file)
   }
+  const colorPicker = (
+    <div className="tt-rail-colors" role="radiogroup" aria-label="Cor das marcações">
+      {MARK_COLORS.map(([key, value, label]) => (
+        <button
+          key={key}
+          type="button"
+          role="radio"
+          aria-checked={markColor === key}
+          aria-label={label}
+          title={label}
+          style={{'--swatch': value}}
+          onClick={() => setMarkColor(key)}
+        />
+      ))}
+    </div>
+  )
+  const markActions = (
+    <div className="tt-rail-panel-actions">
+      <button type="button" onClick={undoMark}>
+        <Undo2 size={14} aria-hidden="true" /> Desfazer
+      </button>
+      <button type="button" onClick={() => clearMarks('mine')}>
+        <Trash2 size={14} aria-hidden="true" /> Limpar as minhas
+      </button>
+      {master && (
+        <button type="button" className="is-strong" onClick={() => clearMarks('all')}>
+          <Trash2 size={14} aria-hidden="true" /> Limpar tudo da cena
+        </button>
+      )}
+    </div>
+  )
+  // Durante a ocultação de áreas o mapa inteiro fica livre para o editor (ele tem zoom próprio).
   const leftRail =
-    scene || teamView === 'hidden' ? (
-      <nav className="tt-rail tt-rail-left" aria-label="Ferramentas da mesa">
+    (scene && !fogMode) || teamView === 'hidden' ? (
+      <nav className="tt-rail tt-rail-left" aria-label="Ferramentas da mesa" data-tour="rail-left">
         {teamView === 'hidden' && (
           <RailButton
             icon={Users}
@@ -1937,7 +2073,7 @@ export default function TabletopPage() {
             onClick={() => setTeamView('full')}
           />
         )}
-        {scene && (
+        {scene && !fogMode && (
           <>
             <RailButton
               icon={Hand}
@@ -1947,44 +2083,153 @@ export default function TabletopPage() {
               how="Clique e arraste. A roda do mouse dá zoom."
               active={toolMode === 'select'}
               pressable
+              tour="tool-select"
               onClick={() => setToolMode('select')}
             />
-            <RailButton
-              icon={Ruler}
-              label="Medir"
-              shortcut="M"
-              description="Mostra a distância em quadrados e metros (1 quadrado = 1,5 m)."
-              how="Arraste do ponto de partida até o destino."
-              active={toolMode === 'measure'}
-              pressable
-              onClick={() => chooseTool('measure')}
-            />
-            <RailButton
-              icon={Radar}
-              label="Ping"
-              shortcut="P"
-              description="Faz um ponto piscar no mapa para todos da mesa."
-              how="Clique no lugar que quer mostrar."
-              active={toolMode === 'ping'}
-              pressable
-              onClick={() => chooseTool('ping')}
-            />
+            {hasTool('measure') && (
+              <RailButton
+                icon={Ruler}
+                label="Medir"
+                shortcut="M"
+                description="Mostra a distância em quadrados e metros (1 quadrado = 1,5 m)."
+                how="Arraste do ponto de partida até o destino."
+                active={toolMode === 'measure'}
+                pressable
+                tour="tool-measure"
+                onClick={() => chooseTool('measure')}
+              />
+            )}
+            {hasTool('ping') && (
+              <RailButton
+                icon={Radar}
+                label="Ping"
+                shortcut="P"
+                description="Faz um ponto piscar no mapa para todos da mesa."
+                how="Clique no lugar que quer mostrar."
+                active={toolMode === 'ping'}
+                pressable
+                tour="tool-ping"
+                onClick={() => chooseTool('ping')}
+              />
+            )}
+            {hasTool('laser') && (
+              <RailButton
+                icon={MousePointer2}
+                label="Laser"
+                shortcut="L"
+                description="Apontador que todos veem enquanto você arrasta. Some sozinho."
+                how="Segure o botão do mouse e mova."
+                active={toolMode === 'laser'}
+                pressable
+                tour="tool-laser"
+                onClick={() => chooseTool('laser')}
+              />
+            )}
+            {hasTool('area') && (
+              <RailButton
+                icon={Shapes}
+                label="Área de efeito"
+                shortcut="A"
+                description="Cone, círculo ou linha no mapa, para magias e explosões."
+                how="Escolha a forma e arraste a partir da origem."
+                active={toolMode === 'area'}
+                pressable
+                tour="tool-area"
+                onClick={() => chooseTool('area')}
+              />
+            )}
+            {hasTool('draw') && (
+              <>
+                <RailButton
+                  icon={Pencil}
+                  label="Desenhar"
+                  shortcut="D"
+                  description="Riscos e marcações à mão livre, vistos por todos."
+                  how="Arraste para riscar. Ctrl+Z desfaz."
+                  active={toolMode === 'draw'}
+                  pressable
+                  tour="tool-draw"
+                  onClick={() => chooseTool('draw')}
+                />
+                <RailButton
+                  icon={Eraser}
+                  label="Borracha"
+                  shortcut="E"
+                  description={
+                    master
+                      ? 'Apaga qualquer desenho ou área com um clique.'
+                      : 'Apaga os seus desenhos e áreas com um clique.'
+                  }
+                  how="Clique em cima do que quer apagar."
+                  active={toolMode === 'erase'}
+                  pressable
+                  onClick={() => chooseTool('erase')}
+                />
+              </>
+            )}
+            {hasTool('zoom') && (
+              <>
+                <span className="tt-rail-sep" aria-hidden="true" />
+                <RailButton icon={Plus} label="Aumentar zoom" onClick={() => zoomBy(0.2)} />
+                <span className="tt-rail-zoom" aria-label="Zoom atual">
+                  {Math.round(camera.zoom * 100)}%
+                </span>
+                <RailButton icon={Minus} label="Reduzir zoom" onClick={() => zoomBy(-0.2)} />
+                <RailButton
+                  icon={Focus}
+                  label="Ajustar à tela"
+                  shortcut="F"
+                  description="Mostra o mapa inteiro de novo."
+                  onClick={fitMap}
+                />
+              </>
+            )}
             <span className="tt-rail-sep" aria-hidden="true" />
-            <RailButton icon={Plus} label="Aumentar zoom" onClick={() => zoomBy(0.2)} />
-            <span className="tt-rail-zoom" aria-label="Zoom atual">
-              {Math.round(camera.zoom * 100)}%
-            </span>
-            <RailButton icon={Minus} label="Reduzir zoom" onClick={() => zoomBy(-0.2)} />
             <RailButton
-              icon={Focus}
-              label="Ajustar à tela"
-              shortcut="F"
-              description="Mostra o mapa inteiro de novo."
-              onClick={fitMap}
+              icon={Settings2}
+              label="Personalizar barra"
+              description="Escolha quais ferramentas aparecem aqui e reveja o tour."
+              active={customOpen}
+              pressable
+              tour="tool-custom"
+              onClick={() => setCustomOpen(open => !open)}
             />
           </>
         )}
-        {scene && toolMode === 'measure' && (
+        {scene && !fogMode && customOpen && (
+          <div className="tt-rail-panel tt-rail-custom" role="group" aria-label="Ferramentas visíveis">
+            <span className="tt-rail-panel-title">Ferramentas na barra</span>
+            {OPTIONAL_TOOLS.map(([key, label, hint]) => (
+              <label key={key} className="tt-rail-check">
+                <input
+                  type="checkbox"
+                  checked={toolbar.includes(key)}
+                  onChange={() => setToolbar(toggleTool(toolbar, key))}
+                />
+                <span>
+                  <b>{label}</b>
+                  <small>{hint}</small>
+                </span>
+              </label>
+            ))}
+            <div className="tt-rail-panel-actions">
+              <button type="button" onClick={() => setToolbar(DEFAULT_TOOLBAR)}>
+                Mostrar todas
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCustomOpen(false)
+                  setToolMode('select')
+                  setTourIndex(0)
+                }}
+              >
+                <CircleHelp size={14} aria-hidden="true" /> Rever tour
+              </button>
+            </div>
+          </div>
+        )}
+        {scene && !fogMode && !customOpen && toolMode === 'measure' && (
           <div className="tt-rail-square" role="group" aria-label="Tamanho do quadrado da régua">
             <span>Quadrado no mapa</span>
             <button type="button" aria-label="Diminuir quadrado" onClick={() => changeSquare(-5)}>
@@ -1996,10 +2241,47 @@ export default function TabletopPage() {
             </button>
           </div>
         )}
+        {scene && !fogMode && !customOpen && toolMode === 'area' && (
+          <div className="tt-rail-panel" role="group" aria-label="Opções da área de efeito">
+            <span className="tt-rail-panel-title">Forma</span>
+            <div className="tt-rail-shapes">
+              {AREA_SHAPES.map(([key, label]) => (
+                <button key={key} type="button" aria-pressed={areaShape === key} onClick={() => setAreaShape(key)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            <span className="tt-rail-panel-title">Cor</span>
+            {colorPicker}
+            <small className="tt-rail-panel-hint">
+              Medida pelo quadrado da régua ({squareSize} px = 1,5 m). Use a borracha para tirar uma área.
+            </small>
+            {markActions}
+          </div>
+        )}
+        {scene && !fogMode && !customOpen && (toolMode === 'draw' || toolMode === 'erase') && (
+          <div className="tt-rail-panel" role="group" aria-label="Opções do desenho">
+            <span className="tt-rail-panel-title">{toolMode === 'erase' ? 'Borracha' : 'Cor do traço'}</span>
+            {toolMode === 'draw' ? (
+              colorPicker
+            ) : (
+              <small className="tt-rail-panel-hint">
+                {master ? 'Clique em qualquer desenho ou área.' : 'Clique em um desenho ou área seu.'}
+              </small>
+            )}
+            {markActions}
+          </div>
+        )}
+        {scene && !fogMode && !customOpen && toolMode === 'laser' && (
+          <div className="tt-rail-panel" role="group" aria-label="Cor do laser">
+            <span className="tt-rail-panel-title">Cor do laser</span>
+            {colorPicker}
+          </div>
+        )}
       </nav>
     ) : null
   const rightRail = master ? (
-    <nav className="tt-rail tt-rail-right" aria-label="Ferramentas do mestre">
+    <nav className="tt-rail tt-rail-right" aria-label="Ferramentas do mestre" data-tour="rail-right">
       <RailButton
         icon={MapIcon}
         label="Cenas e pastas"
@@ -2393,6 +2675,20 @@ export default function TabletopPage() {
                         onPing={signals.sendPing}
                         squareSize={squareSize}
                       />
+                      <MarksLayer
+                        mode={fogMode ? 'select' : toolMode}
+                        scene={scene}
+                        marks={signals.marks}
+                        lasers={signals.lasers}
+                        squareSize={squareSize}
+                        color={markColor}
+                        shape={areaShape}
+                        userId={user.id}
+                        master={master}
+                        onPlace={signals.placeMark}
+                        onErase={signals.eraseMark}
+                        onLaser={signals.sendLaser}
+                      />
                     </TabletopWorld>
                   ) : (
                     <div className="tt-empty tt-ready-card" role="status">
@@ -2434,6 +2730,15 @@ export default function TabletopPage() {
                 </div>
                 {leftRail}
                 {rightRail}
+                {scene && tourIndex >= 0 && (
+                  <TabletopTour
+                    steps={steps}
+                    index={Math.min(tourIndex, steps.length - 1)}
+                    onNext={() => setTourIndex(index => index + 1)}
+                    onBack={() => setTourIndex(index => Math.max(0, index - 1))}
+                    onClose={closeTour}
+                  />
+                )}
                 {toast && (
                   <div className="tt-toast" role="status">
                     {toast}

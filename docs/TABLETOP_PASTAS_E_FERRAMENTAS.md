@@ -52,3 +52,19 @@ Rollback do site: promover o deploy anterior na Vercel. A migração só adicion
 
 - O canal de broadcast é público (nome com o id da cena). Os jogadores só aceitam "trazer todos" quando o remetente informado é o dono da campanha, mas esse campo não é verificado pelo servidor. Para um grupo fechado de amigos, o risco é aceitável.
 - Testes locais (PGlite e Chromium com Supabase falso) não provam o Realtime real; ping e "trazer todos" precisam de conferência com duas contas no oficial.
+
+## Etapa 2: área de efeito, laser, desenho, barra personalizável e tour
+
+Sem migração. Tudo usa o mesmo canal de broadcast da cena (`mesa-tt-sinais-<cena>`), que já existia para ping e "trazer todos".
+
+- **Área de efeito (A):** círculo (raio), cone (largura igual ao comprimento) ou linha (1 quadrado de largura), medidos pelo quadrado da régua (1 quadrado = 1,5 m). Uma mensagem por área colocada.
+- **Laser (L):** rastro que some em menos de 1 s. No máximo uma mensagem a cada 60 ms, só enquanto a pessoa arrasta.
+- **Desenhar (D) e Borracha (E):** o traço é simplificado (Ramer–Douglas–Peucker) e vai numa única mensagem ao soltar o mouse. Ctrl+Z desfaz a última marcação sua; "Limpar as minhas" tira as suas; o mestre também tem "Limpar tudo da cena". Jogador apaga só o que é dele; o mestre apaga qualquer coisa.
+- **Onde as marcações ficam:** no navegador do mestre (`localStorage`, chave `mesa:tt-marcas:<cena>`, até 150 marcações). Quem entra na cena pede a lista e só o mestre responde, em lotes de 20. Sem o mestre online, quem entra vê só as marcações feitas a partir dali.
+- **Barra personalizável:** botão "Personalizar barra" (último da faixa esquerda). Cada pessoa liga ou desliga Medir, Ping, Laser, Área, Desenhar e Zoom; a escolha fica no navegador (`mesa:tt-barra`). Ferramenta desligada também perde o atalho.
+- **Tour guiado:** abre na primeira vez que a pessoa vê uma cena (`mesa:tt-tour-v1`), mostra só os passos das ferramentas visíveis e pode ser revisto em "Personalizar barra › Rever tour". Esc ou "Pular tour" fecham.
+- Durante a ocultação de áreas, a faixa esquerda some para liberar o mapa (o editor tem zoom próprio).
+
+**Limites:** como ping e "trazer", o broadcast não é verificado pelo servidor; cada navegador confere autor e mestre antes de aceitar apagar ou limpar. É suficiente para uma mesa de amigos, não para desconhecidos.
+
+**Impacto de recursos:** zero leitura ou escrita no banco e zero Storage. Mensagens Realtime: 1 por área ou traço, até ~16 por segundo de laser, 1 pedido + poucos lotes quando alguém entra na cena.

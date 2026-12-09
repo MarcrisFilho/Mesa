@@ -11,6 +11,8 @@ import {cacheScope, queryClient, setQueryIdentity} from '../../src/lib/query-cac
 import {privateImageMemoryStats, setPrivateImageScope} from '../../src/lib/private-image-cache.js'
 import {campaign, principal} from './homologacao-supabase.js'
 
+// O tour guiado abre na primeira visita; a homologação começa com ele já visto.
+if (!new URLSearchParams(location.search).has('tour')) localStorage.setItem('mesa:tt-tour-v1', '1')
 setQueryIdentity(cacheScope(principal.user, principal.account))
 setPrivateImageScope(principal.user.id)
 window.mesaFixture.imageStats = privateImageMemoryStats

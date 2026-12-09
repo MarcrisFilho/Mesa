@@ -231,6 +231,9 @@
   transform: translate(4px, -50%) scale(0.96);
   transform-origin: right center;
 }
+.tt-rail-left:has(.tt-rail-panel, .tt-rail-square) .tt-rail-btn.is-active .tt-tip {
+  display: none;
+}
 .tt-rail-btn:hover .tt-tip,
 .tt-rail-btn:focus-visible .tt-tip {
   opacity: 1;
@@ -776,5 +779,293 @@
   }
   .tt-ping i + i {
     display: none;
+  }
+}
+
+/* Painéis de opções ao lado da barra (área, desenho, laser, personalizar). */
+.tt-rail-panel {
+  position: absolute;
+  left: calc(100% + 10px);
+  bottom: 0;
+  display: grid;
+  gap: 7px;
+  width: 224px;
+  padding: 10px 11px;
+  background: var(--brand-ruido), var(--brand-papel);
+  color: var(--brand-tinta);
+  border: 1px solid var(--brand-kraft-escuro);
+  box-shadow: 0 10px 24px #0009;
+  animation: tt-panel-in 0.15s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.tt-rail-panel-title {
+  font: 500 10px var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.tt-rail-panel-hint {
+  color: #4b463e;
+  font: 400 11px/1.35 var(--font-sans);
+}
+.tt-rail-shapes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+.tt-page .tt-rail-shapes button,
+.tt-page .tt-rail-panel-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 3px 8px;
+  border: 1px solid var(--brand-tinta);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--brand-tinta);
+  font: 500 12px var(--font-sans);
+  cursor: pointer;
+}
+.tt-page .tt-rail-shapes button[aria-pressed='true'] {
+  background: var(--brand-tinta);
+  color: var(--brand-papel);
+}
+.tt-page .tt-rail-panel-actions button:hover,
+.tt-page .tt-rail-shapes button:hover {
+  background: #0000000f;
+}
+.tt-page .tt-rail-panel-actions button.is-strong {
+  border-width: 2px;
+  font-weight: 700;
+}
+.tt-rail-panel-actions {
+  display: grid;
+  gap: 4px;
+  margin-top: 2px;
+}
+.tt-rail-colors {
+  display: flex;
+  gap: 6px;
+}
+.tt-page .tt-rail-colors button {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 2px solid var(--brand-tinta);
+  border-radius: 50%;
+  background: var(--swatch);
+  cursor: pointer;
+}
+.tt-page .tt-rail-colors button[aria-checked='true'] {
+  box-shadow:
+    0 0 0 2px var(--brand-papel),
+    0 0 0 4px var(--brand-tinta);
+}
+.tt-rail-custom {
+  width: 250px;
+}
+.tt-page .tt-rail-check {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  align-items: start;
+  gap: 8px;
+  margin: 0;
+  cursor: pointer;
+}
+.tt-page .tt-rail-check input {
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  accent-color: var(--brand-tinta);
+}
+.tt-rail-check span {
+  display: grid;
+  font: 400 11px/1.3 var(--font-sans);
+  color: #4b463e;
+}
+.tt-rail-check b {
+  color: var(--brand-tinta);
+  font: 600 13px var(--font-sans);
+}
+@keyframes tt-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(-4px);
+  }
+}
+
+/* Camada de marcações: desenho, áreas e laser. */
+.tt-marks-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+.tt-marks-layer.is-capturing {
+  pointer-events: auto;
+  cursor: crosshair;
+  touch-action: none;
+}
+.tt-marks-layer.is-draw {
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Ccircle cx='10' cy='10' r='3' fill='%23f1e6cf' stroke='%23111' stroke-width='1.5'/%3E%3C/svg%3E")
+      10 10,
+    crosshair;
+}
+.tt-marks {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.tt-mark polyline {
+  fill: none;
+  stroke: var(--mark);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 1.5px #000c);
+}
+.tt-mark polyline.tt-mark-hit {
+  stroke: transparent;
+  stroke-width: 18;
+  filter: none;
+}
+.tt-mark.is-area {
+  fill: color-mix(in srgb, var(--mark) 22%, transparent);
+  stroke: var(--mark);
+  stroke-width: 2;
+  stroke-dasharray: 9 5;
+}
+.tt-mark.is-draft {
+  opacity: 0.85;
+}
+.tt-marks-layer.is-erasing .tt-mark.is-erasable {
+  pointer-events: visiblePainted;
+  cursor: pointer;
+}
+.tt-marks-layer.is-erasing g.tt-mark.is-erasable {
+  pointer-events: stroke;
+}
+.tt-marks-layer.is-erasing .tt-mark.is-erasable:hover {
+  opacity: 0.45;
+}
+.tt-area-label,
+.tt-laser-name {
+  position: absolute;
+  padding: 2px 7px;
+  background: var(--brand-papel);
+  color: var(--brand-tinta);
+  border-left: 4px solid var(--mark);
+  font: 500 11px var(--font-mono);
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(10px, -50%) scale(var(--tt-inverse-zoom, 1));
+  transform-origin: left center;
+  box-shadow: 0 4px 12px #0009;
+}
+.tt-laser polyline {
+  fill: none;
+  stroke: var(--mark);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.75;
+  filter: drop-shadow(0 0 4px var(--mark));
+}
+.tt-laser circle {
+  fill: var(--mark);
+  stroke: var(--mark);
+  stroke-width: 12;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 6px var(--mark));
+}
+
+/* Tour guiado. */
+.tt-tour {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+}
+.tt-tour-spot {
+  position: fixed;
+  border: 2px solid var(--brand-kraft);
+  border-radius: 4px;
+  box-shadow: 0 0 0 9999px #000a;
+  transition:
+    left 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+    top 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+    width 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+    height 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.tt-tour-card {
+  position: fixed;
+  display: grid;
+  gap: 8px;
+  width: min(300px, calc(100vw - 24px));
+  padding: 14px 16px;
+  background: var(--brand-ruido), var(--brand-papel);
+  color: var(--brand-tinta);
+  border: 1px solid var(--brand-kraft-escuro);
+  border-top: 4px solid var(--brand-kraft);
+  box-shadow: 0 18px 40px #000c;
+  pointer-events: auto;
+  animation: tt-panel-in 0.18s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.tt-tour-count {
+  font: 500 10px var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #5b554b;
+}
+.tt-tour-card h2 {
+  margin: 0;
+  font: 400 20px/1.1 var(--font-title);
+}
+.tt-tour-card p {
+  margin: 0;
+  font: 400 13px/1.45 var(--font-sans);
+}
+.tt-tour-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 4px;
+}
+.tt-page .tt-tour-actions button {
+  min-height: 30px;
+  padding: 4px 12px;
+  border: 1px solid var(--brand-tinta);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--brand-tinta);
+  font: 500 12px var(--font-sans);
+  cursor: pointer;
+}
+.tt-page .tt-tour-actions .tt-tour-skip {
+  margin-right: auto;
+  border-color: transparent;
+  text-decoration: underline;
+}
+.tt-page .tt-tour-actions .tt-tour-next {
+  background: var(--brand-tinta);
+  color: var(--brand-papel);
+}
+
+@media (max-width: 700px) {
+  .tt-rail-panel {
+    left: 0;
+    bottom: calc(100% + 8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tt-rail-panel,
+  .tt-tour-card {
+    animation: none;
+  }
+  .tt-tour-spot {
+    transition: none;
   }
 }
