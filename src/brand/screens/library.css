@@ -248,3 +248,84 @@
 .dashboard-page h2.subsection-title {
   font-family: var(--font-title);
 }
+
+/* v2: fichas maiores, data sem corte e as pastas "distribuídas" na mesa ao
+   abrir a página (uma vez, em sequência). */
+.dashboard-jogador .card-grid:not(.campaign-cards) {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
+  gap: clamp(16px, 1.4vw, 24px);
+}
+.character-library-card .item-art {
+  inset: calc(var(--folder-tab) + 12px) 14px 100px;
+}
+.character-library-card .item-body {
+  padding: 10px 12px 11px;
+}
+.character-library-card .item-body h2 {
+  font-size: clamp(17px, 1.2vw, 20px);
+}
+.character-library-card .item-meta {
+  font-size: 11px;
+  padding-right: 34px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@keyframes mesa-deal-in {
+  from {
+    opacity: 0;
+    transform: translate(-24px, 34px) rotate(-7deg) scale(0.96);
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.dashboard-page .card-grid > .item-card {
+  animation: mesa-deal-in 0.55s var(--ease-settle) backwards;
+  animation-delay: calc(min(var(--deal-i, 0), 12) * 55ms + 120ms);
+}
+.dashboard-page .card-grid > .item-card:nth-child(2) {
+  --deal-i: 1;
+}
+.dashboard-page .card-grid > .item-card:nth-child(3) {
+  --deal-i: 2;
+}
+.dashboard-page .card-grid > .item-card:nth-child(4) {
+  --deal-i: 3;
+}
+.dashboard-page .card-grid > .item-card:nth-child(5) {
+  --deal-i: 4;
+}
+.dashboard-page .card-grid > .item-card:nth-child(6) {
+  --deal-i: 5;
+}
+.dashboard-page .card-grid > .item-card:nth-child(7) {
+  --deal-i: 6;
+}
+.dashboard-page .card-grid > .item-card:nth-child(8) {
+  --deal-i: 7;
+}
+.dashboard-page .card-grid > .item-card:nth-child(9) {
+  --deal-i: 8;
+}
+.dashboard-page .card-grid > .item-card:nth-child(10) {
+  --deal-i: 9;
+}
+.dashboard-page .card-grid > .item-card:nth-child(11) {
+  --deal-i: 10;
+}
+.dashboard-page .card-grid > .item-card:nth-child(n + 12) {
+  --deal-i: 11;
+}
+/* Ao passar o mouse a pasta inclina na direção da mesa e a foto se endireita. */
+.dashboard-page .character-library-card:hover,
+.dashboard-page .character-library-card:focus-visible {
+  transform: translateY(-8px) rotate(-1deg);
+}
+.dashboard-page .character-library-card:nth-child(even):hover,
+.dashboard-page .character-library-card:nth-child(even):focus-visible {
+  transform: translateY(-8px) rotate(1deg);
+}

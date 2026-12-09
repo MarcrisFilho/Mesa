@@ -7,12 +7,9 @@
   border-bottom-color: var(--brand-linha);
 }
 .shell-tabletop .topbar .brand-header img {
-  width: 30px;
-  height: 30px;
+  width: auto;
+  height: 44px;
   max-height: none;
-}
-.shell-tabletop .topbar .brand-wordmark {
-  font-size: 19px;
 }
 
 /* Barra da cena: etiqueta datilografada para o título. */

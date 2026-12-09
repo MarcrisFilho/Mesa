@@ -26,27 +26,22 @@
 .brand-header {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
 }
+/* Logo completa da capa: papel rasgado sobre a pasta. Fundo preto some com
+   lighten; tremula de leve ao passar o mouse. */
 .shell .topbar .brand-header img {
-  width: 34px;
-  height: 34px;
+  width: auto;
+  height: 52px;
   max-height: none;
-  border-radius: 6px;
+  mix-blend-mode: lighten;
+  transition:
+    transform 0.35s var(--ease-settle),
+    filter 0.35s;
 }
-.brand-wordmark {
-  position: relative;
-  padding: 3px 12px 2px;
-  background: linear-gradient(100deg, #cdc2a8, var(--brand-papel) 30%, #d8cfba);
-  color: var(--brand-tinta);
-  font-family: var(--font-title);
-  font-size: 22px;
-  line-height: 1.1;
-  letter-spacing: 0.08em;
-  clip-path: polygon(1% 4%, 22% 0, 48% 6%, 76% 1%, 99% 5%, 100% 92%, 74% 100%, 51% 94%, 25% 100%, 0 95%);
-}
-.brand-header:hover .brand-wordmark {
-  background: var(--brand-papel);
+.brand-header:hover img,
+.brand-header:focus-visible img {
+  transform: rotate(-1.5deg) scale(1.04);
+  filter: brightness(1.12) drop-shadow(0 0 10px rgb(143 41 41 / 45%));
 }
 .top-nav .side-link {
   position: relative;

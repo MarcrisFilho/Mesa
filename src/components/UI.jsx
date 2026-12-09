@@ -7,10 +7,7 @@ export function Brand({to = '/', variant = 'original'}) {
   if (variant === 'header')
     return (
       <Link to={to} className="brand brand-header" aria-label="MESA, início">
-        <img src="/assets/branding/mesa-symbol-v1.svg" alt="" width="34" height="34" decoding="async" />
-        <span className="brand-wordmark" aria-hidden="true">
-          MESA
-        </span>
+        <img src="/assets/branding/mesa-logo-header-v1.webp" alt="MESA" width="117" height="60" decoding="async" />
       </Link>
     )
   return (

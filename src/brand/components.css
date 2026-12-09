@@ -6,17 +6,20 @@ body:has(#root > :is(.shell:not(.shell-plain), .auth-page, .setup-screen, .invit
 body:has(.shell-plain) {
   background-color: var(--brand-abismo);
   background-image:
-    radial-gradient(ellipse 120% 70% at 50% -10%, rgb(182 167 139 / 9%), transparent 60%),
-    radial-gradient(ellipse 140% 90% at 50% 120%, rgb(0 0 0 / 65%), transparent 70%), var(--brand-ruido);
+    radial-gradient(ellipse 120% 70% at 50% -10%, rgb(182 167 139 / 10%), transparent 60%),
+    radial-gradient(ellipse 140% 90% at 50% 120%, rgb(0 0 0 / 70%), transparent 70%),
+    url('/assets/backgrounds/mesa-pattern-v1.svg'), var(--brand-ruido);
   background-size:
     auto,
     auto,
+    480px 480px,
     160px 160px;
-  background-repeat: no-repeat, no-repeat, repeat;
-  background-attachment: fixed, fixed, fixed;
+  background-repeat: no-repeat, no-repeat, repeat, repeat;
+  background-attachment: fixed, fixed, fixed, fixed;
   background-position:
     center,
     center,
+    0 0,
     0 0;
 }
 body {
