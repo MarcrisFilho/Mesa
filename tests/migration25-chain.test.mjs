@@ -22,7 +22,7 @@ test('cadeia completa de migrações aplica no PostgreSQL local', async t => {
    grant select,insert,update,delete on storage.objects to authenticated,anon;create publication supabase_realtime;`)
     const directory = new URL('../supabase/migrations/', import.meta.url)
     const names = (await readdir(directory)).filter(name => name.endsWith('.sql')).sort()
-    assert.deepEqual(names.slice(-15), [
+    assert.deepEqual(names.slice(-16), [
       '20261207120000_encounter_combat_v2.sql',
       '20261208120000_assigned_npc_media.sql',
       '20261208121000_encounter_status_visibility.sql',
@@ -37,6 +37,7 @@ test('cadeia completa de migrações aplica no PostgreSQL local', async t => {
       '20261210127000_tabletop_master_panel_v2.sql',
       '20261210130000_tabletop_visible_instances.sql',
       '20261210131000_tabletop_manual_appearances.sql',
+      '20261210132000_encounter_visibility_hotfix.sql',
       '20261211120000_master_rolls_always_hidden.sql',
     ])
     for (const name of names) await db.exec(await readFile(new URL(name, directory), 'utf8'))
@@ -738,7 +739,8 @@ test('cadeia completa de migrações aplica no PostgreSQL local', async t => {
       await as(1)
       const current = (await read()).document.encounter
       assert.equal(current.round_number, 1)
-      assert.equal(current.participants.find(row => row.id === first).identity_shared, false)
+      // Hotfix 20261210132000: participante visível no encontro é compartilhado.
+      assert.equal(current.participants.find(row => row.id === first).identity_shared, true)
       const next = (await advance(current.revision)).turn
       assert.equal(next.round_number, 1)
       assert.equal(next.turn_index, 1)

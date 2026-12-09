@@ -396,9 +396,11 @@ test('encontros V2 preservam fichas, persistem iniciativas e expõem somente car
     await as(2)
     let player = (await read()).encounter
     assert.equal(player.status, 'active')
+    // Hotfix 20261210132000: o cartão segue a visibilidade do participante no
+    // encontro, não a do token no mapa.
     assert.deepEqual(
       player.participants.map(item => item.id),
-      [id(201), id(205)]
+      [id(201), id(205), id(203)]
     )
     assert.deepEqual(
       player.teams.map(row => row.id),
@@ -409,7 +411,13 @@ test('encontros V2 preservam fichas, persistem iniciativas e expõem somente car
     assert.equal(player.participants[0].initiative_total, undefined)
     assert.equal(card(player, id(201)).pv_current, 12)
     assert.match(JSON.stringify(player), /Machucado/)
-    assert.doesNotMatch(JSON.stringify(player), /anotação secreta|Aliado|Ameaça/)
+    assert.doesNotMatch(JSON.stringify(player), /anotação secreta|Aliado/)
+    assert.deepEqual(card(player, id(203)), {
+      name: 'Ameaça #1',
+      portrait_asset_id: card(player, id(203)).portrait_asset_id,
+      portrait_kind: 'portrait',
+      statuses_visible: false,
+    })
     assert.equal((await one('select count(*)::int n from public.encounter_live_cards')).n, 0)
     assert.equal(card(player, id(205)).portrait_asset_id, personalPortrait.id)
     assert.equal(card(player, id(205)).pv_current, undefined)
@@ -462,9 +470,12 @@ test('encontros V2 preservam fichas, persistem iniciativas e expõem somente car
     await as(2)
     assert.deepEqual(
       (await read()).encounter.participants.map(item => item.id),
-      [id(201), id(205)]
+      [id(201), id(205), id(203)]
     )
-    assert.deepEqual(await readCards(id(203), id(204)), [])
+    assert.deepEqual(
+      (await readCards(id(203), id(204))).map(row => row.participant_id ?? row.id),
+      [id(203)]
+    )
     await as(1)
     assert.equal(card((await read()).encounter, id(204)).statuses_visible, true)
     await setVisibility(id(204), false)
@@ -483,8 +494,9 @@ test('encontros V2 preservam fichas, persistem iniciativas e expõem somente car
       rpc("(select count(*)::int from storage.objects where bucket_id='mesa-images' and name=$1)", [
         portrait.object_path,
       ])
-    assert.equal(await portraitCount(), 0)
-    assert.equal(await storedCount(), 0)
+    // O retrato da ameaça já é legível porque o cartão segue o encontro.
+    assert.equal(await portraitCount(), 1)
+    assert.equal(await storedCount(), 1)
     await assert.rejects(end(id(100), activeRevision), /Acesso/)
     await assert.rejects(saveInitiatives(id(100), activeRevision, {[id(201)]: 9}, null, true), /Acesso/)
     await db.query(
@@ -503,7 +515,8 @@ test('encontros V2 preservam fichas, persistem iniciativas e expõem somente car
     ])
     await as(2)
     const revealed = await read()
-    assert.ok(revealed.signal_revision > oldSignal)
+    // Mostrar o token no mapa não muda mais o encontro, então não há novo sinal.
+    assert.equal(revealed.signal_revision, oldSignal)
     assert.deepEqual(
       new Set(revealed.encounter.participants.map(item => item.id)),
       new Set([id(201), id(203), id(205)])
