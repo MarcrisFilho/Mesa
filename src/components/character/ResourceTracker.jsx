@@ -164,7 +164,7 @@ export default function ResourceTracker({
                 {r.label || ({pv: 'PV', pe: 'PE', sanidade: 'SAN'}[key] ?? key)}
               </strong>
               <span>
-                <b>{current ?? '—'}</b>
+                <b key={String(current)}>{current ?? '—'}</b>
                 <small> / {calc.effective ?? '—'}</small>
               </span>
             </div>
