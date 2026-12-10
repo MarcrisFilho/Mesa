@@ -291,3 +291,17 @@ test('servidor: rolagem de ataque aplica a maldição homebrew só na arma ligad
   )
   assert.deepEqual(result.details.damageRoll.details.additionalDamageTypes, ['Sangue'])
 })
+
+test('katana com Sanguinária, Lancinante e Predadora: efeitos só com a arma equipada, e aviso quando guardada', () => {
+  const sheet = makeSheet()
+  const curses = [{id: 'curse-weapon-sanguinaria'}, {id: 'curse-weapon-lancinante'}, {id: 'curse-weapon-predadora'}]
+  const equipped = configured(instance(sheet, 'katana'), curses)
+  const stored = {...equipped, data: {...equipped.data, equipped: false}}
+  const on = attackOf(sheet, [equipped], 'katana')
+  const off = attackOf(sheet, [stored], 'katana')
+  assert.equal(on.critical.threshold, 21 - (21 - off.critical.threshold) * 2)
+  assert.deepEqual(on.extraDamage, [{count: 1, sides: 8, modifier: 0, damageType: 'sangue', critical: true}])
+  assert.equal(on.cursesInactive, false)
+  assert.equal(off.extraDamage.length, 0)
+  assert.equal(off.cursesInactive, true)
+})

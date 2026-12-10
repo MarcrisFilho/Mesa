@@ -81,6 +81,7 @@ function applyEquipmentToAttack(attack, row, sheet, instances, mode) {
       .filter(({entry}) => entry.kind === 'curse')
       .map(({entry}) => ({name: entry.name, element: entry.element ?? null})),
   ]
+  attack.cursesInactive = !profile.use && attack.curses.length > 0
   attack.actions = equipmentActionDefinitions(profile, sheet, instances)
   const selected = profile.config.ammo
     ? ammunitionChoices(row, sheet, instances).find(ammo => ammo.id === profile.config.ammo)

@@ -306,6 +306,11 @@ export default function CombatPanel({
               </div>
             )}
             {attack.ammunitionError && <p className="equipment-warning">{attack.ammunitionError}</p>}
+            {attack.cursesInactive && (
+              <p className="equipment-warning">
+                Maldições inativas: marque a arma como “Equipado” no inventário para aplicar os efeitos.
+              </p>
+            )}
             {Boolean(attack.automatic || attack.throwing || attack.actions?.some(onAttack)) && (
               <div className="equipment-attack-controls">
                 {attack.automatic && (

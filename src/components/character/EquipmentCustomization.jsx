@@ -323,9 +323,19 @@ export default function EquipmentCustomization({
     })
     .sort((left, right) => Number(Boolean(left.blocked)) - Number(Boolean(right.blocked)))
   const visibleApplied = profile.entries.filter(({entry}) => entry.kind === tab)
+  // Maldições só valem com a arma equipada. A prévia mostra a arma em uso
+  // para o jogador ver o efeito, e o aviso abaixo explica o que falta.
+  const inUse = candidate =>
+    candidate.id === row.id && !profile.use
+      ? {...candidate, data: {...candidate.data, equipped: true, state: {...candidate.data.state, in_hand: true}}}
+      : candidate
   const before = useMemo(
-    () => (profile.type === 'weapon' ? combatAttacks(sheet, rows).find(attack => attack.instanceId === row.id) : null),
-    [row.id, sheet, rows, profile.type]
+    () =>
+      profile.type === 'weapon'
+        ? combatAttacks(sheet, rows.map(inUse)).find(attack => attack.instanceId === row.id)
+        : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [row.id, sheet, rows, profile.type, profile.use]
   )
   const after = useMemo(
     () =>
@@ -333,16 +343,19 @@ export default function EquipmentCustomization({
         ? combatAttacks(
             sheet,
             rows.map(candidate =>
-              candidate.id === row.id
-                ? {
-                    ...candidate,
-                    data: {...candidate.data, state: {...candidate.data.state, [EQUIPMENT_STATE]: serialized}},
-                  }
-                : candidate
+              inUse(
+                candidate.id === row.id
+                  ? {
+                      ...candidate,
+                      data: {...candidate.data, state: {...candidate.data.state, [EQUIPMENT_STATE]: serialized}},
+                    }
+                  : candidate
+              )
             )
           ).find(attack => attack.instanceId === row.id)
         : null,
-    [row.id, sheet, rows, profile.type, serialized]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [row.id, sheet, rows, profile.type, serialized, profile.use]
   )
   useEffect(() => {
     const dialog = modal.current
@@ -500,6 +513,13 @@ export default function EquipmentCustomization({
           </div>
         </dl>
         <AttackPreview before={before} after={after} />
+        {!profile.use && (profile.curses.length > 0 || profile.homebrew.some(({entry}) => entry.kind === 'curse')) && (
+          <p className="equipment-warning">
+            {profile.type === 'weapon'
+              ? 'A arma está guardada: as maldições só valem com ela equipada. Marque “Equipado” no inventário. A prévia acima já mostra como fica equipada.'
+              : 'O item está guardado: as maldições só valem com ele equipado. Marque “Equipado” no inventário.'}
+          </p>
+        )}
         {profile.category > 4 && (
           <p className="equipment-warning">Categoria acima de IV. A confirmação exige permissão do mestre.</p>
         )}
