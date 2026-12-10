@@ -63,6 +63,10 @@ const skillMods = new Set(['aprimorado', 'funcao-adicional', 'instrumental'])
 const prefix = 'modification-accessory-'
 export const ADDITIONAL_FUNCTION = prefix + 'funcao-adicional'
 export const ENHANCED = prefix + 'aprimorado'
+// Armas valem sempre como empunhadas: modificações e maldições ficam ativas
+// mesmo sem marcar "Equipado". Os outros itens continuam dependendo da marca.
+export const isEquippedItem = row =>
+  row?.data?.quantity > 0 && (row.data.equipped === true || row.data.snapshot?.type === 'weapon')
 export const normalizeEquipmentName = value =>
   String(value ?? '')
     .normalize('NFD')
@@ -288,7 +292,7 @@ export function equipmentProfile(row, sheet, rows = [], configuration) {
     0,
     base.baseSlots + upgradesWithEffect(entries, 'spaces_delta').reduce((sum, effect) => sum + effect.value, 0)
   )
-  const active = row.data.equipped === true && row.data.quantity > 0
+  const active = isEquippedItem(row)
   const validArmor =
     !base.armor ||
     base.armor === 'shield' ||

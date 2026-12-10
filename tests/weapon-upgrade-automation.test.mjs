@@ -115,13 +115,16 @@ test('varredura: todo efeito automático das modificações e maldições de arm
   assert.equal(attackOf(sheet, [instance(sheet, 'submetralhadora')], 'submetralhadora', 'burst').attackDicePenalty, 1)
 })
 
-test('maldição só vale com a arma empunhada; modificação vale sempre', () => {
+test('arma conta sempre como empunhada: maldição e modificação valem mesmo sem marcar Equipado', () => {
   const sheet = makeSheet()
   const row = configured(instance(sheet, 'machete'), [{id: 'curse-weapon-erosiva'}, {id: 'modification-weapon-cruel'}])
   const stored = {...row, data: {...row.data, equipped: false}}
   const attack = attackOf(sheet, [stored], 'machete')
-  assert.equal(attack.extraDamage.length, 0)
+  assert.equal(attack.extraDamage.length, 1)
   assert.equal(attack.damage[0].modifier, 2 + 2)
+  assert.equal(attack.cursesInactive, false)
+  const empty = {...row, data: {...row.data, quantity: 0}}
+  assert.equal(attackOf(sheet, [empty], 'machete'), null)
 })
 
 test('homebrew: campos de efeito na arma viram dano, crítico, alcance, ataque e tipo de dano', () => {
@@ -165,14 +168,14 @@ test('homebrew: campos de efeito na arma viram dano, crítico, alcance, ataque e
   )
 })
 
-test('homebrew: maldição guardada não altera a arma e modificação incompatível é ignorada', () => {
+test('homebrew: maldição vale com a arma guardada e modificação incompatível é ignorada', () => {
   const sheet = makeSheet()
   const curse = homebrew('curse', 'Fome', {weapon_damage_dice: '1d6'})
   const onlyArmor = homebrew('modification', 'Placa', {weapon_attack_bonus: 5})
   onlyArmor.mechanics.compatible_equipment = ['equipment']
   const row = instance(sheet, 'machete', 'machete', {equipped: false, curses: [curse], modifications: [onlyArmor]})
   const attack = attackOf(sheet, [row], 'machete')
-  assert.equal(attack.extraDamage.length, 0)
+  assert.equal(attack.extraDamage.length, 1)
   assert.equal(attack.attackBonus, 0)
   assert.equal(equipmentProfile(row, sheet).homebrew.length, 1)
 })
@@ -292,19 +295,18 @@ test('servidor: rolagem de ataque aplica a maldição homebrew só na arma ligad
   assert.deepEqual(result.details.damageRoll.details.additionalDamageTypes, ['Sangue'])
 })
 
-test('katana com Sanguinária, Lancinante e Predadora: efeitos só com a arma equipada, e aviso quando guardada', () => {
+test('katana com Sanguinária, Lancinante e Predadora: efeitos valem equipada ou não', () => {
   const sheet = makeSheet()
   const curses = [{id: 'curse-weapon-sanguinaria'}, {id: 'curse-weapon-lancinante'}, {id: 'curse-weapon-predadora'}]
   const equipped = configured(instance(sheet, 'katana'), curses)
   const stored = {...equipped, data: {...equipped.data, equipped: false}}
   const on = attackOf(sheet, [equipped], 'katana')
   const off = attackOf(sheet, [stored], 'katana')
-  assert.equal(on.critical.threshold, 21 - (21 - off.critical.threshold) * 2)
+  const plain = attackOf(sheet, [instance(sheet, 'katana')], 'katana')
+  assert.equal(on.critical.threshold, 21 - (21 - plain.critical.threshold) * 2)
   assert.deepEqual(on.extraDamage, [
     {count: 1, sides: 8, modifier: 0, damageType: 'sangue', critical: true},
     {count: 1, sides: 6, modifier: 0, damageType: 'sangue', critical: false},
   ])
-  assert.equal(on.cursesInactive, false)
-  assert.equal(off.extraDamage.length, 0)
-  assert.equal(off.cursesInactive, true)
+  assert.deepEqual(off, on)
 })

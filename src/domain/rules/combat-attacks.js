@@ -6,6 +6,7 @@ import {
   categoryLabel,
   curseElement,
   equipmentProfile,
+  isEquippedItem,
   normalizeEquipmentName,
 } from './equipment-customization.js'
 import {equipmentActionDefinitions} from './equipment-effects.js'
@@ -175,7 +176,7 @@ export function combatAttacks(sheet, instances = [], {attackId, mode} = {}) {
       const baseDamage = damage.length ? damage : forms ? [] : fallbackDamage
       const strength = catalog && kind === 'melee' ? attribute('strength') : null
       const owned = ownedAbilityIds(sheet, instances)
-      const ready = row.data.equipped === true
+      const ready = isEquippedItem(row)
       const agility =
         ready && kind === 'ranged' && DISPARO_IDS.has(officialId) && owned.has('combatente_poder_tiro_certeiro')
           ? attribute('agility')

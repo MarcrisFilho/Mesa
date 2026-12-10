@@ -84,7 +84,7 @@ function fromInstance(row) {
         name: model.name ?? snapshot.name,
         rules: model.rules ?? snapshot.rules,
         equipment,
-        equipped: Boolean(data.equipped && data.quantity > 0),
+        equipped: Boolean(data.quantity > 0 && (data.equipped || snapshot.type === 'weapon')),
         active: state[key] === undefined ? !activeList && effect.active : state[key] === true,
         ended: state[`ended_${stateId}`] === true,
         remaining: state[`remaining_${stateId}`],
