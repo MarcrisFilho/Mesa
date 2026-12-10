@@ -183,6 +183,82 @@ export const findEquipmentSkill = (sheet, value) => {
       )?.id
     : undefined
 }
+// Modificações e maldições homebrew vinculadas ao item (data.modifications e
+// data.curses). Os campos "Efeitos na arma" ficam em mechanics.properties
+// como weapon_* e viram os mesmos efeitos automáticos do catálogo oficial.
+export const HOMEBREW_WEAPON_FIELDS = [
+  'weapon_attack_bonus',
+  'weapon_base_dice',
+  'weapon_damage_flat',
+  'weapon_damage_dice',
+  'weapon_damage_dice_type',
+  'weapon_damage_dice_critical',
+  'weapon_damage_type',
+  'weapon_critical_threat',
+  'weapon_critical_multiplier',
+  'weapon_range_steps',
+  'weapon_automatic',
+]
+const homebrewDiceText = value => {
+  const text = String(value ?? '')
+    .replaceAll(' ', '')
+    .toLowerCase()
+  return /^(\d{1,3})d(\d{1,4})([+-]\d{1,6})?$/.test(text) ? text : ''
+}
+const finiteInteger = value =>
+  Number.isFinite(Number(value)) && value !== '' && value !== null ? Math.trunc(Number(value)) : 0
+export function homebrewWeaponEffects(document) {
+  const props = document?.mechanics?.properties ?? {}
+  const effects = []
+  const number = (field, type) => {
+    const value = finiteInteger(props[field])
+    if (value) effects.push({type, automation: 'automatic', value})
+  }
+  number('weapon_attack_bonus', 'attack_bonus')
+  number('weapon_base_dice', 'damage_dice_add')
+  number('weapon_damage_flat', 'damage_flat_bonus')
+  number('weapon_critical_threat', 'critical_threat_bonus')
+  number('weapon_critical_multiplier', 'critical_multiplier_bonus')
+  number('weapon_range_steps', 'range_step')
+  const dice = homebrewDiceText(props.weapon_damage_dice)
+  if (dice)
+    effects.push({
+      type: 'damage_extra',
+      automation: 'automatic',
+      value: dice,
+      ...(String(props.weapon_damage_dice_type ?? '').trim()
+        ? {damageType: String(props.weapon_damage_dice_type).trim().slice(0, 40)}
+        : {}),
+      ...(props.weapon_damage_dice_critical === true ? {multiplyOnCritical: true} : {}),
+    })
+  const damageType = String(props.weapon_damage_type ?? '').trim()
+  if (damageType) effects.push({type: 'damage_type_set', automation: 'automatic', value: damageType.slice(0, 40)})
+  if (props.weapon_automatic === true) effects.push({type: 'set_automatic', automation: 'automatic', value: true})
+  return effects
+}
+const homebrewCompatible = (document, snapshotType) => {
+  const compatible = document?.mechanics?.compatible_equipment ?? []
+  return !compatible.length || compatible.includes(snapshotType)
+}
+export function homebrewUpgrades(row) {
+  const snapshotType = row.data?.snapshot?.type
+  const list = (models, kind) =>
+    (Array.isArray(models) ? models : []).flatMap((document, index) => {
+      if (kind === 'modification' && document?.origin?.id?.startsWith('official-modification:')) return []
+      if (kind === 'modification' && !homebrewCompatible(document, snapshotType)) return []
+      const entry = {
+        id: 'homebrew-' + kind + '-' + index,
+        kind,
+        name: document?.name || (kind === 'curse' ? 'Maldição' : 'Modificação'),
+        element: document?.element ?? null,
+        description: document?.description ?? '',
+        homebrew: true,
+      }
+      return [{entry, application: {}, effects: homebrewWeaponEffects(document)}]
+    })
+  return [...list(row.data?.modifications, 'modification'), ...list(row.data?.curses, 'curse')]
+}
+
 const upgradesWithEffect = (entries, effectType) =>
   entries.flatMap(({entry, application}) =>
     entry.effects.filter(effect => effect.type === effectType).map(effect => ({...effect, entry, application}))
@@ -197,11 +273,14 @@ export function equipmentProfile(row, sheet, rows = [], configuration) {
   })
   const modifications = entries.filter(({entry}) => entry.kind === 'modification')
   const curses = entries.filter(({entry}) => entry.kind === 'curse')
+  const homebrew = homebrewUpgrades(row)
+  const modificationCount = modifications.length + homebrew.filter(({entry}) => entry.kind === 'modification').length
+  const curseCount = curses.length + homebrew.filter(({entry}) => entry.kind === 'curse').length
   const categoryIncrease =
-    modifications.length * EQUIPMENT_RULES.modificationCategoryIncrease +
-    (curses.length
+    modificationCount * EQUIPMENT_RULES.modificationCategoryIncrease +
+    (curseCount
       ? EQUIPMENT_RULES.curseCategoryIncrease.first +
-        (curses.length - 1) * EQUIPMENT_RULES.curseCategoryIncrease.additional
+        (curseCount - 1) * EQUIPMENT_RULES.curseCategoryIncrease.additional
       : 0)
   const reduction = base.type === 'weapon' ? favoriteCategoryReduction(sheet, rows, row.id) : 0
   const category = base.baseCategory === null ? null : Math.max(0, base.baseCategory + categoryIncrease - reduction)
@@ -221,9 +300,10 @@ export function equipmentProfile(row, sheet, rows = [], configuration) {
     active &&
     validArmor &&
     ((base.item?.id !== 'utensilio' && base.armor !== 'shield') || row.data.state?.in_hand === true)
-  const effects = entries.flatMap(({entry, application}) =>
-    entry.effects.map(effect => ({...effect, entry, application}))
-  )
+  const effects = [
+    ...entries.flatMap(({entry, application}) => entry.effects.map(effect => ({...effect, entry, application}))),
+    ...homebrew.flatMap(({entry, application, effects: list}) => list.map(effect => ({...effect, entry, application}))),
+  ]
   const availableEffects = effects.filter(effect => effect.entry.kind === 'modification' || use)
   const skills = []
   const baseSkill = findEquipmentSkill(sheet, base.baseSkill)
@@ -247,6 +327,7 @@ export function equipmentProfile(row, sheet, rows = [], configuration) {
     entries,
     modifications,
     curses,
+    homebrew,
     category,
     categoryIncrease,
     slots,

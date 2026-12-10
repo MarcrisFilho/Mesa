@@ -73,7 +73,11 @@ function fromInstance(row) {
       const stateId = `${type.replace(':', '_')}_${effect.id}`,
         key = `effect_${stateId}`
       const provenance = type.startsWith('modification:') || type.startsWith('curse:') ? type : 'snapshot'
+      // Bônus de ataque e dano de uma arma (dela, das modificações e das
+      // maldições ligadas a ela) valem só para os ataques com essa arma.
+      const weapon = snapshot.type === 'weapon' && ['attack', 'damage'].includes(effect?.target?.kind) ? row.id : null
       output.push({
+        ...(weapon ? {weapon} : {}),
         instanceId: `${row.id}:${provenance}`,
         stateId,
         type: snapshot.type === 'ritual' ? 'ritual' : type.split(':')[0],
@@ -126,4 +130,16 @@ export function effectContext(sheet, extra = {}) {
     if (typeof resource?.max === 'number') values[`resource_max:${key}`] = resource.max
   }
   return {...extra, triggers: [...triggers, ...(extra.triggers ?? [])], values: {...values, ...extra.values}}
+}
+
+// Fontes para resolver ataque e dano de um ataque específico. Efeitos ligados a
+// uma arma só entram no ataque dessa arma, e qualquer chave de alvo vale para
+// ela (a criação homebrew não precisa saber se o ataque é corpo a corpo).
+export function attackEffectSources(sources, attack) {
+  return sources.flatMap(source => {
+    if (!source.weapon) return [source]
+    if (!attack?.instanceId || source.weapon !== attack.instanceId || !attack.kind) return []
+    if (source.effect?.target?.key === attack.kind) return [source]
+    return [{...source, effect: {...source.effect, target: {...source.effect.target, key: attack.kind}}}]
+  })
 }

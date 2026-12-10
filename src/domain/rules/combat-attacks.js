@@ -68,11 +68,19 @@ function applyEquipmentToAttack(attack, row, sheet, instances, mode) {
   attack.throwing = Boolean(throwing)
   attack.category = profile.category === null ? attack.category : categoryLabel(profile.category)
   attack.slots = profile.slots
-  attack.modifications = profile.modifications.map(({entry}) => entry.name)
-  attack.curses = profile.curses.map(({entry, application}) => ({
-    name: entry.name,
-    element: curseElement(entry, application),
-  }))
+  attack.modifications = [
+    ...profile.modifications.map(({entry}) => entry.name),
+    ...profile.homebrew.filter(({entry}) => entry.kind === 'modification').map(({entry}) => entry.name),
+  ]
+  attack.curses = [
+    ...profile.curses.map(({entry, application}) => ({
+      name: entry.name,
+      element: curseElement(entry, application),
+    })),
+    ...profile.homebrew
+      .filter(({entry}) => entry.kind === 'curse')
+      .map(({entry}) => ({name: entry.name, element: entry.element ?? null})),
+  ]
   attack.actions = equipmentActionDefinitions(profile, sheet, instances)
   const selected = profile.config.ammo
     ? ammunitionChoices(row, sheet, instances).find(ammo => ammo.id === profile.config.ammo)
@@ -85,7 +93,11 @@ function applyEquipmentToAttack(attack, row, sheet, instances, mode) {
   if (attack.damage.length) {
     const [first, ...rest] = attack.damage
     attack.damage = [
-      {...first, count: first.count + diceToAdd, modifier: (first.modifier ?? 0) + total('damage_flat_bonus')},
+      {
+        ...first,
+        count: Math.min(100, Math.max(1, first.count + diceToAdd)),
+        modifier: (first.modifier ?? 0) + total('damage_flat_bonus'),
+      },
       ...rest,
     ]
   }
@@ -99,11 +111,15 @@ function applyEquipmentToAttack(attack, row, sheet, instances, mode) {
       critical: effect.multiplyOnCritical === true,
     }))
   )
-  const multiplier = ammo?.effects.find(effect => effect.type === 'critical_multiplier_bonus')?.value ?? 0
+  const multiplier =
+    total('critical_multiplier_bonus') +
+    (ammo?.effects.find(effect => effect.type === 'critical_multiplier_bonus')?.value ?? 0)
+  const damageType = apply('damage_type_set').at(-1)?.value
+  if (damageType) attack.damage_type = damageType
   const width = (21 - attack.critical.threshold) * (apply('critical_threat_width_multiplier')[0]?.value ?? 1)
   attack.critical = {
-    threshold: Math.max(2, 21 - width - total('critical_threat_bonus')),
-    multiplier: attack.critical.multiplier + multiplier,
+    threshold: Math.min(20, Math.max(2, 21 - width - total('critical_threat_bonus'))),
+    multiplier: Math.min(10, Math.max(2, attack.critical.multiplier + multiplier)),
   }
   if (thrown) {
     attack.kind = 'ranged'

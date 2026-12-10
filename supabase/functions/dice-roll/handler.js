@@ -10,7 +10,7 @@ import {
 import {ATTRIBUTES} from '../../../src/domain/rules/registry.js'
 import {resolveAttackSkill} from '../../../src/domain/rules/attack-skills.js'
 import {resolveEffects, resolveDiceEffects} from '../../../src/domain/effects/engine.js'
-import {collectEffectSources, effectContext} from '../../../src/domain/effects/sources.js'
+import {attackEffectSources, collectEffectSources, effectContext} from '../../../src/domain/effects/sources.js'
 import {validateDocument} from '../../../src/domain/contracts.js'
 import {findCombatAttack, isCriticalRoll, attackDamageTerms} from '../../../src/domain/rules/combat-attacks.js'
 import {attackEquipmentEffect, equipmentTestContexts} from '../../../src/domain/rules/equipment-effects.js'
@@ -497,7 +497,7 @@ export function createDiceHandler({admin, allowedOrigins = [], die, expiredComma
             base: bonus,
             target: {kind: 'attack', key: kind},
             rules: sheet.rules,
-            sources,
+            sources: attackEffectSources(sources, attack),
             context: effectContext(sheet, {tags: [kind], triggers: [kind]}),
           })
           bonus = attackCalc.value + (attack.attackBonus ?? 0) + (paidAction?.attackBonus ?? 0)
@@ -517,7 +517,7 @@ export function createDiceHandler({admin, allowedOrigins = [], die, expiredComma
           expression: attack.damage,
           target: {kind: 'damage', key: kind},
           rules: sheet.rules,
-          sources,
+          sources: attackEffectSources(sources, attack),
           context: effectContext(sheet, {tags: [kind], triggers: [kind]}),
           policy: 'append',
         })
@@ -551,7 +551,7 @@ export function createDiceHandler({admin, allowedOrigins = [], die, expiredComma
           base: 0,
           target: {kind: 'damage', key: kind},
           rules: sheet.rules,
-          sources,
+          sources: attackEffectSources(sources, attack),
           context: effectContext(sheet, {tags: [kind], triggers: [kind]}),
         })
         bonus = calc.value
@@ -588,7 +588,7 @@ export function createDiceHandler({admin, allowedOrigins = [], die, expiredComma
             expression: attack.damage,
             target: {kind: 'damage', key: kind},
             rules: sheet.rules,
-            sources,
+            sources: attackEffectSources(sources, attack),
             context,
             policy: 'append',
           })
@@ -603,7 +603,7 @@ export function createDiceHandler({admin, allowedOrigins = [], die, expiredComma
             base: 0,
             target: {kind: 'damage', key: kind},
             rules: sheet.rules,
-            sources,
+            sources: attackEffectSources(sources, attack),
             context,
           })
           const damage = evaluateDice(damageExpression, {bonus: damageCalc.value, die})

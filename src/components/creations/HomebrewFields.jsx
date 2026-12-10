@@ -364,6 +364,108 @@ function GearFields({type, m, set, prop, change}) {
   )
 }
 
+// Mudanças automáticas na arma quando a modificação ou maldição é ligada a ela.
+// As chaves são lidas por homebrewWeaponEffects (equipment-customization.js).
+const WEAPON_EFFECT_KEYS = [
+  'weapon_attack_bonus',
+  'weapon_base_dice',
+  'weapon_damage_flat',
+  'weapon_damage_dice',
+  'weapon_damage_type',
+  'weapon_critical_threat',
+  'weapon_critical_multiplier',
+  'weapon_range_steps',
+  'weapon_automatic',
+]
+function WeaponEffectsFields({m, prop}) {
+  const p = m.properties ?? {}
+  const dice = String(p.weapon_damage_dice ?? '').trim()
+  const diceInvalid = dice && !/^\d{1,3}d\d{1,4}([+-]\d{1,6})?$/i.test(dice.replaceAll(' ', ''))
+  return (
+    <details className="creation-weapon-effects" open={WEAPON_EFFECT_KEYS.some(key => p[key])}>
+      <summary>Efeitos na arma (aplicados automaticamente no ataque)</summary>
+      <p className="hint">Deixe em branco o que não muda. Só vale quando estiver ligada a uma arma.</p>
+      <div className="creation-grid">
+        <NumberField
+          label="Bônus no teste de ataque"
+          step={1}
+          value={p.weapon_attack_bonus ?? null}
+          onChange={v => prop('weapon_attack_bonus', v)}
+        />
+        <NumberField
+          label="Dados a mais no dano da arma"
+          step={1}
+          value={p.weapon_base_dice ?? null}
+          onChange={v => prop('weapon_base_dice', v)}
+        />
+        <NumberField
+          label="Dano fixo a mais"
+          step={1}
+          value={p.weapon_damage_flat ?? null}
+          onChange={v => prop('weapon_damage_flat', v)}
+        />
+        <label>
+          Dano extra (dados)
+          <input
+            className="form-control"
+            value={p.weapon_damage_dice ?? ''}
+            placeholder="1d8"
+            maxLength={20}
+            onChange={e => prop('weapon_damage_dice', e.target.value)}
+          />
+          {diceInvalid && <small role="alert">Use dados como 1d8 ou 2d6+1.</small>}
+        </label>
+        <SuggestField
+          label="Tipo do dano extra"
+          value={p.weapon_damage_dice_type}
+          onChange={v => prop('weapon_damage_dice_type', v)}
+          options={DAMAGE_TYPE}
+        />
+        <SuggestField
+          label="Novo tipo de dano da arma"
+          value={p.weapon_damage_type}
+          onChange={v => prop('weapon_damage_type', v)}
+          options={DAMAGE_TYPE}
+        />
+        <NumberField
+          label="Margem de ameaça a mais"
+          step={1}
+          value={p.weapon_critical_threat ?? null}
+          onChange={v => prop('weapon_critical_threat', v)}
+        />
+        <NumberField
+          label="Multiplicador de crítico a mais"
+          step={1}
+          value={p.weapon_critical_multiplier ?? null}
+          onChange={v => prop('weapon_critical_multiplier', v)}
+        />
+        <NumberField
+          label="Passos de alcance (+1 = Curto → Médio)"
+          step={1}
+          value={p.weapon_range_steps ?? null}
+          onChange={v => prop('weapon_range_steps', v)}
+        />
+      </div>
+      <label className="sheet-check">
+        <input
+          type="checkbox"
+          checked={p.weapon_damage_dice_critical === true}
+          onChange={e => prop('weapon_damage_dice_critical', e.target.checked)}
+        />
+        Dano extra é multiplicado no crítico
+      </label>
+      <label className="sheet-check">
+        <input
+          type="checkbox"
+          checked={p.weapon_automatic === true}
+          onChange={e => prop('weapon_automatic', e.target.checked)}
+        />
+        Torna a arma automática (libera Rajada)
+      </label>
+    </details>
+  )
+}
+
 function ModificationFields({m, change, prop}) {
   const chosen = m.compatible_equipment ?? []
   return (
@@ -395,6 +497,7 @@ function ModificationFields({m, change, prop}) {
         value={m.properties?.compatibility}
         onChange={v => prop('compatibility', v)}
       />
+      {(!chosen.length || chosen.includes('weapon')) && <WeaponEffectsFields m={m} prop={prop} />}
     </>
   )
 }
@@ -422,6 +525,7 @@ function CurseFields({m, set, prop}) {
         value={m.properties?.compatibility}
         onChange={v => prop('compatibility', v)}
       />
+      <WeaponEffectsFields m={m} prop={prop} />
     </>
   )
 }

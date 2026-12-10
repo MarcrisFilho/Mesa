@@ -10,7 +10,7 @@ import {isSurvivor} from '../../domain/rules/survivor-transition.js'
 import {editorOptions} from '../../domain/rules/character-calculations'
 import {combatIndicators} from './combat-indicators.js'
 import {RESOURCE_RULE} from '../../domain/rules/registry'
-import {collectEffectSources, effectContext} from '../../domain/effects/sources.js'
+import {attackEffectSources, collectEffectSources, effectContext} from '../../domain/effects/sources.js'
 import {resolveEffects} from '../../domain/effects/engine.js'
 import {CheckField, NumberField, SelectField, TextField, moduleValue} from './Fields'
 export function CombatPanel({sheet, change, instances = [], client, target, campaignId, beforeRoll}) {
@@ -195,7 +195,7 @@ export function CombatPanel({sheet, change, instances = [], client, target, camp
       </div>
       {(sheet.combat.attacks ?? []).map((a, i) => {
         const kind = sheet.modules.attack_context_v1?.[a.id] ?? '',
-          sources = collectEffectSources(sheet, instances),
+          sources = attackEffectSources(collectEffectSources(sheet, instances), null),
           context = effectContext(sheet, {tags: kind ? [kind] : [], triggers: kind ? [kind] : []}),
           hit = resolveEffects({
             base: 0,

@@ -5,14 +5,14 @@ import WeaponIcon from './WeaponIcon.jsx'
 import {Plus, Settings2, Swords, Trash2} from 'lucide-react'
 import {ElementTag} from '../UI.jsx'
 import {attackSkillId, combatAttacks, findCombatAttack} from '../../domain/rules/combat-attacks.js'
-import {collectEffectSources, effectContext} from '../../domain/effects/sources.js'
-import {resolveEffects} from '../../domain/effects/engine.js'
+import {attackEffectSources, collectEffectSources, effectContext} from '../../domain/effects/sources.js'
+import {resolveDiceEffects, resolveEffects} from '../../domain/effects/engine.js'
 import {NumberField, SelectField, TextField, moduleValue} from './Fields'
 import {beginRollTrace} from '../../lib/roll-latency.js'
 import {attackEquipmentEffect as onAttack} from '../../domain/rules/equipment-effects.js'
 
-const damageLabel = attack =>
-  [...(attack.damage ?? []), ...(attack.extraDamage ?? [])]
+const damageLabel = (attack, effectDice = []) =>
+  [...(attack.damage ?? []), ...effectDice, ...(attack.extraDamage ?? [])]
     .map(
       d =>
         `${d.count}d${d.sides}${d.modifier ? `${d.modifier > 0 ? '+' : ''}${d.modifier}` : ''}${d.damageType ? ' ' + d.damageType : ''}`
@@ -63,6 +63,23 @@ export default function CombatPanel({
             tags: attack.kind ? [attack.kind] : [],
             triggers: attack.kind ? [attack.kind] : [],
           })
+          const attackSources = attackEffectSources(sources, attack)
+          let dice = []
+          try {
+            dice =
+              attack.kind && attack.damage?.length
+                ? resolveDiceEffects({
+                    expression: attack.damage,
+                    target: {kind: 'damage', key: attack.kind},
+                    rules: sheet.rules,
+                    sources: attackSources,
+                    context: attackContext,
+                    policy: 'append',
+                  }).expression.slice(attack.damage.length)
+                : []
+          } catch {
+            dice = []
+          }
           return [
             attack.id,
             {
@@ -71,7 +88,7 @@ export default function CombatPanel({
                     base: 0,
                     target: {kind: 'attack', key: attack.kind},
                     rules: sheet.rules,
-                    sources,
+                    sources: attackSources,
                     context: attackContext,
                   }).value
                 : 0,
@@ -80,10 +97,11 @@ export default function CombatPanel({
                     base: 0,
                     target: {kind: 'damage', key: attack.kind},
                     rules: sheet.rules,
-                    sources,
+                    sources: attackSources,
                     context: attackContext,
                   }).value
                 : 0,
+              dice,
             },
           ]
         })
@@ -221,7 +239,7 @@ export default function CombatPanel({
               </div>
               <div className="attack-stat">
                 <small>Dano</small>
-                <strong>{damageLabel(attack)}</strong>
+                <strong>{damageLabel(attack, modifiers[attack.id]?.dice)}</strong>
               </div>
               <div className="attack-stat">
                 <small>Crítico</small>
@@ -273,15 +291,15 @@ export default function CombatPanel({
                 {Boolean(attack.modifications?.length) && (
                   <span title={attack.modifications.join(', ')}>{attack.modifications.length} mod.</span>
                 )}
-                {[...new Set(attack.curses.map(curse => curse.element))].map(element => (
+                {[...new Set(attack.curses.map(curse => curse.element ?? ''))].map(element => (
                   <span
-                    key={element}
+                    key={element || 'sem-elemento'}
                     title={attack.curses
-                      .filter(curse => curse.element === element)
+                      .filter(curse => (curse.element ?? '') === element)
                       .map(curse => curse.name)
                       .join(', ')}
                   >
-                    <ElementTag element={element} />
+                    {element ? <ElementTag element={element} /> : 'Maldição'}
                   </span>
                 ))}
                 {attack.ammunition && <span>{attack.ammunition}</span>}
