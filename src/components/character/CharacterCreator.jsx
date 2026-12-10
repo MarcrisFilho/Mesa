@@ -1,9 +1,9 @@
 import {useEffect, useRef, useState} from 'react'
 import {Swords, Compass, Flame, Shield, ArrowRight, ArrowLeft, Check, FolderOpen} from 'lucide-react'
 import {creationDraft, attributeBudget, creationErrors, finishCreation} from '../../domain/character-creation'
-import {ATTRIBUTES, CLASSES, RESOURCE_RULE} from '../../domain/rules/registry'
+import {ATTRIBUTES, CLASSES} from '../../domain/rules/registry'
 import {calculateResource, defense} from '../../domain/rules/character-calculations'
-import {TextField, CheckField, SelectField, moduleValue} from './Fields'
+import {TextField, SelectField, moduleValue} from './Fields'
 import {initialTrainingPlan} from '../../domain/rules/initial-training.js'
 import {SURVIVOR_SPECIALIZATIONS} from '../../domain/rules/survivor-specialization.js'
 import {prefersReducedMotion} from '../../brand/motion.js'
@@ -69,7 +69,6 @@ export default function CharacterCreator({player, onCreate, onCancel}) {
     [step, setStep] = useState(0),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
-    [accepted, setAccepted] = useState(false),
     [skillSearch, setSkillSearch] = useState(''),
     [folder, setFolder] = useState('closed'),
     [direction, setDirection] = useState('forward')
@@ -128,7 +127,6 @@ export default function CharacterCreator({player, onCreate, onCancel}) {
   }
   function next() {
     const errors = creationErrors(draft, step)
-    if (step === 2 && !accepted) errors.push('Confirme o perfil de regras para preparar os recursos.')
     if (errors.length) {
       setError(errors.join(' '))
       return
@@ -395,42 +393,6 @@ export default function CharacterCreator({player, onCreate, onCancel}) {
                     </div>
                   </div>
                 )}
-                <p className="hint">
-                  NEX inicial {classId === 'sobrevivente' ? 0 : 5}%. Recursos calculados com seus atributos.{' '}
-                  {classId === 'sobrevivente'
-                    ? 'O Treinamento Especial leva de NEX 0% a 5%.'
-                    : 'Habilidades e outras escolhas de classe não são concedidas automaticamente.'}
-                </p>
-                <CheckField
-                  label={
-                    classId === 'sobrevivente'
-                      ? 'Usar os valores iniciais de Sobrevivente'
-                      : 'Usar o perfil básico com coeficientes comunitários (revisão oficial ainda não certificada)'
-                  }
-                  value={accepted}
-                  onChange={setAccepted}
-                />
-                <details>
-                  <summary>Referência e conjunto de regras</summary>
-                  <SelectField
-                    label="Conjunto de regras"
-                    value={draft.ruleset}
-                    onChange={ruleset =>
-                      change(d => {
-                        d.ruleset = ruleset
-                      })
-                    }
-                  >
-                    <option value="base">Ordem Paranormal (base)</option>
-                    <option value="base_survival">Base + Sobrevivendo ao Horror</option>
-                  </SelectField>
-                  {classId !== 'sobrevivente' && (
-                    <a href={RESOURCE_RULE.source} target="_blank" rel="noreferrer">
-                      Consultar coeficientes
-                    </a>
-                  )}
-                  <p className="hint">PV e PE incluem VIG/PRE; SAN depende da classe.</p>
-                </details>
               </div>
               <div hidden={step !== 3} className="creator-training dc-page">
                 <div className="creator-training-head">
