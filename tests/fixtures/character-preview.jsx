@@ -8,6 +8,7 @@ import CharacterSheet from '../../src/components/character/CharacterSheet'
 import {Modal} from '../../src/components/UI.jsx'
 import {AuthContext} from '../../src/context/AuthContext'
 import {emptySheet, basicSkills} from '../../src/domain/character-sheet'
+import {ritualRollEffect} from '../../src/domain/creations'
 import '../../src/brand/fonts.css'
 import '../../src/base.css'
 import '../../src/styles.css'
@@ -52,7 +53,22 @@ const tables = {
       type: 'ritual',
       element: 'sangue',
       description: 'A arma do conjurador escorre sangue e causa +1d6 de dano de Sangue até o fim da cena.',
-      mechanics: {circle: 1, costs: {pe: 1}, execution: 'Padrão', range: 'Toque', duration: 'Cena'},
+      mechanics: {
+        circle: 1,
+        costs: {pe: 1},
+        execution: 'Padrão',
+        range: 'Toque',
+        duration: 'Cena',
+        variants: [
+          {
+            id: 'discente',
+            description: 'O dano sobe.',
+            costs: {pe: 2},
+            effects: [ritualRollEffect('Dano', {count: 2, sides: 6, modifier: 0})],
+          },
+        ],
+      },
+      effects: [ritualRollEffect('Dano', {count: 1, sides: 6, modifier: 0})],
     }),
     homebrew('00000000-0000-4000-8000-0000000000a2', {
       name: 'Reflexos Treinados',

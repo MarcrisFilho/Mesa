@@ -81,3 +81,39 @@ test('Abas da ficha cobrem os tipos que a ficha aceita', () => {
   assert.deepEqual(SHEET_HOMEBREW_TYPES.abilities, ['ability', 'power'])
   assert.deepEqual(SHEET_HOMEBREW_TYPES.inventory, ['weapon', 'equipment', 'item'])
 })
+
+test('Rolagens do ritual do Homebrew viram botões de dado em cada versão', async () => {
+  const {ritualRollEffect, isRitualRoll, tidyRitualRolls} = await import('../src/domain/creations.js')
+  const {ritualVersions} = await import('../src/domain/rules/ritual-rolls.js')
+  const {collectEffectSources} = await import('../src/domain/effects/sources.js')
+  const {emptySheet} = await import('../src/domain/character-sheet.js')
+  const ritual = starterCreation('ritual')
+  ritual.name = 'Lâmina de Sangue'
+  ritual.effects = [ritualRollEffect('Dano', {count: 2, sides: 6, modifier: 2})]
+  ritual.mechanics.variants = [
+    {
+      id: 'variation_a',
+      description: 'Discente: mais dano.',
+      costs: {pe: 2},
+      effects: [ritualRollEffect('', {count: 4, sides: 6, modifier: 0})],
+    },
+  ]
+  tidyRitualRolls(ritual)
+  assert.equal(ritual.mechanics.variants[0].effects[0].source.label, 'Rolagem')
+  assert.equal(checkCreation(ritual), ritual)
+  assert.ok(validateDocument('instance', instance(ritual)))
+  // Mesma função usada pela ficha e pela função dice-roll no servidor.
+  const versions = ritualVersions(null, ritual)
+  assert.deepEqual(
+    versions[0].dice.map(die => die.label),
+    ['2d6+2']
+  )
+  assert.deepEqual(
+    versions[1].dice.map(die => die.label),
+    ['4d6']
+  )
+  assert.equal(homebrewSummary(ritual), '1º círculo · 1 PE · 2d6+2')
+  // A rolagem nunca vira bônus automático na ficha.
+  const sources = collectEffectSources(emptySheet(), [{id: 'r1', data: instance(ritual)}])
+  assert.ok(sources.filter(source => isRitualRoll(source.effect)).every(source => !source.active))
+})

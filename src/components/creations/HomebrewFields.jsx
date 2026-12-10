@@ -1,9 +1,17 @@
 import {useEffect, useId, useState} from 'react'
 import {Plus, Trash2} from 'lucide-react'
-import {CATEGORY_OPTIONS, diceText, parseDice, suggestedRitualCost, TYPES} from '../../domain/creations'
+import {
+  CATEGORY_OPTIONS,
+  diceText,
+  isRitualRoll,
+  parseDice,
+  ritualRollEffect,
+  suggestedRitualCost,
+  TYPES,
+} from '../../domain/creations'
 import {NumberField, SelectField, TextField} from '../character/Fields'
 
-export function DiceField({label, value, onChange, onInvalid, placeholder = '2d10+3'}) {
+export function DiceField({label, value, onChange, onInvalid, placeholder = '2d10+3', required = false}) {
   const [text, setText] = useState(diceText(value))
   const [error, setError] = useState('')
   useEffect(() => {
@@ -20,7 +28,9 @@ export function DiceField({label, value, onChange, onInvalid, placeholder = '2d1
           const next = e.target.value
           setText(next)
           try {
-            onChange(parseDice(next))
+            const parsed = parseDice(next)
+            if (required && !parsed.length) throw new Error('Informe os dados, ex.: 2d6+2.')
+            onChange(parsed)
             setError('')
             onInvalid?.(false)
           } catch (err) {
@@ -96,13 +106,74 @@ const WEAPON_RANGE = ['Corpo a corpo', 'Curto', 'Médio', 'Longo', 'Extremo']
 const CURSE_APPLICATION = ['Arma', 'Proteção', 'Acessório', 'Qualquer item']
 const categories = CATEGORY_OPTIONS.map(value => [value, `Categoria ${value}`])
 
-function RitualFields({m, set, change}) {
+const VERSION_NAMES = {discente: 'Discente', verdadeiro: 'Verdadeiro'}
+const ROLL_NAMES = ['Dano', 'Cura', 'PV temporários', 'Teste', 'Efeito']
+
+// Rolagens que a ficha oferece como botão de dado no card do ritual.
+// `read` devolve a lista de efeitos e `write` grava a lista nova no rascunho.
+function RitualRolls({title, effects, write, onInvalid, single = false}) {
+  const rolls = (effects ?? []).filter(isRitualRoll)
+  const replace = next => write([...(effects ?? []).filter(effect => !isRitualRoll(effect)), ...next])
+  return (
+    <div className="homebrew-rolls">
+      <span className="creation-elements-label">{title}</span>
+      {rolls.map((roll, index) => (
+        <div className="homebrew-roll" key={roll.id}>
+          <SuggestField
+            label="Nome"
+            value={roll.source.label}
+            options={ROLL_NAMES}
+            onChange={label =>
+              replace(rolls.map((item, i) => (i === index ? {...item, source: {...item.source, label}} : item)))
+            }
+          />
+          <DiceField
+            label="Dados"
+            value={[roll.dice]}
+            placeholder="2d6+2"
+            required
+            onInvalid={bad => onInvalid?.(roll.id, bad)}
+            onChange={dice => replace(rolls.map((item, i) => (i === index ? {...item, dice: dice[0]} : item)))}
+          />
+          <button
+            type="button"
+            className="icon-action"
+            aria-label={`Remover rolagem ${roll.source.label}`}
+            onClick={() => {
+              onInvalid?.(roll.id, false)
+              replace(rolls.filter((_, i) => i !== index))
+            }}
+          >
+            <Trash2 size={16} />
+          </button>
+        </div>
+      ))}
+      {(!single || rolls.length === 0) && (
+        <button
+          type="button"
+          className="btn btn-outline homebrew-add-roll"
+          onClick={() => replace([...rolls, ritualRollEffect()])}
+        >
+          <Plus size={14} /> Rolagem
+        </button>
+      )}
+    </div>
+  )
+}
+
+function RitualFields({m, set, change, effects, onInvalid}) {
   const variants = m.variants ?? []
   function addVariant(prefix, extra) {
     change(d => {
-      ;(d.mechanics.variants ??= []).push({
-        id: `variation_${crypto.randomUUID().replaceAll('-', '')}`,
-        description: prefix ? `${prefix}: ` : '',
+      const list = (d.mechanics.variants ??= [])
+      // "discente" e "verdadeiro" como id fazem a ficha mostrar o nome certo da versão.
+      const named = prefix && prefix.toLowerCase()
+      list.push({
+        id:
+          named && !list.some(variant => variant.id === named)
+            ? named
+            : `variation_${crypto.randomUUID().replaceAll('-', '')}`,
+        description: '',
         costs: Number.isFinite(extra) ? {pe: extra} : {},
         effects: [],
       })
@@ -154,13 +225,23 @@ function RitualFields({m, set, change}) {
           options={RESISTANCE}
         />
       </div>
+      <RitualRolls
+        title="Rolagens (aparecem como botão de dado na ficha)"
+        effects={effects}
+        onInvalid={onInvalid}
+        write={next =>
+          change(d => {
+            d.effects = next
+          })
+        }
+      />
       <div className="homebrew-variants">
         <span className="creation-elements-label">Versões do ritual</span>
         {variants.map((variant, i) => (
           <div className="homebrew-variant" key={variant.id}>
             <TextField
               multiline
-              label={`Versão ${i + 1}`}
+              label={VERSION_NAMES[variant.id] ?? `Versão ${i + 1}`}
               value={variant.description}
               onChange={value =>
                 change(d => {
@@ -190,6 +271,17 @@ function RitualFields({m, set, change}) {
             >
               <Trash2 size={16} />
             </button>
+            <RitualRolls
+              title="Rolagem desta versão (opcional)"
+              single
+              effects={variant.effects}
+              onInvalid={onInvalid}
+              write={next =>
+                change(d => {
+                  d.mechanics.variants[i].effects = next
+                })
+              }
+            />
           </div>
         ))}
         <div className="homebrew-chip-row">
@@ -543,7 +635,9 @@ export default function HomebrewFields({document, change, onInvalid}) {
     })
   return (
     <section className="creation-specific">
-      {type === 'ritual' && <RitualFields m={m} set={set} change={change} />}
+      {type === 'ritual' && (
+        <RitualFields m={m} set={set} change={change} effects={document.effects} onInvalid={onInvalid} />
+      )}
       {['ability', 'power'].includes(type) && <AbilityFields m={m} set={set} prop={prop} />}
       {type === 'weapon' && <WeaponFields m={m} set={set} prop={prop} onInvalid={onInvalid} />}
       {['equipment', 'item'].includes(type) && <GearFields type={type} m={m} set={set} prop={prop} change={change} />}

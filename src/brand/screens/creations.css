@@ -679,3 +679,22 @@ button.creation-list-row:focus-visible::before {
   border-top: 0;
   border-radius: 0 0 8px 8px;
 }
+.homebrew .homebrew-rolls {
+  margin: 12px 0 4px;
+}
+.homebrew .homebrew-roll {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.homebrew .homebrew-add-roll {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.homebrew .homebrew-variant > .homebrew-rolls {
+  grid-column: 1 / -1;
+  margin: 0;
+}

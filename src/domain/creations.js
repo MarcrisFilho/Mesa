@@ -154,6 +154,43 @@ export function starterCreation(type) {
   return document
 }
 
+// Rolagens de ritual do Homebrew. Ficam como efeitos "modify_dice" que nunca
+// se aplicam sozinhos à ficha (gatilho próprio e inativos): a ficha e a função
+// de dados já leem esses dados como as expressões roláveis de cada versão.
+export const RITUAL_ROLL_TRIGGER = 'ritual_roll'
+export const isRitualRoll = effect => effect?.trigger === RITUAL_ROLL_TRIGGER
+export function ritualRollEffect(label = 'Dano', dice = {count: 1, sides: 6, modifier: 0}) {
+  return {
+    schema_version: 1,
+    id: `roll_${crypto.randomUUID().replaceAll('-', '')}`,
+    source: {id: 'homebrew-roll', version: '1', label},
+    target: {kind: 'damage', key: 'ritual_roll'},
+    operation: 'modify_dice',
+    dice,
+    bonus_type: 'ritual_roll',
+    trigger: RITUAL_ROLL_TRIGGER,
+    duration: {unit: 'instant'},
+    conditions: [],
+    priority: 0,
+    stacking: 'stack',
+    active: false,
+  }
+}
+export const ritualRolls = effects => (effects ?? []).filter(isRitualRoll)
+
+// Antes de salvar: rolagem sem nome recebe "Rolagem" (o contrato exige nome).
+export function tidyRitualRolls(document) {
+  const fix = effects =>
+    (effects ?? []).map(effect =>
+      isRitualRoll(effect) && !effect.source.label.trim()
+        ? {...effect, source: {...effect.source, label: 'Rolagem'}}
+        : effect
+    )
+  document.effects = fix(document.effects)
+  for (const variant of document.mechanics?.variants ?? []) variant.effects = fix(variant.effects)
+  return document
+}
+
 // Uma linha curta com os números principais, usada na lista e na ficha.
 export function homebrewSummary(document) {
   const m = document?.mechanics ?? {}
@@ -162,6 +199,8 @@ export function homebrewSummary(document) {
   if (document?.type === 'ritual') {
     if (Number.isFinite(m.circle) && m.circle > 0) parts.push(`${m.circle}º círculo`)
     if (Number.isFinite(pe)) parts.push(`${pe} PE`)
+    const rolls = ritualRolls(document.effects).map(effect => diceText([effect.dice]))
+    if (rolls.length) parts.push(rolls.join(' / '))
     if (m.execution) parts.push(m.execution)
     if (m.range) parts.push(m.range)
   } else if (['ability', 'power'].includes(document?.type)) {

@@ -191,7 +191,10 @@ function InstanceEditor({
   const effects = collectEffectSources(
     {rules: content.rules, identity: {}, attributes: {}, skills: [], effects: [], modules: {}},
     [{...row, data}]
-  ).filter(source => source.type !== 'adjustment' || source.effect)
+  ).filter(
+    // Rolagens de ritual do Homebrew aparecem como botões de dado, não como efeito ligável.
+    source => (source.type !== 'adjustment' || source.effect) && source.effect?.trigger !== 'ritual_roll'
+  )
   const control = (source, kind) => {
     const type = kind === 'remaining' ? 'advance' : kind === 'ended' ? 'end' : source.active ? 'deactivate' : 'activate'
     update({

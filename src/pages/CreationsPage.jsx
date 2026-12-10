@@ -21,9 +21,12 @@ import {
   checkCreation,
   copyCreation,
   ELEMENT_LABELS,
+  diceText,
   ELEMENTS,
   homebrewSummary,
+  ritualRolls,
   starterCreation,
+  tidyRitualRolls,
   TYPE_GROUPS,
   TYPES,
 } from '../domain/creations'
@@ -93,10 +96,15 @@ function HomebrewPreview({document}) {
         </p>
         {(document.mechanics?.variants ?? []).map(
           variant =>
-            variant.description && (
+            (variant.description || ritualRolls(variant.effects).length > 0) && (
               <p className="homebrew-preview-variant" key={variant.id}>
+                {variant.id === 'discente' ? 'Discente: ' : variant.id === 'verdadeiro' ? 'Verdadeiro: ' : ''}
                 {variant.description}
                 {Number.isFinite(variant.costs?.pe) ? ` (+${variant.costs.pe} PE)` : ''}
+                {ritualRolls(variant.effects).length > 0 &&
+                  ` · ${ritualRolls(variant.effects)
+                    .map(effect => diceText([effect.dice]))
+                    .join(' / ')}`}
               </p>
             )
         )}
@@ -476,7 +484,7 @@ export default function CreationsPage() {
   async function save() {
     await run(async () => {
       if (Object.values(invalidDice).some(Boolean)) throw new Error('Corrija a expressão de dados antes de salvar.')
-      const checked = checkCreation(structuredClone(draft))
+      const checked = checkCreation(tidyRitualRolls(structuredClone(draft)))
       const payload = {document: checked, visibility: scope === 'personal' ? 'private' : visibility}
       const result = row
         ? await repo.save(row, checked, payload.visibility)
