@@ -17,6 +17,12 @@ const CreationsPage = lazy(() => import('./pages/CreationsPage'))
 const TabletopPage = lazy(() => import('./pages/TabletopPage'))
 const PrivateServices = lazy(() => import('./components/PrivateServices'))
 
+// Endereços antigos da tela "Criações" continuam funcionando.
+function LegacyHomebrewRedirect() {
+  const {pathname, search} = useLocation()
+  return <Navigate to={pathname.replace(/^\/criacoes/, '/homebrew') + search} replace />
+}
+
 function RequireAuth({children}) {
   const {user, loading, account} = useAuth()
   const location = useLocation()
@@ -86,8 +92,10 @@ function RoutedApp() {
             </RequireAuth>
           }
         />
+        <Route path="/criacoes" element={<LegacyHomebrewRedirect />} />
+        <Route path="/criacoes/:id" element={<LegacyHomebrewRedirect />} />
         <Route
-          path="/criacoes"
+          path="/homebrew"
           element={
             <RequireAuth>
               <CreationsPage />
@@ -95,7 +103,7 @@ function RoutedApp() {
           }
         />
         <Route
-          path="/criacoes/:id"
+          path="/homebrew/:id"
           element={
             <RequireAuth>
               <CreationsPage />

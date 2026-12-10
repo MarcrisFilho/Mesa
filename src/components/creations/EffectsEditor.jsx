@@ -2,6 +2,40 @@ import {newEffect} from '../../domain/creations'
 import {TextField, NumberField, SelectField, CheckField} from '../character/Fields'
 const TARGETS = ['attribute', 'skill', 'defense', 'attack', 'damage', 'movement', 'resource_max', 'resistance'],
   OPS = ['add', 'subtract', 'multiply', 'replace', 'minimum', 'maximum', 'modify_dice']
+// Nomes em português para as opções técnicas dos efeitos.
+const LABEL = {
+  attribute: 'Atributo',
+  skill: 'Perícia',
+  defense: 'Defesa',
+  attack: 'Ataque',
+  damage: 'Dano',
+  movement: 'Deslocamento',
+  resource_max: 'Máximo de PV/PE/SAN',
+  resistance: 'Resistência',
+  add: 'Somar',
+  subtract: 'Subtrair',
+  multiply: 'Multiplicar',
+  replace: 'Substituir',
+  minimum: 'Mínimo',
+  maximum: 'Máximo',
+  modify_dice: 'Alterar dados',
+  instant: 'Instantâneo',
+  round: 'Rodada',
+  turn: 'Turno',
+  scene: 'Cena',
+  session: 'Sessão',
+  second: 'Segundo',
+  until_removed: 'Até remover',
+  stack: 'Soma com outros',
+  highest: 'Só o maior',
+  lowest: 'Só o menor',
+  eq: 'igual a',
+  ne: 'diferente de',
+  gt: 'maior que',
+  gte: 'maior ou igual a',
+  lt: 'menor que',
+  lte: 'menor ou igual a',
+}
 export default function EffectsEditor({document, change}) {
   function update(i, patch) {
     change(d => {
@@ -10,9 +44,9 @@ export default function EffectsEditor({document, change}) {
   }
   return (
     <details className="creation-advanced">
-      <summary>Configurações mecânicas · {document.effects.length} efeitos</summary>
+      <summary>Efeitos automáticos na ficha · {document.effects.length}</summary>
       <p className="hint">
-        Efeitos declarativos são armazenados. Sua aplicação automática será feita pelo motor da Etapa 05.
+        Opcional. Ex.: Perícia · acrobacia · Somar 2. A chave usa o nome sem acento (agility, pv, luta…).
       </p>
       {document.effects.map((effect, i) => (
         <fieldset key={effect.id} className="creation-effect">
@@ -31,7 +65,7 @@ export default function EffectsEditor({document, change}) {
             >
               {TARGETS.map(k => (
                 <option key={k} value={k}>
-                  {k}
+                  {LABEL[k] ?? k}
                 </option>
               ))}
             </SelectField>
@@ -60,7 +94,7 @@ export default function EffectsEditor({document, change}) {
             >
               {OPS.map(k => (
                 <option key={k} value={k}>
-                  {k}
+                  {LABEL[k] ?? k}
                 </option>
               ))}
             </SelectField>
@@ -95,7 +129,7 @@ export default function EffectsEditor({document, change}) {
             <SelectField label="Duração" value={effect.duration.unit} onChange={unit => update(i, {duration: {unit}})}>
               {['instant', 'round', 'turn', 'scene', 'session', 'second', 'until_removed'].map(k => (
                 <option key={k} value={k}>
-                  {k}
+                  {LABEL[k] ?? k}
                 </option>
               ))}
             </SelectField>
@@ -110,7 +144,7 @@ export default function EffectsEditor({document, change}) {
             <SelectField label="Acumulação" value={effect.stacking} onChange={stacking => update(i, {stacking})}>
               {['stack', 'highest', 'lowest', 'replace'].map(k => (
                 <option key={k} value={k}>
-                  {k}
+                  {LABEL[k] ?? k}
                 </option>
               ))}
             </SelectField>

@@ -1,5 +1,5 @@
 import {useMemo, useState} from 'react'
-import {filterOfficialRituals, ritualClaimBlockReason} from '../../domain/rules/official-ritual.js'
+import {filterOfficialRituals, ritualClaimBlockReason, ritualClaimWarning} from '../../domain/rules/official-ritual.js'
 import RitualCard, {RitualFilters} from './RitualCard.jsx'
 import {ritualCardData} from './ritual-card-data.js'
 
@@ -20,7 +20,8 @@ export default function OfficialRitualCatalog({rows, sheet, instances, editable,
       <div className="ritual-card-list">
         {visible.map(row => {
           const ritual = row.data,
-            reason = ritualClaimBlockReason(row, sheet, instances)
+            reason = ritualClaimBlockReason(row, sheet, instances),
+            warning = reason ? '' : ritualClaimWarning(row, sheet)
           return (
             <RitualCard ritual={cards.get(row.id)} key={row.id} roll={roll} reference={{ritual_id: row.id}}>
               <div className="ritual-card-actions">
@@ -38,7 +39,7 @@ export default function OfficialRitualCatalog({rows, sheet, instances, editable,
                     </select>
                   </label>
                 )}
-                {reason && <p className="hint">{reason}</p>}
+                {(reason || warning) && <p className="hint">{reason || `Aviso: ${warning}`}</p>}
                 {editable && (
                   <div className="btn-row">
                     <button

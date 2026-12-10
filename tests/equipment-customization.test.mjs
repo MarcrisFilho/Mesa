@@ -70,8 +70,20 @@ const changes = (row, sheet, upgrades, options = {}) =>
   validateEquipmentConfiguration(
     row,
     {upgrades},
-    {sheet, rows: options.rows ?? [row], master: options.master ?? true, ritualIds: options.ritualIds ?? new Set()}
+    {
+      sheet,
+      rows: options.rows ?? [row],
+      master: options.master ?? true,
+      ritualIds: options.ritualIds ?? new Set(),
+      warnings: options.warnings,
+    }
   )
+// Regras do livro agora só avisam: a configuração é aceita e o aviso aparece.
+const warns = (row, sheet, upgrades, pattern, options = {}) => {
+  const warnings = []
+  assert.doesNotThrow(() => changes(row, sheet, upgrades, {...options, warnings}))
+  assert.match(warnings.join(' | '), pattern)
+}
 const attack = (row, sheet, other = [], mode) => findCombatAttack(sheet, [row, ...other], 'weapon:' + row.id, mode)
 
 test('os 58 registros têm IDs únicos, alvo, descrição e efeitos classificados', async () => {
@@ -159,7 +171,7 @@ test('restrições, elementos opressores e limites de patente usam o estado resu
     pistol = instance(sheet, 'pistola'),
     sword = instance(sheet, 'espada'),
     armor = instance(sheet, 'protecao_leve')
-  assert.throws(() => changes(pistol, sheet, [mod('weapon', 'compensador')]), /automática/)
+  warns(pistol, sheet, [mod('weapon', 'compensador')], /automática/)
   const automatic = withConfig(
     pistol,
     changes(pistol, sheet, [mod('weapon', 'compensador'), mod('weapon', 'ferrolho-automatico')])
@@ -169,27 +181,24 @@ test('restrições, elementos opressores e limites de patente usam o estado resu
   assert.equal(attack(automatic, sheet, [], 'burst').attackDicePenalty, 0)
   const noCompensation = withConfig(pistol, changes(pistol, sheet, [mod('weapon', 'ferrolho-automatico')]))
   assert.equal(attack(noCompensation, sheet, [], 'burst').attackDicePenalty, 1)
-  assert.throws(() => changes(sword, sheet, [mod('weapon', 'ferrolho-automatico')]), /fogo/)
-  assert.throws(() => changes(pistol, sheet, [curse('weapon', 'empuxo')]), /corpo a corpo/)
+  warns(sword, sheet, [mod('weapon', 'ferrolho-automatico')], /fogo/)
+  warns(pistol, sheet, [curse('weapon', 'empuxo')], /corpo a corpo/)
   const throwable = withConfig(instance(sheet, 'lanca'), {upgrades: [curse('weapon', 'empuxo')]})
   assert.deepEqual(
     [attack(throwable, sheet, [], 'throw').kind, attack(throwable, sheet, [], 'throw').range],
     ['ranged', 'Médio']
   )
-  assert.throws(() => changes(armor, sheet, [mod('armor', 'reforcada'), mod('armor', 'discreta')]), /incompatível/)
-  assert.throws(() => changes(armor, sheet, [mod('armor', 'blindada')]), /pesada/)
-  assert.throws(() => changes(sword, sheet, [curse('weapon', 'predadora'), curse('weapon', 'erosiva')]), /opressores/)
+  warns(armor, sheet, [mod('armor', 'reforcada'), mod('armor', 'discreta')], /incompatível/)
+  warns(armor, sheet, [mod('armor', 'blindada')], /pesada/)
+  warns(sword, sheet, [curse('weapon', 'predadora'), curse('weapon', 'erosiva')], /opressores/)
   assert.throws(() => changes(sword, sheet, [mod('weapon', 'cruel'), mod('weapon', 'cruel')]), /repetida/)
   sheet.identity.rank = 'Recruta'
-  assert.throws(() => changes(sword, sheet, [mod('weapon', 'cruel')], {master: false}), /limite/)
-  assert.throws(() => changes(sword, sheet, [curse('weapon', 'lancinante')], {master: false}), /patente/)
+  warns(sword, sheet, [mod('weapon', 'cruel')], /limite/, {master: false})
+  warns(sword, sheet, [curse('weapon', 'lancinante')], /patente/, {master: false})
   sheet.identity.rank = 'Operador'
   assert.doesNotThrow(() => changes(sword, sheet, [mod('weapon', 'cruel')], {master: false}))
   const another = withConfig(instance(sheet, 'katana'), {upgrades: [mod('weapon', 'perigosa')]})
-  assert.throws(
-    () => changes(sword, sheet, [mod('weapon', 'cruel')], {master: false, rows: [sword, another]}),
-    /limite/
-  )
+  warns(sword, sheet, [mod('weapon', 'cruel')], /limite/, {master: false, rows: [sword, another]})
 })
 
 test('munição é estritamente vinculada, Calibre Grosso exige o pacote correto e Explosiva fica fora do multiplicador', () => {
@@ -275,8 +284,8 @@ test('acessórios validam função, segundo Aprimorado, ritual e elemento; recur
     {id: ENHANCED, skill: 'ocultismo'},
     {id: ENHANCED, skill: 'vontade'},
   ]
-  assert.throws(() => changes(row, sheet, additions, {master: false}), /mestre/)
-  assert.throws(() => changes(row, sheet, [{id: ENHANCED, skill: 'vontade'}]), /perícias/)
+  warns(row, sheet, additions, /mestre/, {master: false})
+  warns(row, sheet, [{id: ENHANCED, skill: 'vontade'}], /perícias/)
   assert.throws(() => changes(row, sheet, [{id: ADDITIONAL_FUNCTION, skill: 'pontaria'}]), /válida/)
   assert.throws(() => changes(row, sheet, [additions[0], additions[1], additions[1]]), /repetida/)
   const optimized = withConfig(row, changes(row, sheet, additions))
@@ -308,7 +317,7 @@ test('acessórios validam função, segundo Aprimorado, ritual e elemento; recur
       source => source.effect.target.key === 'energia' && source.effect.value === 10
     )
   )
-  assert.throws(() => changes(row, sheet, [curse('accessory', 'conjuracao', {ritual: 'invalido'})]), /1º círculo/)
+  assert.throws(() => changes(row, sheet, [curse('accessory', 'conjuracao', {ritual: 'invalido'})]), /ritual oficial/)
   assert.doesNotThrow(() =>
     changes(row, sheet, [curse('accessory', 'conjuracao', {ritual: 'luz'})], {ritualIds: new Set(['luz'])})
   )

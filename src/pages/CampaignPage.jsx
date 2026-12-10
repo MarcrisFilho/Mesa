@@ -44,7 +44,7 @@ const masterTabs = [
   ['combat', 'Combate'],
   ['characters', 'Personagens'],
   ['entities', 'Criaturas'],
-  ['creations', 'Criações'],
+  ['creations', 'Homebrew'],
   ['history', 'Histórico'],
   ['settings', 'Configurações'],
 ]
@@ -1043,7 +1043,7 @@ export default function CampaignPage() {
                             <strong>{e.name}</strong>
                             <div className="entity-sub">
                               {e.kind === 'creature' ? 'Criatura' : 'Outra entidade'}
-                              {e.source_creation_id ? ' · Importada de Criações' : ''}
+                              {e.source_creation_id ? ' · Importada do Homebrew' : ''}
                             </div>
                           </div>
                           <Link className="btn btn-outline" to={`/campanhas/${id}/fichas/${e.id}`}>
@@ -1063,21 +1063,20 @@ export default function CampaignPage() {
               )}
               <p className="hint-box">
                 <Shield size={16} /> Entidades da campanha são privadas até que o mestre compartilhe conteúdo por meio
-                das Criações ou pistas.
+                do Homebrew ou pistas.
               </p>
             </>
           )}
           {tab === 'creations' &&
             isMaster &&
             section(
-              'Criações da campanha',
+              'Homebrew da campanha',
               <>
                 <p className="hint">
-                  Modelos, pedidos de compartilhamento e conteúdo autorizado são administrados na biblioteca de
-                  Criações.
+                  Modelos, pedidos de compartilhamento e conteúdo autorizado são administrados no Homebrew.
                 </p>
-                <Link className="btn btn-accent" to="/criacoes">
-                  Abrir Criações
+                <Link className="btn btn-accent" to="/homebrew">
+                  Abrir Homebrew
                 </Link>
                 {models.data?.length ? (
                   <div className="entity-list">
@@ -1089,14 +1088,14 @@ export default function CampaignPage() {
                             {c.document?.type} · revisão {c.revision}
                           </div>
                         </div>
-                        <Link className="btn btn-outline" to={`/criacoes/${c.id}`}>
+                        <Link className="btn btn-outline" to={`/homebrew/${c.id}`}>
                           Abrir
                         </Link>
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <p className="panel-placeholder">Nenhuma Criação nesta campanha.</p>
+                  <p className="panel-placeholder">Nada no Homebrew desta campanha.</p>
                 )}
               </>
             )}

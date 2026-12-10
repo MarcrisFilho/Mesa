@@ -113,6 +113,12 @@ const apply = (sheet, target, choices, extras = {}) =>
     ...Object.fromEntries(Object.entries(extras).filter(([key]) => key !== 'events')),
   })
 
+// Regras do livro viram aviso: a evolução é aceita e o aviso fica em result.warnings.
+const warned = (result, pattern) => {
+  assert.match(result.warnings.join(' | '), pattern)
+  return result
+}
+
 test('três classes exigem trilha no 10%, concedem habilidade e preservam pontos perdidos', () => {
   for (const classId of classes) {
     const sheet = makeSheet(classId)
@@ -142,7 +148,7 @@ test('poderes de classe exigidos e habilidades fixas de trilha são registrados'
   }
 })
 
-test('atributo e versatilidade no 50% preservam trilha principal; limite de atributo é 5', () => {
+test('atributo e versatilidade no 50% preservam trilha principal; acima de 5 só avisa', () => {
   for (const classId of ['combatente', 'especialista']) {
     const sheet = makeSheet(classId, 45, 'Base')
     const result = apply(sheet, 50, {
@@ -153,25 +159,24 @@ test('atributo e versatilidade no 50% preservam trilha principal; limite de atri
     assert.equal(result.sheet.attributes.intellect.base, 2)
     assert.equal(result.sheet.identity.path.label, 'Base')
     assert.equal(result.versatilitySelection.trail, 'Outra')
-    assert.throws(
-      () =>
-        apply(sheet, 50, {
-          attribute: 'intellect',
-          versatility: {kind: 'trail', id: `${classId}_trilha_base`},
-          rituals: [],
-        }),
-      /Trilha inválida/
+    warned(
+      apply(sheet, 50, {
+        attribute: 'intellect',
+        versatility: {kind: 'trail', id: `${classId}_trilha_base`},
+        rituals: [],
+      }),
+      /já escolhida/
     )
     sheet.attributes.intellect.base = 5
-    assert.throws(
-      () =>
-        apply(sheet, 50, {
-          attribute: 'intellect',
-          versatility: {kind: 'trail', id: `${classId}_trilha_outra`},
-          rituals: [],
-        }),
-      /limitado a 5/
+    const above = warned(
+      apply(sheet, 50, {
+        attribute: 'intellect',
+        versatility: {kind: 'trail', id: `${classId}_trilha_outra`},
+        rituals: [],
+      }),
+      /acima de 5/
     )
+    assert.equal(above.sheet.attributes.intellect.base, 6)
   }
   const specialist = makeSheet('especialista', 45, 'Base')
   const power = apply(specialist, 50, {
@@ -180,14 +185,13 @@ test('atributo e versatilidade no 50% preservam trilha principal; limite de atri
     rituals: [],
   })
   assert.equal(power.versatilitySelection.class_power_id, 'especialista_poder_teste')
-  assert.throws(
-    () =>
-      apply(
-        specialist,
-        50,
-        {attribute: 'agility', versatility: {kind: 'power', id: 'especialista_poder_teste'}, rituals: []},
-        {events: [{snapshot: {ability_selection: {class_power_id: 'especialista_poder_teste'}}}]}
-      ),
+  warned(
+    apply(
+      specialist,
+      50,
+      {attribute: 'agility', versatility: {kind: 'power', id: 'especialista_poder_teste'}, rituals: []},
+      {events: [{snapshot: {ability_selection: {class_power_id: 'especialista_poder_teste'}}}]}
+    ),
     /já escolhido/
   )
 })
@@ -227,7 +231,9 @@ test('grau de treinamento 35/70 exige quantidade da classe e sobe exatamente um 
 test('Ocultista precisa de ritual novo, respeita círculo, Graduado e ritual fixo do 99%', () => {
   const sheet = makeSheet('ocultista', 20, 'Base')
   assert.throws(() => apply(sheet, 25, {rituals: []}), /ritual/)
-  assert.throws(() => apply(sheet, 25, {rituals: [{id: 'conhecendo_o_medo', element: 'Medo'}]}), /círculo/)
+  const above = warned(apply(sheet, 25, {rituals: [{id: 'conhecendo_o_medo', element: 'Medo'}]}), /círculo/)
+  assert.match(above.warnings.join(' | '), /Medo/)
+  assert.equal(above.rituals[0].id, 'conhecendo_o_medo')
   const result = apply(sheet, 25, {rituals: [{id: 'ritual_b', element: 'Morte'}]})
   assert.equal(result.rituals[0].id, 'ritual_b')
   assert.equal(advancementRitualSlots(makeSheet('ocultista', 5), 10, 'Graduado').length, 2)

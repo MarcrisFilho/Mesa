@@ -29,13 +29,16 @@ export const CATEGORY_LABELS = [
   'XVI',
 ]
 // Ordem Paranormal RPG, tabela 3.1 e relações elementais do capítulo 5.
-const rankLimits = {
-  recruta: [2, 0, 0, 0],
-  operador: [3, 1, 0, 0],
-  agente_especial: [3, 2, 1, 0],
-  oficial_de_operacoes: [3, 3, 2, 1],
-  agente_de_elite: [3, 3, 3, 2],
-}
+// Patentes e limite de itens por categoria (I, II, III, IV). O limite só gera aviso.
+export const RANKS = [
+  {id: 'recruta', label: 'Recruta', limits: [2, 0, 0, 0]},
+  {id: 'operador', label: 'Operador', limits: [3, 1, 0, 0]},
+  {id: 'agente_especial', label: 'Agente especial', limits: [3, 2, 1, 0]},
+  {id: 'oficial_de_operacoes', label: 'Oficial de operações', limits: [3, 3, 2, 1]},
+  {id: 'agente_de_elite', label: 'Agente de elite', limits: [3, 3, 3, 2]},
+]
+const rankLimits = Object.fromEntries(RANKS.map(rank => [rank.id, rank.limits]))
+export const rankCategoryLimits = rank => rankLimits[normalizeEquipmentName(rank)] ?? null
 const oppressor = {conhecimento: 'sangue', energia: 'conhecimento', morte: 'energia', sangue: 'morte'}
 const heavyAmmo = new Set(['balas_curtas', 'balas_longas'])
 export const LARGE_CALIBER_AMMUNITION = ['balas_curtas', 'balas_longas', 'cartuchos']
@@ -314,8 +317,13 @@ export function equipmentUpgradeError(entry, configuration, profile) {
 export function validateEquipmentConfiguration(
   row,
   configuration,
-  {sheet, rows, master = false, ritualIds = new Set(), preview = false}
+  {sheet, rows, master = false, ritualIds = new Set(), preview = false, warnings = []}
 ) {
+  // Regras do livro (requisitos, incompatibilidades, patente e categoria)
+  // viram avisos: o jogador e o mestre decidem. Só formato e tipo bloqueiam.
+  const warn = message => {
+    if (!warnings.includes(message)) warnings.push(message)
+  }
   if (
     !configuration ||
     Object.keys(configuration).some(key => !['upgrades', 'ammo', 'large'].includes(key)) ||
@@ -339,9 +347,9 @@ export function validateEquipmentConfiguration(
     const entry = UPGRADE_BY_ID.get(application?.id)
     if (!entry || entry.targetType !== base.type) throw Error('Melhoria incompatível com este item.')
     const required = requirementMessage(entry, base, automatic)
-    if (required) throw Error(required)
+    if (required) warn(entry.name + ': ' + required)
     if (configuration.upgrades.some(other => entry.incompatibleWith?.includes(other?.id)))
-      throw Error(entry.name + ' é incompatível com outra melhoria aplicada.')
+      warn(entry.name + ' é incompatível com outra melhoria aplicada.')
     const valid = {id: entry.id}
     if (
       entry.targetType === 'accessory' &&
@@ -350,19 +358,15 @@ export function validateEquipmentConfiguration(
     ) {
       if (!skills.has(application.skill)) throw Error('Selecione uma perícia válida para ' + entry.name + '.')
       if (entry.id === ENHANCED && application.skill !== baseSkill && application.skill !== additional)
-        throw Error('Aprimorado exige uma das perícias do acessório.')
-      if (
+        warn('Aprimorado normalmente usa uma das perícias do acessório.')
+      if (entry.id === ADDITIONAL_FUNCTION && application.skill === baseSkill)
+        warn('A Função Adicional normalmente usa outra perícia.')
+      else if (
         entry.id === ADDITIONAL_FUNCTION &&
-        (application.skill === baseSkill ||
-          (!master &&
-            !old.upgrades?.some(oldEntry => oldEntry.id === entry.id && oldEntry.skill === application.skill)))
-      ) {
-        throw Error(
-          application.skill === baseSkill
-            ? 'A função adicional exige outra perícia.'
-            : 'A Função Adicional precisa ser configurada pelo mestre.'
-        )
-      }
+        !master &&
+        !old.upgrades?.some(oldEntry => oldEntry.id === entry.id && oldEntry.skill === application.skill)
+      )
+        warn('A Função Adicional costuma ser combinada com o mestre.')
       valid.skill = application.skill
     }
     if (entry.parameters?.targetElement) {
@@ -379,7 +383,7 @@ export function validateEquipmentConfiguration(
         !ritualIds.has(application.ritual) &&
         !(preview && typeof application.ritual === 'string' && application.ritual)
       )
-        throw Error('Selecione um ritual oficial de 1º círculo.')
+        throw Error('Selecione um ritual oficial.')
       valid.ritual = application.ritual
     }
     if (entry.effects.some(effect => effect.activation === 'one_day_of_use_manual') && application.day === true)
@@ -391,13 +395,14 @@ export function validateEquipmentConfiguration(
     seen.add(identity)
     const element = curseElement(entry, valid)
     if (element && [...elements].some(other => oppressor[other] === element || oppressor[element] === other))
-      throw Error('Maldições de elementos opressores não podem coexistir no mesmo item.')
+      warn('Maldições de elementos opressores não deveriam coexistir no mesmo item.')
     if (element) elements.add(element)
     next.upgrades.push(valid)
   }
   if (configuration.large === true) {
-    if (base.type !== 'ammunition' || !LARGE_CALIBER_AMMUNITION.includes(base.ammo))
-      throw Error('Pacote incompatível com calibre grosso.')
+    if (base.type !== 'ammunition') throw Error('Pacote incompatível com calibre grosso.')
+    if (!LARGE_CALIBER_AMMUNITION.includes(base.ammo))
+      warn('Esta munição normalmente não tem versão de calibre grosso.')
     next.large = true
   } else if (configuration.large !== undefined) throw Error('Calibre inválido.')
   if (configuration.ammo !== undefined) {
@@ -419,16 +424,16 @@ export function validateEquipmentConfiguration(
       newCurse &&
       !EQUIPMENT_RULES.cursedItemUsage.eligibleRanks.some(value => normalizeEquipmentName(value) === rank)
     )
-      throw Error('A patente não permite requisitar maldições. Consulte o mestre.')
+      warn('Pela regra, a patente atual não requisita maldições. Combine com o mestre.')
     if (after.category === null || after.category > 4 || !limits)
-      throw Error('Categoria ou patente fora dos limites de requisição. Consulte o mestre.')
-    if (after.category > 0) {
+      warn('Categoria ou patente fora dos limites de requisição. Combine com o mestre.')
+    else if (after.category > 0) {
       const count = rows
         .filter(other => other.id !== row.id && other.data.quantity > 0)
         .filter(other => equipmentProfile(other, sheet, rows).category === after.category)
         .reduce((sum, other) => sum + other.data.quantity, row.data.quantity)
       if (count > limits[after.category - 1])
-        throw Error('A requisição excede o limite de categoria ' + categoryLabel(after.category) + ' da patente.')
+        warn('Passa do limite de itens de categoria ' + categoryLabel(after.category) + ' da patente.')
     }
   }
   if (JSON.stringify(next).length > 2000) throw Error('Configuração excede o limite do inventário.')

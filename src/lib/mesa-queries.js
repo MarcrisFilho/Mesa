@@ -124,6 +124,26 @@ export const contentModelsQuery = (client, scope, campaignId) => ({
   }),
 })
 
+// Homebrew que a pessoa pode levar para qualquer ficha que edita: a própria
+// biblioteca pessoal e as bibliotecas de campanha que o RLS já deixa ler.
+// Uma consulta só, guardada 30 s, no lugar da antiga lista por campanha.
+export const homebrewModelsQuery = (client, scope) => ({
+  queryKey: cacheKey.models(scope, 'homebrew'),
+  staleTime: cacheTime.models,
+  queryFn: guardedQuery(scope, ({signal}) =>
+    value(
+      abort(
+        client
+          .from('creations')
+          .select('id,campaign_id,document')
+          .not('document->>type', 'in', '(npc,creature)')
+          .order('updated_at', {ascending: false}),
+        signal
+      )
+    )
+  ),
+})
+
 const characterCardFields =
   'id,name,concept,ruleset,created_at,revision,portrait_asset_id:sheet_data->modules->mesa_editor_v1->>portrait_asset_id,' +
   'class_id:sheet_data->identity->class->>id,nex:sheet_data->identity->>nex,affinity:sheet_data->identity->>affinity,' +

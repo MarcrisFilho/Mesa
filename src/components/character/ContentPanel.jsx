@@ -5,7 +5,9 @@ import {ArrowLeft, ChevronDown, Link2, Plus, RotateCcw, Settings2, Trash2, X} fr
 import {validateDocument} from '../../domain/contracts'
 import {createCharacterRepository} from '../../lib/character-repository'
 import {currentQueryIdentity, fetchCached} from '../../lib/query-cache.js'
-import {catalogQuery, contentModelsQuery} from '../../lib/mesa-queries.js'
+import {catalogQuery, homebrewModelsQuery} from '../../lib/mesa-queries.js'
+import {homebrewInstancePlan, SHEET_HOMEBREW_TYPES} from '../../domain/creations.js'
+import HomebrewCatalog from './HomebrewCatalog'
 import {CheckField, NumberField, SelectField, TextField} from './Fields'
 import {ElementTag} from '../UI'
 import ContentImage from './ContentImage'
@@ -582,7 +584,7 @@ export default function ContentPanel({
     [view, setView] = useState('mine'),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
-    [modelId, setModelId] = useState(''),
+    [modelsLoading, setModelsLoading] = useState(false),
     [uncertain, setUncertain] = useState(false),
     [loading, setLoading] = useState(true)
   const itemCatalog = useQuery({
@@ -608,7 +610,7 @@ export default function ContentPanel({
         scope = currentQueryIdentity()
       const [items, models] = await Promise.all([
         repo.list('content_instances', column, id, {fresh}),
-        fetchCached(contentModelsQuery(client, scope, campaignId), {fresh}),
+        fetchCached(homebrewModelsQuery(client, scope), {fresh}),
       ])
       setRows(items)
       setModels(models ?? [])
@@ -640,7 +642,7 @@ export default function ContentPanel({
         }
       }
     },
-    [client, column, id, campaignId, kind]
+    [client, column, id, kind]
   )
   useEffect(() => {
     if (kind !== 'inventory' || !sharedInstances?.length) return
@@ -681,7 +683,8 @@ export default function ContentPanel({
     }
   }
   async function add(model) {
-    let snapshot = model?.document
+    const plan = model ? homebrewInstancePlan(model, target, campaignId) : null
+    let snapshot = plan?.snapshot
     if (!snapshot) {
       snapshot = {
         schema_version: 1,
@@ -700,18 +703,35 @@ export default function ContentPanel({
       }
     }
     const data = newInstance(snapshot)
-    if (!validateDocument('instance', data)) return setError('Revise nome, descrição, custo e campos do conteúdo.')
-    await run(
+    if (model) data.state = {homebrew_id: model.id}
+    if (!validateDocument('instance', data))
+      return setError(
+        model
+          ? 'Esta criação tem campos fora do formato da ficha. Abra-a no Homebrew, salve de novo e tente outra vez.'
+          : 'Revise nome, descrição, custo e campos do conteúdo.'
+      )
+    const ok = await run(
       async () => {
         const added = await createCharacterRepository(client).insert('content_instances', {
           ...target,
-          source_creation_id: model?.id ?? null,
+          source_creation_id: plan?.sourceCreationId ?? null,
           data,
         })
         setRows(r => [...r, added])
       },
       {insert: true}
     )
+    if (ok && model) setView('mine')
+  }
+  async function refreshHomebrew() {
+    setModelsLoading(true)
+    try {
+      setModels((await fetchCached(homebrewModelsQuery(client, currentQueryIdentity()), {fresh: true})) ?? [])
+    } catch (cause) {
+      setError(cause.message)
+    } finally {
+      setModelsLoading(false)
+    }
   }
   async function addOfficial(row, choices) {
     try {
@@ -847,9 +867,9 @@ export default function ContentPanel({
             <button
               type="button"
               className="btn btn-outline sheet-add-to-catalog"
-              onClick={() => setView(view === 'catalog' ? 'mine' : 'catalog')}
+              onClick={() => setView(view === 'mine' ? 'catalog' : 'mine')}
             >
-              {view === 'catalog' ? (
+              {view !== 'mine' ? (
                 <>
                   <ArrowLeft size={14} /> Voltar
                 </>
@@ -882,10 +902,25 @@ export default function ContentPanel({
           <button type="button" aria-pressed={view === 'catalog'} onClick={() => setView('catalog')}>
             {kind === 'inventory' ? 'Itens' : 'Catálogo'}
           </button>
+          <button type="button" aria-pressed={view === 'homebrew'} onClick={() => setView('homebrew')}>
+            Homebrew
+          </button>
           <button type="button" aria-pressed={view === 'mine'} onClick={() => setView('mine')}>
             {kind === 'inventory' ? 'Meus Itens' : kind === 'rituals' ? 'Meus Rituais' : 'Minhas Habilidades'}
           </button>
         </div>
+      )}
+      {SHEET_HOMEBREW_TYPES[kind] && view === 'homebrew' && (
+        <HomebrewCatalog
+          models={models}
+          types={SHEET_HOMEBREW_TYPES[kind]}
+          campaignId={campaignId}
+          editable={editable}
+          busy={busy || loading || uncertain}
+          loading={loading || modelsLoading}
+          onAdd={add}
+          onRefresh={refreshHomebrew}
+        />
       )}
       {kind === 'inventory' && view === 'catalog' && (
         <>
@@ -992,14 +1027,32 @@ export default function ContentPanel({
             <div className={`inventory-overview${inventory.overloaded ? ' is-overloaded' : ''}`}>
               <div className="inventory-categories" aria-label="Itens por categoria">
                 <span>Itens por categoria</span>
-                {INVENTORY_CATEGORIES.map(category => (
-                  <span className="inventory-category" key={category}>
-                    Cat. {category} <strong>{inventory.counts[category]}</strong>
-                  </span>
-                ))}
+                {INVENTORY_CATEGORIES.map((category, index) => {
+                  const extended = inventory.extended.includes(category)
+                  return (
+                    <span
+                      className={`inventory-category${extended ? ' is-extended' : ''}`}
+                      key={category}
+                      title={
+                        extended
+                          ? `Categoria estendida: a patente permite ${inventory.limits[index - 1]}. Não bloqueia nada.`
+                          : undefined
+                      }
+                    >
+                      Cat. {category} <strong>{inventory.counts[category]}</strong>
+                      {extended && <small className="inventory-extended">estendida</small>}
+                    </span>
+                  )
+                })}
                 {inventory.outsideRank > 0 && (
-                  <span className="inventory-category">
+                  <span
+                    className={`inventory-category${inventory.outsideExtended ? ' is-extended' : ''}`}
+                    title={
+                      inventory.outsideExtended ? 'Categoria estendida: acima do que a patente permite.' : undefined
+                    }
+                  >
                     Acima de IV <strong>{inventory.outsideRank}</strong>
+                    {inventory.outsideExtended && <small className="inventory-extended">estendida</small>}
                   </span>
                 )}
                 {inventory.uncategorized > 0 && (
@@ -1066,30 +1119,10 @@ export default function ContentPanel({
                 </summary>
                 <div className="content-add-body">
                   <fieldset disabled={busy || uncertain || loading}>
-                    <details>
-                      <summary>Associar Criação existente</summary>
-                      <SelectField label="Modelo autorizado" value={modelId} onChange={setModelId}>
-                        <option value="">Selecione</option>
-                        {models
-                          .filter(m => TYPES[kind].includes(m.document.type))
-                          .map(m => (
-                            <option key={m.id} value={m.id}>
-                              {m.document.name}
-                            </option>
-                          ))}
-                      </SelectField>
-                      <button
-                        type="button"
-                        className="btn btn-outline"
-                        disabled={!modelId}
-                        onClick={() => {
-                          const model = models.find(m => m.id === modelId)
-                          if (model) add(model)
-                        }}
-                      >
-                        Associar cópia
-                      </button>
-                    </details>
+                    <p className="hint">
+                      Para algo completo (dano, círculo, variações, efeitos), crie no Homebrew e adicione pela aba
+                      Homebrew.
+                    </p>
                     <details>
                       <summary>Cadastro manual simples</summary>
                       <TextField

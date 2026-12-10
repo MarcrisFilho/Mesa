@@ -76,7 +76,23 @@ export function fixedClassAbilities(rows, classId, label) {
   )
 }
 
-export function validateRituals({sheet, target, choices, rituals, instances, mainTrail, secondaryTrail}) {
+const pushWarning = warnings => message => {
+  if (!warnings.includes(message)) warnings.push(message)
+}
+
+// Círculo e Medo viram aviso; ritual inexistente, elemento inválido,
+// troca do ritual concedido pela trilha e repetição continuam bloqueando.
+export function validateRituals({
+  sheet,
+  target,
+  choices,
+  rituals,
+  instances,
+  mainTrail,
+  secondaryTrail,
+  warnings = [],
+}) {
+  const warn = pushWarning(warnings)
   const selections = choices.rituals ?? []
   const slots = advancementRitualSlots(sheet, target, mainTrail, selections[0]?.id, instances, secondaryTrail)
   // A habilidade de NEX 99 concede um ritual fixo de Medo: não exigir que o jogador o escolha.
@@ -96,10 +112,10 @@ export function validateRituals({sheet, target, choices, rituals, instances, mai
     if (!input || typeof input.id !== 'string' || Object.keys(input).some(key => !['id', 'element'].includes(key)))
       throw new Error('Ritual selecionado inválido.')
     const row = rituals.find(entry => entry.id === input.id)
-    if (!row || row.circle > slot.circle || (slot.ritualId && row.id !== slot.ritualId))
-      throw new Error('Ritual fora do círculo ou da concessão deste marco.')
-    if (row.element === 'Medo' && slot.kind !== 'fixed')
-      throw new Error('Ritual de Medo exige concessão de trilha validada.')
+    if (!row || (slot.ritualId && row.id !== slot.ritualId))
+      throw new Error('Ritual inexistente ou diferente do concedido pela trilha.')
+    if (row.circle > slot.circle) warn(`${row.name}: ${row.circle}º círculo acima do permitido neste NEX.`)
+    if (row.element === 'Medo' && slot.kind !== 'fixed') warn(`${row.name}: ritual de Medo depende do mestre.`)
     const element = row.element === 'Varia' ? input.element : row.element
     if (
       row.element === 'Varia' ? !row.data?.elementos?.includes(element) : input.element && input.element !== row.element
@@ -113,7 +129,7 @@ export function validateRituals({sheet, target, choices, rituals, instances, mai
   return selected
 }
 
-function applyTraining(sheet, ids, target, count) {
+function applyTraining(sheet, ids, target, count, warn) {
   if (
     !Array.isArray(ids) ||
     ids.length !== count ||
@@ -125,17 +141,18 @@ function applyTraining(sheet, ids, target, count) {
     const skill = sheet.skills.find(row => row.id === id)
     if (!skill) throw new Error('Perícia inexistente.')
     const grade = skill.training === 'untrained' && originTraining(sheet, skill) ? 'trained' : skill.training
+    if (grade === 'expert') throw new Error(`${skill.name} já está no grau máximo.`)
     if ((target === 35 && grade !== 'trained') || (target === 70 && !['trained', 'veteran'].includes(grade)))
-      throw new Error(`Perícia ${skill.name} não pode subir neste marco.`)
-    skill.training = grade === 'trained' ? 'veteran' : 'expert'
+      warn(`${skill.name}: pela regra, não sobe de grau neste marco.`)
+    skill.training = grade === 'untrained' ? 'trained' : grade === 'trained' ? 'veteran' : 'expert'
   }
 }
 
-function applyAttribute(sheet, attribute) {
+function applyAttribute(sheet, attribute, warn) {
   if (!ATTRIBUTE_IDS.includes(attribute)) throw new Error('Escolha um atributo válido.')
   const entry = sheet.attributes[attribute]
-  if (!entry || !Number.isInteger(entry.base) || entry.base >= 5)
-    throw new Error('Aumento limitado a 5 neste atributo.')
+  if (!entry || !Number.isInteger(entry.base)) throw new Error('Atributo sem valor base na ficha.')
+  if (entry.base >= 5) warn('Atributo acima de 5: fora da regra.')
   const before = Object.fromEntries(
     Object.keys(sheet.resources).map(key => [key, calculateResource(sheet, key).effective])
   )
@@ -169,7 +186,17 @@ function applyTropaDeChoque(sheet, before, target, chosenAt10, verifiedTrail) {
   return next
 }
 
-export function applyNexAdvancement({sheet, preview, choices, abilities, events = [], rituals = [], instances = []}) {
+export function applyNexAdvancement({
+  sheet,
+  preview,
+  choices,
+  abilities,
+  events = [],
+  rituals = [],
+  instances = [],
+  warnings = [],
+}) {
+  const warn = pushWarning(warnings)
   const required = advancementRequirements(sheet, preview.target)
   if (
     preview.path.length !== 1 ||
@@ -211,14 +238,15 @@ export function applyNexAdvancement({sheet, preview, choices, abilities, events 
       rows: abilities,
       events,
       knownRituals: instances,
+      warnings,
     })
     next = result.sheet
     references.push(...result.references)
     abilitySelection = result.selection
   } else if (choices.ability) throw new Error('Poder ou trilha não concedido neste marco.')
-  if (required.attribute) next = applyAttribute(next, choices.attribute)
+  if (required.attribute) next = applyAttribute(next, choices.attribute, warn)
   else if (choices.attribute) throw new Error('Aumento de atributo indisponível.')
-  if (required.trainingCount) applyTraining(next, choices.training, preview.target, required.trainingCount)
+  if (required.trainingCount) applyTraining(next, choices.training, preview.target, required.trainingCount, warn)
   else if (choices.training?.length) throw new Error('Grau de treinamento indisponível.')
   if (required.versatility) {
     if (!choices.versatility) throw new Error('Escolha um benefício de versatilidade.')
@@ -233,6 +261,7 @@ export function applyNexAdvancement({sheet, preview, choices, abilities, events 
       events,
       knownRituals: instances,
       versatility: true,
+      warnings,
     })
     next = result.sheet
     references.push(...result.references)
@@ -247,12 +276,10 @@ export function applyNexAdvancement({sheet, preview, choices, abilities, events 
     verifiedTrail
   )
   if (choices.affinity_element) {
-    if (
-      preview.target !== 50 ||
-      !PARANORMAL_ELEMENTS.includes(choices.affinity_element) ||
-      next.modules.official_ability_choices_v1?.affinity_element
-    )
+    if (preview.target !== 50 || !PARANORMAL_ELEMENTS.includes(choices.affinity_element))
       throw new Error('Afinidade inválida.')
+    if (next.modules.official_ability_choices_v1?.affinity_element)
+      warn('Afinidade já escolhida antes; a nova substitui.')
     next.modules.official_ability_choices_v1 = {
       ...next.modules.official_ability_choices_v1,
       affinity_element: choices.affinity_element,
@@ -287,6 +314,7 @@ export function applyNexAdvancement({sheet, preview, choices, abilities, events 
         instances,
         mainTrail,
         secondaryTrail: versatilitySelection?.trail ?? pastVersatility?.trail,
+        warnings,
       })
     : []
   if (!required.ritual && choices.rituals?.length) throw new Error('Rituais de avanço indisponíveis para esta classe.')
@@ -308,5 +336,6 @@ export function applyNexAdvancement({sheet, preview, choices, abilities, events 
     training: choices.training ?? [],
     attribute: choices.attribute ?? null,
     affinityElement: choices.affinity_element ?? null,
+    warnings,
   }
 }

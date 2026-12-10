@@ -1,9 +1,34 @@
 import {useEffect, useState, useRef} from 'react'
+import {
+  Award,
+  FlaskConical,
+  Ghost,
+  Package,
+  Shield,
+  Skull,
+  Sparkles,
+  Sword,
+  UserRound,
+  Wrench,
+  X,
+  Zap,
+} from 'lucide-react'
 import {useNavigate, useParams} from 'react-router-dom'
 import Shell from '../components/Shell'
 import {useAuth} from '../context/AuthContext'
 import {supabase} from '../lib/supabase'
-import {blankCreation, checkCreation, copyCreation, diceText, parseDice, TYPES, ELEMENTS} from '../domain/creations'
+import {
+  checkCreation,
+  copyCreation,
+  ELEMENT_LABELS,
+  ELEMENTS,
+  homebrewSummary,
+  starterCreation,
+  TYPE_GROUPS,
+  TYPES,
+} from '../domain/creations'
+import {cacheKey, currentQueryIdentity, queryClient} from '../lib/query-cache'
+import HomebrewFields, {DiceField} from '../components/creations/HomebrewFields'
 import {creationRepository, CreationConflict} from '../lib/creation-repository'
 import {TextField, NumberField, SelectField} from '../components/character/Fields'
 import {ElementTag} from '../components/UI'
@@ -12,75 +37,78 @@ import CreationImage from '../components/creations/CreationImage'
 import CreationThumb from '../components/creations/CreationThumb'
 import './CreationsPage.css'
 import '../brand/screens/creations.css'
-function DiceField({label, value, onChange, onInvalid}) {
-  const [text, setText] = useState(diceText(value))
-  const [error, setError] = useState('')
-  useEffect(() => {
-    setText(diceText(value))
-  }, [value])
+const TYPE_ICONS = {
+  ritual: Sparkles,
+  ability: Award,
+  power: Zap,
+  weapon: Sword,
+  equipment: Shield,
+  item: Package,
+  modification: Wrench,
+  curse: Skull,
+  npc: UserRound,
+  creature: Ghost,
+}
+function TypeIcon({type, size = 20}) {
+  const Icon = TYPE_ICONS[type] ?? FlaskConical
+  return <Icon size={size} aria-hidden="true" />
+}
+const NAME_HINT = {
+  ritual: 'Ex.: Lâmina de Sangue',
+  ability: 'Ex.: Reflexos Treinados',
+  power: 'Ex.: Visão do Oculto',
+  weapon: 'Ex.: Machadinha Ritualística',
+  equipment: 'Ex.: Colete Reforçado',
+  item: 'Ex.: Kit de Primeiros Socorros',
+  modification: 'Ex.: Mira Laser',
+  curse: 'Ex.: Sedenta',
+  npc: 'Nome do personagem',
+  creature: 'Nome da criatura',
+}
+const DESCRIPTION_HINT = {
+  ritual: 'O que o ritual faz na versão básica.',
+  ability: 'O que a habilidade faz e quando vale.',
+  power: 'O que o poder faz e quando vale.',
+  curse: 'O que a maldição faz com o item e com quem usa.',
+  modification: 'O que a modificação muda no item.',
+}
+const SHARE_STATUS = {pending: 'Aguardando', approved: 'Aprovado', rejected: 'Rejeitado'}
+
+// Prévia em papel de como a criação aparece na ficha, atualizada ao digitar.
+function HomebrewPreview({document}) {
+  const summary = homebrewSummary(document)
   return (
-    <label>
-      {label}
-      <input
-        value={text}
-        onChange={e => {
-          const next = e.target.value
-          setText(next)
-          try {
-            onChange(parseDice(next))
-            setError('')
-            onInvalid?.(false)
-          } catch (err) {
-            setError(err.message)
-            onInvalid?.(true)
-          }
-        }}
-      />
-      {error && <small role="alert">{error}</small>}
-    </label>
+    <div className="homebrew-preview" aria-label="Prévia na ficha">
+      <div className="homebrew-preview-paper">
+        <span className="dc-clip" aria-hidden="true" />
+        <div className="homebrew-preview-head">
+          <span>Prévia na ficha</span>
+          <span>{TYPES[document.type]}</span>
+        </div>
+        <strong className={document.name ? '' : 'is-blank'}>{document.name || 'Sem nome'}</strong>
+        {document.element && <span className="homebrew-preview-element">{ELEMENT_LABELS[document.element]}</span>}
+        {summary && <p className="homebrew-preview-summary">{summary}</p>}
+        <p className={document.description ? 'homebrew-preview-text' : 'homebrew-preview-text is-blank'}>
+          {document.description || 'A descrição aparece aqui.'}
+        </p>
+        {(document.mechanics?.variants ?? []).map(
+          variant =>
+            variant.description && (
+              <p className="homebrew-preview-variant" key={variant.id}>
+                {variant.description}
+                {Number.isFinite(variant.costs?.pe) ? ` (+${variant.costs.pe} PE)` : ''}
+              </p>
+            )
+        )}
+      </div>
+    </div>
   )
 }
-const textFields = {
-  weapon: [
-    ['category', 'Categoria'],
-    ['type', 'Tipo de arma'],
-    ['damage_type', 'Tipo de dano'],
-    ['range', 'Alcance'],
-  ],
-  ritual: [
-    ['execution', 'Execução'],
-    ['range', 'Alcance'],
-    ['target', 'Alvo'],
-    ['duration', 'Duração'],
-    ['resistance', 'Resistência'],
-  ],
-  power: [
-    ['type', 'Tipo'],
-    ['activation', 'Ativação'],
-    ['duration', 'Duração'],
-  ],
-  ability: [
-    ['type', 'Tipo'],
-    ['activation', 'Ativação'],
-    ['duration', 'Duração'],
-  ],
-  curse: [['application', 'Aplicação']],
-  equipment: [['category', 'Categoria']],
-  item: [['category', 'Categoria']],
-  modification: [],
-}
 function TypeFields({document, change, onInvalid}) {
-  const m = document.mechanics,
-    set = (key, value) =>
-      change(d => {
-        d.mechanics[key] = value
-      }),
-    prop = (key, value) =>
-      change(d => {
-        d.mechanics.properties = {...d.mechanics.properties, [key]: value}
-      })
+  const m = document.mechanics
   const type = document.type,
     entity = ['npc', 'creature'].includes(type)
+  if (!entity) return <HomebrewFields document={document} change={change} onInvalid={onInvalid} />
   return (
     <section className="creation-specific">
       <h2>Características</h2>
@@ -281,175 +309,7 @@ function TypeFields({document, change, onInvalid}) {
             </button>
           </details>
         </>
-      ) : (
-        <>
-          <div className="creation-grid">
-            {(textFields[type] ?? []).map(([key, label]) => (
-              <TextField key={key} label={label} value={m[key]} onChange={v => set(key, v)} />
-            ))}
-          </div>
-          {type === 'weapon' && (
-            <>
-              <DiceField
-                label="Dano (ex.: 2d10+3)"
-                onInvalid={bad => onInvalid?.('weapon', bad)}
-                value={m.damage}
-                onChange={v => set('damage', v)}
-              />
-              <div className="creation-grid">
-                <NumberField
-                  label="Margem de crítico"
-                  value={m.critical?.threshold}
-                  onChange={v => set('critical', {...m.critical, threshold: v})}
-                />
-                <NumberField
-                  label="Multiplicador"
-                  value={m.critical?.multiplier}
-                  onChange={v => set('critical', {...m.critical, multiplier: v})}
-                />
-              </div>
-            </>
-          )}
-          {type === 'ritual' && (
-            <>
-              <NumberField label="Círculo" min={0} step={1} value={m.circle} onChange={v => set('circle', v)} />
-              <NumberField label="Custo PE" min={0} value={m.costs?.pe} onChange={v => set('costs', {pe: v})} />
-              <details>
-                <summary>Variações</summary>
-                {(m.variants ?? []).map((v, i) => (
-                  <div key={v.id}>
-                    <TextField
-                      label="Descrição"
-                      value={v.description}
-                      onChange={value =>
-                        change(d => {
-                          d.mechanics.variants[i].description = value
-                        })
-                      }
-                    />
-                    <NumberField
-                      label="Custo PE"
-                      value={v.costs?.pe}
-                      onChange={value =>
-                        change(d => {
-                          d.mechanics.variants[i].costs = {pe: value}
-                        })
-                      }
-                    />
-                  </div>
-                ))}
-                <button
-                  type="button"
-                  onClick={() =>
-                    change(d => {
-                      ;(d.mechanics.variants ??= []).push({
-                        id: `variation_${crypto.randomUUID().replaceAll('-', '')}`,
-                        description: '',
-                        costs: {},
-                        effects: [],
-                      })
-                    })
-                  }
-                >
-                  Adicionar variação
-                </button>
-              </details>
-            </>
-          )}
-          {['power', 'ability'].includes(type) && (
-            <>
-              <NumberField label="Custo PE" min={0} value={m.costs?.pe} onChange={v => set('costs', {pe: v})} />
-              <TextField
-                multiline
-                label="Pré-requisitos"
-                value={m.properties?.prerequisites_text}
-                onChange={v => prop('prerequisites_text', v)}
-              />
-              <TextField
-                multiline
-                label="Limitações"
-                value={m.limitations?.join('\n')}
-                onChange={v => set('limitations', v.split('\n'))}
-              />
-            </>
-          )}
-          {['equipment', 'item'].includes(type) && (
-            <div className="creation-grid">
-              <SelectField
-                label="Classificação para melhorias"
-                value={m.properties?.equipment_type ?? (m.properties?.armor_type ? 'protecao' : '')}
-                onChange={value =>
-                  change(d => {
-                    d.mechanics.properties = {
-                      ...d.mechanics.properties,
-                      equipment_type: value,
-                      armor_type: value === 'protecao' ? 'light' : '',
-                    }
-                  })
-                }
-              >
-                <option value="">Equipamento geral</option>
-                <option value="acessorio">Acessório</option>
-                <option value="municao">Munição</option>
-                <option value="protecao">Proteção</option>
-              </SelectField>
-              {m.properties?.equipment_type === 'protecao' && (
-                <SelectField
-                  label="Tipo de proteção"
-                  value={m.properties.armor_type ?? ''}
-                  onChange={value => prop('armor_type', value)}
-                >
-                  <option value="light">Leve</option>
-                  <option value="heavy">Pesada</option>
-                  <option value="shield">Escudo</option>
-                </SelectField>
-              )}
-            </div>
-          )}
-          {(type === 'weapon' || m.properties?.equipment_type === 'municao') && (
-            <SelectField
-              label="Família de munição"
-              value={m.properties?.ammunition_type ?? ''}
-              onChange={value => prop('ammunition_type', value)}
-            >
-              <option value="">Nenhuma</option>
-              <option value="balas_curtas">Balas curtas</option>
-              <option value="balas_longas">Balas longas</option>
-              <option value="cartuchos">Cartuchos</option>
-              <option value="flechas">Flechas</option>
-              <option value="combustivel">Combustível</option>
-              <option value="foguete">Foguetes</option>
-            </SelectField>
-          )}
-          {['equipment', 'item'].includes(type) && (
-            <>
-              <NumberField label="Peso" min={0} value={m.weight} onChange={v => set('weight', v)} />
-              {type === 'equipment' ? (
-                <NumberField label="Espaços" min={0} value={m.slots} onChange={v => set('slots', v)} />
-              ) : (
-                <NumberField label="Usos" min={0} value={m.uses} onChange={v => set('uses', v)} />
-              )}
-            </>
-          )}
-          {['curse', 'modification'].includes(type) && (
-            <TextField
-              multiline
-              label="Compatibilidade / restrições"
-              value={m.properties?.compatibility}
-              onChange={v => prop('compatibility', v)}
-            />
-          )}
-          <details>
-            <summary>Outras propriedades</summary>
-            <TextField
-              multiline
-              label="Propriedades e observações"
-              value={m.properties?.notes}
-              onChange={v => prop('notes', v)}
-            />
-          </details>
-        </>
-      )}
+      ) : null}
     </section>
   )
 }
@@ -498,8 +358,12 @@ export default function CreationsPage() {
             setRows(all ?? [])
             setCampaigns(c.data ?? [])
             setShares(s ?? [])
-            setRow(null)
-            setDraft(null)
+            const wanted = new URLSearchParams(window.location.search).get('tipo')
+            if (wanted && TYPES[wanted]) begin(wanted)
+            else {
+              setRow(null)
+              setDraft(null)
+            }
           }
           return
         }
@@ -588,18 +452,23 @@ export default function CreationsPage() {
       setBusy(false)
     }
   }
+  // A aba Homebrew das fichas guarda a lista por 30 s; depois de salvar,
+  // a próxima abertura busca de novo.
+  function forgetHomebrewCache() {
+    queryClient.removeQueries({queryKey: cacheKey.models(currentQueryIdentity(), 'homebrew'), exact: true})
+  }
   function abandon() {
     return (
       !draft ||
       JSON.stringify(draft) === JSON.stringify(row?.document) ||
-      window.confirm('Sair sem salvar as alterações desta Criação?')
+      window.confirm('Sair sem salvar as alterações desta criação?')
     )
   }
   function begin(type) {
     setInvalidDice({})
     setTypesOpen(false)
     setRow(null)
-    setDraft(blankCreation(type))
+    setDraft(starterCreation(type))
     setSelectedType(type)
     setScope('personal')
     setVisibility('private')
@@ -614,8 +483,9 @@ export default function CreationsPage() {
         : await repo.create({...payload, ...(scope === 'personal' ? {} : {campaign_id: scope})})
       setRow(result)
       setDraft(structuredClone(result.document))
-      setMessage('Salvo e confirmado pelo banco.')
-      if (!row) navigate(`/criacoes/${result.id}`)
+      forgetHomebrewCache()
+      setMessage('Salvo. Já aparece na aba Homebrew das fichas.')
+      if (!row) navigate(`/homebrew/${result.id}`)
     })
   }
   async function duplicate() {
@@ -625,7 +495,7 @@ export default function CreationsPage() {
         ...(row.campaign_id ? {campaign_id: row.campaign_id} : {}),
         visibility: 'private',
       })
-      navigate(`/criacoes/${created.id}`)
+      navigate(`/homebrew/${created.id}`)
     })
   }
   async function remove() {
@@ -646,7 +516,8 @@ export default function CreationsPage() {
       return
     await run(async () => {
       await repo.remove(row)
-      navigate('/criacoes')
+      forgetHomebrewCache()
+      navigate('/homebrew')
     })
   }
   async function offer() {
@@ -669,7 +540,7 @@ export default function CreationsPage() {
   async function incorporate(item) {
     await run(async () => {
       const created = await repo.incorporate(item.campaign_id, item.id)
-      navigate(`/criacoes/${created.id}`)
+      navigate(`/homebrew/${created.id}`)
     })
   }
   async function saveSecret() {
@@ -704,13 +575,14 @@ export default function CreationsPage() {
         (!search || r.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()))
     ),
     master = ['master', 'admin'].includes(account?.role)
+  const typeOf = draft?.type ?? selectedType
   return (
     <Shell mode={master ? 'mestre' : 'jogador'}>
-      <div className="creations">
+      <div className="creations homebrew">
         <header className="creation-header">
           <div>
-            <span className="eyebrow">BIBLIOTECA</span>
-            <h1>Criações</h1>
+            <span className="eyebrow">SUAS CRIAÇÕES</span>
+            <h1>Homebrew</h1>
           </div>
           <button
             className="btn btn-accent"
@@ -719,10 +591,10 @@ export default function CreationsPage() {
               setDraft(null)
               setSelectedType('')
               setTypesOpen(true)
-              navigate('/criacoes?nova=1')
+              navigate('/homebrew?nova=1')
             }}
           >
-            Nova Criação
+            Nova criação
           </button>
         </header>
         {error && (
@@ -743,46 +615,64 @@ export default function CreationsPage() {
               <button
                 className="btn btn-outline"
                 onClick={() => {
-                  if (abandon()) navigate('/criacoes')
+                  if (abandon()) navigate('/homebrew')
                 }}
               >
-                ← Biblioteca
+                ← Homebrew
               </button>
-              <span>{row ? `Revisão ${row.revision}` : 'Nova Criação'}</span>
+              <span>
+                {TYPES[typeOf]} · {row ? `revisão ${row.revision}` : 'nova'}
+              </span>
               <button className="btn btn-accent" disabled={busy || (!owned && Boolean(row))} onClick={save}>
                 {busy ? 'Salvando…' : 'Salvar'}
               </button>
             </div>
-            <div
-              className={row ? 'creation-workspace has-side' : 'creation-workspace'}
-              data-tint={draft.element || undefined}
-            >
+            <div className="creation-workspace has-side" data-tint={draft.element || undefined}>
               <fieldset className="creation-main" disabled={busy || (!owned && Boolean(row))}>
-                <section className="creation-panel">
-                  <h2>Identificação</h2>
-                  <div className="creation-grid">
-                    <TextField
-                      label="Nome"
-                      maxLength={120}
-                      value={draft.name}
-                      onChange={v =>
-                        change(d => {
-                          d.name = v
-                        })
-                      }
-                    />
-                    <SelectField label="Escopo" value={scope} disabled={Boolean(row)} onChange={setScope}>
-                      <option value="personal">Pessoal</option>
-                      {campaigns.map(c => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </SelectField>
-                  </div>
+                <section className="creation-panel homebrew-identity">
+                  <h2>
+                    <TypeIcon type={draft.type} size={18} /> {TYPES[draft.type] ?? 'Criação'}
+                  </h2>
+                  <TextField
+                    label="Nome"
+                    maxLength={120}
+                    placeholder={NAME_HINT[draft.type] ?? 'Dê um nome'}
+                    value={draft.name}
+                    onChange={v =>
+                      change(d => {
+                        d.name = v
+                      })
+                    }
+                  />
+                  {!['npc', 'creature'].includes(draft.type) && (
+                    <>
+                      <span className="creation-elements-label">Elemento</span>
+                      <div className="homebrew-elements" role="radiogroup" aria-label="Elemento">
+                        {['', ...ELEMENTS].map(e => (
+                          <button
+                            type="button"
+                            key={e || 'none'}
+                            role="radio"
+                            aria-checked={(draft.element ?? '') === e}
+                            data-tint={e || undefined}
+                            onClick={() =>
+                              change(d => {
+                                if (e) d.element = e
+                                else delete d.element
+                              })
+                            }
+                          >
+                            {e ? ELEMENT_LABELS[e] : 'Nenhum'}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
                   <TextField
                     multiline
-                    label={draft.type === 'ritual' ? 'Efeito principal / descrição' : 'Descrição'}
+                    rows={5}
+                    label={draft.type === 'ritual' ? 'Efeito' : 'Descrição'}
+                    placeholder={DESCRIPTION_HINT[draft.type] ?? 'O que faz, como funciona, quando usar.'}
                     value={draft.description}
                     onChange={v =>
                       change(d => {
@@ -790,78 +680,9 @@ export default function CreationsPage() {
                       })
                     }
                   />
-                  <div className="creation-grid">
-                    <SelectField
-                      label="Elemento"
-                      value={draft.element ?? ''}
-                      onChange={v =>
-                        change(d => {
-                          if (v) d.element = v
-                          else delete d.element
-                        })
-                      }
-                    >
-                      <option value="">Sem elemento</option>
-                      {ELEMENTS.map(e => (
-                        <option key={e} value={e}>
-                          {e}
-                        </option>
-                      ))}
-                    </SelectField>
-                    <SelectField
-                      label="Visibilidade"
-                      value={visibility}
-                      disabled={scope === 'personal'}
-                      onChange={setVisibility}
-                    >
-                      <option value="private">Privada</option>
-                      <option value="campaign">Participantes da campanha</option>
-                    </SelectField>
-                  </div>
-                  <div className="creation-grid">
-                    <TextField
-                      label="Vínculo opcional (origem, classe, trilha ou outra Criação)"
-                      value={draft.origin?.label ?? ''}
-                      onChange={v =>
-                        change(d => {
-                          if (v)
-                            d.origin = {
-                              id: `custom:${v
-                                .toLocaleLowerCase()
-                                .normalize('NFD')
-                                .replace(/[\u0300-\u036f]/g, '')
-                                .replace(/[^a-z0-9]+/g, '_')
-                                .slice(0, 70)}`,
-                              label: v,
-                              version: 'manual-1',
-                            }
-                          else delete d.origin
-                        })
-                      }
-                    />
-                  </div>
-                  <span className="creation-elements-label">Elementos secundários</span>
-                  <div className="creation-elements">
-                    {ELEMENTS.map(e => (
-                      <label key={e}>
-                        <input
-                          type="checkbox"
-                          checked={draft.secondary_elements.includes(e)}
-                          onChange={event =>
-                            change(d => {
-                              d.secondary_elements = event.target.checked
-                                ? [...d.secondary_elements, e]
-                                : d.secondary_elements.filter(x => x !== e)
-                            })
-                          }
-                        />
-                        {e}
-                      </label>
-                    ))}
-                  </div>
                 </section>
                 <section className="creation-panel">
-                  <h2>{TYPES[draft.type] ?? 'Detalhes'}</h2>
+                  <h2>Regras</h2>
                   <TypeFields
                     document={draft}
                     change={change}
@@ -869,67 +690,169 @@ export default function CreationsPage() {
                   />
                 </section>
                 <section className="creation-panel">
-                  <EffectsEditor document={draft} change={change} />
-                </section>
-              </fieldset>
-              {row && (
-                <aside className="creation-side">
-                  <CreationImage client={supabase} row={row} editable={owned} />
-                  {owned && row.campaign_id && ['npc', 'creature'].includes(row.document.type) && (
-                    <section className="creation-secret">
-                      <h2>Informações reservadas ao mestre</h2>
-                      <p className="hint">Este texto fica em entity_secrets e não integra a Criação pública.</p>
-                      <TextField
-                        multiline
-                        label="Segredo, comportamento, fraquezas e estratégia"
-                        maxLength={20000}
-                        value={secretDraft}
-                        onChange={setSecretDraft}
-                      />
-                      <button className="btn btn-accent" disabled={busy} onClick={saveSecret}>
-                        Salvar segredo
-                      </button>
-                    </section>
-                  )}
-                  {owned && !row.campaign_id && (
-                    <section className="creation-share">
-                      <h2>Oferecer a uma campanha</h2>
-                      <select
-                        aria-label="Campanha de destino"
-                        value={shareTarget}
-                        onChange={e => setShareTarget(e.target.value)}
-                      >
-                        <option value="">Selecione uma campanha</option>
-                        {memberships.map(j => (
-                          <option key={j.campaign_id} value={j.campaign_id}>
-                            {j.campaigns.name}
+                  <details className="homebrew-advanced">
+                    <summary>Mais opções · onde guardar, vínculos e efeitos automáticos</summary>
+                    <div className="creation-grid">
+                      <SelectField label="Guardar em" value={scope} disabled={Boolean(row)} onChange={setScope}>
+                        <option value="personal">Minha biblioteca pessoal</option>
+                        {campaigns.map(c => (
+                          <option key={c.id} value={c.id}>
+                            Campanha: {c.name}
                           </option>
                         ))}
-                      </select>
-                      <button className="btn btn-outline" disabled={busy || !shareTarget} onClick={offer}>
-                        Enviar para aprovação
-                      </button>
-                    </section>
-                  )}
-                  {owned && (
-                    <div className="creation-actions">
-                      <button className="btn btn-outline" onClick={duplicate}>
-                        Duplicar
-                      </button>
-                      <button className="btn btn-danger-outline" onClick={remove}>
-                        Excluir
-                      </button>
+                      </SelectField>
+                      <SelectField
+                        label="Quem vê"
+                        value={visibility}
+                        disabled={scope === 'personal'}
+                        onChange={setVisibility}
+                      >
+                        <option value="private">Só eu (e o mestre)</option>
+                        <option value="campaign">Todos da campanha</option>
+                      </SelectField>
+                      <TextField
+                        label="Vínculo opcional (origem, classe, trilha…)"
+                        value={draft.origin?.label ?? ''}
+                        onChange={v =>
+                          change(d => {
+                            if (v)
+                              d.origin = {
+                                id: `custom:${v
+                                  .toLocaleLowerCase()
+                                  .normalize('NFD')
+                                  .replace(/[̀-ͯ]/g, '')
+                                  .replace(/[^a-z0-9]+/g, '_')
+                                  .slice(0, 70)}`,
+                                label: v,
+                                version: 'manual-1',
+                              }
+                            else delete d.origin
+                          })
+                        }
+                      />
                     </div>
-                  )}
-                </aside>
-              )}
+                    <p className="hint">
+                      Na biblioteca pessoal, a criação vale em qualquer ficha sua, de qualquer campanha.
+                    </p>
+                    <span className="creation-elements-label">Elementos secundários</span>
+                    <div className="creation-elements">
+                      {ELEMENTS.map(e => (
+                        <label key={e}>
+                          <input
+                            type="checkbox"
+                            checked={draft.secondary_elements.includes(e)}
+                            onChange={event =>
+                              change(d => {
+                                d.secondary_elements = event.target.checked
+                                  ? [...d.secondary_elements, e]
+                                  : d.secondary_elements.filter(x => x !== e)
+                              })
+                            }
+                          />
+                          {ELEMENT_LABELS[e]}
+                        </label>
+                      ))}
+                    </div>
+                    <EffectsEditor document={draft} change={change} />
+                  </details>
+                </section>
+              </fieldset>
+              <aside className="creation-side">
+                <HomebrewPreview document={draft} />
+                {row && <CreationImage client={supabase} row={row} editable={owned} />}
+                {row && owned && row.campaign_id && ['npc', 'creature'].includes(row.document.type) && (
+                  <section className="creation-secret">
+                    <h2>Informações reservadas ao mestre</h2>
+                    <p className="hint">Este texto fica separado e não aparece para quem recebe a criação.</p>
+                    <TextField
+                      multiline
+                      label="Segredo, comportamento, fraquezas e estratégia"
+                      maxLength={20000}
+                      value={secretDraft}
+                      onChange={setSecretDraft}
+                    />
+                    <button className="btn btn-accent" disabled={busy} onClick={saveSecret}>
+                      Salvar segredo
+                    </button>
+                  </section>
+                )}
+                {row && owned && !row.campaign_id && memberships.length > 0 && (
+                  <section className="creation-share">
+                    <h2>Oferecer a uma campanha</h2>
+                    <p className="hint">Opcional: não é preciso para usar nas suas fichas.</p>
+                    <select
+                      aria-label="Campanha de destino"
+                      value={shareTarget}
+                      onChange={e => setShareTarget(e.target.value)}
+                    >
+                      <option value="">Selecione uma campanha</option>
+                      {memberships.map(j => (
+                        <option key={j.campaign_id} value={j.campaign_id}>
+                          {j.campaigns.name}
+                        </option>
+                      ))}
+                    </select>
+                    <button className="btn btn-outline" disabled={busy || !shareTarget} onClick={offer}>
+                      Enviar para aprovação
+                    </button>
+                  </section>
+                )}
+                {row && owned && (
+                  <div className="creation-actions">
+                    <button className="btn btn-outline" onClick={duplicate}>
+                      Duplicar
+                    </button>
+                    <button className="btn btn-danger-outline" onClick={remove}>
+                      Excluir
+                    </button>
+                  </div>
+                )}
+              </aside>
             </div>
           </>
         ) : (
           <>
+            {typesOpen && (
+              <section className="homebrew-picker" aria-label="Escolha o que criar">
+                <header>
+                  <h2>O que você quer criar?</h2>
+                  <button
+                    type="button"
+                    className="icon-action"
+                    aria-label="Fechar"
+                    onClick={() => {
+                      setTypesOpen(false)
+                      navigate('/homebrew')
+                    }}
+                  >
+                    <X size={18} />
+                  </button>
+                </header>
+                {TYPE_GROUPS.map(group => (
+                  <div className="homebrew-picker-group" key={group.title}>
+                    <h3>{group.title}</h3>
+                    <div className="homebrew-picker-cards">
+                      {group.types.map(([type, hint], index) => (
+                        <button
+                          type="button"
+                          key={type}
+                          className="homebrew-type-card"
+                          style={{'--deal-i': index}}
+                          onClick={() => begin(type)}
+                        >
+                          <TypeIcon type={type} size={22} />
+                          <strong>{TYPES[type]}</strong>
+                          <span>{hint}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </section>
+            )}
             <div className="creation-filters">
               <select aria-label="Biblioteca" value={scopeFilter} onChange={e => setScopeFilter(e.target.value)}>
-                <option value="all">Todas as bibliotecas</option>
+                <option value="all">Tudo que vejo</option>
                 <option value="personal">Minha biblioteca</option>
                 {campaigns.map(c => (
                   <option key={c.id} value={c.id}>
@@ -955,27 +878,18 @@ export default function CreationsPage() {
                 <option value="">Todos os elementos</option>
                 {ELEMENTS.map(e => (
                   <option key={e} value={e}>
-                    {e}
+                    {ELEMENT_LABELS[e]}
                   </option>
                 ))}
               </select>
             </div>
-            {typesOpen && (
-              <div className="creation-types">
-                {Object.entries(TYPES).map(([k, v]) => (
-                  <button type="button" key={k} className="btn btn-outline" onClick={() => begin(k)}>
-                    {v}
-                  </button>
-                ))}
-              </div>
-            )}
             {shares.length > 0 && (
               <section className="creation-share">
                 <h2>Pedidos de compartilhamento</h2>
                 {shares.map(item => (
                   <div className="creation-list-row" key={item.id}>
                     <strong>{item.name}</strong>
-                    <span>{item.status}</span>
+                    <span>{SHARE_STATUS[item.status] ?? item.status}</span>
                     {item.status === 'pending' && campaigns.some(c => c.id === item.campaign_id) && (
                       <>
                         <button className="btn btn-outline" onClick={() => decide(item, 'approved')}>
@@ -1003,7 +917,7 @@ export default function CreationsPage() {
                   data-tint={r.element || undefined}
                   data-type={r.type}
                   style={{'--deal-i': Math.min(index, 12)}}
-                  onClick={() => navigate(`/criacoes/${r.id}`)}
+                  onClick={() => navigate(`/homebrew/${r.id}`)}
                 >
                   <span className="creation-row-title">
                     <CreationThumb client={supabase} id={r.id} name={r.name} campaignId={r.campaign_id} />
@@ -1016,7 +930,20 @@ export default function CreationsPage() {
                   <small>{r.campaign_id ? 'Campanha' : 'Pessoal'}</small>
                 </button>
               ))}
-              {!visible.length && <p className="creation-empty">Nenhuma criação encontrada com esses filtros.</p>}
+              {!visible.length &&
+                (rows.length ? (
+                  <p className="creation-empty">Nenhuma criação encontrada com esses filtros.</p>
+                ) : (
+                  <div className="creation-empty">
+                    <FlaskConical size={28} aria-hidden="true" />
+                    <p>Seu Homebrew está vazio. Crie um ritual, item ou habilidade e use em qualquer ficha.</p>
+                    {!typesOpen && (
+                      <button className="btn btn-accent" onClick={() => setTypesOpen(true)}>
+                        Nova criação
+                      </button>
+                    )}
+                  </div>
+                ))}
             </div>
           </>
         )}

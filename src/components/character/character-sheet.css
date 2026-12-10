@@ -3179,6 +3179,20 @@ button.attribute-wheel-value:focus-visible {
   color: #eee1cd;
   font-variant-numeric: tabular-nums;
 }
+/* Categoria estendida: mais itens que a patente permite. Só um aviso discreto. */
+.character-sheet-view .inventory-category.is-extended {
+  border-color: color-mix(in srgb, var(--sheet-amber) 60%, transparent);
+}
+.character-sheet-view .inventory-extended {
+  margin-left: 4px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--sheet-amber) 22%, transparent);
+  color: var(--sheet-amber);
+  font-size: 8px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
 .character-sheet-view .inventory-load {
   display: flex;
   align-items: center;
@@ -3411,4 +3425,85 @@ button.attribute-wheel-value:focus-visible {
     flex-direction: column;
     gap: 3px;
   }
+}
+
+/* Aba Homebrew do Adicionar: criações da pessoa prontas para entrar na ficha. */
+.character-sheet-view .homebrew-catalog {
+  display: grid;
+  gap: 6px;
+}
+.character-sheet-view .homebrew-catalog-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+.character-sheet-view .homebrew-catalog-head .hint {
+  flex: 1 1 220px;
+  margin: 0;
+}
+.character-sheet-view .homebrew-catalog-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.character-sheet-view .homebrew-catalog-tools .icon-action {
+  width: 27px;
+  height: 27px;
+  border: 1px solid var(--sheet-line);
+  border-radius: 4px;
+  background: #1a1a20;
+}
+.character-sheet-view .homebrew-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 27px;
+  padding: 3px 9px;
+  font-size: 11px;
+  text-decoration: none;
+}
+.character-sheet-view .homebrew-catalog input[type='search'] {
+  min-height: 31px;
+  margin: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--sheet-line);
+  border-radius: 5px;
+  background: #1a1a20;
+  color: var(--mesa-text);
+  font-size: 11px;
+}
+.character-sheet-view .homebrew-catalog input[type='search']:focus-visible {
+  outline: 2px solid var(--sheet-amber);
+  outline-offset: 2px;
+}
+.character-sheet-view .homebrew-entry {
+  border-left: 2px solid var(--acc, transparent);
+}
+.character-sheet-view .homebrew-entry:not([data-tint]) {
+  border-left-color: #ffffff18;
+}
+.character-sheet-view .homebrew-entry-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 8px 0;
+  font: 500 10px var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mesa-text-secondary);
+}
+.character-sheet-view .homebrew-entry[open] > .btn {
+  margin: 4px 8px 8px;
+}
+.character-sheet-view .homebrew-empty {
+  margin: 4px 0;
+  padding: 14px;
+  border: 1px dashed var(--sheet-line);
+  border-radius: 6px;
+  color: var(--mesa-text-secondary);
+  font-size: 12px;
+  text-align: center;
 }

@@ -448,12 +448,9 @@ export function createDiceHandler({admin, allowedOrigins = [], die, expiredComma
             )
               return fail(422, 'Confirme o elemento correspondente do alvo para usar Antielemento.', headers)
             peMax = calculateResource(sheet, 'pe', instances).effective
-            if (
-              !Number.isFinite(peMax) ||
-              !Number.isFinite(sheet.resources?.pe?.current) ||
-              sheet.resources.pe.current < paidAction.pe
-            )
-              return fail(422, 'PE insuficientes ou recurso indisponível.', headers)
+            // PE insuficiente não trava: o gasto leva o PE a 0.
+            if (!Number.isFinite(peMax) || !Number.isFinite(sheet.resources?.pe?.current))
+              return fail(422, 'Configure os PE da ficha antes de usar a maldição.', headers)
           }
           attackSkill = resolveAttackSkill(sheet, attack, body.skill_id)
           if (!attackSkill.ok) return fail(422, attackSkill.reason, headers)
