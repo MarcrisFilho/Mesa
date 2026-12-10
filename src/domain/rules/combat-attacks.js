@@ -104,6 +104,9 @@ function applyEquipmentToAttack(attack, row, sheet, instances, mode) {
   }
   attack.extraDamage = [
     ...apply('damage_extra'),
+    // Sanguinária: o 1d6 de sangramento entra no dano do acerto. As rodadas
+    // seguintes do sangramento continuam com o mestre.
+    ...apply('stacking_bleed').map(effect => ({...effect, damageType: effect.damageType ?? 'sangue'})),
     ...(ammo?.effects.filter(effect => effect.type === 'damage_extra') ?? []),
   ].flatMap(effect =>
     diceFrom(effect.value).map(dice => ({

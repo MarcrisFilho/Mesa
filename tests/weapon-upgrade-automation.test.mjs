@@ -300,7 +300,10 @@ test('katana com Sanguinária, Lancinante e Predadora: efeitos só com a arma eq
   const on = attackOf(sheet, [equipped], 'katana')
   const off = attackOf(sheet, [stored], 'katana')
   assert.equal(on.critical.threshold, 21 - (21 - off.critical.threshold) * 2)
-  assert.deepEqual(on.extraDamage, [{count: 1, sides: 8, modifier: 0, damageType: 'sangue', critical: true}])
+  assert.deepEqual(on.extraDamage, [
+    {count: 1, sides: 8, modifier: 0, damageType: 'sangue', critical: true},
+    {count: 1, sides: 6, modifier: 0, damageType: 'sangue', critical: false},
+  ])
   assert.equal(on.cursesInactive, false)
   assert.equal(off.extraDamage.length, 0)
   assert.equal(off.cursesInactive, true)
