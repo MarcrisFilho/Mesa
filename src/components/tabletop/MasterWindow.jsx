@@ -10,6 +10,7 @@ const tabs = [
 ]
 const margin = 8
 const coordinates = ['x', 'y', 'width', 'height']
+const edges = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
 
 function savedGeometry(key) {
   try {
@@ -27,7 +28,7 @@ function limits(frame) {
   const top = Math.max(margin, (topbar?.getBoundingClientRect().bottom ?? 0) + 4)
   const right = window.innerWidth - margin,
     bottom = window.innerHeight - margin
-  return {top, right, bottom, minWidth: Math.min(550, right - margin), minHeight: Math.min(360, bottom - top)}
+  return {top, right, bottom, minWidth: Math.min(340, right - margin), minHeight: Math.min(240, bottom - top)}
 }
 
 function fit(value, frame) {
@@ -98,8 +99,10 @@ export default function MasterWindow({open, scene, tab, onTab, onClose, children
     }
   }
 
+  // resize: '' move a janela; n, s, e, w e os cantos puxam aquela borda.
   function start(event, resize) {
     if (!event.isPrimary || event.button !== 0 || (!resize && event.target.closest('button'))) return
+    event.preventDefault()
     const {x, y, width, height} = frame.current.getBoundingClientRect()
     gesture.current = {
       id: event.pointerId,
@@ -114,11 +117,22 @@ export default function MasterWindow({open, scene, tab, onTab, onClose, children
     const dx = event.clientX - active.startX,
       dy = event.clientY - active.startY
     if (!active.resize) return fit({...active.origin, x: active.origin.x + dx, y: active.origin.y + dy}, frame.current)
-    const {right, bottom, minWidth, minHeight} = limits(frame.current),
-      {origin} = active
-    const width = Math.min(right - origin.x, Math.max(minWidth, origin.width + dx))
-    const height = Math.min(bottom - origin.y, Math.max(minHeight, origin.height + dy))
-    return fit({...origin, width, height}, frame.current)
+    const {top, right, bottom, minWidth, minHeight} = limits(frame.current),
+      {origin, resize} = active
+    let {x, y, width, height} = origin
+    if (resize.includes('e')) width = Math.min(right - origin.x, Math.max(minWidth, origin.width + dx))
+    if (resize.includes('s')) height = Math.min(bottom - origin.y, Math.max(minHeight, origin.height + dy))
+    if (resize.includes('w')) {
+      const edge = origin.x + origin.width
+      x = Math.max(margin, Math.min(edge - minWidth, origin.x + dx))
+      width = edge - x
+    }
+    if (resize.includes('n')) {
+      const edge = origin.y + origin.height
+      y = Math.max(top, Math.min(edge - minHeight, origin.y + dy))
+      height = edge - y
+    }
+    return fit({x, y, width, height}, frame.current)
   }
   function move(event) {
     const active = gesture.current
@@ -199,12 +213,21 @@ export default function MasterWindow({open, scene, tab, onTab, onClose, children
       <div className="tt-master-body" data-section={tab}>
         {children}
       </div>
+      {edges.map(edge => (
+        <span
+          key={edge}
+          className={'tt-master-edge tt-master-edge-' + edge}
+          aria-hidden="true"
+          onPointerDown={event => start(event, edge)}
+          {...drag}
+        />
+      ))}
       <button
         type="button"
         className="tt-master-resize"
         aria-label="Redimensionar Painel do Mestre"
-        title="Arraste para redimensionar ou use as setas"
-        onPointerDown={event => start(event, true)}
+        title="Arraste qualquer borda para redimensionar, ou use as setas aqui"
+        onPointerDown={event => start(event, 'se')}
         {...drag}
         onKeyDown={resizeByKey}
       />

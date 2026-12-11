@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react'
 import {NotebookPen} from 'lucide-react'
 import {errorMessage} from '../../lib/utils'
+import {saveSceneNote} from '../../lib/scene-notes.js'
 
 const LIMIT = 20000
 const SAVE_DELAY = 1200
@@ -32,9 +33,7 @@ export default function SceneNotes({client, sceneId, sceneName}) {
       return
     }
     setStatus('saving')
-    const {error} = await client
-      .from('tabletop_scene_notes')
-      .upsert({scene_id: targetScene, body: text}, {onConflict: 'scene_id'})
+    const {error} = await saveSceneNote(client, targetScene, text)
     if (!alive.current || latest.current.sceneId !== targetScene) return
     if (error) {
       setStatus('error')
@@ -77,10 +76,7 @@ export default function SceneNotes({client, sceneId, sceneName}) {
       const pending = latest.current
       clearTimeout(timer.current)
       if (pending.sceneId === sceneId && pending.body !== saved.current)
-        void client
-          .from('tabletop_scene_notes')
-          .upsert({scene_id: sceneId, body: pending.body}, {onConflict: 'scene_id'})
-          .then(() => {})
+        void saveSceneNote(client, sceneId, pending.body).catch(() => {})
     }
   }, [client, sceneId])
 

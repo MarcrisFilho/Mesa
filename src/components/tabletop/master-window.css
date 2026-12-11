@@ -883,3 +883,404 @@
   background: #211b18;
   border-color: #594535;
 }
+
+/* Camadas e elenco no painel do mestre. */
+.tt-master-characters:has(.tt-master-roster[aria-label='Camadas da cena']) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.tt-master-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.tt-master-cast {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 13px 10px;
+  padding: 8px 8px 8px 11px;
+  border: 1px dashed #82674e;
+  border-radius: 6px;
+  background: linear-gradient(110deg, #2b211b, #1d1918);
+  color: var(--mp-gold);
+}
+.tt-master-cast > span {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.2;
+}
+.tt-master-cast strong {
+  font-size: 12px;
+}
+.tt-master-cast small {
+  color: var(--mp-muted);
+  font: 500 11px/1.3 var(--font-mono);
+}
+.tt-master-cast.is-complete {
+  border-style: solid;
+  border-color: var(--mp-edge);
+  background: #1d1918;
+}
+.tt-master-drag-tip {
+  margin: -4px 13px 8px;
+  color: var(--mp-muted);
+  font: 500 11px/1.4 var(--font-mono);
+}
+.tt-master-card[draggable='true'] {
+  cursor: grab;
+}
+.tt-master-card[draggable='true']:active {
+  cursor: grabbing;
+}
+.tt-master-card[data-cast] {
+  border-color: #6f5a44;
+  box-shadow: inset 3px 0 0 var(--mp-gold);
+}
+.tt-master-layers {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0 13px 14px;
+  list-style: none;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.tt-master-layer {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 4px 4px 2px;
+  border: 1px solid #352b26;
+  border-radius: 6px;
+  background: #22201e;
+  transition:
+    transform 0.18s var(--ease-settle),
+    border-color 0.14s,
+    opacity 0.14s;
+}
+.tt-master-layer[draggable='true'] {
+  cursor: grab;
+}
+.tt-master-layer.is-dragging {
+  opacity: 0.45;
+}
+.tt-master-layer.is-drop-target {
+  border-color: var(--mp-gold);
+  transform: translateY(3px);
+  box-shadow: 0 -2px 0 var(--mp-gold);
+}
+.tt-master-grip {
+  flex: none;
+  color: #6f6157;
+}
+.tt-master-layer-index {
+  flex: none;
+  width: 22px;
+  color: var(--mp-gold);
+  font: 600 11px/1 var(--font-mono);
+  text-align: center;
+}
+.tt-master-layer-name {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  padding: 2px 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tt-master-layer-name strong {
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tt-master-layer-name small {
+  color: var(--mp-muted);
+  font-size: 11px;
+}
+.tt-master-layer-tools {
+  display: inline-flex;
+  flex: none;
+}
+.tt-master-layer-tools .tt-master-icon {
+  width: 26px;
+  height: 26px;
+}
+.tt-master-layers-tip {
+  padding: 6px 2px 0;
+  color: var(--mp-muted);
+  font: 500 11px/1.4 var(--font-mono);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tt-master-layer {
+    transition: none;
+  }
+}
+
+/* V3: janela redimensionável por qualquer borda e aba Cena em grade. */
+.tt-master-edge {
+  position: absolute;
+  z-index: 6;
+  touch-action: none;
+}
+.tt-master-edge-n,
+.tt-master-edge-s {
+  left: 14px;
+  right: 14px;
+  height: 7px;
+  cursor: ns-resize;
+}
+.tt-master-edge-n {
+  top: 0;
+}
+.tt-master-edge-s {
+  bottom: 0;
+}
+.tt-master-edge-e,
+.tt-master-edge-w {
+  top: 14px;
+  bottom: 14px;
+  width: 7px;
+  cursor: ew-resize;
+}
+.tt-master-edge-e {
+  right: 0;
+}
+.tt-master-edge-w {
+  left: 0;
+}
+.tt-master-edge-ne,
+.tt-master-edge-nw,
+.tt-master-edge-se,
+.tt-master-edge-sw {
+  width: 14px;
+  height: 14px;
+}
+.tt-master-edge-ne {
+  top: 0;
+  right: 0;
+  cursor: nesw-resize;
+}
+.tt-master-edge-sw {
+  bottom: 0;
+  left: 0;
+  cursor: nesw-resize;
+}
+.tt-master-edge-nw {
+  top: 0;
+  left: 0;
+  cursor: nwse-resize;
+}
+.tt-master-edge-se {
+  right: 0;
+  bottom: 0;
+  cursor: nwse-resize;
+}
+.tt-master-edge:hover {
+  background: rgb(224 192 148 / 18%);
+}
+.tt-master-resize {
+  z-index: 7;
+}
+.tt-master-window {
+  grid-template-columns: minmax(0, 1fr);
+}
+.tt-master-nav {
+  position: relative;
+  z-index: 1;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tt-master-nav::-webkit-scrollbar {
+  display: none;
+}
+.tt-master-nav button {
+  flex: none;
+}
+.tt-master-bar > div:first-child {
+  min-width: 0;
+}
+.tt-master-window .tt-scene-heading {
+  flex-wrap: wrap;
+}
+
+/* Aba Cena: cenas em cima, ferramentas do mapa embaixo; lado a lado só quando sobra espaço. */
+.tt-master-window .tt-master-scenes {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+@container mesa-master (min-width: 980px) {
+  .tt-master-window .tt-master-scenes {
+    grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr);
+  }
+}
+.tt-master-window .tt-scene-list {
+  grid-template-columns: repeat(auto-fill, minmax(min(190px, calc(50% - 6px)), 1fr));
+  gap: 12px;
+}
+.tt-master-window .tt-scene-card {
+  position: relative;
+  gap: 0;
+  border: 1px solid var(--mp-edge);
+  border-radius: 6px;
+  background: #1d1917;
+  overflow: hidden;
+  transition:
+    transform 0.16s var(--ease-settle, ease),
+    border-color 0.14s,
+    opacity 0.14s;
+}
+.tt-master-window .tt-scene-card[draggable='true'] {
+  cursor: grab;
+}
+.tt-master-window .tt-scene-card:hover {
+  border-color: #7a6450;
+  transform: translateY(-2px);
+}
+.tt-master-window .tt-scene-card.is-active {
+  border-color: #c9a46d;
+  box-shadow: 0 0 0 1px #c9a46d55;
+}
+.tt-master-window .tt-scene-card.is-viewed {
+  box-shadow: 0 0 0 2px var(--mp-gold);
+}
+.tt-master-window .tt-scene-card.is-dragging {
+  opacity: 0.35;
+}
+.tt-master-window .tt-scene-card.drop-before::before,
+.tt-master-window .tt-scene-card.drop-after::after {
+  content: '';
+  position: absolute;
+  z-index: 3;
+  top: 6px;
+  bottom: 6px;
+  width: 4px;
+  border-radius: 2px;
+  background: var(--mp-gold);
+  box-shadow: 0 0 10px var(--mp-gold);
+}
+.tt-master-window .tt-scene-card.drop-before::before {
+  left: 2px;
+}
+.tt-master-window .tt-scene-card.drop-after::after {
+  right: 2px;
+}
+.tt-master-window .tt-master-scenes .tt-scene-cover {
+  height: auto;
+  aspect-ratio: 16 / 10;
+  border: 0;
+  border-radius: 0;
+}
+.tt-master-window .tt-scene-cover strong {
+  font-size: 14px;
+  inset: auto 9px 7px;
+}
+.tt-scene-stamp {
+  position: absolute;
+  z-index: 2;
+  top: 7px;
+  right: 7px;
+  padding: 2px 7px;
+  border: 1.5px solid #e0726b;
+  color: #ffb4ad;
+  background: #0b0b0bb3;
+  font: 700 10px/1.3 var(--font-mono, monospace);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  transform: rotate(-4deg);
+  pointer-events: none;
+}
+.tt-scene-grip {
+  position: absolute;
+  z-index: 2;
+  top: 7px;
+  left: 6px;
+  padding: 2px;
+  border-radius: 3px;
+  background: #0b0b0b99;
+  color: #e9dccb;
+  opacity: 0;
+  transition: opacity 0.14s;
+  pointer-events: none;
+}
+.tt-master-window .tt-scene-card:hover .tt-scene-grip {
+  opacity: 1;
+}
+.tt-master-window .tt-scene-actions {
+  min-height: 34px;
+  padding: 3px 4px 3px 6px;
+  gap: 4px;
+  border-top: 1px solid var(--mp-edge);
+}
+.tt-master-window .tt-scene-icons button {
+  width: 25px;
+}
+.tt-master-window .tt-activate {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  gap: 5px;
+  padding: 3px 7px;
+  border-color: #6d5a48;
+  color: #f0dfc6;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.tt-master-window .tt-activate:hover:not(:disabled) {
+  background: #c9a46d;
+  border-color: #c9a46d;
+  color: #1a1410;
+}
+.tt-master-window .tt-scene-active {
+  color: #ffb4ad;
+  font: 700 10px var(--font-mono, monospace);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.tt-scene-drag-tip {
+  margin: -4px 0 10px;
+  color: var(--mp-muted);
+  font: 500 11px/1.4 var(--font-mono, monospace);
+}
+.tt-master-window .tt-folder-tab {
+  transition:
+    border-color 0.14s,
+    background-color 0.14s;
+}
+.tt-master-window .tt-folder-tab.is-target,
+.tt-master-window .tt-folder-loose.is-target {
+  border-color: var(--mp-gold);
+  background: rgb(224 192 148 / 22%);
+  outline: 1px dashed var(--mp-gold);
+  outline-offset: 2px;
+}
+.tt-master-window .tt-folder-loose {
+  padding: 6px 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+}
+.tt-master-window .tt-master-scene-tools {
+  position: relative;
+}
+@container mesa-master (max-width: 440px) {
+  .tt-master-window .tt-activate-label {
+    display: none;
+  }
+  .tt-master-window .tt-activate {
+    padding: 3px 5px;
+    font-size: 10px;
+  }
+  .tt-master-window .tt-scene-icons button {
+    width: 22px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tt-master-window .tt-scene-card {
+    transition: none;
+  }
+}

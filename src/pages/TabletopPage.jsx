@@ -98,6 +98,7 @@ import useCharacterTokenCatalogue from '../components/character/useCharacterToke
 import {availableLegacyTokenKeys, manageCharacterTokenVariant} from '../lib/character-token-variants.js'
 import TabletopSheetWindow from '../components/tabletop/TabletopSheetWindow'
 import TabletopMasterPanel from '../components/tabletop/TabletopMasterPanel.jsx'
+import {TOKEN_DRAG_TYPE, byLayer, dropPoint, layersAvailable, moveLayer} from '../lib/tabletop-layers.js'
 import MasterWindow from '../components/tabletop/MasterWindow.jsx'
 import TabletopEncounter from '../components/encounters/TabletopEncounter'
 import SceneNotes from '../components/tabletop/SceneNotes.jsx'
@@ -202,7 +203,7 @@ export default function TabletopPage() {
   const scope = cacheScope(user, account)
   const [campaign, setCampaign] = useState(null),
     [scenes, setScenes] = useState([]),
-    [sceneId, setSceneId] = useState(''),
+    [sceneId, setSceneId] = useState(() => params.get('cena') ?? ''),
     [scene, setScene] = useState(null)
   const [tokens, setTokens] = useState([]),
     [entities, setEntities] = useState([]),
@@ -235,7 +236,7 @@ export default function TabletopPage() {
     [panel, setPanel] = useState(params.get('aba') === 'combate' ? 'combat' : 'character'),
     [sidebarOpen, setSidebarOpen] = useState(true),
     [modal, setModal] = useState('')
-  const [masterOpen, setMasterOpen] = useState(params.get('aba') === 'combate'),
+  const [masterOpen, setMasterOpen] = useState(params.get('aba') === 'combate' || Boolean(params.get('cena'))),
     [masterTab, setMasterTab] = useState(params.get('aba') === 'combate' ? 'combat' : 'characters')
   const [masterSelection, setMasterSelection] = useState(''),
     [masterDetail, setMasterDetail] = useState('general')
@@ -1266,7 +1267,7 @@ export default function TabletopPage() {
   })
   const adjustTokenSize = (token, step) =>
     gestures.transformToken(token, origin => ({size: clampTokenSize(Math.round((origin.size + step) * 100) / 100)}))
-  async function addToken(choice) {
+  async function addToken(choice, point = null) {
     if (!master || !scene) return null
     const [kind, entityId] = choice.split(':')
     const source =
@@ -1297,6 +1298,7 @@ export default function TabletopPage() {
               image_asset_id: source.token_asset_id ?? source.portrait_asset_id,
             }
           : {campaign_character_id: entityId, display_name: source.name}
+    if (point) Object.assign(payload, {x: point.x, y: point.y})
     let added
     const ok = await run(async () => {
       added = await result(
@@ -1334,6 +1336,55 @@ export default function TabletopPage() {
       deletedTokens.current.add(token.id)
       recordTokenChange(token.id, null)
     }, 'Token removido; a entidade de origem foi preservada.')
+  }
+  const canLayer = master && layersAvailable(tokens)
+  async function orderTokens(ids) {
+    if (!master || !scene || !ids?.length) return false
+    const sceneAtStart = scene.id
+    return run(async () => {
+      const rows = await result(supabase.rpc('order_tabletop_tokens', {p_scene: sceneAtStart, p_tokens: ids}))
+      if (sceneAtStart !== currentSceneRef.current) return
+      for (const row of rows ?? []) recordTokenChange(row.id, row, false)
+    })
+  }
+  function shiftLayer(token, action) {
+    const ids = moveLayer(tokensRef.current, token.id, action)
+    if (ids) void orderTokens(ids)
+  }
+  const shiftLayerRef = useRef(null)
+  shiftLayerRef.current = shiftLayer
+  const layerKeys = useRef(null)
+  layerKeys.current = canLayer && selected ? () => tokensRef.current.find(token => token.id === selected) : null
+  useEffect(() => {
+    // [ e ] mudam a camada do token selecionado; com Shift vão direto ao fundo ou à frente.
+    const onKey = event => {
+      if (!['[', ']', '{', '}'].includes(event.key) || event.ctrlKey || event.metaKey || event.altKey) return
+      const target = event.target
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+      )
+        return
+      const token = layerKeys.current?.()
+      if (!token) return
+      event.preventDefault()
+      const up = event.key === ']' || event.key === '}'
+      shiftLayerRef.current?.(token, event.shiftKey ? (up ? 'front' : 'back') : up ? 'forward' : 'backward')
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  async function dropEntity(event) {
+    const key = event.dataTransfer?.getData(TOKEN_DRAG_TYPE)
+    if (!key || !world.current) return
+    const point = dropPoint(world.current.getBoundingClientRect(), event.clientX, event.clientY)
+    if (!point) return
+    const added = await addToken(key, point)
+    if (added) {
+      setMasterSelection(added)
+      setMasterDetail('general')
+      showToast('Token posicionado.')
+    }
   }
   async function toggleTokenVisibility(token) {
     await run(async () => {
@@ -1587,10 +1638,10 @@ export default function TabletopPage() {
       showToast('“' + item.name + '” foi para ' + (target ? '“' + target.name + '”' : '“Soltos”') + '.')
     }
   }
-  async function reorder(item, neighbor) {
+  async function orderScenes(ids) {
     await run(
       async () => {
-        await result(supabase.rpc('order_tabletop_scene', {p_scene: item.id, p_neighbor: neighbor.id}))
+        await result(supabase.rpc('order_tabletop_scenes', {p_campaign: id, p_scenes: ids}))
       },
       'Ordem das cenas atualizada.',
       true
@@ -1694,7 +1745,7 @@ export default function TabletopPage() {
   }
   const tokenItems = useMemo(
     () =>
-      tokens.map(token => {
+      byLayer(tokens).map(token => {
         const {state} = tabletopTokenAppearance(token, visualTeam.get(token.campaign_character_id))
         const assetId = tokenAssetId(token, visualTeam)
         return {
@@ -1996,7 +2047,7 @@ export default function TabletopPage() {
         setError('')
         setSceneToDelete(item)
       }}
-      onReorder={reorder}
+      onOrder={orderScenes}
       onCreate={() => {
         setError('')
         setModal('create')
@@ -2588,10 +2639,20 @@ export default function TabletopPage() {
             <main className="tt-main">
               <div className={'tt-stage' + (!master && sidebarOpen ? '' : ' is-collapsed')}>
                 <div
-                  className={'tt-viewport' + (dragActive ? ' is-dropping' : '') + (scene ? ' is-' + toolMode : '')}
+                  className={
+                    'tt-viewport' +
+                    (dragActive === 'token' ? ' is-placing' : dragActive ? ' is-dropping' : '') +
+                    (scene ? ' is-' + toolMode : '')
+                  }
                   ref={viewport}
                   onDragStart={event => event.preventDefault()}
                   onDragOver={event => {
+                    if (master && scene && event.dataTransfer?.types?.includes(TOKEN_DRAG_TYPE)) {
+                      event.preventDefault()
+                      event.dataTransfer.dropEffect = 'copy'
+                      if (!dragActive) setDragActive('token')
+                      return
+                    }
                     if (!master || !event.dataTransfer?.types?.includes('Files')) return
                     event.preventDefault()
                     event.dataTransfer.dropEffect = 'copy'
@@ -2604,6 +2665,10 @@ export default function TabletopPage() {
                     if (!master) return
                     event.preventDefault()
                     setDragActive(false)
+                    if (event.dataTransfer?.types?.includes(TOKEN_DRAG_TYPE)) {
+                      void dropEntity(event)
+                      return
+                    }
                     dropMap(event.dataTransfer?.files)
                   }}
                   onPointerDown={startPan}
@@ -2690,11 +2755,17 @@ export default function TabletopPage() {
                       )}
                     </div>
                   )}
-                  {dragActive && (
-                    <div className="tt-drop-hint" aria-hidden="true">
-                      <ImageUp size={28} strokeWidth={1.4} />
-                      Solte o mapa aqui
+                  {dragActive === 'token' ? (
+                    <div className="tt-drop-hint tt-drop-token" aria-hidden="true">
+                      Solte onde o token deve aparecer
                     </div>
+                  ) : (
+                    dragActive && (
+                      <div className="tt-drop-hint" aria-hidden="true">
+                        <ImageUp size={28} strokeWidth={1.4} />
+                        Solte o mapa aqui
+                      </div>
+                    )
                   )}
                 </div>
                 {leftRail}
@@ -2797,6 +2868,9 @@ export default function TabletopPage() {
                         onRemove={removeToken}
                         onOpenSheet={setSheetWindowId}
                         onAdd={addToken}
+                        layers={canLayer}
+                        onOrder={orderTokens}
+                        onShiftLayer={shiftLayer}
                         sheetOpen={Boolean(sheetWindowId)}
                         tokenSettings={tokenSettings}
                         freeForm={freeForm}

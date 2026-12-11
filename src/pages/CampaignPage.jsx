@@ -1,9 +1,24 @@
 import {useCallback, useEffect, useRef, useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
 import {Link, useNavigate, useParams, useSearchParams} from 'react-router-dom'
-import {ArrowLeft, ClipboardCopy, Plus, Shield} from 'lucide-react'
+import {
+  ArrowLeft,
+  BookOpen,
+  Clapperboard,
+  ClipboardCopy,
+  History,
+  LayoutDashboard,
+  Map as MapIcon,
+  Plus,
+  Settings2,
+  Shield,
+  Skull,
+  Swords,
+  UserPlus,
+  UsersRound,
+} from 'lucide-react'
 import Shell from '../components/Shell'
-import {SectionHeading, Spinner, Tag} from '../components/UI'
+import {Spinner, Tag} from '../components/UI'
 import {useAuth} from '../context/AuthContext'
 import {supabase} from '../lib/supabase'
 import {errorMessage, inviteUrl, manualResource, shortDate} from '../lib/utils'
@@ -12,6 +27,7 @@ import PrivateImage from '../components/PrivateImage'
 import NarrativeNpcPanel from '../components/npcs/NarrativeNpcPanel'
 import FullNpcPanel from '../components/npcs/FullNpcPanel'
 import EncounterPlanner from '../components/encounters/EncounterPlanner'
+import SceneDirector from '../components/scenes/SceneDirector'
 import {assetsById, invalidatePrivateAsset, latestAsset, peekLatestAsset} from '../lib/private-image-cache'
 import {calculateResource} from '../domain/rules/character-calculations'
 import {patchCampaignTeamVitals} from '../lib/campaign-character-links'
@@ -40,19 +56,33 @@ import './campaign-center.css'
 import '../brand/screens/campaign.css'
 
 const masterTabs = [
-  ['overview', 'Visão geral'],
-  ['combat', 'Combate'],
-  ['characters', 'Personagens'],
-  ['entities', 'Criaturas'],
-  ['creations', 'Criações'],
-  ['history', 'Histórico'],
-  ['settings', 'Configurações'],
+  ['overview', 'Visão geral', LayoutDashboard],
+  ['scenes', 'Cenas', Clapperboard],
+  ['combat', 'Combate', Swords],
+  ['characters', 'Personagens', UsersRound],
+  ['entities', 'Criaturas', Skull],
+  ['creations', 'Homebrew', BookOpen],
+  ['history', 'Histórico', History],
+  ['settings', 'Configurações', Settings2],
 ]
 const playerTabs = [
-  ['overview', 'Visão geral'],
-  ['characters', 'Minha ficha'],
-  ['history', 'Histórico'],
+  ['overview', 'Visão geral', LayoutDashboard],
+  ['characters', 'Minha ficha', UsersRound],
+  ['history', 'Histórico', History],
 ]
+// A aba fica no endereço (?aba=cenas) para sobreviver ao recarregar e ao voltar do Tabletop.
+const tabSlugs = {
+  overview: 'visao-geral',
+  scenes: 'cenas',
+  combat: 'combate',
+  characters: 'personagens',
+  entities: 'criaturas',
+  creations: 'homebrew',
+  history: 'historico',
+  settings: 'configuracoes',
+}
+const tabFromSlug = Object.fromEntries(Object.entries(tabSlugs).map(([key, slug]) => [slug, key]))
+const masterOnlyTabs = new Set(['scenes', 'combat', 'entities', 'creations', 'settings'])
 const statusLabel = {
   preparing: 'Em preparação',
   active: 'Em andamento',
@@ -87,8 +117,8 @@ const textArea = (label, value, onChange, extra = {}) => (
     <textarea className="form-control" value={value} onChange={e => onChange(e.target.value)} {...extra} />
   </label>
 )
-const section = (title, children, action) => (
-  <section className="panel-section">
+const section = (title, children, action, anchor) => (
+  <section className="panel-section" id={anchor}>
     <div className="section-toolbar">
       <h2>{title}</h2>
       {action}
@@ -199,14 +229,15 @@ export default function CampaignPage() {
   const [campaign, setCampaign] = useState(null),
     [links, setLinks] = useState([]),
     [members, setMembers] = useState([])
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const [loading, setLoading] = useState(true),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
-    [tab, setTab] = useState(
-      params.get('aba') === 'combate' && ['master', 'admin'].includes(account?.role) ? 'combat' : 'overview'
-    )
+    [tab, setTabState] = useState(() => {
+      const wanted = tabFromSlug[params.get('aba')] ?? 'overview'
+      return masterOnlyTabs.has(wanted) && !['master', 'admin'].includes(account?.role) ? 'overview' : wanted
+    })
   const [edit, setEdit] = useState(null),
     [search, setSearch] = useState(''),
     [matches, setMatches] = useState([]),
@@ -222,9 +253,37 @@ export default function CampaignPage() {
   const scope = cacheScope(user, account)
   const campaignReady = campaign?.id === id,
     historyOpen = campaignReady && tab === 'history'
+  const setTab = useCallback(
+    next => {
+      setTabState(next)
+      setParams(
+        current => {
+          const copy = new URLSearchParams(current)
+          if (next === 'overview') copy.delete('aba')
+          else copy.set('aba', tabSlugs[next])
+          return copy
+        },
+        {replace: true}
+      )
+    },
+    [setParams]
+  )
   useEffect(() => {
-    if (campaignReady && !isMaster && tab === 'combat') setTab('overview')
-  }, [campaignReady, isMaster, tab])
+    if (campaignReady && !isMaster && masterOnlyTabs.has(tab)) setTab('overview')
+  }, [campaignReady, isMaster, tab, setTab])
+  useEffect(() => {
+    // Alt + número troca de aba sem tirar a mão do teclado.
+    const list = isMaster ? masterTabs : playerTabs
+    const onKey = event => {
+      if (!event.altKey || event.ctrlKey || event.metaKey) return
+      const index = Number(event.key) - 1
+      if (!Number.isInteger(index) || index < 0 || index >= list.length) return
+      event.preventDefault()
+      setTab(list[index][0])
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [isMaster, setTab])
   const lastRead = useRef(0),
     noteSeeded = useRef(null)
   const entitiesQuery = useQuery({
@@ -247,6 +306,14 @@ export default function CampaignPage() {
         .select('id,recipient_id,invite_code,expires_at,max_uses,uses,is_active')
         .eq('campaign_id', id)
         .order('created_at'),
+    campaignReady && isMaster && tab === 'overview'
+  )
+  const sceneSummary = useCampaignPart(
+    scope,
+    id,
+    'scene-summary',
+    () =>
+      supabase.from('tabletop_scenes').select('id,name,status,map_asset_id').eq('campaign_id', id).order('sort_order'),
     campaignReady && isMaster && tab === 'overview'
   )
   const models = useCampaignPart(
@@ -650,11 +717,18 @@ export default function CampaignPage() {
         </div>
       ) : (
         <>
-          {tab === 'combat' && isMaster ? (
-            <div className="center-combat-hero">
-              <SectionHeading eyebrow="CENTRAL DO MESTRE" title={campaign.name} />
-              <Link className="btn btn-outline" to={`/campanhas/${id}/tabletop?aba=combate`}>
-                Abrir Tabletop
+          {tab !== 'overview' ? (
+            <div className="center-slim-hero">
+              <div className="center-slim-title">
+                <span className="eyebrow">{isMaster ? 'Central do mestre' : 'Campanha'}</span>
+                <h1>{campaign.name}</h1>
+              </div>
+              <Tag>{statusLabel[campaign.status] ?? campaign.status}</Tag>
+              <Link
+                className="btn btn-accent center-slim-open"
+                to={`/campanhas/${id}/tabletop${tab === 'combat' ? '?aba=combate' : ''}`}
+              >
+                <MapIcon size={15} /> Abrir Tabletop
               </Link>
             </div>
           ) : (
@@ -694,19 +768,32 @@ export default function CampaignPage() {
               {notice}
             </p>
           )}
-          <nav className="center-tabs" aria-label="Áreas da campanha">
-            {tabs.map(([key, label]) => (
+          <nav className="center-tabs center-tabs-dock" aria-label="Áreas da campanha">
+            {tabs.map(([key, label, Icon], index) => (
               <button
                 className={tab === key ? 'active' : ''}
                 key={key}
                 type="button"
                 aria-current={tab === key ? 'page' : undefined}
+                aria-keyshortcuts={'Alt+' + (index + 1)}
+                title={label + ' (Alt + ' + (index + 1) + ')'}
                 onClick={() => setTab(key)}
               >
-                {label}
+                <Icon size={15} aria-hidden="true" />
+                <span>{label}</span>
               </button>
             ))}
           </nav>
+          {tab === 'scenes' && isMaster && (
+            <SceneDirector
+              key={id}
+              client={supabase}
+              scope={scope}
+              campaignId={id}
+              archived={campaign.status === 'archived'}
+              onNotice={setNotice}
+            />
+          )}
           {tab === 'combat' && isMaster && (
             <EncounterPlanner
               key={id}
@@ -717,8 +804,26 @@ export default function CampaignPage() {
               archived={campaign.status === 'archived'}
             />
           )}
+          {tab === 'overview' && isMaster && (
+            <MasterDashboard
+              campaignId={id}
+              scenes={sceneSummary.data}
+              members={members.length}
+              sheets={playerEntities.length}
+              creatures={otherEntities.filter(e => e.kind === 'creature').length}
+              busy={busy}
+              archived={campaign.status === 'archived'}
+              onTab={setTab}
+              onInvite={invite}
+              onNpc={() => {
+                setTab('characters')
+                setNpcOpen(true)
+                setCreateNpcRequest(value => value + 1)
+              }}
+            />
+          )}
           {tab === 'overview' && (
-            <>
+            <div className={isMaster ? 'center-overview-grid' : undefined}>
               {section(
                 'Participantes',
                 members.length ? (
@@ -760,7 +865,9 @@ export default function CampaignPage() {
                   </div>
                 ) : (
                   <p className="panel-placeholder">Nenhum participante.</p>
-                )
+                ),
+                null,
+                'center-participants'
               )}
               {isMaster &&
                 section(
@@ -859,7 +966,7 @@ export default function CampaignPage() {
                     <Plus size={15} /> Gerar convite
                   </button>
                 )}
-            </>
+            </div>
           )}
           {tab === 'characters' && (
             <>
@@ -1043,7 +1150,7 @@ export default function CampaignPage() {
                             <strong>{e.name}</strong>
                             <div className="entity-sub">
                               {e.kind === 'creature' ? 'Criatura' : 'Outra entidade'}
-                              {e.source_creation_id ? ' · Importada de Criações' : ''}
+                              {e.source_creation_id ? ' · Importada do Homebrew' : ''}
                             </div>
                           </div>
                           <Link className="btn btn-outline" to={`/campanhas/${id}/fichas/${e.id}`}>
@@ -1063,21 +1170,20 @@ export default function CampaignPage() {
               )}
               <p className="hint-box">
                 <Shield size={16} /> Entidades da campanha são privadas até que o mestre compartilhe conteúdo por meio
-                das Criações ou pistas.
+                do Homebrew ou pistas.
               </p>
             </>
           )}
           {tab === 'creations' &&
             isMaster &&
             section(
-              'Criações da campanha',
+              'Homebrew da campanha',
               <>
                 <p className="hint">
-                  Modelos, pedidos de compartilhamento e conteúdo autorizado são administrados na biblioteca de
-                  Criações.
+                  Modelos, pedidos de compartilhamento e conteúdo autorizado são administrados no Homebrew.
                 </p>
-                <Link className="btn btn-accent" to="/criacoes">
-                  Abrir Criações
+                <Link className="btn btn-accent" to="/homebrew">
+                  Abrir Homebrew
                 </Link>
                 {models.data?.length ? (
                   <div className="entity-list">
@@ -1089,14 +1195,14 @@ export default function CampaignPage() {
                             {c.document?.type} · revisão {c.revision}
                           </div>
                         </div>
-                        <Link className="btn btn-outline" to={`/criacoes/${c.id}`}>
+                        <Link className="btn btn-outline" to={`/homebrew/${c.id}`}>
                           Abrir
                         </Link>
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <p className="panel-placeholder">Nenhuma Criação nesta campanha.</p>
+                  <p className="panel-placeholder">Nada no Homebrew desta campanha.</p>
                 )}
               </>
             )}
@@ -1111,7 +1217,7 @@ export default function CampaignPage() {
               />
             )}
           {tab === 'settings' && isMaster && (
-            <>
+            <div className="center-settings-grid">
               {section(
                 'Dados da campanha',
                 edit && (
@@ -1216,11 +1322,80 @@ export default function CampaignPage() {
                   </Link>
                 </>
               )}
-            </>
+            </div>
           )}
         </>
       )}
     </Shell>
+  )
+}
+
+function MasterDashboard({campaignId, scenes, members, sheets, creatures, busy, archived, onTab, onInvite, onNpc}) {
+  const active = scenes?.find(scene => scene.status === 'active')
+  const tiles = [
+    ['scenes', 'Cenas', scenes ? scenes.length : '…', Clapperboard],
+    ['characters', 'Fichas', sheets, UsersRound],
+    ['entities', 'Criaturas', creatures, Skull],
+    ['overview-members', 'Participantes', members, UserPlus],
+  ]
+  return (
+    <section className="center-dash" aria-label="Painel rápido do mestre">
+      <article className="center-dash-scene">
+        <span className="center-dash-label">Na mesa agora</span>
+        <h2>{active ? active.name : scenes ? 'Nenhuma cena ativa' : 'Carregando…'}</h2>
+        <p>
+          {active
+            ? active.map_asset_id
+              ? 'Os jogadores estão vendo esta cena.'
+              : 'Cena ativa ainda sem mapa.'
+            : 'Escolha uma cena em “Cenas” para os jogadores verem o mapa.'}
+        </p>
+        <div className="center-dash-actions">
+          <Link className="btn btn-accent" to={`/campanhas/${campaignId}/tabletop`}>
+            <MapIcon size={15} /> Abrir Tabletop
+          </Link>
+          <button type="button" className="btn btn-outline" onClick={() => onTab('scenes')}>
+            <Clapperboard size={15} /> Trocar cena
+          </button>
+        </div>
+      </article>
+      <div className="center-dash-tiles">
+        {tiles.map(([key, label, value, Icon]) => (
+          <button
+            type="button"
+            key={key}
+            className="center-dash-tile"
+            onClick={() =>
+              key === 'overview-members'
+                ? document.getElementById('center-participants')?.scrollIntoView({behavior: 'smooth'})
+                : onTab(key)
+            }
+          >
+            <Icon size={17} aria-hidden="true" />
+            <b>{value}</b>
+            <span>{label}</span>
+          </button>
+        ))}
+      </div>
+      <div className="center-dash-quick" aria-label="Atalhos">
+        <span className="center-dash-label">Atalhos</span>
+        <button type="button" disabled={busy || archived} onClick={onInvite}>
+          <Plus size={14} /> Gerar convite
+        </button>
+        <button type="button" onClick={onNpc}>
+          <UsersRound size={14} /> Criar NPC
+        </button>
+        <button type="button" onClick={() => onTab('entities')}>
+          <Skull size={14} /> Nova criatura
+        </button>
+        <button type="button" onClick={() => onTab('combat')}>
+          <Swords size={14} /> Planejar combate
+        </button>
+        <button type="button" onClick={() => onTab('settings')}>
+          <Settings2 size={14} /> Anotações privadas
+        </button>
+      </div>
+    </section>
   )
 }
 

@@ -1,12 +1,7 @@
 import {useState} from 'react'
-import {ChevronDown, ChevronUp, Folder, FolderOpen, FolderPlus, Image, PenLine, Plus, Trash2} from 'lucide-react'
-import {
-  MAX_FOLDER_DEPTH,
-  cleanFolderName,
-  folderOptions,
-  folderSceneCount,
-  folderTree,
-} from '../../lib/tabletop-folders'
+import {Folder, FolderOpen, FolderPlus, GripVertical, Image, PenLine, Play, Plus, Trash2} from 'lucide-react'
+import {MAX_FOLDER_DEPTH, cleanFolderName, folderSceneCount, folderTree} from '../../lib/tabletop-folders'
+import {SCENE_DRAG, dropOrder, orderedScenes} from '../../lib/scene-director'
 import PrivateImage from '../PrivateImage'
 
 export function SceneCover({scene, asset, onView, mediaScope}) {
@@ -35,58 +30,49 @@ export function SceneCover({scene, asset, onView, mediaScope}) {
   )
 }
 
-function SceneCard({
-  item,
-  group,
-  index,
-  sceneId,
-  assets,
-  campaignId,
-  busy,
-  folders,
-  onView,
-  onActivate,
-  onEdit,
-  onDelete,
-  onReorder,
-  onMove,
-}) {
+function SceneCard({item, sceneId, assets, campaignId, busy, drag, onView, onActivate, onEdit, onDelete}) {
   const active = item.status === 'active'
+  const mark = drag.over?.id === item.id ? ' drop-' + drag.over.side : ''
   return (
-    <article className={'tt-scene-card' + (active ? ' is-active' : '') + (item.id === sceneId ? ' is-viewed' : '')}>
+    <article
+      className={
+        'tt-scene-card' +
+        (active ? ' is-active' : '') +
+        (item.id === sceneId ? ' is-viewed' : '') +
+        (drag.dragging === item.id ? ' is-dragging' : '') +
+        mark
+      }
+      draggable={!busy && drag.enabled}
+      onDragStart={event => drag.start(event, item)}
+      onDragEnd={drag.end}
+      onDragOver={event => drag.overCard(event, item)}
+      onDrop={event => drag.dropCard(event, item)}
+    >
       <SceneCover
         mediaScope={'campaign:' + campaignId + ':scene:' + item.id}
         scene={item}
         asset={assets[item.cover_asset_id]}
         onView={() => onView(item.id)}
       />
+      {active && <span className="tt-scene-stamp">Em cena</span>}
+      {drag.enabled && <GripVertical className="tt-scene-grip" size={15} aria-hidden="true" />}
       <div className="tt-scene-actions">
         {active ? (
           <span className="tt-scene-active">Cena atual</span>
         ) : (
-          <button className="tt-activate" type="button" disabled={busy} onClick={() => onActivate(item)}>
-            Definir como atual
+          <button
+            className="tt-activate"
+            type="button"
+            disabled={busy}
+            title="Definir como cena atual para todos"
+            aria-label={'Colocar ' + item.name + ' em cena'}
+            onClick={() => onActivate(item)}
+          >
+            <Play size={12} aria-hidden="true" />
+            <span className="tt-activate-label">Colocar em cena</span>
           </button>
         )}
         <div className="tt-scene-icons">
-          <button
-            type="button"
-            title="Subir cena"
-            aria-label={'Subir ' + item.name}
-            disabled={busy || index === 0}
-            onClick={() => onReorder(item, group[index - 1])}
-          >
-            <ChevronUp size={15} />
-          </button>
-          <button
-            type="button"
-            title="Descer cena"
-            aria-label={'Descer ' + item.name}
-            disabled={busy || index === group.length - 1}
-            onClick={() => onReorder(item, group[index + 1])}
-          >
-            <ChevronDown size={15} />
-          </button>
           <button
             type="button"
             title="Editar cena"
@@ -107,24 +93,6 @@ function SceneCard({
             <Trash2 size={15} />
           </button>
         </div>
-        {folders && folders.length > 0 && onMove && (
-          <label className="tt-scene-folder-pick">
-            <span>Pasta</span>
-            <select
-              value={item.folder_id && folders.some(folder => folder.id === item.folder_id) ? item.folder_id : ''}
-              disabled={busy}
-              aria-label={'Pasta de ' + item.name}
-              onChange={event => onMove(item, event.target.value || null)}
-            >
-              <option value="">Soltos</option>
-              {folderOptions(folders).map(option => (
-                <option key={option.id} value={option.id}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
       </div>
     </article>
   )
@@ -173,6 +141,7 @@ function FolderNode({
   onRenameFolder,
   onDeleteFolder,
   renderScenes,
+  drag,
 }) {
   const {folder} = node
   const [open, setOpen] = useState(true)
@@ -180,7 +149,12 @@ function FolderNode({
   const key = folder.id
   return (
     <section className={'tt-folder' + (open ? ' is-open' : '')} style={{'--tt-folder-depth': depth}}>
-      <div className="tt-folder-tab">
+      <div
+        className={'tt-folder-tab' + (drag.over?.folder === folder.id ? ' is-target' : '')}
+        onDragOver={event => drag.overFolder(event, folder.id)}
+        onDragLeave={() => drag.leaveFolder(folder.id)}
+        onDrop={event => drag.dropFolder(event, folder.id)}
+      >
         <button
           type="button"
           className="tt-folder-toggle"
@@ -287,6 +261,7 @@ function FolderNode({
               onRenameFolder={onRenameFolder}
               onDeleteFolder={onDeleteFolder}
               renderScenes={renderScenes}
+              drag={drag}
             />
           ))}
           {renderScenes(node.scenes)}
@@ -308,7 +283,7 @@ export function SceneList({
   onActivate,
   onEdit,
   onDelete,
-  onReorder,
+  onOrder,
   onCreate,
   onCreateFolder,
   onRenameFolder,
@@ -316,28 +291,79 @@ export function SceneList({
   onMoveScene,
 }) {
   const [editing, setEditing] = useState(null)
+  const [dragging, setDragging] = useState(''),
+    [over, setOver] = useState(null)
   const foldersReady = Array.isArray(folders) && Boolean(onCreateFolder)
   const {roots, loose} = folderTree(foldersReady ? folders : [], scenes)
+  const order = orderedScenes(scenes).map(item => item.id)
+  const known = new Set((foldersReady ? folders : []).map(folder => folder.id))
+  const folderOf = item => (item?.folder_id && known.has(item.folder_id) ? item.folder_id : null)
+  const reset = () => {
+    setDragging('')
+    setOver(null)
+  }
+  const carrying = event => Boolean(dragging) && Array.from(event.dataTransfer?.types ?? []).includes(SCENE_DRAG)
+  const drag = {
+    enabled: Boolean(onOrder || onMoveScene),
+    dragging,
+    over,
+    start(event, item) {
+      event.dataTransfer.setData(SCENE_DRAG, item.id)
+      event.dataTransfer.setData('text/plain', item.name)
+      event.dataTransfer.effectAllowed = 'move'
+      setDragging(item.id)
+    },
+    end: reset,
+    overCard(event, item) {
+      if (!carrying(event) || item.id === dragging) return
+      event.preventDefault()
+      const box = event.currentTarget.getBoundingClientRect()
+      const side = event.clientX > box.left + box.width / 2 ? 'after' : 'before'
+      if (over?.id !== item.id || over.side !== side) setOver({id: item.id, side})
+    },
+    async dropCard(event, item) {
+      if (!carrying(event)) return
+      event.preventDefault()
+      const moved = scenes.find(scene => scene.id === dragging),
+        side = over?.side ?? 'before'
+      reset()
+      if (!moved || moved.id === item.id) return
+      if (onMoveScene && folderOf(moved) !== folderOf(item)) await onMoveScene(moved, folderOf(item))
+      const next = dropOrder(order, moved.id, item.id, side === 'after')
+      if (next && onOrder) await onOrder(next)
+    },
+    overFolder(event, folderId) {
+      if (!carrying(event) || !onMoveScene) return
+      event.preventDefault()
+      if (over?.folder !== folderId) setOver({folder: folderId})
+    },
+    leaveFolder(folderId) {
+      if (over?.folder === folderId) setOver(null)
+    },
+    async dropFolder(event, folderId) {
+      if (!carrying(event) || !onMoveScene) return
+      event.preventDefault()
+      const moved = scenes.find(scene => scene.id === dragging)
+      reset()
+      if (moved && folderOf(moved) !== folderId) await onMoveScene(moved, folderId)
+    },
+  }
   const renderScenes = group =>
     group.length > 0 && (
       <div className="tt-scene-list">
-        {group.map((item, index) => (
+        {group.map(item => (
           <SceneCard
             key={item.id}
             item={item}
-            group={group}
-            index={index}
             sceneId={sceneId}
             assets={assets}
             campaignId={campaignId}
             busy={busy}
-            folders={foldersReady ? folders : null}
+            drag={drag}
             onView={onView}
             onActivate={onActivate}
             onEdit={onEdit}
             onDelete={onDelete}
-            onReorder={onReorder}
-            onMove={onMoveScene}
           />
         ))}
       </div>
@@ -361,6 +387,9 @@ export function SceneList({
           <Plus size={15} /> Nova cena
         </button>
       </div>
+      {drag.enabled && scenes.length > 1 && (
+        <p className="tt-scene-drag-tip">Arraste um mapa para reordenar ou solte numa pasta para guardar.</p>
+      )}
       {editing?.kind === 'create' && editing.parent === null && (
         <FolderNameForm
           label="Nome da nova pasta"
@@ -384,9 +413,19 @@ export function SceneList({
           onRenameFolder={onRenameFolder}
           onDeleteFolder={onDeleteFolder}
           renderScenes={renderScenes}
+          drag={drag}
         />
       ))}
-      {roots.length > 0 && loose.length > 0 && <h3 className="tt-folder-loose">Soltos</h3>}
+      {roots.length > 0 && (
+        <h3
+          className={'tt-folder-loose' + (over?.folder === null ? ' is-target' : '')}
+          onDragOver={event => drag.overFolder(event, null)}
+          onDragLeave={() => drag.leaveFolder(null)}
+          onDrop={event => drag.dropFolder(event, null)}
+        >
+          Soltos{dragging && ' · solte aqui para tirar da pasta'}
+        </h3>
+      )}
       {renderScenes(loose)}
       {!scenes.length && <p>Nenhuma cena cadastrada.</p>}
     </>
