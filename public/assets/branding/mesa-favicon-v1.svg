@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 88" fill="none" role="img" aria-label="MESA">
-  <rect width="88" height="88" rx="16" fill="#0B0B0B"/>
-  <path d="M44 6 76 24v40L44 82 12 64V24Z" stroke="#e9dfce" stroke-width="4.5" stroke-linejoin="round"/>
-  <path d="M29 66V41c0-9 6-15 15-15s15 6 15 15v25M36 65V42c0-5 3.5-8.5 8-8.5s8 3.5 8 8.5v23" stroke="#e9dfce" stroke-width="4.5" stroke-linecap="round"/>
-  <path d="m44 38.5 1.7 4.8 4.8 1.7-4.8 1.7L44 51.5l-1.7-4.8-4.8-1.7 4.8-1.7Z" fill="#efe4d0"/>
-</svg>
