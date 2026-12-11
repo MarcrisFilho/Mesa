@@ -8,6 +8,7 @@ import CharacterSheet from '../../src/components/character/CharacterSheet'
 import {Modal} from '../../src/components/UI.jsx'
 import {AuthContext} from '../../src/context/AuthContext'
 import {emptySheet, basicSkills} from '../../src/domain/character-sheet'
+import {ritualRollEffect} from '../../src/domain/creations'
 import '../../src/brand/fonts.css'
 import '../../src/base.css'
 import '../../src/styles.css'
@@ -33,7 +34,63 @@ let row = {
   revision: 1,
   sheet_data: sheet,
 }
-const tables = {media_assets: [], creations: [], content_instances: []}
+const homebrew = (id, document) => ({
+  id,
+  campaign_id: null,
+  document: {
+    schema_version: 1,
+    secondary_elements: [],
+    rules: {system: 'mesa-manual', version: '1', modules: [], options: {}},
+    effects: [],
+    ...document,
+  },
+})
+const tables = {
+  media_assets: [],
+  creations: [
+    homebrew('00000000-0000-4000-8000-0000000000a1', {
+      name: 'Lâmina de Sangue',
+      type: 'ritual',
+      element: 'sangue',
+      description: 'A arma do conjurador escorre sangue e causa +1d6 de dano de Sangue até o fim da cena.',
+      mechanics: {
+        circle: 1,
+        costs: {pe: 1},
+        execution: 'Padrão',
+        range: 'Toque',
+        duration: 'Cena',
+        variants: [
+          {
+            id: 'discente',
+            description: 'O dano sobe.',
+            costs: {pe: 2},
+            effects: [ritualRollEffect('Dano', {count: 2, sides: 6, modifier: 0})],
+          },
+        ],
+      },
+      effects: [ritualRollEffect('Dano', {count: 1, sides: 6, modifier: 0})],
+    }),
+    homebrew('00000000-0000-4000-8000-0000000000a2', {
+      name: 'Reflexos Treinados',
+      type: 'ability',
+      description: 'Uma vez por cena, rola novamente um teste de Reflexos.',
+      mechanics: {type: 'Geral', activation: 'Reação', costs: {pe: 2}},
+    }),
+    homebrew('00000000-0000-4000-8000-0000000000a3', {
+      name: 'Machadinha Ritualística',
+      type: 'weapon',
+      element: 'morte',
+      description: 'Machadinha marcada com sigilos.',
+      mechanics: {
+        damage: [{count: 1, sides: 8, modifier: 0}],
+        critical: {threshold: 19, multiplier: 2},
+        category: 'I',
+        type: 'corpo_a_corpo',
+      },
+    }),
+  ],
+  content_instances: [],
+}
 const client = {
   channel() {
     const channel = {
@@ -80,6 +137,9 @@ const client = {
       },
       is(k, v) {
         filters.push([k, v])
+        return q
+      },
+      not() {
         return q
       },
       order() {

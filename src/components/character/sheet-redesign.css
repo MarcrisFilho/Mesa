@@ -179,6 +179,82 @@
   color: #aaa69e;
   flex: none;
 }
+/* Patente: em cabeçalho largo fica no canto direito das linhas Trilha/Origem;
+   em cabeçalho estreito vira mais uma linha, igual a Trilha e Origem. */
+.sheet-dossier .identity-split {
+  container-type: inline-size;
+}
+.sheet-dossier .identity-split-main {
+  min-width: 0;
+}
+.sheet-dossier .identity-rank {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--sheet-line);
+  font: 13px var(--mesa-serif);
+  min-width: 0;
+}
+.sheet-dossier .identity-rank > span {
+  flex: none;
+  color: #aaa69e;
+}
+.sheet-dossier .identity-rank select {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 0;
+  padding: 0 16px 0 0;
+  border: 0;
+  background-color: transparent;
+  color: #f1eee6;
+  font: 600 13px var(--mesa-serif);
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.sheet-dossier .identity-rank select:focus-visible {
+  outline: 1px solid var(--acc, var(--dossier-accent));
+  outline-offset: 2px;
+}
+.sheet-dossier .identity-rank select option {
+  background: #111;
+  color: #f1eee6;
+}
+.sheet-dossier .identity-rank select:disabled {
+  cursor: default;
+  opacity: 1;
+  appearance: none;
+  padding-right: 0;
+}
+@container (min-width: 250px) {
+  .sheet-dossier .identity-split-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 10px;
+  }
+  .sheet-dossier .identity-rank {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 1px;
+    max-width: 54cqw;
+    margin: 4px 0;
+    padding: 3px 8px;
+    border-bottom: 0;
+    border-left: 2px solid var(--acc, var(--dossier-accent));
+    background: rgb(255 255 255 / 4%);
+  }
+  .sheet-dossier .identity-rank select {
+    font-size: 12px;
+  }
+  .sheet-dossier .identity-rank > span {
+    font: 600 9px var(--font-sans, sans-serif);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+}
 .sheet-dossier .identity-nex {
   font: 14px var(--mesa-serif);
   padding: 5px 0;

@@ -1,21 +1,26 @@
 import {useMemo, useState} from 'react'
+import ContentGlyph, {elementOf} from './ContentGlyph.jsx'
+import {ArchiveChips, ArchiveSearch, CatalogGrid} from './ContentArchive.jsx'
 
 const families = [
   ['combatente', 'Combatente'],
   ['especialista', 'Especialista'],
   ['ocultista', 'Ocultista'],
   ['origens', 'Origens'],
-  ['paranormal', 'Poderes Paranormais'],
+  ['paranormal', 'Paranormais'],
 ]
 const elements = ['Geral', 'Conhecimento', 'Energia', 'Morte', 'Sangue']
-const normalize = value =>
-  value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLocaleLowerCase('pt-BR')
+const groups = [
+  ['classe', 'Classe'],
+  ['poder', 'Poderes'],
+  ['trilha', 'Trilhas'],
+]
+const normalize = value => value.normalize('NFD').replace(/[̀-ͯ]/g, '').toLocaleLowerCase('pt-BR')
 
-export default function OfficialAbilityCatalog({abilities, origins, sheet, editable, busy, onAdd}) {
-  const [family, setFamily] = useState('combatente')
+export default function OfficialAbilityCatalog({abilities, origins, sheet, editable, busy, owned, onAdd}) {
+  const [family, setFamily] = useState(() =>
+    families.some(([id]) => id === sheet?.identity?.class?.id) ? sheet.identity.class.id : 'combatente'
+  )
   const [group, setGroup] = useState('poder')
   const [track, setTrack] = useState('')
   const [element, setElement] = useState('Geral')
@@ -59,94 +64,93 @@ export default function OfficialAbilityCatalog({abilities, origins, sheet, edita
               .join(' · '),
           }))
   const visible = list.filter(row => normalize(row.name).includes(normalize(search.trim())))
-  return (
-    <div className="official-ability-catalog">
-      <div className="item-catalog-filters" role="group" aria-label="Grupo de habilidades">
-        {families.map(([id, label]) => (
-          <button
-            type="button"
-            key={id}
-            aria-pressed={family === id}
-            onClick={() => {
-              setFamily(id)
-              setTrack('')
-              setSearch('')
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {family === 'paranormal' ? (
-        <div className="item-catalog-filters" role="group" aria-label="Elemento">
-          {elements.map(value => (
-            <button type="button" key={value} aria-pressed={element === value} onClick={() => setElement(value)}>
-              {value}
-            </button>
-          ))}
-        </div>
-      ) : (
-        family !== 'origens' && (
-          <>
-            <div className="item-catalog-filters" role="group" aria-label="Tipo de habilidade">
-              {[
-                ['classe', 'Classe'],
-                ['poder', 'Poderes'],
-                ['trilha', 'Trilhas'],
-              ].map(([id, label]) => (
-                <button type="button" key={id} aria-pressed={group === id} onClick={() => setGroup(id)}>
-                  {label}
-                </button>
-              ))}
-            </div>
-            {group === 'trilha' && (
-              <select aria-label="Filtrar trilha" value={track} onChange={event => setTrack(event.target.value)}>
-                <option value="">Todas as trilhas</option>
-                {tracks.map(value => (
-                  <option key={value} value={value}>
-                    {value}
-                  </option>
-                ))}
-              </select>
-            )}
-          </>
-        )
-      )}
-      <input
-        type="search"
-        aria-label="Buscar habilidade oficial"
-        placeholder="Buscar habilidade"
-        value={search}
-        onChange={event => setSearch(event.target.value)}
+  const entries = visible.map(row => ({
+    id: row.id,
+    name: row.name,
+    meta:
+      family === 'origens'
+        ? row.data.power_name
+        : [row.track, row.nex ? `NEX ${row.nex}%` : null, row.data.custo !== '—' && row.data.custo]
+            .filter(Boolean)
+            .join(' · '),
+    tint: family === 'paranormal' ? elementOf(row.element) : null,
+    owned: (owned?.get(row.id) ?? 0) + (acquired.has(row.id) ? 1 : 0),
+    busy,
+    glyph: (
+      <ContentGlyph
+        family={family}
+        element={family === 'paranormal' ? row.element : null}
+        snapshot={{type: 'ability'}}
+        size={24}
       />
-      {!visible.length && <p className="hint">Nenhuma habilidade encontrada.</p>}
-      <div className="item-catalog-list">
-        {visible.map(row => (
-          <details className="item-catalog-entry" key={row.id}>
-            <summary>
-              <strong>{row.name}</strong>
-              <small>
-                {family === 'origens'
-                  ? row.data.power_name
-                  : [row.track, row.nex ? `${row.nex}%` : null, acquired.has(row.id) ? 'Escolhido' : null]
-                      .filter(Boolean)
-                      .join(' · ')}
-              </small>
-            </summary>
-            <p>{row.description}</p>
-            {row.detail && <p className="hint">{row.detail}</p>}
-            {row.data.afinidade_efeito && (
-              <p>Afinidade (exige aquisição adicional válida): {row.data.afinidade_efeito}</p>
-            )}
-            {row.data.observacoes && <p className="hint">{row.data.observacoes}</p>}
-            {editable && (
-              <button type="button" className="btn btn-outline" disabled={busy} onClick={() => onAdd(row, family)}>
-                Adicionar manualmente
-              </button>
-            )}
-          </details>
-        ))}
+    ),
+    quickAdd: editable ? () => onAdd(row, family) : null,
+    body: () => (
+      <>
+        {row.description && <p className="archive-lead">{row.description}</p>}
+        {row.detail && <p className="archive-note">{row.detail}</p>}
+        {row.data.afinidade_efeito && (
+          <p className="archive-note">Afinidade (exige aquisição adicional válida): {row.data.afinidade_efeito}</p>
+        )}
+        {row.data.observacoes && <p className="archive-note">{row.data.observacoes}</p>}
+        {editable && (
+          <button type="button" className="kit-btn kit-btn-primary" disabled={busy} onClick={() => onAdd(row, family)}>
+            Adicionar à ficha
+          </button>
+        )}
+      </>
+    ),
+  }))
+  return (
+    <div className="official-ability-catalog archive-pane">
+      <div className="archive-tools">
+        <ArchiveChips
+          label="Grupo de habilidades"
+          value={family}
+          options={families}
+          onChange={id => {
+            setFamily(id)
+            setTrack('')
+            setSearch('')
+          }}
+        />
+        {family === 'paranormal' ? (
+          <ArchiveChips
+            label="Elemento"
+            value={element}
+            options={elements.map(value => [value, value])}
+            onChange={setElement}
+          />
+        ) : (
+          family !== 'origens' && (
+            <div className="archive-tools-row">
+              <ArchiveChips label="Tipo de habilidade" value={group} options={groups} onChange={setGroup} />
+              {group === 'trilha' && (
+                <select
+                  className="archive-select"
+                  aria-label="Filtrar trilha"
+                  value={track}
+                  onChange={event => setTrack(event.target.value)}
+                >
+                  <option value="">Todas as trilhas</option>
+                  {tracks.map(value => (
+                    <option key={value} value={value}>
+                      {value}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          )
+        )}
+        <ArchiveSearch
+          label="Buscar habilidade oficial"
+          placeholder="Buscar habilidade"
+          value={search}
+          onChange={setSearch}
+        />
       </div>
+      <CatalogGrid label="Habilidades do catálogo" entries={entries} empty="Nenhuma habilidade encontrada." />
     </div>
   )
 }

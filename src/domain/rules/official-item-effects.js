@@ -33,7 +33,7 @@ export function chosenSkill(sheet, value) {
   return matches.length === 1 ? matches[0] : null
 }
 
-const equipped = row => row?.data?.equipped === true && row.data.quantity > 0
+const equipped = row => row?.data?.quantity > 0 && (row.data.equipped === true || row.data.snapshot?.type === 'weapon')
 const isArmor = row => ['protecao_leve', 'protecao_pesada'].includes(officialItemData(row)?.id)
 const reviewed = (sheet, key) => {
   if (sheet.modules?.passive_compatibility_v1?.version !== 1) return null

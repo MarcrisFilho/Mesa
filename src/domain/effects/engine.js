@@ -267,7 +267,11 @@ export function resolveDiceEffects({expression, target, rules, sources = [], con
       source.ended ||
       source.remaining === 0 ||
       (source.equipment && !source.equipped) ||
-      (e.trigger !== 'always' && !context.triggers?.includes(e.trigger))
+      (e.trigger !== 'always' &&
+        !(e.trigger === 'equipped' && source.equipment && source.equipped) &&
+        !(e.trigger === 'active' && source.active) &&
+        !context.triggers?.includes(e.trigger)) ||
+      (source.context && !context.tags?.includes(source.context))
     ) {
       ignored.push(reason(entry, 'Fonte, regra ou contexto inaplicável.'))
       continue

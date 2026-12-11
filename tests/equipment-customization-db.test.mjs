@@ -230,6 +230,7 @@ test('PostgreSQL local protege referências, valida autorização e registra aç
     assert.deepEqual([(await state()).resources.pe.current, (await state()).resources.pv.current], [9, 17])
     assert.equal((await state()).resources.sanidade.current, 10)
     const rev = (await state()).revision
+    // PE insuficiente já não trava (vai a 0; ver free-sheet-editing-db); revisão velha continua travando.
     await assert.rejects(
       rpc('record_equipment_resources', [
         id(1),
@@ -237,14 +238,14 @@ test('PostgreSQL local protege referências, valida autorização e registra aç
         hash,
         id(10),
         null,
-        rev,
+        rev - 1,
         10,
         12,
         null,
         null,
-        'Custo excessivo',
+        'Revisão antiga',
       ]),
-      /insuficientes/
+      /ficha alterada/
     )
     assert.equal((await state()).resources.pe.current, 9)
     await assert.rejects(

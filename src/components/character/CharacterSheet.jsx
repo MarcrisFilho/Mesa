@@ -831,6 +831,7 @@ export default function CharacterSheet({
         onNeedRituals={loadEquipmentRituals}
         disabled={!editable || Boolean(view.error)}
         onClose={() => setEquipmentId(null)}
+        change={editable ? change : undefined}
         onSave={saveEquipment}
         onAction={activateEquipment}
         onDice={rollEquipmentDice}

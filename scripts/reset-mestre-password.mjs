@@ -1,6 +1,16 @@
 import {createClient} from '@supabase/supabase-js'
+import {officialAccounts} from '../supabase/functions/_shared/account.js'
 import {backendKeys, apiKeyFetch} from '../supabase/functions/_shared/keys.js'
 import {secretPrompt} from './lib/secret-prompt.mjs'
+
+// Uso: node --env-file=.env.admin.local scripts/reset-mestre-password.mjs [username]
+// Sem argumento, mantém o comportamento antigo (mestre.marcris).
+const username = process.argv[2] ?? 'mestre.marcris'
+const oficial = officialAccounts.find(a => a.username === username)
+
+if (!oficial) {
+  throw new Error(`Username fora da lista oficial: ${username}`)
+}
 
 const url = process.env.SUPABASE_URL
 const {adminKey} = backendKeys(process.env)
@@ -17,13 +27,14 @@ const supabase = createClient(url, adminKey, {
 const {data: conta, error} = await supabase
   .from('managed_accounts')
   .select('user_id, role, active')
-  .eq('username', 'mestre.marcris')
+  .eq('username', username)
   .single()
 
-if (error || conta?.role !== 'admin' || !conta.active) {
-  throw new Error('Conta administrativa não encontrada ou inativa.')
+if (error || !conta || conta.role !== oficial.role) {
+  throw new Error('Conta não encontrada ou com papel diferente do oficial.')
 }
 
+console.log(`Redefinindo a senha de ${oficial.display_name} (${username}).`)
 const senha = await secretPrompt('Nova senha temporária (oculta): ')
 const confirmacao = await secretPrompt('Repita a senha (oculta): ')
 

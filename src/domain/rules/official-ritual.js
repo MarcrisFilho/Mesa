@@ -26,13 +26,20 @@ export function ritualCircleAvailable(sheet) {
   return nex >= 85 ? 4 : nex >= 55 ? 3 : nex >= 25 ? 2 : 1
 }
 
+// Só bloqueia o que não faz sentido nos dados (ritual inválido ou repetido).
 export function ritualClaimBlockReason(row, sheet, instances = []) {
   if (!row || !ELEMENTS.includes(row.element)) return 'Ritual inválido.'
-  if (row.element === 'Medo') return 'Pré-requisitos de Medo ainda exigem validação manual.'
-  const circle = ritualCircleAvailable(sheet)
-  if (!circle) return 'Seleção oficial disponível apenas ao Ocultista nesta etapa.'
-  if (row.circle > circle) return `Círculo ${row.circle} disponível em NEX posterior.`
   if (instances.some(instance => instance.data?.snapshot?.origin?.id === `official-ritual:${row.id}`))
     return 'Ritual já conhecido nesta ficha.'
+  return ''
+}
+
+// Regras do livro (classe, círculo por NEX, Medo) viram aviso: dá para aprender mesmo assim.
+export function ritualClaimWarning(row, sheet) {
+  if (!row) return ''
+  const circle = ritualCircleAvailable(sheet)
+  if (!circle) return 'Pela regra, só o Ocultista aprende rituais assim. Combine com o mestre.'
+  if (row.element === 'Medo') return 'Rituais de Medo dependem de liberação do mestre.'
+  if (row.circle > circle) return `Pela regra, o ${row.circle}º círculo chega em NEX maior.`
   return ''
 }

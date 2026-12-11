@@ -12,6 +12,8 @@ import {PARANORMAL_ELEMENTS} from '../../domain/rules/official-ability.js'
 import {originTraining} from '../../domain/rules/origin.js'
 import {ATTRIBUTES} from '../../domain/rules/registry.js'
 import {modalPortalTarget} from '../UI.jsx'
+import {abilityOption, ChoiceChips, EvolutionPicker, ritualOption, trailOption} from './EvolutionPicker.jsx'
+import './nex-evolution.css'
 
 const empty = {ability: null, attribute: '', training: [], versatility: null, rituals: [], affinity_element: ''}
 const targetId = target => Object.entries(target)[0]
@@ -96,10 +98,12 @@ export default function NexEvolutionModal({sheet, client, target, next, command,
       row.family === required.classId && row.group_name === 'trilha' && row.track === chosenTrail && row.nex === next
   )
   const fixedClass = fixedClassAbilities(rows, required.classId, required.label)
-  const trained = sheet.skills.filter(skill => {
-    const grade = skill.training === 'untrained' && originTraining(sheet, skill) ? 'trained' : skill.training
-    return next === 35 ? grade === 'trained' : ['trained', 'veteran'].includes(grade)
-  })
+  // Todas as perícias abaixo de Expert aparecem; as da regra deste marco vêm primeiro.
+  const gradeOf = skill => (skill.training === 'untrained' && originTraining(sheet, skill) ? 'trained' : skill.training)
+  const byRule = skill => (next === 35 ? gradeOf(skill) === 'trained' : ['trained', 'veteran'].includes(gradeOf(skill)))
+  const trained = sheet.skills
+    .filter(skill => gradeOf(skill) !== 'expert')
+    .sort((left, right) => Number(byRule(right)) - Number(byRule(left)))
   const eligibility = useMemo(() => {
     if (loading || loadError || !preview || !requirementResult.value) return null
     try {
@@ -205,90 +209,49 @@ export default function NexEvolutionModal({sheet, client, target, next, command,
       setPending(false)
     }
   }
-  const powerSelect = (value, key) => (
-    <label>
-      {key === 'versatility' ? 'Poder adicional' : 'Poder de classe'}
-      <select
-        value={value?.id ?? ''}
-        onChange={event => change({[key]: event.target.value ? {kind: 'power', id: event.target.value} : null})}
-      >
-        <option value="">Selecione</option>
-        {classPowers.map(row => (
-          <option key={row.id} value={row.id}>
-            {row.name}
-          </option>
-        ))}
-      </select>
+  const extraField = (title, control) => (
+    <label className="nex-extra-field">
+      <span>{title}</span>
+      {control}
     </label>
   )
   const powerExtras = (value, key, row) =>
     value && (
       <>
-        {row?.data?.efeito && (
-          <details>
-            <summary>{row.name}</summary>
-            <p>{row.data.efeito}</p>
-            {row.data.requisitos && <p>Pré-requisitos: {row.data.requisitos}</p>}
-          </details>
-        )}
         {row?.name === 'Transcender' && (
           <>
-            <label>
-              Poder paranormal
-              <select
-                value={value.paranormal_id ?? ''}
-                onChange={event =>
-                  change({[key]: {...value, paranormal_id: event.target.value, element: '', attribute: ''}})
-                }
-              >
-                <option value="">Selecione</option>
-                {paranormalPowers.map(power => (
-                  <option key={power.id} value={power.id}>
-                    {power.name} · {power.element}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <EvolutionPicker
+              label="Poder paranormal"
+              items={paranormalPowers.map(power =>
+                abilityOption(power, {group: power.element, tint: power.element?.toLocaleLowerCase('pt-BR')})
+              )}
+              value={value.paranormal_id ?? ''}
+              onChange={item => change({[key]: {...value, paranormal_id: item?.key ?? '', element: '', attribute: ''}})}
+            />
             {value.paranormal_id === 'paranormal_geral_resistir_elemento' && (
-              <label>
-                Elemento
-                <select
-                  value={value.element ?? ''}
-                  onChange={event => change({[key]: {...value, element: event.target.value}})}
-                >
-                  <option value="">Selecione</option>
-                  {PARANORMAL_ELEMENTS.map(element => (
-                    <option key={element}>{element}</option>
-                  ))}
-                </select>
-              </label>
+              <ChoiceChips
+                label="Elemento"
+                options={PARANORMAL_ELEMENTS}
+                value={value.element ?? ''}
+                onChange={element => change({[key]: {...value, element}})}
+              />
             )}
             {value.paranormal_id === 'paranormal_sangue_sangue_fervente' && (
-              <label>
-                Atributo
-                <select
-                  value={value.attribute ?? ''}
-                  onChange={event => change({[key]: {...value, attribute: event.target.value}})}
-                >
-                  <option value="">Selecione</option>
-                  <option>Agilidade</option>
-                  <option>Força</option>
-                </select>
-              </label>
+              <ChoiceChips
+                label="Atributo"
+                options={['Agilidade', 'Força']}
+                value={value.attribute ?? ''}
+                onChange={attribute => change({[key]: {...value, attribute}})}
+              />
             )}
             {next > 50 && !sheet.modules.official_ability_choices_v1?.affinity_element && (
-              <label>
-                Elemento de Afinidade
-                <select
-                  value={value.affinity_element ?? ''}
-                  onChange={event => change({[key]: {...value, affinity_element: event.target.value}})}
-                >
-                  <option value="">Escolher depois</option>
-                  {PARANORMAL_ELEMENTS.map(element => (
-                    <option key={element}>{element}</option>
-                  ))}
-                </select>
-              </label>
+              <ChoiceChips
+                label="Elemento de Afinidade"
+                optional="Escolher depois"
+                options={PARANORMAL_ELEMENTS}
+                value={value.affinity_element ?? ''}
+                onChange={affinity_element => change({[key]: {...value, affinity_element}})}
+              />
             )}
             {sheet.modules.official_ability_choices_v1?.affinity_developed && (
               <label className="nex-inline-check">
@@ -307,13 +270,7 @@ export default function NexEvolutionModal({sheet, client, target, next, command,
             <strong>Escolha duas perícias · {(value.skill_ids ?? []).length}/2</strong>
             <div>
               {sheet.skills
-                .filter(skill => {
-                  const grade =
-                    skill.training === 'untrained' && originTraining(sheet, skill) ? 'trained' : skill.training
-                  return (
-                    grade === 'untrained' || (grade === 'trained' && next >= 35) || (grade === 'veteran' && next >= 70)
-                  )
-                })
+                .filter(skill => gradeOf(skill) !== 'expert')
                 .map(skill => (
                   <label key={skill.id}>
                     <input
@@ -338,22 +295,16 @@ export default function NexEvolutionModal({sheet, client, target, next, command,
           </div>
         )}
         {['Especialista em Elemento', 'Mestre em Elemento'].includes(row?.name) && (
-          <label>
-            Elemento do poder
-            <select
-              value={value.element ?? ''}
-              onChange={event => change({[key]: {...value, element: event.target.value}})}
-            >
-              <option value="">Selecione</option>
-              {PARANORMAL_ELEMENTS.map(element => (
-                <option key={element}>{element}</option>
-              ))}
-            </select>
-          </label>
+          <ChoiceChips
+            label="Elemento do poder"
+            options={PARANORMAL_ELEMENTS}
+            value={value.element ?? ''}
+            onChange={element => change({[key]: {...value, element}})}
+          />
         )}
-        {row?.name === 'Ritual Predileto' && (
-          <label>
-            Ritual conhecido
+        {row?.name === 'Ritual Predileto' &&
+          extraField(
+            'Ritual conhecido',
             <select
               value={value.ritual_id ?? ''}
               onChange={event => change({[key]: {...value, ritual_id: event.target.value}})}
@@ -367,11 +318,10 @@ export default function NexEvolutionModal({sheet, client, target, next, command,
                   </option>
                 ))}
             </select>
-          </label>
-        )}
-        {row?.name === 'Mochila de Utilidades' && (
-          <label>
-            Item beneficiado
+          )}
+        {row?.name === 'Mochila de Utilidades' &&
+          extraField(
+            'Item beneficiado',
             <select
               value={value.item_id ?? ''}
               onChange={event => change({[key]: {...value, item_id: event.target.value}})}
@@ -388,10 +338,24 @@ export default function NexEvolutionModal({sheet, client, target, next, command,
                   </option>
                 ))}
             </select>
-          </label>
-        )}
+          )}
       </>
     )
+  const otherTrails = trailPowers.filter(row => row.track !== sheet.identity.path?.label)
+  const versatilityItems = [
+    ...classPowers.map(row => abilityOption(row, {key: `power:${row.id}`, group: 'Poder da classe'})),
+    ...otherTrails.map(row => trailOption(row, {key: `trail:${row.id}`, group: 'Primeira habilidade de outra trilha'})),
+  ]
+  const automatic = [
+    fixedTrail && {...abilityOption(fixedTrail), kind: 'Habilidade da trilha'},
+    ...fixedClass.map(row => ({...abilityOption(row), kind: 'Habilidade da classe'})),
+    required.label.includes('Engenhosidade') && {
+      key: 'engenhosidade',
+      name: 'Engenhosidade',
+      kind: 'Habilidade da classe',
+      text: '',
+    },
+  ].filter(Boolean)
   return createPortal(
     <div
       className="nex-modal-backdrop sheet-dossier"
@@ -401,11 +365,14 @@ export default function NexEvolutionModal({sheet, client, target, next, command,
       <section
         ref={dialogRef}
         tabIndex={-1}
-        className="nex-modal"
+        className="nex-modal nex-dossier"
         role="dialog"
         aria-modal="true"
         aria-labelledby="nex-modal-title"
       >
+        <span className="nex-folder-tab" aria-hidden="true">
+          ARQUIVO · <b>EVOLUÇÃO</b>
+        </span>
         <header>
           <div>
             <small>
@@ -453,7 +420,12 @@ export default function NexEvolutionModal({sheet, client, target, next, command,
               {previewResult.error || requirementResult.error}
             </p>
           )}
-          <p className="hint">{required.label}</p>
+          {required.label && (
+            <p className="nex-memo">
+              <span>Nesta evolução</span>
+              {required.label}
+            </p>
+          )}
           {loading && <p role="status">Carregando benefícios…</p>}
           {loadError && (
             <p role="alert" className="notice notice-error">
@@ -463,220 +435,198 @@ export default function NexEvolutionModal({sheet, client, target, next, command,
           {!loading && !loadError && (
             <>
               {required.stage === 'trail' && (
-                <label>
-                  Trilha
-                  <select
+                <section className="nex-step">
+                  <h3>Trilha</h3>
+                  <EvolutionPicker
+                    label="Escolha sua trilha"
+                    items={trailPowers.map(row => trailOption(row))}
                     value={choices.ability?.id ?? ''}
-                    onChange={event =>
-                      change({
-                        ability: event.target.value ? {kind: 'trail', id: event.target.value} : null,
-                        rituals: [],
-                      })
-                    }
-                  >
-                    <option value="">Selecione</option>
-                    {trailPowers.map(row => (
-                      <option key={row.id} value={row.id}>
-                        {row.track} · {row.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {required.stage === 'trail' && choices.ability && (
-                <details>
-                  <summary>{rows.find(row => row.id === choices.ability.id)?.name}</summary>
-                  <p>{rows.find(row => row.id === choices.ability.id)?.data?.efeito}</p>
-                </details>
+                    onChange={item => change({ability: item ? {kind: 'trail', id: item.key} : null, rituals: []})}
+                  />
+                </section>
               )}
               {required.stage === 'power' && (
-                <>
-                  {powerSelect(choices.ability, 'ability')}
-                  {powerExtras(choices.ability, 'ability', selectedPower)}
-                </>
+                <section className="nex-step">
+                  <h3>Poder de classe</h3>
+                  <EvolutionPicker
+                    label={`Poderes de ${sheet.identity.class?.label ?? 'classe'}`}
+                    items={classPowers.map(row => abilityOption(row))}
+                    value={choices.ability?.id ?? ''}
+                    onChange={item => change({ability: item ? {kind: 'power', id: item.key} : null})}
+                  >
+                    {powerExtras(choices.ability, 'ability', selectedPower)}
+                  </EvolutionPicker>
+                </section>
               )}
               {required.attribute && (
-                <label>
-                  Aumento de atributo
-                  <select value={choices.attribute} onChange={event => change({attribute: event.target.value})}>
-                    <option value="">Selecione</option>
-                    {ATTRIBUTES.map(([key, abbreviation, name]) => (
-                      <option key={key} value={key} disabled={sheet.attributes[key]?.base >= 5}>
-                        {abbreviation} · {name} ({sheet.attributes[key]?.base ?? 0} →{' '}
-                        {(sheet.attributes[key]?.base ?? 0) + 1})
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <section className="nex-step">
+                  <h3>Aumento de atributo</h3>
+                  <ChoiceChips
+                    label="Atributo que sobe +1"
+                    options={ATTRIBUTES.map(([key, abbreviation, name]) => {
+                      const base = sheet.attributes[key]?.base ?? 0
+                      return {
+                        value: key,
+                        label: `${abbreviation} ${base} → ${base + 1}`,
+                        hint: base >= 5 ? `${name} · acima de 5, fora da regra` : name,
+                      }
+                    })}
+                    value={choices.attribute}
+                    onChange={attribute => change({attribute})}
+                  />
+                </section>
               )}
               {required.trainingCount > 0 && (
-                <div className="nex-training">
-                  <strong>
-                    Grau de treinamento · {choices.training.length}/{required.trainingCount}
-                  </strong>
-                  <div>
-                    {trained.map(skill => (
-                      <label key={skill.id}>
-                        <input
-                          type="checkbox"
-                          checked={choices.training.includes(skill.id)}
-                          disabled={
-                            !choices.training.includes(skill.id) && choices.training.length >= required.trainingCount
-                          }
-                          onChange={() =>
-                            change({
-                              training: choices.training.includes(skill.id)
-                                ? choices.training.filter(id => id !== skill.id)
-                                : [...choices.training, skill.id],
-                            })
-                          }
-                        />
-                        {skill.name} · {skill.training === 'veteran' ? 'Expert' : 'Veterano'}
-                      </label>
-                    ))}
+                <section className="nex-step">
+                  <h3>Grau de treinamento</h3>
+                  <div className="nex-training">
+                    <strong>
+                      Perícias que sobem de grau · {choices.training.length}/{required.trainingCount}
+                    </strong>
+                    <div>
+                      {trained.map(skill => (
+                        <label key={skill.id}>
+                          <input
+                            type="checkbox"
+                            checked={choices.training.includes(skill.id)}
+                            disabled={
+                              !choices.training.includes(skill.id) && choices.training.length >= required.trainingCount
+                            }
+                            onChange={() =>
+                              change({
+                                training: choices.training.includes(skill.id)
+                                  ? choices.training.filter(id => id !== skill.id)
+                                  : [...choices.training, skill.id],
+                              })
+                            }
+                          />
+                          {skill.name} ·{' '}
+                          {gradeOf(skill) === 'veteran'
+                            ? 'Expert'
+                            : gradeOf(skill) === 'trained'
+                              ? 'Veterano'
+                              : 'Treinado'}
+                          {byRule(skill) ? '' : ' · fora da regra'}
+                        </label>
+                      ))}
+                    </div>
                   </div>
-                </div>
+                </section>
               )}
               {required.versatility && (
-                <>
-                  <label>
-                    Versatilidade
-                    <select
-                      value={choices.versatility ? `${choices.versatility.kind}:${choices.versatility.id}` : ''}
-                      onChange={event => {
-                        const [kind, id] = event.target.value.split(':')
-                        change({versatility: id ? {kind, id} : null, rituals: []})
-                      }}
-                    >
-                      <option value="">Selecione</option>
-                      <optgroup label="Poder da classe">
-                        {classPowers.map(row => (
-                          <option key={row.id} value={`power:${row.id}`}>
-                            {row.name}
-                          </option>
-                        ))}
-                      </optgroup>
-                      <optgroup label="Primeira habilidade de outra trilha">
-                        {trailPowers
-                          .filter(row => row.track !== sheet.identity.path?.label)
-                          .map(row => (
-                            <option key={row.id} value={`trail:${row.id}`}>
-                              {row.track} · {row.name}
-                            </option>
-                          ))}
-                      </optgroup>
-                    </select>
-                  </label>
-                  {powerExtras(choices.versatility, 'versatility', versatilityPower)}
-                  {choices.versatility?.kind === 'trail' && (
-                    <details>
-                      <summary>{rows.find(row => row.id === choices.versatility.id)?.name}</summary>
-                      <p>{rows.find(row => row.id === choices.versatility.id)?.data?.efeito}</p>
-                    </details>
-                  )}
-                </>
+                <section className="nex-step">
+                  <h3>Versatilidade</h3>
+                  <EvolutionPicker
+                    label="Poder adicional ou habilidade de outra trilha"
+                    items={versatilityItems}
+                    value={choices.versatility ? `${choices.versatility.kind}:${choices.versatility.id}` : ''}
+                    onChange={item => {
+                      const [kind, ...rest] = item?.key.split(':') ?? []
+                      change({versatility: item ? {kind, id: rest.join(':')} : null, rituals: []})
+                    }}
+                  >
+                    {powerExtras(choices.versatility, 'versatility', versatilityPower)}
+                  </EvolutionPicker>
+                </section>
               )}
               {next === 50 && (
-                <label>
-                  Afinidade futura (opcional)
-                  <select
+                <section className="nex-step">
+                  <h3>Afinidade</h3>
+                  <ChoiceChips
+                    label="Afinidade futura (opcional)"
+                    optional="Escolher depois"
+                    options={PARANORMAL_ELEMENTS}
                     value={choices.affinity_element}
-                    onChange={event => change({affinity_element: event.target.value})}
-                  >
-                    <option value="">Escolher depois</option>
-                    {PARANORMAL_ELEMENTS.map(element => (
-                      <option key={element}>{element}</option>
-                    ))}
-                  </select>
-                </label>
+                    onChange={affinity_element => change({affinity_element})}
+                  />
+                </section>
               )}
-              {fixedTrail && (
-                <details open>
-                  <summary>Habilidade da trilha: {fixedTrail.name}</summary>
-                  <p>{fixedTrail.data?.efeito}</p>
-                </details>
-              )}
-              {fixedClass.map(row => (
-                <details key={row.id}>
-                  <summary>Habilidade da classe: {row.name}</summary>
-                  <p>{row.data?.efeito}</p>
-                </details>
-              ))}
-              {required.label.includes('Engenhosidade') && (
-                <details>
-                  <summary>Habilidade da classe: Engenhosidade</summary>
-                  <p>Descrição mecânica ainda não cadastrada no catálogo. A aplicação do efeito permanece manual.</p>
-                </details>
-              )}
-              {slots.map((slot, index) => {
-                const value = ritualChoices[index],
-                  candidates = rituals.filter(
-                    row =>
-                      row.circle <= slot.circle &&
-                      (slot.kind === 'fixed' || row.element !== 'Medo') &&
-                      (!slot.ritualId || row.id === slot.ritualId) &&
-                      (slot.kind !== 'normal' ||
-                        row.element === 'Varia' ||
-                        !knownOfficial.has(`official-ritual:${row.id}`))
-                  )
-                const ritual = rituals.find(row => row.id === value?.id)
-                return (
-                  <div className="nex-ritual" key={`${slot.kind}-${index}`}>
-                    <label>
-                      {slot.kind === 'graduado'
-                        ? 'Ritual adicional · Graduado'
-                        : slot.kind === 'lamina'
-                          ? 'Ritual da Lâmina Paranormal'
-                          : slot.kind === 'fixed'
-                            ? 'Ritual da trilha'
-                            : 'Novo ritual'}
-                      <select
-                        value={value?.id ?? ''}
-                        disabled={slot.kind === 'fixed' || slot.kind === 'lamina'}
-                        onChange={event => {
-                          const updated = [...ritualChoices]
-                          updated[index] = {id: event.target.value, element: ''}
-                          change({rituals: updated})
-                        }}
-                      >
-                        <option value="">Selecione</option>
-                        {candidates.map(row => (
-                          <option key={row.id} value={row.id}>
-                            {row.name} · {row.circle}º círculo
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    {ritual?.element === 'Varia' && (
-                      <label>
-                        Elemento
-                        <select
-                          value={value.element ?? ''}
-                          onChange={event => {
+              {slots.length > 0 && (
+                <section className="nex-step">
+                  <h3>{slots.length > 1 ? 'Rituais' : 'Ritual'}</h3>
+                  {slots.map((slot, index) => {
+                    const value = ritualChoices[index],
+                      // Círculo e Medo só avisam: rituais acima do NEX aparecem depois.
+                      candidates = rituals
+                        .filter(
+                          row =>
+                            (!slot.ritualId || row.id === slot.ritualId) &&
+                            (slot.kind !== 'normal' ||
+                              row.element === 'Varia' ||
+                              !knownOfficial.has(`official-ritual:${row.id}`))
+                        )
+                        .sort(
+                          (left, right) =>
+                            Number(left.circle > slot.circle || left.element === 'Medo') -
+                            Number(right.circle > slot.circle || right.element === 'Medo')
+                        )
+                    const ritual = rituals.find(row => row.id === value?.id)
+                    const locked = slot.kind === 'fixed' || slot.kind === 'lamina'
+                    return (
+                      <div className="nex-ritual" key={`${slot.kind}-${index}`}>
+                        <EvolutionPicker
+                          label={
+                            slot.kind === 'graduado'
+                              ? 'Ritual adicional · Graduado'
+                              : slot.kind === 'lamina'
+                                ? 'Ritual da Lâmina Paranormal'
+                                : slot.kind === 'fixed'
+                                  ? 'Ritual da trilha'
+                                  : 'Novo ritual'
+                          }
+                          items={candidates.map(row => ritualOption(row))}
+                          value={value?.id ?? ''}
+                          disabled={locked}
+                          lockedLabel="Da trilha"
+                          onChange={item => {
                             const updated = [...ritualChoices]
-                            updated[index] = {...value, element: event.target.value}
+                            updated[index] = {id: item?.key ?? '', element: ''}
                             change({rituals: updated})
                           }}
                         >
-                          <option value="">Selecione</option>
-                          {ritual.data.elementos?.map(element => (
-                            <option key={element}>{element}</option>
-                          ))}
-                        </select>
-                      </label>
-                    )}
-                    {ritual && (
-                      <details>
-                        <summary>Descrição de {ritual.name}</summary>
-                        <p>{ritual.data?.descricao ?? ritual.data?.resumo}</p>
-                      </details>
-                    )}
+                          {ritual?.element === 'Varia' && (
+                            <ChoiceChips
+                              label="Elemento"
+                              options={ritual.data.elementos ?? []}
+                              value={value.element ?? ''}
+                              onChange={element => {
+                                const updated = [...ritualChoices]
+                                updated[index] = {...value, element}
+                                change({rituals: updated})
+                              }}
+                            />
+                          )}
+                        </EvolutionPicker>
+                      </div>
+                    )
+                  })}
+                </section>
+              )}
+              {automatic.length > 0 && (
+                <section className="nex-step">
+                  <h3>Recebido automaticamente</h3>
+                  <div className="nex-auto">
+                    {automatic.map(item => (
+                      <article key={item.key} className="nex-auto-card">
+                        <small>{item.kind}</small>
+                        <h4>{item.name}</h4>
+                        <p>
+                          {item.text ||
+                            'Descrição mecânica ainda não cadastrada no catálogo. A aplicação do efeito permanece manual.'}
+                        </p>
+                      </article>
+                    ))}
                   </div>
-                )
-              })}
+                </section>
+              )}
               {eligibility?.error && (
-                <p className="hint" role="status">
+                <p className="nex-pending" role="status">
                   {eligibility.error}
+                </p>
+              )}
+              {eligibility?.value?.warnings?.length > 0 && (
+                <p className="nex-pending" role="status">
+                  Fora da regra (não impede confirmar): {eligibility.value.warnings.join(' · ')}
                 </p>
               )}
             </>

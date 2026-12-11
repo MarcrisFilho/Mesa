@@ -1,9 +1,10 @@
 import {useEffect, useId, useMemo, useRef, useState} from 'react'
-import {Check, ChevronRight, Package, Plus, Search, Settings2, Shield, Sparkles, Trash2, X} from 'lucide-react'
+import {Check, ChevronRight, Package, Pencil, Plus, Search, Settings2, Shield, Sparkles, Trash2, X} from 'lucide-react'
 import {ElementTag} from '../UI.jsx'
 import WeaponIcon from './WeaponIcon.jsx'
 import {paranormalDifficulty} from '../../domain/rules/character-calculations.js'
 import {combatAttacks} from '../../domain/rules/combat-attacks.js'
+import {attackOverrideSummary} from '../../domain/rules/sheet-overrides.js'
 import {
   accessorySkills,
   ADDITIONAL_FUNCTION,
@@ -26,6 +27,7 @@ import {
   validateEquipmentConfiguration,
 } from '../../domain/rules/equipment-customization.js'
 import {attackEquipmentEffect, equipmentActionDefinitions} from '../../domain/rules/equipment-effects.js'
+import {AttackOverrideFields} from './OverrideField.jsx'
 import './equipment-customization.css'
 
 const typeLabels = {weapon: 'Arma', armor: 'Proteção', accessory: 'Acessório', ammunition: 'Munição'}
@@ -127,14 +129,15 @@ function Parameters({entry, application, profile, configuration, sheet, rituals,
   if (entry.parameters?.ritual)
     inputs.push(
       <label key="ritual">
-        Ritual de 1º círculo
+        Ritual (regra: 1º círculo)
         <select value={application.ritual ?? ''} onChange={event => onChange({ritual: event.target.value})}>
           <option value="">Escolha o ritual</option>
-          {rituals
-            .filter(ritual => ritual.circle === 1)
+          {[...rituals]
+            .sort((left, right) => left.circle - right.circle)
             .map(ritual => (
               <option key={ritual.id} value={ritual.id}>
                 {ritual.name}
+                {ritual.circle === 1 ? '' : ` · ${ritual.circle}º círculo`}
               </option>
             ))}
         </select>
@@ -154,7 +157,18 @@ function Parameters({entry, application, profile, configuration, sheet, rituals,
   return inputs.length > 0 && <div className="equipment-parameters">{inputs}</div>
 }
 
-function UpgradeCard({entry, application, categoryCost, reason, applied, onAdd, onRemove, change, ...parameters}) {
+function UpgradeCard({
+  entry,
+  application,
+  categoryCost,
+  reason,
+  blocked,
+  applied,
+  onAdd,
+  onRemove,
+  change,
+  ...parameters
+}) {
   const element = curseElement(entry, application ?? {})
   return (
     <article className={`equipment-upgrade ${element ? 'upgrade-' + element : ''}`}>
@@ -188,7 +202,7 @@ function UpgradeCard({entry, application, categoryCost, reason, applied, onAdd, 
           <button
             type="button"
             className="btn btn-outline"
-            disabled={Boolean(reason)}
+            disabled={Boolean(blocked)}
             onClick={onAdd}
             aria-label={`Adicionar ${entry.name}`}
           >
@@ -252,6 +266,7 @@ export default function EquipmentCustomization({
   onDice,
   onAttack,
   disabled,
+  change,
 }) {
   const baseId = useId(),
     modal = useRef(null),
@@ -276,34 +291,54 @@ export default function EquipmentCustomization({
     () => ammunitionChoices(row, sheet, rows, configuration),
     [row, sheet, rows, configuration]
   )
-  const validated = useMemo(() => {
+  const {validated, warnings} = useMemo(() => {
+    const warnings = []
     try {
-      validateEquipmentConfiguration(row, configuration, {sheet, rows, master, preview: true})
-      return ''
+      validateEquipmentConfiguration(row, configuration, {sheet, rows, master, preview: true, warnings})
+      return {validated: '', warnings}
     } catch (cause) {
-      return cause.message
+      return {validated: cause.message, warnings}
     }
   }, [row, configuration, sheet, rows, master])
+  const ritualWarning = configuration.upgrades
+    .filter(application => application.ritual)
+    .map(application => rituals.find(ritual => ritual.id === application.ritual))
+    .some(ritual => ritual && ritual.circle !== 1)
+    ? 'Ritual acima do 1º círculo: fora da regra, combine com o mestre.'
+    : ''
+  const advice = [...warnings, ritualWarning].filter(Boolean).join(' · ')
   const allOptions = EQUIPMENT_UPGRADES.filter(entry => entry.targetType === profile.type)
   const hasRitual = profile.effects.some(effect => ['item_ritual', 'store_and_release_ritual'].includes(effect.type))
   const results = allOptions
     .filter(entry => entry.kind === tab && normalizeEquipmentName(entry.name).includes(normalizeEquipmentName(query)))
     .map(entry => {
       const count = configuration.upgrades.filter(application => application.id === entry.id).length
-      const reason =
-        equipmentUpgradeError(entry, configuration, profile) ||
-        (entry.id === ADDITIONAL_FUNCTION && !master ? 'Requer configuração pelo mestre.' : '') ||
+      // Só bloqueia o que quebraria os dados (repetir a mesma função).
+      // O resto é aviso da regra: dá para adicionar mesmo assim.
+      const blocked =
         (entry.id === ENHANCED && count >= profile.skills.length
           ? 'Selecione outra função válida para aprimorar.'
-          : '') ||
-        (count >= entry.maxApplications ? 'Já aplicada.' : '')
-      return {entry, reason}
+          : '') || (count >= entry.maxApplications ? 'Já aplicada.' : '')
+      const warning =
+        equipmentUpgradeError(entry, configuration, profile) ||
+        (entry.id === ADDITIONAL_FUNCTION && !master ? 'Pela regra, configurada pelo mestre.' : '')
+      return {entry, blocked, reason: blocked || (warning ? `Fora da regra: ${warning}` : '')}
     })
-    .sort((left, right) => Number(Boolean(left.reason)) - Number(Boolean(right.reason)))
+    .sort((left, right) => Number(Boolean(left.blocked)) - Number(Boolean(right.blocked)))
   const visibleApplied = profile.entries.filter(({entry}) => entry.kind === tab)
+  // Maldições só valem com a arma equipada. A prévia mostra a arma em uso
+  // para o jogador ver o efeito, e o aviso abaixo explica o que falta.
+  const inUse = candidate =>
+    candidate.id === row.id && !profile.use
+      ? {...candidate, data: {...candidate.data, equipped: true, state: {...candidate.data.state, in_hand: true}}}
+      : candidate
   const before = useMemo(
-    () => (profile.type === 'weapon' ? combatAttacks(sheet, rows).find(attack => attack.instanceId === row.id) : null),
-    [row.id, sheet, rows, profile.type]
+    () =>
+      profile.type === 'weapon'
+        ? combatAttacks(sheet, rows.map(inUse)).find(attack => attack.instanceId === row.id)
+        : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [row.id, sheet, rows, profile.type, profile.use]
   )
   const after = useMemo(
     () =>
@@ -311,16 +346,19 @@ export default function EquipmentCustomization({
         ? combatAttacks(
             sheet,
             rows.map(candidate =>
-              candidate.id === row.id
-                ? {
-                    ...candidate,
-                    data: {...candidate.data, state: {...candidate.data.state, [EQUIPMENT_STATE]: serialized}},
-                  }
-                : candidate
+              inUse(
+                candidate.id === row.id
+                  ? {
+                      ...candidate,
+                      data: {...candidate.data, state: {...candidate.data.state, [EQUIPMENT_STATE]: serialized}},
+                    }
+                  : candidate
+              )
             )
           ).find(attack => attack.instanceId === row.id)
         : null,
-    [row.id, sheet, rows, profile.type, serialized]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [row.id, sheet, rows, profile.type, serialized, profile.use]
   )
   useEffect(() => {
     const dialog = modal.current
@@ -478,6 +516,34 @@ export default function EquipmentCustomization({
           </div>
         </dl>
         <AttackPreview before={before} after={after} />
+        {attackOverrideSummary(before).length > 0 && (
+          <p className="equipment-warning equipment-override-warning" role="note">
+            Valores editados à mão na ficha, fora do original:{' '}
+            {attackOverrideSummary(before)
+              .map(({label, original}) => `${label} (original ${original})`)
+              .join(' · ')}
+            . As modificações e maldições não mudam esses campos enquanto a edição existir.
+          </p>
+        )}
+        {profile.type === 'weapon' && before && (
+          <details className="equipment-overrides" open={Boolean(before.overrides)}>
+            <summary>
+              <Pencil size={15} aria-hidden="true" /> Editar dano, crítico, acerto e alcance à mão
+            </summary>
+            {change && !disabled ? (
+              <AttackOverrideFields attack={before} sheet={sheet} change={change} title="Valores da arma" />
+            ) : (
+              <p className="equipment-empty">Só quem pode editar esta ficha (o dono ou o mestre) muda esses valores.</p>
+            )}
+          </details>
+        )}
+        {!profile.use && (profile.curses.length > 0 || profile.homebrew.some(({entry}) => entry.kind === 'curse')) && (
+          <p className="equipment-warning">
+            {profile.type === 'weapon'
+              ? 'A arma está guardada: as maldições só valem com ela equipada. Marque “Equipado” no inventário. A prévia acima já mostra como fica equipada.'
+              : 'O item está guardado: as maldições só valem com ele equipado. Marque “Equipado” no inventário.'}
+          </p>
+        )}
         {profile.category > 4 && (
           <p className="equipment-warning">Categoria acima de IV. A confirmação exige permissão do mestre.</p>
         )}
@@ -631,12 +697,13 @@ export default function EquipmentCustomization({
               </label>
             </div>
             {results.length === 0 && <p className="equipment-empty">Nenhuma melhoria encontrada.</p>}
-            {results.map(({entry, reason}) => (
+            {results.map(({entry, reason, blocked}) => (
               <UpgradeCard
                 key={entry.id}
                 entry={entry}
                 categoryCost={entry.kind === 'curse' && profile.curses.length === 0 ? 2 : 1}
                 reason={reason}
+                blocked={blocked}
                 onAdd={() => add(entry)}
               />
             ))}
@@ -661,6 +728,11 @@ export default function EquipmentCustomization({
             className={error || validated ? 'equipment-warning' : 'equipment-notice'}
           >
             {error || (changed && validated) || notice}
+          </p>
+        )}
+        {changed && !validated && advice && (
+          <p role="status" className="equipment-notice">
+            Aviso (não impede salvar): {advice}
           </p>
         )}
         <button type="button" className="btn btn-outline" disabled={busy} onClick={onClose}>
@@ -693,19 +765,22 @@ function EquipmentAction({effect, profile, rituals, rows, busy, onAction, onDice
   const pooled = Number.isInteger(effect.pe) || effect.pe === 'ritual_cost' || effect.type === 'item_ritual'
   const attack = attackEquipmentEffect(effect)
   const storage = effect.type === 'store_and_release_ritual'
+  // A regra pede ritual conhecido com alvo ser ou área: os demais aparecem
+  // depois, marcados, e podem ser escolhidos mesmo assim.
+  const knownRitual = ritual =>
+    rows.some(
+      row =>
+        row.data.quantity > 0 &&
+        row.data.snapshot.type === 'ritual' &&
+        ['official-ritual:', 'manual-catalog-ritual:'].some(
+          prefix => row.data.snapshot.origin?.id === prefix + ritual.id
+        )
+    )
   const availableRituals = storage
-    ? rituals.filter(
-        ritual =>
-          ritualCanBeStored(ritual) &&
-          rows.some(
-            row =>
-              row.data.quantity > 0 &&
-              row.data.snapshot.type === 'ritual' &&
-              ['official-ritual:', 'manual-catalog-ritual:'].some(
-                prefix => row.data.snapshot.origin?.id === prefix + ritual.id
-              )
-          )
-      )
+    ? rituals
+        .filter(ritual => Number.isInteger(ritual.data?.custo_pe_base))
+        .map(ritual => ({...ritual, ruleOk: ritualCanBeStored(ritual) && knownRitual(ritual)}))
+        .sort((left, right) => Number(right.ruleOk) - Number(left.ruleOk))
     : []
   return (
     <article>
@@ -751,7 +826,7 @@ function EquipmentAction({effect, profile, rituals, rows, busy, onAction, onDice
                 <option value="">Escolha um ritual conhecido</option>
                 {availableRituals.map(ritual => (
                   <option value={ritual.id} key={ritual.id}>
-                    {ritual.name} · {ritual.data.custo_pe_base} PE
+                    {ritual.name} · {ritual.data.custo_pe_base} PE{ritual.ruleOk ? '' : ' · fora da regra'}
                   </option>
                 ))}
               </select>

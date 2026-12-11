@@ -5,14 +5,16 @@ import WeaponIcon from './WeaponIcon.jsx'
 import {Plus, Settings2, Swords, Trash2} from 'lucide-react'
 import {ElementTag} from '../UI.jsx'
 import {attackSkillId, combatAttacks, findCombatAttack} from '../../domain/rules/combat-attacks.js'
-import {collectEffectSources, effectContext} from '../../domain/effects/sources.js'
-import {resolveEffects} from '../../domain/effects/engine.js'
+import {attackEffectSources, collectEffectSources, effectContext} from '../../domain/effects/sources.js'
+import {resolveDiceEffects, resolveEffects} from '../../domain/effects/engine.js'
 import {NumberField, SelectField, TextField, moduleValue} from './Fields'
 import {beginRollTrace} from '../../lib/roll-latency.js'
 import {attackEquipmentEffect as onAttack} from '../../domain/rules/equipment-effects.js'
+import {ATTACK_OVERRIDE_LABELS, attackOverridden} from '../../domain/rules/sheet-overrides.js'
+import {AttackOverrideFields} from './OverrideField.jsx'
 
-const damageLabel = attack =>
-  [...(attack.damage ?? []), ...(attack.extraDamage ?? [])]
+const damageLabel = (attack, effectDice = []) =>
+  [...(attack.damage ?? []), ...effectDice, ...(attack.extraDamage ?? [])]
     .map(
       d =>
         `${d.count}d${d.sides}${d.modifier ? `${d.modifier > 0 ? '+' : ''}${d.modifier}` : ''}${d.damageType ? ' ' + d.damageType : ''}`
@@ -63,6 +65,23 @@ export default function CombatPanel({
             tags: attack.kind ? [attack.kind] : [],
             triggers: attack.kind ? [attack.kind] : [],
           })
+          const attackSources = attackEffectSources(sources, attack)
+          let dice = []
+          try {
+            dice =
+              attack.kind && attack.damage?.length
+                ? resolveDiceEffects({
+                    expression: attack.damage,
+                    target: {kind: 'damage', key: attack.kind},
+                    rules: sheet.rules,
+                    sources: attackSources,
+                    context: attackContext,
+                    policy: 'append',
+                  }).expression.slice(attack.damage.length)
+                : []
+          } catch {
+            dice = []
+          }
           return [
             attack.id,
             {
@@ -71,7 +90,7 @@ export default function CombatPanel({
                     base: 0,
                     target: {kind: 'attack', key: attack.kind},
                     rules: sheet.rules,
-                    sources,
+                    sources: attackSources,
                     context: attackContext,
                   }).value
                 : 0,
@@ -80,10 +99,11 @@ export default function CombatPanel({
                     base: 0,
                     target: {kind: 'damage', key: attack.kind},
                     rules: sheet.rules,
-                    sources,
+                    sources: attackSources,
                     context: attackContext,
                   }).value
                 : 0,
+              dice,
             },
           ]
         })
@@ -94,6 +114,13 @@ export default function CombatPanel({
     [error, setError] = useState('')
   const command = useRef({}),
     rollLock = useRef(false)
+  const overrideFields = attack => <AttackOverrideFields attack={attack} sheet={sheet} change={change} />
+  const editedTitle = (attack, ...fields) => {
+    const edited = fields.filter(field => attackOverridden(attack, field))
+    return edited.length
+      ? `Editado à mão. Original: ${edited.map(field => `${ATTACK_OVERRIDE_LABELS[field]} ${attack.overrides.original[field] || '—'}`).join(' · ')}`
+      : undefined
+  }
   async function roll(type, attack, effect) {
     if (rollLock.current) return
     rollLock.current = true
@@ -221,11 +248,23 @@ export default function CombatPanel({
               </div>
               <div className="attack-stat">
                 <small>Dano</small>
-                <strong>{damageLabel(attack)}</strong>
+                <strong
+                  className={attackOverridden(attack, 'damage') ? 'is-overridden' : undefined}
+                  title={editedTitle(attack, 'damage')}
+                >
+                  {damageLabel(attack, modifiers[attack.id]?.dice)}
+                </strong>
               </div>
               <div className="attack-stat">
                 <small>Crítico</small>
-                <strong>
+                <strong
+                  className={
+                    attackOverridden(attack, 'critical_threshold') || attackOverridden(attack, 'critical_multiplier')
+                      ? 'is-overridden'
+                      : undefined
+                  }
+                  title={editedTitle(attack, 'critical_threshold', 'critical_multiplier')}
+                >
                   {attack.critical ? `${attack.critical.threshold} / ×${attack.critical.multiplier}` : '—'}
                 </strong>
               </div>
@@ -273,21 +312,26 @@ export default function CombatPanel({
                 {Boolean(attack.modifications?.length) && (
                   <span title={attack.modifications.join(', ')}>{attack.modifications.length} mod.</span>
                 )}
-                {[...new Set(attack.curses.map(curse => curse.element))].map(element => (
+                {[...new Set(attack.curses.map(curse => curse.element ?? ''))].map(element => (
                   <span
-                    key={element}
+                    key={element || 'sem-elemento'}
                     title={attack.curses
-                      .filter(curse => curse.element === element)
+                      .filter(curse => (curse.element ?? '') === element)
                       .map(curse => curse.name)
                       .join(', ')}
                   >
-                    <ElementTag element={element} />
+                    {element ? <ElementTag element={element} /> : 'Maldição'}
                   </span>
                 ))}
                 {attack.ammunition && <span>{attack.ammunition}</span>}
               </div>
             )}
             {attack.ammunitionError && <p className="equipment-warning">{attack.ammunitionError}</p>}
+            {attack.cursesInactive && (
+              <p className="equipment-warning">
+                Maldições inativas: marque a arma como “Equipado” no inventário para aplicar os efeitos.
+              </p>
+            )}
             {Boolean(attack.automatic || attack.throwing || attack.actions?.some(onAttack)) && (
               <div className="equipment-attack-controls">
                 {attack.automatic && (
@@ -420,7 +464,16 @@ export default function CombatPanel({
                       </option>
                     ))}
                   </SelectField>
+                  {overrideFields(attack)}
                 </div>
+              </details>
+            )}
+            {attack.source === 'unarmed' && (
+              <details className="attack-settings">
+                <summary aria-label="Editar ataque desarmado" title="Editar ataque desarmado">
+                  <Settings2 size={15} />
+                </summary>
+                <div className="attack-fields">{overrideFields(attack)}</div>
               </details>
             )}
             {legacyIndex >= 0 && (

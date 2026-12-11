@@ -41,6 +41,11 @@ const makeSheet = (nex = 5) => {
 const select = (sheet, target, selection, events = []) =>
   applyOfficialAbilitySelection({sheet, preview: previewNexProgression(sheet, target), selection, rows, events})
 const event = result => ({snapshot: {ability_selection: result.selection}})
+// Pré-requisitos e repetições viram aviso: a escolha é aceita com result.warnings.
+const warned = (result, pattern) => {
+  assert.match(result.warnings.join(' | '), pattern)
+  return result
+}
 
 test('132 IDs e 60 marcos correspondem ao seed SQL; trilhas e elementos são separados', () => {
   assert.equal(rows.length, 132)
@@ -66,32 +71,30 @@ test('132 IDs e 60 marcos correspondem ao seed SQL; trilhas e elementos são sep
 
 test('trilha e poder paranormal exigem seleção válida, pré-requisitos e não se repetem indevidamente', () => {
   const sheet = makeSheet()
-  assert.throws(() => select(sheet, 10, {kind: 'trail', id: 'especialista_trilha_mira_de_elite'}), /Trilha inválida/)
+  warned(select(sheet, 10, {kind: 'trail', id: 'especialista_trilha_mira_de_elite'}), /outra classe/)
   const trail = select(sheet, 10, {kind: 'trail', id: 'combatente_trilha_a_favorita'})
   assert.equal(trail.sheet.identity.path.label, 'Aniquilador')
-  assert.throws(
-    () => select(makeSheet(10), 15, {kind: 'power', id: 'combatente_poder_armamento_pesado'}, [event(trail)]),
+  warned(
+    select(makeSheet(10), 15, {kind: 'power', id: 'combatente_poder_armamento_pesado'}, [event(trail)]),
     /Pré-requisitos/
   )
-  assert.throws(
-    () =>
-      select(
-        makeSheet(10),
-        15,
-        {kind: 'power', id: 'combatente_poder_transcender', paranormal_id: 'paranormal_morte_surto_temporal'},
-        [event(trail)]
-      ),
+  warned(
+    select(
+      makeSheet(10),
+      15,
+      {kind: 'power', id: 'combatente_poder_transcender', paranormal_id: 'paranormal_morte_surto_temporal'},
+      [event(trail)]
+    ),
     /outros 2 poderes/
   )
-  assert.throws(
-    () =>
-      select(
-        makeSheet(10),
-        15,
-        {kind: 'power', id: 'combatente_poder_transcender', paranormal_id: 'paranormal_geral_aprender_ritual'},
-        [event(trail)]
-      ),
-    /catálogo e limite de rituais/
+  warned(
+    select(
+      makeSheet(10),
+      15,
+      {kind: 'power', id: 'combatente_poder_transcender', paranormal_id: 'paranormal_geral_aprender_ritual'},
+      [event(trail)]
+    ),
+    /Aprender Ritual/
   )
   const first = select(
     makeSheet(10),
@@ -100,14 +103,13 @@ test('trilha e poder paranormal exigem seleção válida, pré-requisitos e não
     [event(trail)]
   )
   assert.equal(first.selection.paranormal_element, 'Sangue')
-  assert.throws(
-    () =>
-      select(
-        makeSheet(25),
-        30,
-        {kind: 'power', id: 'combatente_poder_transcender', paranormal_id: 'paranormal_sangue_sangue_ferro'},
-        [event(trail), event(first)]
-      ),
+  warned(
+    select(
+      makeSheet(25),
+      30,
+      {kind: 'power', id: 'combatente_poder_transcender', paranormal_id: 'paranormal_sangue_sangue_ferro'},
+      [event(trail), event(first)]
+    ),
     /já adquirido/
   )
   const second = select(
@@ -148,20 +150,19 @@ test('Transcender retira só o ganho deste avanço de SAN e Afinidade não ativa
   const at50 = select(makeSheet(45), 50, {kind: 'affinity', element: 'Sangue'}, [event(first)])
   assert.equal(at50.sheet.identity.affinity, undefined)
   assert.equal(at50.selection.affinity_developed, undefined)
-  assert.throws(
-    () =>
-      select(
-        makeSheet(55),
-        60,
-        {
-          kind: 'power',
-          id: 'combatente_poder_transcender',
-          paranormal_id: 'paranormal_sangue_sangue_ferro',
-          affinity: true,
-        },
-        [event(first), event(at50)]
-      ),
-    /Afinidade indisponível/
+  warned(
+    select(
+      makeSheet(55),
+      60,
+      {
+        kind: 'power',
+        id: 'combatente_poder_transcender',
+        paranormal_id: 'paranormal_sangue_sangue_ferro',
+        affinity: true,
+      },
+      [event(first), event(at50)]
+    ),
+    /Afinidade fora da regra/
   )
   const developed = select(
     makeSheet(55),
@@ -187,19 +188,18 @@ test('Transcender retira só o ganho deste avanço de SAN e Afinidade não ativa
   const onlySame = {
     snapshot: {ability_selection: {paranormal_id: 'paranormal_sangue_sangue_vivo', paranormal_element: 'Sangue'}},
   }
-  assert.throws(
-    () =>
-      select(
-        makeSheet(70),
-        75,
-        {
-          kind: 'power',
-          id: 'combatente_poder_transcender',
-          paranormal_id: 'paranormal_sangue_sangue_vivo',
-          affinity: true,
-        },
-        [onlySame, event(at50), event(developed)]
-      ),
+  warned(
+    select(
+      makeSheet(70),
+      75,
+      {
+        kind: 'power',
+        id: 'combatente_poder_transcender',
+        paranormal_id: 'paranormal_sangue_sangue_vivo',
+        affinity: true,
+      },
+      [onlySame, event(at50), event(developed)]
+    ),
     /outros 1 poderes/
   )
 })

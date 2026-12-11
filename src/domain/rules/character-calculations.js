@@ -5,6 +5,7 @@ import {collectEffectSources, effectContext} from '../effects/sources.js'
 import {resolveEffects} from '../effects/engine.js'
 import {isValidNex, getNexIndex} from './progression.js'
 import {survivorSpecializationBonus} from './survivor-specialization.js'
+import {sheetOverride} from './sheet-overrides.js'
 export const LIMIT = 1000000000
 export function finite(value) {
   return typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= LIMIT
@@ -256,5 +257,7 @@ export function paranormalDifficulty(sheet, instances = [], attribute = 'presenc
     sheet.identity?.class?.id === 'sobrevivente' || !['nex', undefined].includes(editorOptions(sheet).progression_mode)
       ? null
       : progressionSteps(sheet)
-  return {adjustment, total: steps !== null && value !== null ? 10 + steps + value + adjustment : null}
+  const automatic = steps !== null && value !== null ? 10 + steps + value + adjustment : null
+  const manual = attribute === 'presence' ? sheetOverride(sheet, 'ritual_dc') : null
+  return {adjustment, total: manual ?? automatic, automatic, overridden: manual !== null}
 }

@@ -154,8 +154,8 @@ test('instância equipa, desequipa e conserva estado após serialização', () =
   const s = sheet(),
     model = {
       schema_version: 1,
-      name: 'Arma',
-      type: 'weapon',
+      name: 'Amuleto',
+      type: 'equipment',
       description: '',
       secondary_elements: [],
       rules,
@@ -175,6 +175,9 @@ test('instância equipa, desequipa e conserva estado após serialização', () =
   assert.equal(value(), 2)
   const loaded = JSON.parse(JSON.stringify(row))
   assert.equal(skillTotal(s, s.skills[0], [], [loaded]).total, 2)
+  // Armas contam sempre como empunhadas.
+  const weapon = {...row, data: {...row.data, equipped: false, snapshot: {...model, type: 'weapon'}}}
+  assert.equal(skillTotal(s, s.skills[0], [], [weapon]).total, 2)
 })
 
 test('poder ativável e passivo, modificação e maldição preservam fonte própria', () => {

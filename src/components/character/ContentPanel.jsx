@@ -1,12 +1,18 @@
 import useSessionSheetWriter from './useSessionSheetWriter.js'
 import {useCallback, useEffect, useId, useMemo, useRef, useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
-import {ArrowLeft, ChevronDown, Link2, Plus, RotateCcw, Settings2, Trash2, X} from 'lucide-react'
+import {ChevronDown, Link2, PenLine, Plus, RotateCcw, Settings2, Trash2, X} from 'lucide-react'
+import WalletCounter from './WalletCounter.jsx'
 import {validateDocument} from '../../domain/contracts'
 import {createCharacterRepository} from '../../lib/character-repository'
 import {currentQueryIdentity, fetchCached} from '../../lib/query-cache.js'
-import {catalogQuery, contentModelsQuery} from '../../lib/mesa-queries.js'
+import {catalogQuery, homebrewModelsQuery} from '../../lib/mesa-queries.js'
+import {homebrewInstancePlan, SHEET_HOMEBREW_TYPES} from '../../domain/creations.js'
+import HomebrewCatalog from './HomebrewCatalog'
 import {CheckField, NumberField, SelectField, TextField} from './Fields'
+import ContentGlyph from './ContentGlyph.jsx'
+import {ArchiveSearch, ArchiveSources, ArchiveToast, KitDialog} from './ContentArchive.jsx'
+import './content-panel.css'
 import {ElementTag} from '../UI'
 import ContentImage from './ContentImage'
 import {collectEffectSources} from '../../domain/effects/sources.js'
@@ -19,10 +25,12 @@ import {INVENTORY_CATEGORIES, inventoryItemSummary, inventoryOverview} from '../
 import {manualCatalogInstance} from '../../domain/rules/manual-catalog-content.js'
 import OfficialItemCatalog from './OfficialItemCatalog'
 import OfficialAbilityCatalog from './OfficialAbilityCatalog'
-import OfficialRitualCatalog from './OfficialRitualCatalog'
-import RitualCard, {RitualFilters} from './RitualCard.jsx'
+import OfficialRitualCatalog, {RitualArchiveFilters} from './OfficialRitualCatalog'
+import RitualCard from './RitualCard.jsx'
 import {ritualCardData, ritualCatalogData, ritualSearchKey} from './ritual-card-data.js'
 import {paranormalDifficulty} from '../../domain/rules/character-calculations.js'
+import {SHEET_OVERRIDE_MODULE} from '../../domain/rules/sheet-overrides.js'
+import OverrideField, {writeOverride} from './OverrideField.jsx'
 import {ownedAbilityIds} from '../../domain/rules/official-ability-effects.js'
 const TYPES = {inventory: ['weapon', 'equipment', 'item'], abilities: ['ability', 'power'], rituals: ['ritual']}
 const LABELS = {
@@ -139,6 +147,7 @@ function InstanceEditor({
   attack,
   onEquipment,
   ritualRoll,
+  fresh,
 }) {
   const [writer, view] = useSessionSheetWriter(['content_instances', row.id], {
     row,
@@ -189,7 +198,10 @@ function InstanceEditor({
   const effects = collectEffectSources(
     {rules: content.rules, identity: {}, attributes: {}, skills: [], effects: [], modules: {}},
     [{...row, data}]
-  ).filter(source => source.type !== 'adjustment' || source.effect)
+  ).filter(
+    // Rolagens de ritual do Homebrew aparecem como botões de dado, não como efeito ligável.
+    source => (source.type !== 'adjustment' || source.effect) && source.effect?.trigger !== 'ritual_roll'
+  )
   const control = (source, kind) => {
     const type = kind === 'remaining' ? 'advance' : kind === 'ended' ? 'end' : source.active ? 'deactivate' : 'activate'
     update({
@@ -200,52 +212,63 @@ function InstanceEditor({
       ),
     })
   }
+  const slots = item && Number.isFinite(item.slots) ? `${item.slots}${item.assumedSlots ? '*' : ''}` : null
   const summary = (
-    <summary className="content-summary">
-      <strong title={content.name}>{content.name}</strong>
-      {item ? (
-        <span className="content-summary-meta">
-          {item.weapon && item.damage && <span>{item.damage}</span>}
-          {item.weapon && item.critical && <span>Crít. {item.critical}</span>}
-          {item.weapon && item.range && <span>{item.range}</span>}
-          {item.category && <span>Cat. {item.category}</span>}
-          {kind === 'inventory' && equipmentConfiguration({...row, data}).upgrades.length > 0 && (
-            <span>Personalizado</span>
-          )}
-          {Number.isFinite(item.slots) && (
-            <span>
-              Espaço {item.slots}
-              {item.assumedSlots ? '*' : ''}
-            </span>
-          )}
-        </span>
-      ) : (
-        <span className="content-summary-meta">
-          {content.element && <ElementTag element={content.element} />}
-          <span>{LABELS[content.type] ?? content.type}</span>
-        </span>
-      )}
-      <ChevronDown size={14} aria-hidden="true" />
+    <summary className="kit-row">
+      <span className="kit-row-glyph">
+        <ContentGlyph snapshot={content} attack={attack} size={22} />
+      </span>
+      <span className="kit-row-main">
+        <strong title={content.name}>{content.name}</strong>
+        {item ? (
+          <span className="kit-row-meta">
+            {item.weapon && item.damage && <span>{item.damage}</span>}
+            {item.weapon && item.critical && <span>Crít. {item.critical}</span>}
+            {item.weapon && item.range && <span>{item.range}</span>}
+            {item.category && <span>Cat. {item.category}</span>}
+            {kind === 'inventory' && equipmentConfiguration({...row, data}).upgrades.length > 0 && (
+              <span className="kit-row-flag">Personalizado</span>
+            )}
+          </span>
+        ) : (
+          <span className="kit-row-meta">
+            <span>{LABELS[content.type] ?? content.type}</span>
+            {content.mechanics?.costs?.pe != null && <span>{content.mechanics.costs.pe} PE</span>}
+            {content.element && <ElementTag element={content.element} />}
+          </span>
+        )}
+      </span>
+      <span className="kit-row-side">
+        {data.quantity > 1 && <span className="kit-row-qty">×{data.quantity}</span>}
+        {data.equipped && (
+          <span className="kit-row-equipped" title="Equipado">
+            <span className="visually-hidden">Equipado</span>
+          </span>
+        )}
+        {slots != null && (
+          <span className="kit-row-slots" title={`Ocupa ${slots} espaço(s)`}>
+            {slots}
+            <small>esp</small>
+          </span>
+        )}
+      </span>
+      <ChevronDown className="kit-row-chevron" size={16} aria-hidden="true" />
     </summary>
   )
   const detail = (
-    <div className="content-detail">
-      {!ritual && (
+    <div className="kit-detail">
+      {!ritual && editable && configurable && (
         <div className="content-detail-heading">
-          <h3>{content.name}</h3>
-          {content.element && <ElementTag element={content.element} />}{' '}
-          {editable && configurable && (
-            <button
-              type="button"
-              className="icon-action"
-              disabled={busy || dirty}
-              title="Personalizar equipamento"
-              aria-label={`Personalizar ${content.name}`}
-              onClick={() => onEquipment?.(row.id)}
-            >
-              <Settings2 size={17} />
-            </button>
-          )}
+          <button
+            type="button"
+            className="kit-btn"
+            disabled={busy || dirty}
+            title="Personalizar equipamento"
+            aria-label={`Personalizar ${content.name}`}
+            onClick={() => onEquipment?.(row.id)}
+          >
+            <Settings2 size={15} aria-hidden="true" /> Personalizar
+          </button>
         </div>
       )}
       <ContentImage client={client} creationId={row.source_creation_id} type={content.type} />
@@ -283,7 +306,7 @@ function InstanceEditor({
           <div>
             <dt>Tipo</dt>
             <dd>
-              {item.type}
+              {LABELS[item.type] ?? item.type}
               {item.damageType ? ` · ${item.damageType}` : ''}
             </dd>
           </div>
@@ -541,7 +564,11 @@ function InstanceEditor({
           {detail}
         </RitualCard>
       ) : (
-        <details className="sheet-entry content-entry" data-unsaved-content={dirty ? 'true' : undefined}>
+        <details
+          className={`kit-entry${fresh ? ' is-fresh' : ''}`}
+          data-tint={content.element || undefined}
+          data-unsaved-content={dirty ? 'true' : undefined}
+        >
           {summary}
           {detail}
         </details>
@@ -552,6 +579,167 @@ function InstanceEditor({
     </>
   )
 }
+const KIND_COPY = {
+  inventory: {
+    title: 'Inventário',
+    add: 'Adicionar ao inventário',
+    addHint: 'Escolha do catálogo oficial ou das suas criações. Toque em um cartão para ver os detalhes.',
+    create: 'Criar item',
+    empty: 'Mochila vazia. Adicione equipamentos do catálogo ou crie um item seu.',
+    catalog: 'Catálogo oficial',
+  },
+  abilities: {
+    title: 'Habilidades e poderes',
+    add: 'Adicionar habilidade',
+    addHint: 'Habilidades de classe, poderes, trilhas, origens e poderes paranormais.',
+    create: 'Criar habilidade',
+    empty: 'Nenhuma habilidade ainda. Adicione do catálogo ou crie uma sua.',
+    catalog: 'Catálogo oficial',
+  },
+  rituals: {
+    title: 'Rituais',
+    add: 'Aprender ritual',
+    addHint: 'Rituais do livro e os que você criou no Homebrew. Os dados já rolam daqui.',
+    create: 'Criar ritual',
+    empty: 'Nenhum ritual conhecido. Aprenda um do catálogo ou crie o seu.',
+    catalog: 'Catálogo oficial',
+  },
+}
+const ELEMENT_OPTIONS = [
+  ['', 'Nenhum'],
+  ['sangue', 'Sangue'],
+  ['morte', 'Morte'],
+  ['conhecimento', 'Conhecimento'],
+  ['energia', 'Energia'],
+  ['medo', 'Medo'],
+]
+const searchKey = value =>
+  String(value ?? '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLocaleLowerCase('pt-BR')
+
+// Criação rápida: só o essencial. Para algo completo existe o Homebrew.
+function KitCreate({kind, busy, onCreate, onClose}) {
+  const [draft, setDraft] = useState({
+    name: '',
+    description: '',
+    type: TYPES[kind][kind === 'inventory' ? 2 : 0],
+    element: '',
+    cost: null,
+  })
+  const nameId = useId()
+  const set = patch => setDraft(current => ({...current, ...patch}))
+  const ready = draft.name.trim().length > 0
+  // A ficha inteira já é um <form>: aqui não pode haver outro, então o envio é manual.
+  async function submit() {
+    if (!ready || busy) return
+    if (await onCreate(draft)) onClose()
+  }
+  return (
+    <KitDialog
+      className="kit-create"
+      title={KIND_COPY[kind].create}
+      subtitle={
+        kind === 'inventory'
+          ? 'Nome e descrição bastam. Dá para editar depois na própria lista.'
+          : 'O básico para usar na mesa. Efeitos e rolagens se cria no Homebrew.'
+      }
+      onClose={onClose}
+    >
+      <div className="kit-create-form">
+        <label htmlFor={nameId}>Nome</label>
+        <input
+          id={nameId}
+          autoFocus
+          maxLength={120}
+          value={draft.name}
+          placeholder={
+            kind === 'inventory' ? 'Ex.: Lanterna tática' : kind === 'rituals' ? 'Ex.: Selo de Proteção' : 'Ex.: Faro'
+          }
+          onChange={event => set({name: event.target.value})}
+          onKeyDown={event => {
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              void submit()
+            }
+          }}
+        />
+        {kind === 'abilities' && (
+          <div className="kit-create-pair">
+            <label>
+              Tipo
+              <select value={draft.type} onChange={event => set({type: event.target.value})}>
+                {TYPES.abilities.map(type => (
+                  <option key={type} value={type}>
+                    {LABELS[type]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Custo em PE
+              <input
+                type="number"
+                min={0}
+                max={99}
+                inputMode="numeric"
+                placeholder="—"
+                value={draft.cost ?? ''}
+                onChange={event => set({cost: event.target.value === '' ? null : Number(event.target.value)})}
+              />
+            </label>
+          </div>
+        )}
+        {kind === 'rituals' && (
+          <div className="kit-create-pair">
+            <label>
+              Elemento
+              <select value={draft.element} onChange={event => set({element: event.target.value})}>
+                {ELEMENT_OPTIONS.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Custo em PE
+              <input
+                type="number"
+                min={0}
+                max={99}
+                inputMode="numeric"
+                placeholder="—"
+                value={draft.cost ?? ''}
+                onChange={event => set({cost: event.target.value === '' ? null : Number(event.target.value)})}
+              />
+            </label>
+          </div>
+        )}
+        <label>
+          Descrição
+          <textarea
+            rows={5}
+            maxLength={10000}
+            value={draft.description}
+            placeholder="O que é, como funciona, de onde veio…"
+            onChange={event => set({description: event.target.value})}
+          />
+        </label>
+        <div className="kit-create-actions">
+          <button type="button" className="kit-btn" onClick={onClose}>
+            Cancelar
+          </button>
+          <button type="button" className="kit-btn kit-btn-primary" disabled={!ready || busy} onClick={submit}>
+            <Plus size={15} aria-hidden="true" /> {KIND_COPY[kind].create}
+          </button>
+        </div>
+      </div>
+    </KitDialog>
+  )
+}
+
 export default function ContentPanel({
   client,
   target,
@@ -579,27 +767,24 @@ export default function ContentPanel({
     [origins, setOrigins] = useState([]),
     [rituals, setRituals] = useState([]),
     [catalogError, setCatalogError] = useState(''),
-    [view, setView] = useState('mine'),
+    [archive, setArchive] = useState(null),
+    [creating, setCreating] = useState(false),
+    [toast, setToast] = useState(null),
+    [fresh, setFresh] = useState(() => new Set()),
+    [listSearch, setListSearch] = useState(''),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
-    [modelId, setModelId] = useState(''),
+    [modelsLoading, setModelsLoading] = useState(false),
     [uncertain, setUncertain] = useState(false),
     [loading, setLoading] = useState(true)
+  const copy = KIND_COPY[kind]
   const itemCatalog = useQuery({
     ...catalogQuery(client, currentQueryIdentity(), 'official_items'),
-    enabled: active && kind === 'inventory' && view === 'catalog',
+    enabled: active && kind === 'inventory' && archive === 'catalog',
     refetchOnReconnect: false,
   })
   const ritualRoll = onRitualRoll ? {start: onRitualRoll, busy: ritualRolling, visibility: ritualVisibility} : null
   const [ritualFilters, setRitualFilters] = useState({element: 'Todos', circle: 0, search: ''})
-  const [draft, setDraft] = useState({
-    name: '',
-    type: TYPES[kind][0],
-    description: '',
-    element: '',
-    cost: null,
-    prerequisites: '',
-  })
   const lock = useRef(false),
     [column, id] = Object.entries(target)[0]
   const load = useCallback(
@@ -608,7 +793,7 @@ export default function ContentPanel({
         scope = currentQueryIdentity()
       const [items, models] = await Promise.all([
         repo.list('content_instances', column, id, {fresh}),
-        fetchCached(contentModelsQuery(client, scope, campaignId), {fresh}),
+        fetchCached(homebrewModelsQuery(client, scope), {fresh}),
       ])
       setRows(items)
       setModels(models ?? [])
@@ -640,7 +825,7 @@ export default function ContentPanel({
         }
       }
     },
-    [client, column, id, campaignId, kind]
+    [client, column, id, kind]
   )
   useEffect(() => {
     if (kind !== 'inventory' || !sharedInstances?.length) return
@@ -658,6 +843,21 @@ export default function ContentPanel({
       .catch(e => setError(e.message))
       .finally(() => setLoading(false))
   }, [load])
+  useEffect(() => {
+    if (!toast) return
+    const timer = setTimeout(() => setToast(null), 2600)
+    return () => clearTimeout(timer)
+  }, [toast])
+  useEffect(() => {
+    if (!fresh.size) return
+    const timer = setTimeout(() => setFresh(new Set()), 2400)
+    return () => clearTimeout(timer)
+  }, [fresh])
+  // Avisa o que entrou na ficha sem fechar a janela: dá para adicionar vários seguidos.
+  function announce(name, added) {
+    setToast({text: `${name} entrou na ficha`, at: Date.now()})
+    if (added?.id) setFresh(current => new Set(current).add(added.id))
+  }
   async function run(action, {insert = false, reload = false} = {}) {
     if (lock.current) return false
     lock.current = true
@@ -680,38 +880,59 @@ export default function ContentPanel({
       lock.current = false
     }
   }
-  async function add(model) {
-    let snapshot = model?.document
+  async function insertInstance(payload, name) {
+    let added = null
+    const ok = await run(
+      async () => {
+        added = await createCharacterRepository(client).insert('content_instances', payload)
+        setRows(r => [...r, added])
+      },
+      {insert: true}
+    )
+    if (ok) announce(name, added)
+    return ok
+  }
+  async function add(model, manual) {
+    const plan = model ? homebrewInstancePlan(model, target, campaignId) : null
+    let snapshot = plan?.snapshot
     if (!snapshot) {
       snapshot = {
         schema_version: 1,
-        name: draft.name.trim(),
-        type: draft.type,
-        description: draft.description,
+        name: manual.name.trim(),
+        type: manual.type,
+        description: manual.description,
         secondary_elements: [],
         rules,
         mechanics: {},
         effects: [],
       }
-      if (draft.element) snapshot.element = draft.element
-      if (['power', 'ability', 'ritual'].includes(draft.type)) {
-        snapshot.mechanics.costs = draft.cost === null ? {} : {pe: draft.cost}
-        snapshot.mechanics.properties = {prerequisites_text: draft.prerequisites}
+      if (manual.element) snapshot.element = manual.element
+      if (['power', 'ability', 'ritual'].includes(manual.type)) {
+        snapshot.mechanics.costs = manual.cost === null || !Number.isFinite(manual.cost) ? {} : {pe: manual.cost}
+        snapshot.mechanics.properties = {prerequisites_text: ''}
       }
     }
     const data = newInstance(snapshot)
-    if (!validateDocument('instance', data)) return setError('Revise nome, descrição, custo e campos do conteúdo.')
-    await run(
-      async () => {
-        const added = await createCharacterRepository(client).insert('content_instances', {
-          ...target,
-          source_creation_id: model?.id ?? null,
-          data,
-        })
-        setRows(r => [...r, added])
-      },
-      {insert: true}
-    )
+    if (model) data.state = {homebrew_id: model.id}
+    if (!validateDocument('instance', data)) {
+      setError(
+        model
+          ? 'Esta criação tem campos fora do formato da ficha. Abra-a no Homebrew, salve de novo e tente outra vez.'
+          : 'Revise o nome e a descrição do conteúdo.'
+      )
+      return false
+    }
+    return insertInstance({...target, source_creation_id: plan?.sourceCreationId ?? null, data}, snapshot.name)
+  }
+  async function refreshHomebrew() {
+    setModelsLoading(true)
+    try {
+      setModels((await fetchCached(homebrewModelsQuery(client, currentQueryIdentity()), {fresh: true})) ?? [])
+    } catch (cause) {
+      setError(cause.message)
+    } finally {
+      setModelsLoading(false)
+    }
   }
   async function addOfficial(row, choices) {
     try {
@@ -729,14 +950,7 @@ export default function ContentPanel({
       const data = newInstance(officialItemSnapshot(row, rules))
       data.state = Object.fromEntries(Object.entries(choices).map(([key, value]) => [`choice_${key}`, value.trim()]))
       if (!validateDocument('instance', data)) throw new Error('Item oficial inválido para o inventário.')
-      await run(
-        async () => {
-          const added = await createCharacterRepository(client).insert('content_instances', {...target, data})
-          setRows(current => [...current, added])
-          setView('mine')
-        },
-        {insert: true}
-      )
+      await insertInstance({...target, data}, row.name)
     } catch (cause) {
       setError(cause.message)
     }
@@ -755,7 +969,7 @@ export default function ContentPanel({
       },
       {insert: true, reload: true}
     )
-    if (ok) setView('mine')
+    if (ok) announce(row.name)
   }
   async function addManualCatalog(row, family, element) {
     let data
@@ -765,14 +979,7 @@ export default function ContentPanel({
       setError(cause.message)
       return
     }
-    await run(
-      async () => {
-        const added = await createCharacterRepository(client).insert('content_instances', {...target, data})
-        setRows(current => [...current, added])
-        setView('mine')
-      },
-      {insert: true}
-    )
+    await insertInstance({...target, data}, data.snapshot.name)
   }
   const visible = useMemo(
     () =>
@@ -783,6 +990,16 @@ export default function ContentPanel({
       ),
     [rows, kind]
   )
+  // Quantas vezes cada entrada do catálogo ou do Homebrew já está na ficha (selo no cartão).
+  const owned = useMemo(() => {
+    const counts = new Map()
+    const bump = key => key && counts.set(key, (counts.get(key) ?? 0) + 1)
+    for (const row of visible) {
+      bump(row.data.snapshot.mechanics?.properties?.catalog_id)
+      bump(row.data.state?.homebrew_id)
+    }
+    return counts
+  }, [visible])
   const ritualCards = useMemo(() => {
     if (kind !== 'rituals') return null
     const catalogById = new Map(rituals.map(entry => [entry.id, entry.data]))
@@ -808,8 +1025,14 @@ export default function ContentPanel({
       ),
     [ritualCards, ritualFilters]
   )
-  const ritualDT = useMemo(
-    () => (kind === 'rituals' ? paranormalDifficulty(sheet, sharedInstances ?? rows).total : null),
+  const matchedRows = useMemo(() => {
+    if (ritualCards) return matchedRituals
+    const needle = searchKey(listSearch.trim())
+    if (!needle) return null
+    return new Set(visible.filter(row => searchKey(row.data.snapshot.name).includes(needle)).map(row => row.id))
+  }, [ritualCards, matchedRituals, listSearch, visible])
+  const ritualDifficulty = useMemo(
+    () => (kind === 'rituals' ? paranormalDifficulty(sheet, sharedInstances ?? rows) : null),
     [kind, calculationKey, rows, sharedInstances]
   )
   const attacks = useMemo(
@@ -822,43 +1045,82 @@ export default function ContentPanel({
     [kind, calculationKey, visible]
   )
   const selectedOfficial = ownedAbilityIds(sheet, rows)
+  // As que entraram à mão pelo catálogo aparecem em "Adicionadas", onde dá para editar e remover.
   const ownedOfficial =
     kind === 'abilities'
       ? abilities.filter(
           row =>
-            selectedOfficial.has(row.id) ||
+            (selectedOfficial.has(row.id) && !owned.has(row.id)) ||
             (row.family === sheet?.identity.class?.id &&
               row.nex <= (sheet?.identity.nex ?? 0) &&
               (row.group_name === 'classe' ||
                 (row.group_name === 'trilha' && row.track === sheet?.identity.path?.label)))
         )
       : []
+  const disabled = busy || loading || uncertain
+  const sources = [
+    ['catalog', copy.catalog],
+    ['homebrew', 'Homebrew', models.filter(model => SHEET_HOMEBREW_TYPES[kind]?.includes(model.document?.type)).length],
+  ]
+  const loadPercent = inventory?.maximum > 0 ? Math.min(100, Math.round((inventory.used / inventory.maximum) * 100)) : 0
+  const empty = !loading && !visible.length && !ownedOfficial.length
   return (
-    <section className={`sheet-section content-panel ${kind}-panel`}>
-      <div className="section-heading-inline">
-        <h2>{kind === 'inventory' ? 'Inventário' : kind === 'rituals' ? 'Rituais' : 'Habilidades e poderes'}</h2>
-        <div className="content-heading-actions">
+    <section className={`sheet-section content-panel kit-panel ${kind}-panel`}>
+      <div className="section-heading-inline kit-heading">
+        <h2>{copy.title}</h2>
+        <div className="kit-actions">
           {kind === 'rituals' && (
-            <span className="ritual-dt">
-              DT de ritual <strong>{ritualDT ?? '—'}</strong>
-            </span>
-          )}
-          {editable && kind !== 'inventory' && (
-            <button
-              type="button"
-              className="btn btn-outline sheet-add-to-catalog"
-              onClick={() => setView(view === 'catalog' ? 'mine' : 'catalog')}
-            >
-              {view === 'catalog' ? (
-                <>
-                  <ArrowLeft size={14} /> Voltar
-                </>
-              ) : (
-                <>
-                  <Plus size={14} /> Adicionar
-                </>
+            <details className="ritual-dt">
+              <summary title={editable ? 'Editar DT de ritual' : undefined}>
+                DT de ritual{' '}
+                <strong
+                  className={ritualDifficulty?.overridden ? 'is-overridden' : undefined}
+                  title={
+                    ritualDifficulty?.overridden
+                      ? `Editada à mão. Original: ${ritualDifficulty.automatic ?? '—'}`
+                      : undefined
+                  }
+                >
+                  {ritualDifficulty?.total ?? '—'}
+                </strong>
+              </summary>
+              {editable && (
+                <OverrideField
+                  label="DT de rituais"
+                  numeric
+                  value={sheet.modules?.[SHEET_OVERRIDE_MODULE]?.ritual_dc}
+                  automatic={ritualDifficulty?.automatic}
+                  invalid={
+                    ritualDifficulty?.overridden === false && Boolean(sheet.modules?.[SHEET_OVERRIDE_MODULE]?.ritual_dc)
+                  }
+                  onChange={value =>
+                    change(d => writeOverride(d.sheet_data, SHEET_OVERRIDE_MODULE, 'ritual_dc', value, true))
+                  }
+                />
               )}
-            </button>
+            </details>
+          )}
+          {editable && (
+            <>
+              <button
+                type="button"
+                className="kit-btn kit-btn-primary"
+                aria-haspopup="dialog"
+                onClick={() => setArchive('catalog')}
+              >
+                <Plus size={15} aria-hidden="true" />
+                <span>Adicionar</span>
+              </button>
+              <button
+                type="button"
+                className="kit-btn kit-create-trigger"
+                aria-haspopup="dialog"
+                onClick={() => setCreating(true)}
+              >
+                <PenLine size={14} aria-hidden="true" />
+                <span>{copy.create}</span>
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -867,333 +1129,365 @@ export default function ContentPanel({
           {error}
         </div>
       )}
-      {['inventory', 'abilities', 'rituals'].includes(kind) && (
-        <div
-          className="item-catalog-tabs"
-          role="group"
-          aria-label={
-            kind === 'inventory'
-              ? 'Itens do inventário'
-              : kind === 'rituals'
-                ? 'Rituais da ficha'
-                : 'Habilidades da ficha'
-          }
-        >
-          <button type="button" aria-pressed={view === 'catalog'} onClick={() => setView('catalog')}>
-            {kind === 'inventory' ? 'Itens' : 'Catálogo'}
-          </button>
-          <button type="button" aria-pressed={view === 'mine'} onClick={() => setView('mine')}>
-            {kind === 'inventory' ? 'Meus Itens' : kind === 'rituals' ? 'Meus Rituais' : 'Minhas Habilidades'}
+      {uncertain && (
+        <p className="notice">
+          Resultado da inclusão não confirmado.{' '}
+          <button
+            type="button"
+            className="kit-link"
+            disabled={busy}
+            onClick={() => run(async () => {}, {reload: true})}
+          >
+            Recarregar a lista
+          </button>{' '}
+          e conferir antes de repetir.
+        </p>
+      )}
+      {inventory && !loading && (
+        <div className={`kit-load${inventory.overloaded ? ' is-overloaded' : ''}`}>
+          <div className="kit-load-head">
+            <span className="kit-load-label">Carga</span>
+            <strong className="kit-load-value">
+              {inventory.used}
+              <small>/ {inventory.maximum ?? '—'}</small>
+            </strong>
+            {inventory.overloaded && <strong className="inventory-overload-label">Sobrecarregado</strong>}
+          </div>
+          {inventory.maximum !== null && (
+            <div
+              className="kit-load-track"
+              role="progressbar"
+              aria-label="Carga do personagem"
+              aria-valuenow={Math.min(inventory.used, inventory.maximum)}
+              aria-valuemin={0}
+              aria-valuemax={inventory.maximum}
+            >
+              <span style={{'--fill': `${loadPercent}%`}} />
+            </div>
+          )}
+          <ul className="kit-load-cats" aria-label="Itens por categoria">
+            {INVENTORY_CATEGORIES.map((category, index) => {
+              const extended = inventory.extended.includes(category)
+              return (
+                <li
+                  className={
+                    `${extended ? 'is-extended' : ''}${inventory.counts[category] ? '' : ' is-zero'}`.trim() ||
+                    undefined
+                  }
+                  key={category}
+                  title={
+                    extended
+                      ? `Categoria estendida: a patente permite ${inventory.limits[index - 1]}. Não bloqueia nada.`
+                      : undefined
+                  }
+                >
+                  <span>Cat. {category}</span>
+                  <strong>{inventory.counts[category]}</strong>
+                  {extended && <small className="inventory-extended">estendida</small>}
+                </li>
+              )
+            })}
+            {inventory.outsideRank > 0 && (
+              <li
+                className={inventory.outsideExtended ? 'is-extended' : undefined}
+                title={inventory.outsideExtended ? 'Categoria estendida: acima do que a patente permite.' : undefined}
+              >
+                <span>Acima de IV</span>
+                <strong>{inventory.outsideRank}</strong>
+              </li>
+            )}
+            {inventory.uncategorized > 0 && (
+              <li>
+                <span>Sem cat.</span>
+                <strong>{inventory.uncategorized}</strong>
+              </li>
+            )}
+          </ul>
+          {inventory.assumed > 0 && (
+            <small className="kit-load-note">
+              * {inventory.assumed} item(ns) sem espaço registrado usam 1 espaço padrão.
+            </small>
+          )}
+          <WalletCounter
+            value={sheet.modules?.wallet_v1?.money}
+            editable={editable}
+            onChange={money =>
+              change(d => {
+                d.sheet_data.modules.wallet_v1 = {...d.sheet_data.modules.wallet_v1, money}
+              })
+            }
+          />
+        </div>
+      )}
+      {kind === 'abilities' && selectedOfficial.has('combatente_trilha_a_favorita') && (
+        <label className="kit-inline-field">
+          <span>Arma favorita</span>
+          <select
+            disabled={!editable}
+            value={sheet.modules?.ability_settings_v1?.favorite_weapon ?? ''}
+            onChange={event =>
+              change(d => {
+                d.sheet_data.modules.ability_settings_v1 = {
+                  ...d.sheet_data.modules.ability_settings_v1,
+                  favorite_weapon: event.target.value,
+                }
+              })
+            }
+          >
+            <option value="">Escolher arma</option>
+            {rows
+              .filter(row => row.data?.snapshot?.type === 'weapon' && row.data.quantity > 0)
+              .map(row => (
+                <option value={row.id} key={row.id}>
+                  {row.data.snapshot.name}
+                </option>
+              ))}
+          </select>
+        </label>
+      )}
+      {ritualCards && !loading && visible.length > 3 && (
+        <RitualArchiveFilters
+          filters={ritualFilters}
+          onChange={(key, value) => setRitualFilters(current => ({...current, [key]: value}))}
+          label="Buscar nos meus rituais"
+          includeReality
+        />
+      )}
+      {!ritualCards && !loading && visible.length > 6 && (
+        <div className="kit-filter">
+          <ArchiveSearch
+            label={kind === 'inventory' ? 'Filtrar inventário' : 'Filtrar habilidades'}
+            placeholder={kind === 'inventory' ? 'Filtrar inventário' : 'Filtrar habilidades'}
+            value={listSearch}
+            onChange={setListSearch}
+          />
+        </div>
+      )}
+      {loading && (
+        <div className="kit-skeleton" role="status" aria-label="Carregando conteúdos">
+          <span />
+          <span />
+          <span />
+        </div>
+      )}
+      {kind === 'abilities' && ownedOfficial.length > 0 && (
+        <div className="kit-group">
+          <h3 className="kit-group-title">Da classe e da evolução</h3>
+          <div className="kit-list">
+            {ownedOfficial.map(row => (
+              <details className="kit-entry" key={row.id}>
+                <summary className="kit-row">
+                  <span className="kit-row-glyph">
+                    <ContentGlyph family={row.family} element={row.element} snapshot={{type: 'ability'}} size={22} />
+                  </span>
+                  <span className="kit-row-main">
+                    <strong>{row.name}</strong>
+                    <span className="kit-row-meta">
+                      <span>
+                        {row.group_name === 'trilha'
+                          ? (row.track ?? 'Trilha')
+                          : row.group_name === 'poder'
+                            ? 'Poder'
+                            : row.family === 'paranormal'
+                              ? 'Poder paranormal'
+                              : 'Classe'}
+                      </span>
+                      {row.data.custo && row.data.custo !== '—' && <span>{row.data.custo}</span>}
+                    </span>
+                  </span>
+                  <span className="kit-row-side">
+                    <small className="kit-row-tag">
+                      {selectedOfficial.has(row.id) ? 'Escolhido' : `NEX ${row.nex}%`}
+                    </small>
+                  </span>
+                  <ChevronDown className="kit-row-chevron" size={16} aria-hidden="true" />
+                </summary>
+                <div className="kit-detail">
+                  <p className="content-description-full">{row.data.efeito ?? row.data.efeito_resumido}</p>
+                  {row.data.afinidade_efeito && <p className="hint">Afinidade: {row.data.afinidade_efeito}</p>}
+                </div>
+              </details>
+            ))}
+          </div>
+        </div>
+      )}
+      {kind === 'abilities' && ownedOfficial.length > 0 && visible.length > 0 && (
+        <h3 className="kit-group-title">Adicionadas</h3>
+      )}
+      {empty && (
+        <div className="kit-empty">
+          <span className="kit-empty-glyph" aria-hidden="true">
+            <ContentGlyph
+              snapshot={{type: kind === 'rituals' ? 'ritual' : kind === 'abilities' ? 'ability' : 'item'}}
+              size={30}
+            />
+          </span>
+          <p>{copy.empty}</p>
+          {editable && (
+            <div className="kit-empty-actions">
+              <button type="button" className="kit-btn kit-btn-primary" onClick={() => setArchive('catalog')}>
+                <Plus size={15} aria-hidden="true" /> Abrir catálogo
+              </button>
+              <button type="button" className="kit-btn" onClick={() => setCreating(true)}>
+                <PenLine size={14} aria-hidden="true" /> {copy.create}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      {matchedRows?.size === 0 && visible.length > 0 && <p className="kit-no-match">Nada com esse filtro.</p>}
+      <div className={ritualCards ? 'ritual-card-list kit-ritual-list' : 'kit-list'}>
+        {visible.map(row => (
+          <div key={row.id} className="kit-slot" hidden={Boolean(matchedRows && !matchedRows.has(row.id))}>
+            <InstanceEditor
+              row={row}
+              client={client}
+              editable={editable}
+              busy={busy}
+              models={models}
+              kind={kind}
+              onEquipment={onEquipment}
+              attack={attacks?.get(row.id)}
+              sheet={sheet}
+              rows={rows}
+              ritual={ritualCards?.get(row.id)}
+              ritualRoll={ritualRoll}
+              saveInstance={saveInstance}
+              fresh={fresh.has(row.id)}
+              onCommitted={saved => {
+                setRows(entries =>
+                  entries.map(item => (item.id === saved.id && item.revision < saved.revision ? saved : item))
+                )
+                acceptInstance(saved)
+              }}
+              refresh={() => load(true)}
+              onRemove={r => {
+                if (window.confirm('Remover esta instância? O modelo original será preservado.'))
+                  run(async () => {
+                    await createCharacterRepository(client).remove('content_instances', r)
+                    setRows(rows => rows.filter(row => row.id !== r.id))
+                  })
+              }}
+            />
+          </div>
+        ))}
+      </div>
+      {!loading && visible.length > 0 && (
+        <div className="kit-foot">
+          <button
+            type="button"
+            className="kit-link"
+            disabled={busy}
+            onClick={() => {
+              if (window.confirm('Recarregar itens? Alterações locais de itens serão descartadas.'))
+                run(async () => {}, {reload: true})
+            }}
+          >
+            <RotateCcw size={13} aria-hidden="true" /> Recarregar lista
           </button>
         </div>
       )}
-      {kind === 'inventory' && view === 'catalog' && (
-        <>
-          {itemCatalog.isError && (
-            <p role="status" className="notice">
-              Catálogo oficial indisponível. O inventário existente continua acessível.
-            </p>
-          )}
-          {itemCatalog.isPending ? (
-            <p className="hint" role="status">
-              Carregando itens…
-            </p>
-          ) : (
-            <OfficialItemCatalog
-              items={itemCatalog.data ?? []}
-              skills={sheet.skills}
-              editable={editable}
-              busy={busy || loading || uncertain}
-              onAdd={addOfficial}
-            />
-          )}
-        </>
-      )}
-      {kind === 'abilities' && view === 'catalog' && (
-        <>
-          {catalogError && (
-            <p role="status" className="notice">
-              {catalogError}
-            </p>
-          )}
-          <OfficialAbilityCatalog
-            abilities={abilities}
-            origins={origins}
-            sheet={sheet}
-            editable={editable}
-            busy={busy || loading || uncertain}
-            onAdd={addManualCatalog}
-          />
-        </>
-      )}
-      {kind === 'rituals' && view === 'catalog' && (
-        <>
-          {catalogError && (
-            <p role="status" className="notice">
-              {catalogError}
-            </p>
-          )}
-          <OfficialRitualCatalog
-            rows={rituals}
-            sheet={sheet}
-            instances={rows}
-            editable={editable}
-            busy={busy || loading || uncertain}
-            roll={ritualRoll}
-            onClaim={claimRitual}
-            onManual={(row, element) => addManualCatalog(row, 'rituals', element)}
-          />
-        </>
-      )}
-      {(!['inventory', 'abilities', 'rituals'].includes(kind) || view === 'mine') && (
-        <>
-          {kind === 'abilities' && selectedOfficial.has('combatente_trilha_a_favorita') && (
-            <label className="favorite-weapon-choice">
-              Arma favorita{' '}
-              <select
-                disabled={!editable}
-                value={sheet.modules?.ability_settings_v1?.favorite_weapon ?? ''}
-                onChange={event =>
-                  change(d => {
-                    d.sheet_data.modules.ability_settings_v1 = {
-                      ...d.sheet_data.modules.ability_settings_v1,
-                      favorite_weapon: event.target.value,
-                    }
-                  })
-                }
-              >
-                <option value="">Escolher arma</option>
-                {rows
-                  .filter(row => row.data?.snapshot?.type === 'weapon' && row.data.quantity > 0)
-                  .map(row => (
-                    <option value={row.id} key={row.id}>
-                      {row.data.snapshot.name}
-                    </option>
-                  ))}
-              </select>
-            </label>
-          )}
-          {kind === 'abilities' && ownedOfficial.length > 0 && (
-            <div className="official-ability-owned">
-              <h3>Habilidades oficiais da ficha</h3>
-              {ownedOfficial.map(row => (
-                <details className="item-catalog-entry" key={row.id}>
-                  <summary>
-                    <strong>{row.name}</strong>
-                    <small>{selectedOfficial.has(row.id) ? 'Escolhido' : `NEX ${row.nex}%`}</small>
-                  </summary>
-                  <p>{row.data.efeito ?? row.data.efeito_resumido}</p>
-                  {row.data.afinidade_efeito && <p>Afinidade: {row.data.afinidade_efeito}</p>}
-                </details>
-              ))}
+      {archive && editable && (
+        <KitDialog
+          className={`kit-archive kit-archive-${kind}`}
+          title={copy.add}
+          subtitle={copy.addHint}
+          onClose={() => setArchive(null)}
+          footer={<ArchiveToast toast={toast} />}
+        >
+          <ArchiveSources sources={sources} value={archive} onChange={setArchive} />
+          {error && (
+            <div role="alert" className="notice notice-error">
+              {error}
             </div>
           )}
-          {inventory && !loading && (
-            <div className={`inventory-overview${inventory.overloaded ? ' is-overloaded' : ''}`}>
-              <div className="inventory-categories" aria-label="Itens por categoria">
-                <span>Itens por categoria</span>
-                {INVENTORY_CATEGORIES.map(category => (
-                  <span className="inventory-category" key={category}>
-                    Cat. {category} <strong>{inventory.counts[category]}</strong>
-                  </span>
-                ))}
-                {inventory.outsideRank > 0 && (
-                  <span className="inventory-category">
-                    Acima de IV <strong>{inventory.outsideRank}</strong>
-                  </span>
+          <div className="kit-archive-body">
+            {archive === 'homebrew' && SHEET_HOMEBREW_TYPES[kind] && (
+              <HomebrewCatalog
+                models={models}
+                types={SHEET_HOMEBREW_TYPES[kind]}
+                campaignId={campaignId}
+                editable={editable}
+                busy={disabled}
+                loading={loading || modelsLoading}
+                owned={owned}
+                onAdd={model => add(model)}
+                onRefresh={refreshHomebrew}
+              />
+            )}
+            {kind === 'inventory' && archive === 'catalog' && (
+              <>
+                {itemCatalog.isError && (
+                  <p role="status" className="notice">
+                    Catálogo oficial indisponível. O inventário existente continua acessível.
+                  </p>
                 )}
-                {inventory.uncategorized > 0 && (
-                  <span className="inventory-category">
-                    Sem cat. <strong>{inventory.uncategorized}</strong>
-                  </span>
-                )}
-              </div>
-              <div className="inventory-load">
-                <span>
-                  Carga{' '}
-                  <strong>
-                    {inventory.used} / {inventory.maximum ?? '—'}
-                  </strong>
-                </span>
-                {inventory.maximum !== null && (
-                  <div
-                    className="inventory-load-track"
-                    role="progressbar"
-                    aria-label="Carga do personagem"
-                    aria-valuenow={Math.min(inventory.used, inventory.maximum)}
-                    aria-valuemin={0}
-                    aria-valuemax={inventory.maximum}
-                  >
-                    <span style={{width: `${Math.min(100, (inventory.used / inventory.maximum) * 100)}%`}} />
+                {itemCatalog.isPending ? (
+                  <div className="kit-skeleton is-grid" role="status" aria-label="Carregando itens">
+                    <span />
+                    <span />
+                    <span />
+                    <span />
                   </div>
+                ) : (
+                  <OfficialItemCatalog
+                    items={itemCatalog.data ?? []}
+                    skills={sheet.skills}
+                    editable={editable}
+                    busy={disabled}
+                    owned={owned}
+                    onAdd={addOfficial}
+                  />
                 )}
-                {inventory.overloaded && <strong className="inventory-overload-label">Sobrecarregado</strong>}
-              </div>
-              {inventory.assumed > 0 && (
-                <small>* {inventory.assumed} item(ns) sem espaço registrado usam 1 espaço padrão.</small>
-              )}
-            </div>
-          )}
-          {loading ? (
-            <p role="status">Carregando conteúdos…</p>
-          ) : (
-            !visible.length && !ownedOfficial.length && <p className="hint">Nenhum conteúdo associado.</p>
-          )}
-          {uncertain && (
-            <p className="notice">
-              Resultado da inclusão não confirmado. Recarregue e confira a lista antes de repetir.
-            </p>
-          )}
-          <div className="content-actions">
-            <button
-              type="button"
-              className="icon-action"
-              title="Recarregar lista"
-              aria-label="Recarregar lista"
-              disabled={busy}
-              onClick={() => {
-                if (window.confirm('Recarregar itens? Alterações locais de itens serão descartadas.'))
-                  run(async () => {}, {reload: true})
-              }}
-            >
-              <RotateCcw size={16} />
-            </button>
-            {editable && (
-              <details className="content-add">
-                <summary className="content-add-trigger">
-                  <Plus size={16} aria-hidden="true" />
-                  {kind === 'rituals' ? 'Novo ritual' : kind === 'inventory' ? 'Novo item' : 'Nova habilidade'}
-                </summary>
-                <div className="content-add-body">
-                  <fieldset disabled={busy || uncertain || loading}>
-                    <details>
-                      <summary>Associar Criação existente</summary>
-                      <SelectField label="Modelo autorizado" value={modelId} onChange={setModelId}>
-                        <option value="">Selecione</option>
-                        {models
-                          .filter(m => TYPES[kind].includes(m.document.type))
-                          .map(m => (
-                            <option key={m.id} value={m.id}>
-                              {m.document.name}
-                            </option>
-                          ))}
-                      </SelectField>
-                      <button
-                        type="button"
-                        className="btn btn-outline"
-                        disabled={!modelId}
-                        onClick={() => {
-                          const model = models.find(m => m.id === modelId)
-                          if (model) add(model)
-                        }}
-                      >
-                        Associar cópia
-                      </button>
-                    </details>
-                    <details>
-                      <summary>Cadastro manual simples</summary>
-                      <TextField
-                        label="Nome do conteúdo"
-                        maxLength={120}
-                        value={draft.name}
-                        onChange={v => setDraft(d => ({...d, name: v}))}
-                      />
-                      <SelectField label="Tipo" value={draft.type} onChange={v => setDraft(d => ({...d, type: v}))}>
-                        {TYPES[kind].map(t => (
-                          <option key={t} value={t}>
-                            {LABELS[t]}
-                          </option>
-                        ))}
-                      </SelectField>
-                      <TextField
-                        multiline
-                        label="Descrição"
-                        value={draft.description}
-                        onChange={v => setDraft(d => ({...d, description: v}))}
-                      />
-                      <SelectField
-                        label="Elemento"
-                        value={draft.element}
-                        onChange={v => setDraft(d => ({...d, element: v}))}
-                      >
-                        <option value="">Nenhum</option>
-                        {['morte', 'sangue', 'conhecimento', 'energia', 'medo', 'realidade'].map(e => (
-                          <option key={e} value={e}>
-                            {e}
-                          </option>
-                        ))}
-                      </SelectField>
-                      {kind !== 'inventory' && (
-                        <>
-                          <NumberField
-                            label="Custo PE manual"
-                            min={0}
-                            value={draft.cost}
-                            onChange={v => setDraft(d => ({...d, cost: v}))}
-                          />
-                          <TextField
-                            label="Pré-requisitos (anotação)"
-                            maxLength={2000}
-                            value={draft.prerequisites}
-                            onChange={v => setDraft(d => ({...d, prerequisites: v}))}
-                          />
-                        </>
-                      )}
-                      <button type="button" className="btn btn-accent" onClick={() => add()}>
-                        Adicionar à ficha
-                      </button>
-                    </details>
-                  </fieldset>
-                </div>
-              </details>
+              </>
+            )}
+            {kind === 'abilities' && archive === 'catalog' && (
+              <>
+                {catalogError && (
+                  <p role="status" className="notice">
+                    {catalogError}
+                  </p>
+                )}
+                <OfficialAbilityCatalog
+                  abilities={abilities}
+                  origins={origins}
+                  sheet={sheet}
+                  editable={editable}
+                  busy={disabled}
+                  owned={owned}
+                  onAdd={addManualCatalog}
+                />
+              </>
+            )}
+            {kind === 'rituals' && archive === 'catalog' && (
+              <>
+                {catalogError && (
+                  <p role="status" className="notice">
+                    {catalogError}
+                  </p>
+                )}
+                <OfficialRitualCatalog
+                  rows={rituals}
+                  sheet={sheet}
+                  instances={rows}
+                  editable={editable}
+                  busy={disabled}
+                  roll={ritualRoll}
+                  onClaim={claimRitual}
+                  onManual={(row, element) => addManualCatalog(row, 'rituals', element)}
+                />
+              </>
             )}
           </div>
-          {ritualCards && !loading && visible.length > 0 && (
-            <RitualFilters
-              filters={ritualFilters}
-              onChange={(key, value) => setRitualFilters(current => ({...current, [key]: value}))}
-              label="Buscar nos meus rituais"
-              includeReality
-              count={matchedRituals.size}
-            />
-          )}
-          {matchedRituals?.size === 0 && visible.length > 0 && <p className="hint">Nenhum ritual encontrado.</p>}
-          <div className={ritualCards ? 'ritual-card-list' : 'sheet-content-list'}>
-            {visible.map(row => (
-              <div key={row.id} hidden={Boolean(matchedRituals && !matchedRituals.has(row.id))}>
-                <InstanceEditor
-                  row={row}
-                  client={client}
-                  editable={editable}
-                  busy={busy}
-                  models={models}
-                  kind={kind}
-                  onEquipment={onEquipment}
-                  attack={attacks?.get(row.id)}
-                  sheet={sheet}
-                  rows={rows}
-                  ritual={ritualCards?.get(row.id)}
-                  ritualRoll={ritualRoll}
-                  saveInstance={saveInstance}
-                  onCommitted={saved => {
-                    setRows(entries =>
-                      entries.map(item => (item.id === saved.id && item.revision < saved.revision ? saved : item))
-                    )
-                    acceptInstance(saved)
-                  }}
-                  refresh={() => load(true)}
-                  onRemove={r => {
-                    if (window.confirm('Remover esta instância? O modelo original será preservado.'))
-                      run(async () => {
-                        await createCharacterRepository(client).remove('content_instances', r)
-                        setRows(rows => rows.filter(row => row.id !== r.id))
-                      })
-                  }}
-                />
-              </div>
-            ))}
-          </div>
-        </>
+        </KitDialog>
+      )}
+      {creating && editable && (
+        <KitCreate
+          kind={kind}
+          busy={disabled}
+          onCreate={draft => add(null, draft)}
+          onClose={() => setCreating(false)}
+        />
       )}
     </section>
   )

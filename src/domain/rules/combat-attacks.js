@@ -6,9 +6,11 @@ import {
   categoryLabel,
   curseElement,
   equipmentProfile,
+  isEquippedItem,
   normalizeEquipmentName,
 } from './equipment-customization.js'
 import {equipmentActionDefinitions} from './equipment-effects.js'
+import {applyAttackOverrides} from './sheet-overrides.js'
 
 const dicePattern = /^(\d{1,3})d(\d{1,4})([+-]\d+)?$/i
 const DISPARO_IDS = new Set(['arco', 'besta', 'arco_composto', 'balestra'])
@@ -68,11 +70,20 @@ function applyEquipmentToAttack(attack, row, sheet, instances, mode) {
   attack.throwing = Boolean(throwing)
   attack.category = profile.category === null ? attack.category : categoryLabel(profile.category)
   attack.slots = profile.slots
-  attack.modifications = profile.modifications.map(({entry}) => entry.name)
-  attack.curses = profile.curses.map(({entry, application}) => ({
-    name: entry.name,
-    element: curseElement(entry, application),
-  }))
+  attack.modifications = [
+    ...profile.modifications.map(({entry}) => entry.name),
+    ...profile.homebrew.filter(({entry}) => entry.kind === 'modification').map(({entry}) => entry.name),
+  ]
+  attack.curses = [
+    ...profile.curses.map(({entry, application}) => ({
+      name: entry.name,
+      element: curseElement(entry, application),
+    })),
+    ...profile.homebrew
+      .filter(({entry}) => entry.kind === 'curse')
+      .map(({entry}) => ({name: entry.name, element: entry.element ?? null})),
+  ]
+  attack.cursesInactive = !profile.use && attack.curses.length > 0
   attack.actions = equipmentActionDefinitions(profile, sheet, instances)
   const selected = profile.config.ammo
     ? ammunitionChoices(row, sheet, instances).find(ammo => ammo.id === profile.config.ammo)
@@ -85,12 +96,19 @@ function applyEquipmentToAttack(attack, row, sheet, instances, mode) {
   if (attack.damage.length) {
     const [first, ...rest] = attack.damage
     attack.damage = [
-      {...first, count: first.count + diceToAdd, modifier: (first.modifier ?? 0) + total('damage_flat_bonus')},
+      {
+        ...first,
+        count: Math.min(100, Math.max(1, first.count + diceToAdd)),
+        modifier: (first.modifier ?? 0) + total('damage_flat_bonus'),
+      },
       ...rest,
     ]
   }
   attack.extraDamage = [
     ...apply('damage_extra'),
+    // Sanguinária: o 1d6 de sangramento entra no dano do acerto. As rodadas
+    // seguintes do sangramento continuam com o mestre.
+    ...apply('stacking_bleed').map(effect => ({...effect, damageType: effect.damageType ?? 'sangue'})),
     ...(ammo?.effects.filter(effect => effect.type === 'damage_extra') ?? []),
   ].flatMap(effect =>
     diceFrom(effect.value).map(dice => ({
@@ -99,11 +117,15 @@ function applyEquipmentToAttack(attack, row, sheet, instances, mode) {
       critical: effect.multiplyOnCritical === true,
     }))
   )
-  const multiplier = ammo?.effects.find(effect => effect.type === 'critical_multiplier_bonus')?.value ?? 0
+  const multiplier =
+    total('critical_multiplier_bonus') +
+    (ammo?.effects.find(effect => effect.type === 'critical_multiplier_bonus')?.value ?? 0)
+  const damageType = apply('damage_type_set').at(-1)?.value
+  if (damageType) attack.damage_type = damageType
   const width = (21 - attack.critical.threshold) * (apply('critical_threat_width_multiplier')[0]?.value ?? 1)
   attack.critical = {
-    threshold: Math.max(2, 21 - width - total('critical_threat_bonus')),
-    multiplier: attack.critical.multiplier + multiplier,
+    threshold: Math.min(20, Math.max(2, 21 - width - total('critical_threat_bonus'))),
+    multiplier: Math.min(10, Math.max(2, attack.critical.multiplier + multiplier)),
   }
   if (thrown) {
     attack.kind = 'ranged'
@@ -155,7 +177,7 @@ export function combatAttacks(sheet, instances = [], {attackId, mode} = {}) {
       const baseDamage = damage.length ? damage : forms ? [] : fallbackDamage
       const strength = catalog && kind === 'melee' ? attribute('strength') : null
       const owned = ownedAbilityIds(sheet, instances)
-      const ready = row.data.equipped === true
+      const ready = isEquippedItem(row)
       const agility =
         ready && kind === 'ranged' && DISPARO_IDS.has(officialId) && owned.has('combatente_poder_tiro_certeiro')
           ? attribute('agility')
@@ -196,9 +218,9 @@ export function combatAttacks(sheet, instances = [], {attackId, mode} = {}) {
         threshold: Math.max(2, attack.critical.threshold - criticalMarginBonus(sheet, instances, attack)),
       }
       const extra = extraDamageDice(sheet, instances, attack)
-      if (extra)
+      if (extra && attack.damage.length)
         attack.damage = [{...attack.damage[0], count: attack.damage[0].count + extra}, ...attack.damage.slice(1)]
-      return attack
+      return applyAttackOverrides(sheet, attack)
     })
   const nex = sheet?.identity?.nex ?? 0
   const martial = sheet?.progression?.some(event =>
@@ -218,7 +240,7 @@ export function combatAttacks(sheet, instances = [], {attackId, mode} = {}) {
     source: 'unarmed',
   }
   unarmed.critical.threshold = Math.max(2, unarmed.critical.threshold - criticalMarginBonus(sheet, instances, unarmed))
-  return [unarmed, ...weapons]
+  return [applyAttackOverrides(sheet, unarmed), ...weapons]
 }
 
 export function findCombatAttack(sheet, instances, id, mode) {

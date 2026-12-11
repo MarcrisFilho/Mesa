@@ -197,7 +197,7 @@ test('ficha antiga recebe somente pendências reais e correções persistidas de
   assert.equal(passiveCompatibilityIssues(s, [tool, weapon]).length, 0)
 })
 
-test('origem Militar e Tiro Certeiro só alteram dano de arma elegível equipada', () => {
+test('origem Militar e Tiro Certeiro só alteram dano de arma elegível', () => {
   const s = sheet()
   s.identity.origin = {id: 'official_militar', version: 'ordem-origins-v1', label: 'Militar'}
   s.modules.official_ability_choices_v1 = {power: 'combatente_poder_tiro_certeiro'}
@@ -206,9 +206,10 @@ test('origem Militar e Tiro Certeiro só alteram dano de arma elegível equipada
   const attacks = combatAttacks(s, [gun, bow])
   assert.equal(attacks.find(attack => attack.name === 'pistola').damage[0].modifier, 2)
   assert.equal(attacks.find(attack => attack.name === 'arco').damage[0].modifier, 2)
+  // Armas contam sempre como empunhadas, mesmo sem marcar Equipado.
   gun.data.equipped = false
   bow.data.equipped = false
-  assert.equal(combatAttacks(s, [gun, bow]).find(attack => attack.name === 'pistola').damage[0].modifier, 0)
+  assert.equal(combatAttacks(s, [gun, bow]).find(attack => attack.name === 'pistola').damage[0].modifier, 2)
 })
 
 test('mochila só aumenta capacidade quando equipada', () => {

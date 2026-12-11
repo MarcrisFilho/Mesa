@@ -107,3 +107,20 @@ test('item antigo sem espaço explícito usa padrão identificado e não é alte
   assert.equal(result.uncategorized, 2)
   assert.deepEqual(row, before)
 })
+
+test('categoria estendida marca só o que passa do limite da patente, sem bloquear', () => {
+  const rows = [
+    item('Pistola', 'weapon', {id: 'pistola', categoria: 'I', espacos: 1}, 3),
+    item('Fuzil', 'weapon', {id: 'fuzil', categoria: 'II', espacos: 2}, 2),
+  ]
+  const value = sheet(5)
+  assert.deepEqual(inventoryOverview(value, rows).extended, []) // sem patente: nenhum aviso
+  value.identity.rank = 'Operador' // I 3 · II 1
+  const operator = inventoryOverview(value, rows)
+  assert.deepEqual(operator.extended, ['II'])
+  assert.deepEqual(operator.limits, [3, 1, 0, 0])
+  value.identity.rank = 'Agente especial' // I 3 · II 2
+  assert.deepEqual(inventoryOverview(value, rows).extended, [])
+  value.identity.rank = 'Recruta' // I 2 · II 0
+  assert.deepEqual(inventoryOverview(value, rows).extended, ['I', 'II'])
+})

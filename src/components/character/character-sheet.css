@@ -3179,6 +3179,20 @@ button.attribute-wheel-value:focus-visible {
   color: #eee1cd;
   font-variant-numeric: tabular-nums;
 }
+/* Categoria estendida: mais itens que a patente permite. Só um aviso discreto. */
+.character-sheet-view .inventory-category.is-extended {
+  border-color: color-mix(in srgb, var(--sheet-amber) 60%, transparent);
+}
+.character-sheet-view .inventory-extended {
+  margin-left: 4px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--sheet-amber) 22%, transparent);
+  color: var(--sheet-amber);
+  font-size: 8px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
 .character-sheet-view .inventory-load {
   display: flex;
   align-items: center;
@@ -3411,4 +3425,159 @@ button.attribute-wheel-value:focus-visible {
     flex-direction: column;
     gap: 3px;
   }
+}
+
+/* Aba Homebrew do Adicionar: criações da pessoa prontas para entrar na ficha. */
+.character-sheet-view .homebrew-catalog {
+  display: grid;
+  gap: 6px;
+}
+.character-sheet-view .homebrew-catalog-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+.character-sheet-view .homebrew-catalog-head .hint {
+  flex: 1 1 220px;
+  margin: 0;
+}
+.character-sheet-view .homebrew-catalog-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.character-sheet-view .homebrew-catalog-tools .icon-action {
+  width: 27px;
+  height: 27px;
+  border: 1px solid var(--sheet-line);
+  border-radius: 4px;
+  background: #1a1a20;
+}
+.character-sheet-view .homebrew-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 27px;
+  padding: 3px 9px;
+  font-size: 11px;
+  text-decoration: none;
+}
+.character-sheet-view .homebrew-catalog input[type='search'] {
+  min-height: 31px;
+  margin: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--sheet-line);
+  border-radius: 5px;
+  background: #1a1a20;
+  color: var(--mesa-text);
+  font-size: 11px;
+}
+.character-sheet-view .homebrew-catalog input[type='search']:focus-visible {
+  outline: 2px solid var(--sheet-amber);
+  outline-offset: 2px;
+}
+.character-sheet-view .homebrew-entry {
+  border-left: 2px solid var(--acc, transparent);
+}
+.character-sheet-view .homebrew-entry:not([data-tint]) {
+  border-left-color: #ffffff18;
+}
+.character-sheet-view .homebrew-entry-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 8px 0;
+  font: 500 10px var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mesa-text-secondary);
+}
+.character-sheet-view .homebrew-entry[open] > .btn {
+  margin: 4px 8px 8px;
+}
+.character-sheet-view .homebrew-empty {
+  margin: 4px 0;
+  padding: 14px;
+  border: 1px dashed var(--sheet-line);
+  border-radius: 6px;
+  color: var(--mesa-text-secondary);
+  font-size: 12px;
+  text-align: center;
+}
+
+/* Valores editados à mão por cima do cálculo automático */
+.is-overridden {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: help;
+}
+.attack-overrides {
+  display: grid;
+  gap: 6px;
+  grid-column: 1 / -1;
+  padding-top: 6px;
+  border-top: 1px solid rgb(255 255 255 / 8%);
+}
+.attack-overrides-title {
+  margin: 0;
+  font-weight: 600;
+  font-size: 0.82rem;
+}
+.attack-overrides-title small {
+  font-weight: 400;
+  opacity: 0.7;
+  margin-left: 6px;
+}
+.override-field {
+  display: grid;
+  gap: 2px;
+}
+.override-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.override-badge {
+  font-style: normal;
+  font-size: 0.68rem;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: rgb(243 186 150 / 18%);
+  color: #f3ba96;
+}
+.override-field.is-invalid .override-badge {
+  background: rgb(240 100 100 / 20%);
+  color: #f29a9a;
+}
+.override-input {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.override-input .form-control {
+  flex: 1;
+  min-width: 0;
+}
+details.ritual-dt > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  list-style: none;
+  cursor: pointer;
+}
+details.ritual-dt > summary::-webkit-details-marker {
+  display: none;
+}
+details.ritual-dt[open] {
+  flex-direction: column;
+  align-items: stretch;
+  white-space: normal;
+}
+details.ritual-dt .override-field {
+  min-width: 180px;
+  margin-top: 6px;
+  font-size: 12px;
 }

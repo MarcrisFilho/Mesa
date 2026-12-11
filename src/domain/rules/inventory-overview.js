@@ -1,5 +1,5 @@
 import {effectiveAttribute} from './character-calculations.js'
-import {categoryLabel, equipmentProfile} from './equipment-customization.js'
+import {categoryLabel, equipmentProfile, rankCategoryLimits} from './equipment-customization.js'
 import {officialItemCurrentStats} from './official-item.js'
 import {favoriteCategoryReduction} from './official-ability-effects.js'
 
@@ -103,5 +103,21 @@ export function inventoryOverview(sheet, rows) {
   const intellect = optimized ? effectiveAttribute(sheet, 'intellect', rows) : 0
   const points = Number.isFinite(strength) && Number.isFinite(intellect) ? strength + intellect : null
   const maximum = points === null ? null : Math.max(2, points * 5) + (backpack ? 2 : 0)
-  return {counts, used, maximum, overloaded: maximum !== null && used > maximum, assumed, uncategorized, outsideRank}
+  // Categoria estendida: mais itens que a patente permite. Só aviso, nada é bloqueado.
+  const limits = rankCategoryLimits(sheet.identity?.rank)
+  const extended = limits
+    ? INVENTORY_CATEGORIES.slice(1).filter((category, index) => counts[category] > limits[index])
+    : []
+  return {
+    counts,
+    used,
+    maximum,
+    overloaded: maximum !== null && used > maximum,
+    assumed,
+    uncategorized,
+    outsideRank,
+    limits,
+    extended,
+    outsideExtended: Boolean(limits) && outsideRank > 0,
+  }
 }

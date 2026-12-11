@@ -8,6 +8,8 @@ import {
 } from '../../domain/rules/survivor-transition.js'
 import {sheetAffinityTheme, sheetClassTheme} from './sheet-theme.js'
 import {modalPortalTarget} from '../UI.jsx'
+import {ChoiceChips, EvolutionPicker, ritualOption} from './EvolutionPicker.jsx'
+import './nex-evolution.css'
 
 const blank = () => ({
   class_id: '',
@@ -142,11 +144,14 @@ export default function SurvivorEvolutionModal({sheet, client, target, command, 
       <section
         ref={dialog}
         tabIndex={-1}
-        className="nex-modal"
+        className="nex-modal nex-dossier"
         role="dialog"
         aria-modal="true"
         aria-labelledby="survivor-evolution-title"
       >
+        <span className="nex-folder-tab" aria-hidden="true">
+          ARQUIVO · <b>TREINAMENTO</b>
+        </span>
         <header>
           <div>
             <small>TREINAMENTO ESPECIAL</small>
@@ -181,9 +186,11 @@ export default function SurvivorEvolutionModal({sheet, client, target, command, 
             </div>
             {rule && (
               <>
-                <p>Sobrevivente → {CLASSES[classId]}</p>
-                <p>Habilidades: {rule.abilities}</p>
-                {rule.proficiencies.length > 0 && <p>Proficiências: {rule.proficiencies.join(', ')}</p>}
+                <div className="nex-memo">
+                  <span>Sobrevivente → {CLASSES[classId]}</span>
+                  Habilidades: {rule.abilities}
+                  {rule.proficiencies.length > 0 && <> · Proficiências: {rule.proficiencies.join(', ')}</>}
+                </div>
                 <div className="nex-gains">
                   {Object.entries(rule.gains).map(([key, gain]) => {
                     const resource = preview?.resources[key]
@@ -242,36 +249,21 @@ export default function SurvivorEvolutionModal({sheet, client, target, command, 
                     const ritual = catalog.rituals.find(row => row.id === choice.id)
                     return (
                       <div className="nex-ritual" key={index}>
-                        <label>
-                          Ritual de 1º círculo ({index + 1}/3)
-                          <select
-                            value={choice.id}
-                            onChange={event => setRitual(index, {id: event.target.value, element: ''})}
-                          >
-                            <option value="">Selecione</option>
-                            {catalog.rituals
-                              .filter(row => row.element !== 'Medo')
-                              .map(row => (
-                                <option key={row.id} value={row.id}>
-                                  {row.name}
-                                </option>
-                              ))}
-                          </select>
-                        </label>
-                        {ritual?.element === 'Varia' && (
-                          <label>
-                            Elemento
-                            <select
+                        <EvolutionPicker
+                          label={`Ritual de 1º círculo (${index + 1}/3)`}
+                          items={catalog.rituals.map(row => ritualOption(row))}
+                          value={choice.id}
+                          onChange={item => setRitual(index, {id: item?.key ?? '', element: ''})}
+                        >
+                          {ritual?.element === 'Varia' && (
+                            <ChoiceChips
+                              label="Elemento"
+                              options={ritual.data.elementos ?? []}
                               value={choice.element ?? ''}
-                              onChange={event => setRitual(index, {element: event.target.value})}
-                            >
-                              <option value="">Selecione</option>
-                              {ritual.data.elementos?.map(value => (
-                                <option key={value}>{value}</option>
-                              ))}
-                            </select>
-                          </label>
-                        )}
+                              onChange={element => setRitual(index, {element})}
+                            />
+                          )}
+                        </EvolutionPicker>
                       </div>
                     )
                   })}

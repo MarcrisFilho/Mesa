@@ -1,10 +1,59 @@
 import {useState} from 'react'
 import {Navigate, useSearchParams} from 'react-router-dom'
-import {ArrowRight, Eye, EyeOff, ShieldCheck} from 'lucide-react'
+import {ArrowRight, Compass, Eye, EyeOff, Flame, Shield, ShieldCheck, Swords} from 'lucide-react'
 import {useAuth} from '../context/AuthContext'
 import {Brand} from '../components/UI'
 import {supabase} from '../lib/supabase'
 import {accountMode, safeNext} from '../../supabase/functions/_shared/account'
+import '../brand/screens/auth-hero.css'
+
+// Ficha de agente de cada classe no quadro de investigação da entrada.
+const AGENTS = [
+  ['combatente', 'Combatente', 'Linha de frente', Swords],
+  ['especialista', 'Especialista', 'Perícia e método', Compass],
+  ['ocultista', 'Ocultista', 'Rituais e o outro lado', Flame],
+  ['sobrevivente', 'Sobrevivente', 'Resistir ao horror', Shield],
+]
+
+function AuthHero() {
+  return (
+    <header className="auth-left auth-hero">
+      <p className="auth-hero-file">
+        <span>Arquivo nº 0001</span>
+        <span aria-hidden="true">·</span>
+        <span>Acesso restrito</span>
+      </p>
+      <div className="auth-hero-brand">
+        <Brand />
+        <span className="auth-hero-stamp" aria-hidden="true">
+          Confidencial
+        </span>
+      </div>
+      <h2 className="auth-hero-title">
+        Toda investigação começa <span className="auth-hero-redact">na mesa</span>
+      </h2>
+      <p className="auth-hero-lead">
+        Fichas, rituais, combates e mapas do grupo reunidos num só dossiê. Plataforma privada de RPG.
+      </p>
+      <div className="auth-hero-board">
+        <svg className="auth-hero-string" viewBox="0 0 400 40" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M20 22 C 80 36, 120 4, 150 18 S 240 36, 260 16 S 350 4, 380 24" />
+        </svg>
+        <ol aria-label="Classes de agente">
+          {AGENTS.map(([tint, name, role, Icon], index) => (
+            <li key={tint} data-tint={tint} style={{'--i': index}}>
+              <span className="auth-hero-pin" aria-hidden="true" />
+              <Icon size={20} strokeWidth={1.6} aria-hidden="true" />
+              <small>Agente · 0{index + 1}</small>
+              <strong>{name}</strong>
+              <span>{role}</span>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </header>
+  )
+}
 
 export default function AuthPage() {
   const [params] = useSearchParams()
@@ -42,17 +91,8 @@ export default function AuthPage() {
     }
   }
   return (
-    <div className="auth-page">
-      <header className="auth-left">
-        <Brand />
-        <span className="auth-left-bottom">PLATAFORMA PRIVADA DE RPG</span>
-        <ul className="auth-classes" aria-hidden="true">
-          <li data-tint="combatente">Combatente</li>
-          <li data-tint="especialista">Especialista</li>
-          <li data-tint="ocultista">Ocultista</li>
-          <li data-tint="sobrevivente">Sobrevivente</li>
-        </ul>
-      </header>
+    <div className="auth-page auth-page-hero">
+      <AuthHero />
       <main className="auth-right">
         <div className="auth-form-wrap">
           <div className="eyebrow">ACESSO À MESA</div>

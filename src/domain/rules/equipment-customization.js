@@ -29,13 +29,16 @@ export const CATEGORY_LABELS = [
   'XVI',
 ]
 // Ordem Paranormal RPG, tabela 3.1 e relações elementais do capítulo 5.
-const rankLimits = {
-  recruta: [2, 0, 0, 0],
-  operador: [3, 1, 0, 0],
-  agente_especial: [3, 2, 1, 0],
-  oficial_de_operacoes: [3, 3, 2, 1],
-  agente_de_elite: [3, 3, 3, 2],
-}
+// Patentes e limite de itens por categoria (I, II, III, IV). O limite só gera aviso.
+export const RANKS = [
+  {id: 'recruta', label: 'Recruta', limits: [2, 0, 0, 0]},
+  {id: 'operador', label: 'Operador', limits: [3, 1, 0, 0]},
+  {id: 'agente_especial', label: 'Agente especial', limits: [3, 2, 1, 0]},
+  {id: 'oficial_de_operacoes', label: 'Oficial de operações', limits: [3, 3, 2, 1]},
+  {id: 'agente_de_elite', label: 'Agente de elite', limits: [3, 3, 3, 2]},
+]
+const rankLimits = Object.fromEntries(RANKS.map(rank => [rank.id, rank.limits]))
+export const rankCategoryLimits = rank => rankLimits[normalizeEquipmentName(rank)] ?? null
 const oppressor = {conhecimento: 'sangue', energia: 'conhecimento', morte: 'energia', sangue: 'morte'}
 const heavyAmmo = new Set(['balas_curtas', 'balas_longas'])
 export const LARGE_CALIBER_AMMUNITION = ['balas_curtas', 'balas_longas', 'cartuchos']
@@ -60,6 +63,10 @@ const skillMods = new Set(['aprimorado', 'funcao-adicional', 'instrumental'])
 const prefix = 'modification-accessory-'
 export const ADDITIONAL_FUNCTION = prefix + 'funcao-adicional'
 export const ENHANCED = prefix + 'aprimorado'
+// Armas valem sempre como empunhadas: modificações e maldições ficam ativas
+// mesmo sem marcar "Equipado". Os outros itens continuam dependendo da marca.
+export const isEquippedItem = row =>
+  row?.data?.quantity > 0 && (row.data.equipped === true || row.data.snapshot?.type === 'weapon')
 export const normalizeEquipmentName = value =>
   String(value ?? '')
     .normalize('NFD')
@@ -180,6 +187,82 @@ export const findEquipmentSkill = (sheet, value) => {
       )?.id
     : undefined
 }
+// Modificações e maldições homebrew vinculadas ao item (data.modifications e
+// data.curses). Os campos "Efeitos na arma" ficam em mechanics.properties
+// como weapon_* e viram os mesmos efeitos automáticos do catálogo oficial.
+export const HOMEBREW_WEAPON_FIELDS = [
+  'weapon_attack_bonus',
+  'weapon_base_dice',
+  'weapon_damage_flat',
+  'weapon_damage_dice',
+  'weapon_damage_dice_type',
+  'weapon_damage_dice_critical',
+  'weapon_damage_type',
+  'weapon_critical_threat',
+  'weapon_critical_multiplier',
+  'weapon_range_steps',
+  'weapon_automatic',
+]
+const homebrewDiceText = value => {
+  const text = String(value ?? '')
+    .replaceAll(' ', '')
+    .toLowerCase()
+  return /^(\d{1,3})d(\d{1,4})([+-]\d{1,6})?$/.test(text) ? text : ''
+}
+const finiteInteger = value =>
+  Number.isFinite(Number(value)) && value !== '' && value !== null ? Math.trunc(Number(value)) : 0
+export function homebrewWeaponEffects(document) {
+  const props = document?.mechanics?.properties ?? {}
+  const effects = []
+  const number = (field, type) => {
+    const value = finiteInteger(props[field])
+    if (value) effects.push({type, automation: 'automatic', value})
+  }
+  number('weapon_attack_bonus', 'attack_bonus')
+  number('weapon_base_dice', 'damage_dice_add')
+  number('weapon_damage_flat', 'damage_flat_bonus')
+  number('weapon_critical_threat', 'critical_threat_bonus')
+  number('weapon_critical_multiplier', 'critical_multiplier_bonus')
+  number('weapon_range_steps', 'range_step')
+  const dice = homebrewDiceText(props.weapon_damage_dice)
+  if (dice)
+    effects.push({
+      type: 'damage_extra',
+      automation: 'automatic',
+      value: dice,
+      ...(String(props.weapon_damage_dice_type ?? '').trim()
+        ? {damageType: String(props.weapon_damage_dice_type).trim().slice(0, 40)}
+        : {}),
+      ...(props.weapon_damage_dice_critical === true ? {multiplyOnCritical: true} : {}),
+    })
+  const damageType = String(props.weapon_damage_type ?? '').trim()
+  if (damageType) effects.push({type: 'damage_type_set', automation: 'automatic', value: damageType.slice(0, 40)})
+  if (props.weapon_automatic === true) effects.push({type: 'set_automatic', automation: 'automatic', value: true})
+  return effects
+}
+const homebrewCompatible = (document, snapshotType) => {
+  const compatible = document?.mechanics?.compatible_equipment ?? []
+  return !compatible.length || compatible.includes(snapshotType)
+}
+export function homebrewUpgrades(row) {
+  const snapshotType = row.data?.snapshot?.type
+  const list = (models, kind) =>
+    (Array.isArray(models) ? models : []).flatMap((document, index) => {
+      if (kind === 'modification' && document?.origin?.id?.startsWith('official-modification:')) return []
+      if (kind === 'modification' && !homebrewCompatible(document, snapshotType)) return []
+      const entry = {
+        id: 'homebrew-' + kind + '-' + index,
+        kind,
+        name: document?.name || (kind === 'curse' ? 'Maldição' : 'Modificação'),
+        element: document?.element ?? null,
+        description: document?.description ?? '',
+        homebrew: true,
+      }
+      return [{entry, application: {}, effects: homebrewWeaponEffects(document)}]
+    })
+  return [...list(row.data?.modifications, 'modification'), ...list(row.data?.curses, 'curse')]
+}
+
 const upgradesWithEffect = (entries, effectType) =>
   entries.flatMap(({entry, application}) =>
     entry.effects.filter(effect => effect.type === effectType).map(effect => ({...effect, entry, application}))
@@ -194,11 +277,14 @@ export function equipmentProfile(row, sheet, rows = [], configuration) {
   })
   const modifications = entries.filter(({entry}) => entry.kind === 'modification')
   const curses = entries.filter(({entry}) => entry.kind === 'curse')
+  const homebrew = homebrewUpgrades(row)
+  const modificationCount = modifications.length + homebrew.filter(({entry}) => entry.kind === 'modification').length
+  const curseCount = curses.length + homebrew.filter(({entry}) => entry.kind === 'curse').length
   const categoryIncrease =
-    modifications.length * EQUIPMENT_RULES.modificationCategoryIncrease +
-    (curses.length
+    modificationCount * EQUIPMENT_RULES.modificationCategoryIncrease +
+    (curseCount
       ? EQUIPMENT_RULES.curseCategoryIncrease.first +
-        (curses.length - 1) * EQUIPMENT_RULES.curseCategoryIncrease.additional
+        (curseCount - 1) * EQUIPMENT_RULES.curseCategoryIncrease.additional
       : 0)
   const reduction = base.type === 'weapon' ? favoriteCategoryReduction(sheet, rows, row.id) : 0
   const category = base.baseCategory === null ? null : Math.max(0, base.baseCategory + categoryIncrease - reduction)
@@ -206,7 +292,7 @@ export function equipmentProfile(row, sheet, rows = [], configuration) {
     0,
     base.baseSlots + upgradesWithEffect(entries, 'spaces_delta').reduce((sum, effect) => sum + effect.value, 0)
   )
-  const active = row.data.equipped === true && row.data.quantity > 0
+  const active = isEquippedItem(row)
   const validArmor =
     !base.armor ||
     base.armor === 'shield' ||
@@ -218,9 +304,10 @@ export function equipmentProfile(row, sheet, rows = [], configuration) {
     active &&
     validArmor &&
     ((base.item?.id !== 'utensilio' && base.armor !== 'shield') || row.data.state?.in_hand === true)
-  const effects = entries.flatMap(({entry, application}) =>
-    entry.effects.map(effect => ({...effect, entry, application}))
-  )
+  const effects = [
+    ...entries.flatMap(({entry, application}) => entry.effects.map(effect => ({...effect, entry, application}))),
+    ...homebrew.flatMap(({entry, application, effects: list}) => list.map(effect => ({...effect, entry, application}))),
+  ]
   const availableEffects = effects.filter(effect => effect.entry.kind === 'modification' || use)
   const skills = []
   const baseSkill = findEquipmentSkill(sheet, base.baseSkill)
@@ -244,6 +331,7 @@ export function equipmentProfile(row, sheet, rows = [], configuration) {
     entries,
     modifications,
     curses,
+    homebrew,
     category,
     categoryIncrease,
     slots,
@@ -314,8 +402,13 @@ export function equipmentUpgradeError(entry, configuration, profile) {
 export function validateEquipmentConfiguration(
   row,
   configuration,
-  {sheet, rows, master = false, ritualIds = new Set(), preview = false}
+  {sheet, rows, master = false, ritualIds = new Set(), preview = false, warnings = []}
 ) {
+  // Regras do livro (requisitos, incompatibilidades, patente e categoria)
+  // viram avisos: o jogador e o mestre decidem. Só formato e tipo bloqueiam.
+  const warn = message => {
+    if (!warnings.includes(message)) warnings.push(message)
+  }
   if (
     !configuration ||
     Object.keys(configuration).some(key => !['upgrades', 'ammo', 'large'].includes(key)) ||
@@ -339,9 +432,9 @@ export function validateEquipmentConfiguration(
     const entry = UPGRADE_BY_ID.get(application?.id)
     if (!entry || entry.targetType !== base.type) throw Error('Melhoria incompatível com este item.')
     const required = requirementMessage(entry, base, automatic)
-    if (required) throw Error(required)
+    if (required) warn(entry.name + ': ' + required)
     if (configuration.upgrades.some(other => entry.incompatibleWith?.includes(other?.id)))
-      throw Error(entry.name + ' é incompatível com outra melhoria aplicada.')
+      warn(entry.name + ' é incompatível com outra melhoria aplicada.')
     const valid = {id: entry.id}
     if (
       entry.targetType === 'accessory' &&
@@ -350,19 +443,15 @@ export function validateEquipmentConfiguration(
     ) {
       if (!skills.has(application.skill)) throw Error('Selecione uma perícia válida para ' + entry.name + '.')
       if (entry.id === ENHANCED && application.skill !== baseSkill && application.skill !== additional)
-        throw Error('Aprimorado exige uma das perícias do acessório.')
-      if (
+        warn('Aprimorado normalmente usa uma das perícias do acessório.')
+      if (entry.id === ADDITIONAL_FUNCTION && application.skill === baseSkill)
+        warn('A Função Adicional normalmente usa outra perícia.')
+      else if (
         entry.id === ADDITIONAL_FUNCTION &&
-        (application.skill === baseSkill ||
-          (!master &&
-            !old.upgrades?.some(oldEntry => oldEntry.id === entry.id && oldEntry.skill === application.skill)))
-      ) {
-        throw Error(
-          application.skill === baseSkill
-            ? 'A função adicional exige outra perícia.'
-            : 'A Função Adicional precisa ser configurada pelo mestre.'
-        )
-      }
+        !master &&
+        !old.upgrades?.some(oldEntry => oldEntry.id === entry.id && oldEntry.skill === application.skill)
+      )
+        warn('A Função Adicional costuma ser combinada com o mestre.')
       valid.skill = application.skill
     }
     if (entry.parameters?.targetElement) {
@@ -379,7 +468,7 @@ export function validateEquipmentConfiguration(
         !ritualIds.has(application.ritual) &&
         !(preview && typeof application.ritual === 'string' && application.ritual)
       )
-        throw Error('Selecione um ritual oficial de 1º círculo.')
+        throw Error('Selecione um ritual oficial.')
       valid.ritual = application.ritual
     }
     if (entry.effects.some(effect => effect.activation === 'one_day_of_use_manual') && application.day === true)
@@ -391,13 +480,14 @@ export function validateEquipmentConfiguration(
     seen.add(identity)
     const element = curseElement(entry, valid)
     if (element && [...elements].some(other => oppressor[other] === element || oppressor[element] === other))
-      throw Error('Maldições de elementos opressores não podem coexistir no mesmo item.')
+      warn('Maldições de elementos opressores não deveriam coexistir no mesmo item.')
     if (element) elements.add(element)
     next.upgrades.push(valid)
   }
   if (configuration.large === true) {
-    if (base.type !== 'ammunition' || !LARGE_CALIBER_AMMUNITION.includes(base.ammo))
-      throw Error('Pacote incompatível com calibre grosso.')
+    if (base.type !== 'ammunition') throw Error('Pacote incompatível com calibre grosso.')
+    if (!LARGE_CALIBER_AMMUNITION.includes(base.ammo))
+      warn('Esta munição normalmente não tem versão de calibre grosso.')
     next.large = true
   } else if (configuration.large !== undefined) throw Error('Calibre inválido.')
   if (configuration.ammo !== undefined) {
@@ -419,16 +509,16 @@ export function validateEquipmentConfiguration(
       newCurse &&
       !EQUIPMENT_RULES.cursedItemUsage.eligibleRanks.some(value => normalizeEquipmentName(value) === rank)
     )
-      throw Error('A patente não permite requisitar maldições. Consulte o mestre.')
+      warn('Pela regra, a patente atual não requisita maldições. Combine com o mestre.')
     if (after.category === null || after.category > 4 || !limits)
-      throw Error('Categoria ou patente fora dos limites de requisição. Consulte o mestre.')
-    if (after.category > 0) {
+      warn('Categoria ou patente fora dos limites de requisição. Combine com o mestre.')
+    else if (after.category > 0) {
       const count = rows
         .filter(other => other.id !== row.id && other.data.quantity > 0)
         .filter(other => equipmentProfile(other, sheet, rows).category === after.category)
         .reduce((sum, other) => sum + other.data.quantity, row.data.quantity)
       if (count > limits[after.category - 1])
-        throw Error('A requisição excede o limite de categoria ' + categoryLabel(after.category) + ' da patente.')
+        warn('Passa do limite de itens de categoria ' + categoryLabel(after.category) + ' da patente.')
     }
   }
   if (JSON.stringify(next).length > 2000) throw Error('Configuração excede o limite do inventário.')

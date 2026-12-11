@@ -10,7 +10,7 @@ import {
 import {ATTRIBUTES} from '../../../src/domain/rules/registry.js'
 import {resolveAttackSkill} from '../../../src/domain/rules/attack-skills.js'
 import {resolveEffects, resolveDiceEffects} from '../../../src/domain/effects/engine.js'
-import {collectEffectSources, effectContext} from '../../../src/domain/effects/sources.js'
+import {attackEffectSources, collectEffectSources, effectContext} from '../../../src/domain/effects/sources.js'
 import {validateDocument} from '../../../src/domain/contracts.js'
 import {findCombatAttack, isCriticalRoll, attackDamageTerms} from '../../../src/domain/rules/combat-attacks.js'
 import {attackEquipmentEffect, equipmentTestContexts} from '../../../src/domain/rules/equipment-effects.js'
@@ -448,12 +448,9 @@ export function createDiceHandler({admin, allowedOrigins = [], die, expiredComma
             )
               return fail(422, 'Confirme o elemento correspondente do alvo para usar Antielemento.', headers)
             peMax = calculateResource(sheet, 'pe', instances).effective
-            if (
-              !Number.isFinite(peMax) ||
-              !Number.isFinite(sheet.resources?.pe?.current) ||
-              sheet.resources.pe.current < paidAction.pe
-            )
-              return fail(422, 'PE insuficientes ou recurso indisponível.', headers)
+            // PE insuficiente não trava: o gasto leva o PE a 0.
+            if (!Number.isFinite(peMax) || !Number.isFinite(sheet.resources?.pe?.current))
+              return fail(422, 'Configure os PE da ficha antes de usar a maldição.', headers)
           }
           attackSkill = resolveAttackSkill(sheet, attack, body.skill_id)
           if (!attackSkill.ok) return fail(422, attackSkill.reason, headers)
@@ -500,7 +497,7 @@ export function createDiceHandler({admin, allowedOrigins = [], die, expiredComma
             base: bonus,
             target: {kind: 'attack', key: kind},
             rules: sheet.rules,
-            sources,
+            sources: attackEffectSources(sources, attack),
             context: effectContext(sheet, {tags: [kind], triggers: [kind]}),
           })
           bonus = attackCalc.value + (attack.attackBonus ?? 0) + (paidAction?.attackBonus ?? 0)
@@ -520,7 +517,7 @@ export function createDiceHandler({admin, allowedOrigins = [], die, expiredComma
           expression: attack.damage,
           target: {kind: 'damage', key: kind},
           rules: sheet.rules,
-          sources,
+          sources: attackEffectSources(sources, attack),
           context: effectContext(sheet, {tags: [kind], triggers: [kind]}),
           policy: 'append',
         })
@@ -554,7 +551,7 @@ export function createDiceHandler({admin, allowedOrigins = [], die, expiredComma
           base: 0,
           target: {kind: 'damage', key: kind},
           rules: sheet.rules,
-          sources,
+          sources: attackEffectSources(sources, attack),
           context: effectContext(sheet, {tags: [kind], triggers: [kind]}),
         })
         bonus = calc.value
@@ -591,7 +588,7 @@ export function createDiceHandler({admin, allowedOrigins = [], die, expiredComma
             expression: attack.damage,
             target: {kind: 'damage', key: kind},
             rules: sheet.rules,
-            sources,
+            sources: attackEffectSources(sources, attack),
             context,
             policy: 'append',
           })
@@ -606,7 +603,7 @@ export function createDiceHandler({admin, allowedOrigins = [], die, expiredComma
             base: 0,
             target: {kind: 'damage', key: kind},
             rules: sheet.rules,
-            sources,
+            sources: attackEffectSources(sources, attack),
             context,
           })
           const damage = evaluateDice(damageExpression, {bonus: damageCalc.value, die})

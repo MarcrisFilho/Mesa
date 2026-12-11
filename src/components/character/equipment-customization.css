@@ -384,3 +384,28 @@
     flex-basis: 100%;
   }
 }
+
+.equipment-overrides {
+  margin: 10px 0 14px;
+  padding: 10px 12px;
+  border: 1px solid rgb(243 186 150 / 45%);
+  border-radius: 6px;
+  background: rgb(243 186 150 / 6%);
+}
+.equipment-overrides > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: #f3ba96;
+}
+.equipment-overrides .attack-overrides {
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  margin-top: 8px;
+}
+.equipment-overrides .attack-overrides-title,
+.equipment-overrides .equipment-warning {
+  grid-column: 1 / -1;
+}

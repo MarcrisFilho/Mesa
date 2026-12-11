@@ -3,6 +3,7 @@ import {ChevronDown, ChevronUp, Settings2} from 'lucide-react'
 import OriginEditor from './OriginEditor'
 import {ATTRIBUTES, CLASSES} from '../../domain/rules/registry'
 import {SURVIVOR_SPECIALIZATIONS} from '../../domain/rules/survivor-specialization.js'
+import {RANKS, normalizeEquipmentName} from '../../domain/rules/equipment-customization.js'
 import {attributeBreakdown} from '../../domain/rules/character-calculations'
 import {ROLL_ADVANTAGE_LIMIT, rollAdvantage} from '../../domain/rules/test-profile.js'
 import {TextField, NumberField, SelectField, moduleValue} from './Fields'
@@ -134,20 +135,27 @@ export function IdentityPanel({draft, change}) {
           ))}
         </SelectField>
       )}
-      {s.identity.class?.id === 'sobrevivente' ? (
-        <div className="identity-reference">
-          <span>Especialização</span>
-          <strong>{SURVIVOR_SPECIALIZATIONS[s.modules.survivor_specialization_v1?.id] ?? '—'}</strong>
+      <div className="identity-split">
+        <div className="identity-split-inner">
+          <div className="identity-split-main">
+            {s.identity.class?.id === 'sobrevivente' ? (
+              <div className="identity-reference">
+                <span>Especialização</span>
+                <strong>{SURVIVOR_SPECIALIZATIONS[s.modules.survivor_specialization_v1?.id] ?? '—'}</strong>
+              </div>
+            ) : (
+              <div className="identity-reference">
+                <span>Trilha</span>
+                <strong>{s.identity.path?.label ?? s.identity.path?.id ?? '—'}</strong>
+              </div>
+            )}
+            <div className="identity-reference">
+              <span>Origem</span>
+              <strong>{s.identity.origin?.label ?? s.identity.origin?.id ?? '—'}</strong>
+            </div>
+          </div>
+          <RankPicker value={s.identity.rank} onChange={v => identity('rank', v)} />
         </div>
-      ) : (
-        <div className="identity-reference">
-          <span>Trilha</span>
-          <strong>{s.identity.path?.label ?? s.identity.path?.id ?? '—'}</strong>
-        </div>
-      )}
-      <div className="identity-reference">
-        <span>Origem</span>
-        <strong>{s.identity.origin?.label ?? s.identity.origin?.id ?? '—'}</strong>
       </div>
       <div className="identity-nex">
         NEX <strong>{nex ?? '—'}%</strong>
@@ -156,6 +164,33 @@ export function IdentityPanel({draft, change}) {
         <span style={{width: `${Math.max(0, Math.min(100, Number(nex) || 0))}%`}} />
       </div>
     </section>
+  )
+}
+// Patente no cabeçalho: escolha livre, salva pelo autosave da ficha.
+// Valores fora da lista (digitados antes) continuam aparecendo.
+function RankPicker({value, onChange}) {
+  const current = RANKS.find(rank => rank.id === normalizeEquipmentName(value))
+  const limits = current?.limits
+  return (
+    <div
+      className="identity-rank"
+      title={limits ? `Itens por categoria: I ${limits[0]} · II ${limits[1]} · III ${limits[2]} · IV ${limits[3]}` : ''}
+    >
+      <span id="identity-rank-label">Patente</span>
+      <select
+        aria-labelledby="identity-rank-label"
+        value={current?.label ?? value ?? ''}
+        onChange={event => onChange(event.target.value)}
+      >
+        <option value="">—</option>
+        {RANKS.map(rank => (
+          <option key={rank.id} value={rank.label}>
+            {rank.label}
+          </option>
+        ))}
+        {value && !current && <option value={value}>{value}</option>}
+      </select>
+    </div>
   )
 }
 export function AttributePanel({sheet, change, instances = [], editable = true, onRoll, rolling, secret, setSecret}) {

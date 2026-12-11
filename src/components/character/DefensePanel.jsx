@@ -5,6 +5,8 @@ import {collectEffectSources, effectContext} from '../../domain/effects/sources.
 import {resolveEffects} from '../../domain/effects/engine.js'
 import {CheckField, NumberField, TextField, moduleValue} from './Fields'
 import {paranormalDifficulty} from '../../domain/rules/character-calculations.js'
+import {SHEET_OVERRIDE_LABELS, SHEET_OVERRIDE_MODULE} from '../../domain/rules/sheet-overrides.js'
+import OverrideField, {writeOverride} from './OverrideField.jsx'
 
 export default function DefensePanel({sheet, calculationKey = sheet, change, instances = []}) {
   const {values, sources, context} = useMemo(
@@ -80,6 +82,25 @@ export default function DefensePanel({sheet, calculationKey = sheet, change, ins
             {derived('movement', 'base', sheet.combat.movement) != null && (
               <p>Deslocamento efetivo: {derived('movement', 'base', sheet.combat.movement)} m</p>
             )}
+            <div className="attack-overrides">
+              <p className="attack-overrides-title">
+                Passar por cima do cálculo <small>Vazio usa o valor automático.</small>
+              </p>
+              {[
+                ['defense', values.automatic.base],
+                ['dodge', values.automatic.dodge],
+                ['block', values.automatic.block],
+              ].map(([key, automatic]) => (
+                <OverrideField
+                  key={key}
+                  label={SHEET_OVERRIDE_LABELS[key]}
+                  numeric
+                  value={sheet.modules?.[SHEET_OVERRIDE_MODULE]?.[key]}
+                  automatic={automatic}
+                  onChange={value => change(d => writeOverride(d.sheet_data, SHEET_OVERRIDE_MODULE, key, value, true))}
+                />
+              ))}
+            </div>
             <TextField
               multiline
               label="Proteções"
@@ -98,15 +119,42 @@ export default function DefensePanel({sheet, calculationKey = sheet, change, ins
       <div className="combat-indicators" aria-label="Defesa e reações">
         <div>
           <span>Defesa Base</span>
-          <strong>{values.base ?? '—'}</strong>
+          <strong
+            className={values.overridden.includes('base') ? 'is-overridden' : undefined}
+            title={
+              values.overridden.includes('base')
+                ? `Editado à mão. Original: ${values.automatic.base ?? '—'}`
+                : undefined
+            }
+          >
+            {values.base ?? '—'}
+          </strong>
         </div>
         <div>
           <span>Esquiva</span>
-          <strong>{values.dodge ?? '—'}</strong>
+          <strong
+            className={values.overridden.includes('dodge') ? 'is-overridden' : undefined}
+            title={
+              values.overridden.includes('dodge')
+                ? `Editado à mão. Original: ${values.automatic.dodge ?? '—'}`
+                : undefined
+            }
+          >
+            {values.dodge ?? '—'}
+          </strong>
         </div>
         <div>
           <span>Bloqueio · RD</span>
-          <strong>{values.block}</strong>
+          <strong
+            className={values.overridden.includes('block') ? 'is-overridden' : undefined}
+            title={
+              values.overridden.includes('block')
+                ? `Editado à mão. Original: ${values.automatic.block ?? '—'}`
+                : undefined
+            }
+          >
+            {values.block}
+          </strong>
         </div>
       </div>
       {difficulty.adjustment > 0 && (

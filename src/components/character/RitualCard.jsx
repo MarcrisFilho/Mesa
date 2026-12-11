@@ -1,5 +1,6 @@
 import {useState} from 'react'
-import {BookOpen, ChevronDown, Search} from 'lucide-react'
+import {ChevronDown, Search} from 'lucide-react'
+import ContentGlyph from './ContentGlyph.jsx'
 import {ElementTag} from '../UI.jsx'
 import DiceGlyph from './DiceGlyph.jsx'
 import {RITUAL_ELEMENTS} from './ritual-card-data.js'
@@ -159,7 +160,7 @@ export default function RitualCard({ritual, children, dirty = false, roll, refer
       >
         <summary className="ritual-card-summary">
           <span className="ritual-card-mark">
-            <BookOpen size={17} aria-hidden="true" />
+            <ContentGlyph snapshot={{type: 'ritual'}} element={ritual.element} size={18} />
           </span>
           <span className="ritual-card-heading">
             <strong>{ritual.name}</strong>

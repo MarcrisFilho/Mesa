@@ -88,7 +88,7 @@ test('a aba Itens consulta sob demanda e compartilha o catálogo fresco nas revi
           active,
           sheet,
           rules: sheet.rules,
-          editable: false,
+          editable: true,
         })
       )
     }
@@ -96,27 +96,29 @@ test('a aba Itens consulta sob demanda e compartilha o catálogo fresco nas revi
       act(async () => {
         await new Promise(resolve => setTimeout(resolve, 5))
       })
-    const click = async label => {
-      await act(async () =>
-        renderer.root
-          .findAllByType('button')
-          .find(node => node.children[0] === label)
-          .props.onClick()
-      )
+    const textOf = node =>
+      typeof node === 'string' ? node : (node.children ?? []).map(child => textOf(child)).join('')
+    const press = async node => {
+      await act(async () => node.props.onClick())
       await settle()
     }
+    const button = label => renderer.root.findAllByType('button').find(node => textOf(node).trim() === label)
+    const cards = () =>
+      renderer.root.findAll(node => node.type === 'li' && String(node.props.className).includes('archive-card'))
     await act(async () => {
       renderer = TestRenderer.create(render(true))
     })
+    // O catálogo só é consultado quando a janela de adicionar abre.
     assert.deepEqual(projections, [])
-    await click('Itens')
+    await press(button('Adicionar'))
     assert.deepEqual(projections, ['id,section,subgroup,name,data'])
-    assert.ok(renderer.root.findAllByType('summary').some(node => node.findByType('strong').children[0] === item.name))
+    assert.ok(renderer.root.findAllByType('strong').some(node => node.children[0] === item.name))
     const input = renderer.root.findByProps({'aria-label': 'Buscar item oficial'})
     await act(async () => input.props.onChange({target: {value: 'Pístola'}}))
-    assert.equal(renderer.root.findAllByType('details').length, 1)
-    await click('Meus Itens')
-    await click('Itens')
+    assert.equal(cards().length, 1)
+    await press(renderer.root.findByProps({'aria-label': 'Fechar'}))
+    assert.equal(cards().length, 0)
+    await press(button('Adicionar'))
     assert.equal(projections.length, 1)
     await act(async () => renderer.update(render(false)))
     const queryKey = cache.cacheKey.catalog('catalog-fixture', 'official_items')

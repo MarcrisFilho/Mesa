@@ -14,7 +14,7 @@ export default function Shell({children, mode = 'jogador', sceneSidebar = null, 
   const {pathname} = useLocation()
   const charactersActive = pathname.startsWith('/personagens') || (pathname === '/app' && mode === 'jogador')
   const campaignsActive = pathname.startsWith('/campanhas') || (pathname === '/app' && mode === 'mestre')
-  const creationsActive = pathname.startsWith('/criacoes')
+  const creationsActive = pathname.startsWith('/homebrew') || pathname.startsWith('/criacoes')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
@@ -73,13 +73,13 @@ export default function Shell({children, mode = 'jogador', sceneSidebar = null, 
               </Link>
             )}
             <Link
-              to="/criacoes"
+              to="/homebrew"
               className={`side-link ${creationsActive ? 'active' : ''}`}
               aria-current={creationsActive ? 'page' : undefined}
               onClick={() => setMenuOpen(false)}
             >
               <Library size={21} />
-              <span>Criações</span>
+              <span>Homebrew</span>
             </Link>
           </nav>
           <details className="account-menu">

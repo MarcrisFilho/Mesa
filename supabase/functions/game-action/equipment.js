@@ -1,11 +1,7 @@
 import {validateDocument} from '../../../src/domain/contracts.js'
 import {calculateResource} from '../../../src/domain/rules/character-calculations.js'
 import {evaluateDice, parseDiceExpression} from '../../../src/domain/dice/engine.js'
-import {
-  equipmentProfile,
-  ritualCanBeStored,
-  validateEquipmentConfiguration,
-} from '../../../src/domain/rules/equipment-customization.js'
+import {equipmentProfile, validateEquipmentConfiguration} from '../../../src/domain/rules/equipment-customization.js'
 import {
   attackEquipmentEffect,
   equipmentActionDefinitions,
@@ -51,19 +47,21 @@ export async function applyEquipmentCommand(admin, actor, body, {die} = {}) {
   const instance = instances.find(row => row.id === body.instance_id)
   if (!instance) return outcome(404, 'Equipamento indisponível.')
   if (save) {
-    const ritualIds = new Set()
+    const ritualIds = new Set(),
+      warnings = []
     const ritual = body.configuration?.upgrades?.find?.(
       application => application?.id === 'curse-accessory-conjuracao'
     )?.ritual
     if (typeof ritual === 'string' && ritual.length < 100) {
+      // Qualquer ritual oficial é aceito; fora do 1º círculo vira aviso.
       const {data, error: ritualError} = await admin
         .from('official_rituals')
-        .select('id')
-        .eq('circle', 1)
+        .select('id,circle')
         .eq('id', ritual)
         .maybeSingle()
       if (ritualError) return outcome(503, 'Catálogo de rituais indisponível.')
       if (data) ritualIds.add(data.id)
+      if (data && data.circle !== 1) warnings.push('Ritual acima do 1º círculo: fora da regra.')
     }
     let configuration
     try {
@@ -72,6 +70,7 @@ export async function applyEquipmentCommand(admin, actor, body, {die} = {}) {
         rows: instances,
         master,
         ritualIds,
+        warnings,
       })
     } catch (cause) {
       return outcome(422, cause.message)
@@ -86,7 +85,7 @@ export async function applyEquipmentCommand(admin, actor, body, {die} = {}) {
     })
     return saveError || !data
       ? outcome(409, 'A personalização não foi confirmada. Reabra o equipamento e confira a revisão.')
-      : outcome(200, null, data)
+      : outcome(200, null, warnings.length ? {...data, warnings} : data)
   }
 
   const hash = await digest(body)
@@ -122,21 +121,14 @@ export async function applyEquipmentCommand(admin, actor, body, {die} = {}) {
       return outcome(400, 'Ritual inválido.')
     cost = 0
     if (store) {
-      const known = instances.some(
-        row =>
-          row.data.quantity > 0 &&
-          row.data.snapshot.type === 'ritual' &&
-          ['official-ritual:', 'manual-catalog-ritual:'].some(
-            prefix => row.data.snapshot.origin?.id === prefix + body.ritual_id
-          )
-      )
+      // Ritual conhecido e alvo ser/área são a regra; a tela avisa, o servidor não trava.
       const {data, error: ritualError} = await admin
         .from('official_rituals')
         .select('id,name,data')
         .eq('id', body.ritual_id)
         .maybeSingle()
-      if (!known || ritualError || !data || !ritualCanBeStored(data) || !Number.isInteger(data.data.custo_pe_base))
-        return outcome(422, 'Selecione um ritual conhecido com alvo ser ou área.')
+      if (ritualError) return outcome(503, 'Catálogo de rituais indisponível.')
+      if (!data || !Number.isInteger(data.data.custo_pe_base)) return outcome(422, 'Selecione um ritual oficial.')
       cost = data.data.custo_pe_base
       ritual = data.id
     }
@@ -184,7 +176,6 @@ export async function applyEquipmentCommand(admin, actor, body, {die} = {}) {
     const {data, error: ritualError} = await admin
       .from('official_rituals')
       .select('name,data')
-      .eq('circle', 1)
       .eq('id', action.application.ritual)
       .maybeSingle()
     if (ritualError || !data || !Number.isInteger(data.data.custo_pe_base))
@@ -208,8 +199,9 @@ export async function applyEquipmentCommand(admin, actor, body, {die} = {}) {
   if (!Number.isInteger(cost) || cost < 0) return outcome(422, 'Use a descrição ou rolagem auxiliar desta maldição.')
   if (action.type === 'heal' && !prior) rolled = evaluateDice(parseDiceExpression(action.value), {die}).total
   if (cost === 0) return outcome(200, null, {ritual, cost})
-  if (!prior && (!Number.isFinite(sheet.resources?.pe?.current) || sheet.resources.pe.current < cost))
-    return outcome(422, 'PE insuficientes.')
+  // PE insuficiente não trava: o gasto leva o PE a 0, como no ajuste de recursos.
+  if (!prior && !Number.isFinite(sheet.resources?.pe?.current))
+    return outcome(422, 'Configure os PE da ficha antes de ativar a maldição.')
   const peMax = calculateResource(sheet, 'pe', instances).effective
   const pvMax = action.type === 'heal' ? calculateResource(sheet, 'pv', instances).effective : null
   if (

@@ -8,6 +8,7 @@ import {
   filterOfficialRituals,
   ritualCircleAvailable,
   ritualClaimBlockReason,
+  ritualClaimWarning,
 } from '../src/domain/rules/official-ritual.js'
 import {seededCatalog} from './helpers/official-catalogs.mjs'
 
@@ -69,19 +70,44 @@ test('82 rituais únicos, filtros e versões sem custo base inventado', () => {
   sheet.identity.class = {id: 'ocultista', version: '1', label: 'Ocultista'}
   sheet.identity.nex = 5
   assert.equal(ritualCircleAvailable(sheet), 1)
-  assert.match(
+  // Círculo, Medo e classe só avisam; o botão Aprender continua liberado.
+  assert.equal(
     ritualClaimBlockReason(
       rows.find(row => row.id === 'controle_mental'),
       sheet
     ),
-    /Círculo 4/
+    ''
   )
   assert.match(
-    ritualClaimBlockReason(
+    ritualClaimWarning(
+      rows.find(row => row.id === 'controle_mental'),
+      sheet
+    ),
+    /4º círculo/
+  )
+  assert.match(
+    ritualClaimWarning(
       rows.find(row => row.id === 'cineraria'),
       sheet
     ),
     /Medo/
+  )
+  const fighter = structuredClone(sheet)
+  fighter.identity.class = {id: 'combatente', version: '1', label: 'Combatente'}
+  assert.match(
+    ritualClaimWarning(
+      rows.find(row => row.id === 'luz'),
+      fighter
+    ),
+    /Ocultista/
+  )
+  assert.match(
+    ritualClaimBlockReason(
+      rows.find(row => row.id === 'luz'),
+      sheet,
+      [{data: {snapshot: {origin: {id: 'official-ritual:luz'}}}}]
+    ),
+    /já conhecido/
   )
   sheet.identity.nex = 25
   assert.equal(ritualCircleAvailable(sheet), 2)

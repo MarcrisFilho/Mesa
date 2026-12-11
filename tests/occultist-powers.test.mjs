@@ -77,7 +77,7 @@ test('Mestre em Elemento exige Especialista em Elemento e NEX 45%; escolhas de e
         },
       },
     ]
-  assert.throws(() => select(sheet, 45, 'mestre_em_elemento', {element: 'Morte'}), /Pré-requisitos/)
+  assert.match(select(sheet, 45, 'mestre_em_elemento', {element: 'Morte'}).warnings.join(' | '), /Pré-requisitos/)
   assert.throws(() => select(sheet, 45, 'mestre_em_elemento', {}, prior), /elemento válido/)
   const result = select(sheet, 45, 'mestre_em_elemento', {element: 'Morte'}, prior)
   assert.equal(result.selection.class_power_element, 'Morte')

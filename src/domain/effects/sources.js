@@ -73,14 +73,18 @@ function fromInstance(row) {
       const stateId = `${type.replace(':', '_')}_${effect.id}`,
         key = `effect_${stateId}`
       const provenance = type.startsWith('modification:') || type.startsWith('curse:') ? type : 'snapshot'
+      // Bônus de ataque e dano de uma arma (dela, das modificações e das
+      // maldições ligadas a ela) valem só para os ataques com essa arma.
+      const weapon = snapshot.type === 'weapon' && ['attack', 'damage'].includes(effect?.target?.kind) ? row.id : null
       output.push({
+        ...(weapon ? {weapon} : {}),
         instanceId: `${row.id}:${provenance}`,
         stateId,
         type: snapshot.type === 'ritual' ? 'ritual' : type.split(':')[0],
         name: model.name ?? snapshot.name,
         rules: model.rules ?? snapshot.rules,
         equipment,
-        equipped: Boolean(data.equipped && data.quantity > 0),
+        equipped: Boolean(data.quantity > 0 && (data.equipped || snapshot.type === 'weapon')),
         active: state[key] === undefined ? !activeList && effect.active : state[key] === true,
         ended: state[`ended_${stateId}`] === true,
         remaining: state[`remaining_${stateId}`],
@@ -126,4 +130,24 @@ export function effectContext(sheet, extra = {}) {
     if (typeof resource?.max === 'number') values[`resource_max:${key}`] = resource.max
   }
   return {...extra, triggers: [...triggers, ...(extra.triggers ?? [])], values: {...values, ...extra.values}}
+}
+
+// Fontes para resolver ataque e dano de um ataque específico. Efeitos ligados a
+// uma arma só entram no ataque dessa arma, e qualquer chave de alvo vale para
+// ela (a criação homebrew não precisa saber se o ataque é corpo a corpo).
+export function attackEffectSources(sources, attack) {
+  // Valor editado à mão na ficha substitui o cálculo: efeitos de dano ou de
+  // acerto não somam por cima do que o jogador ou o mestre digitou.
+  const fields = attack?.overrides?.fields ?? []
+  const skipped = new Set([
+    ...(fields.includes('damage') ? ['damage'] : []),
+    ...(fields.includes('attack_bonus') ? ['attack'] : []),
+  ])
+  return sources.flatMap(source => {
+    if (skipped.has(source.effect?.target?.kind)) return []
+    if (!source.weapon) return [source]
+    if (!attack?.instanceId || source.weapon !== attack.instanceId || !attack.kind) return []
+    if (source.effect?.target?.key === attack.kind) return [source]
+    return [{...source, effect: {...source.effect, target: {...source.effect.target, key: attack.kind}}}]
+  })
 }

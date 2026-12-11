@@ -1,5 +1,6 @@
 const profile = d => ({d, transform: 'rotate(-24 24 24)'})
 const outline = d => ({d})
+const diagonal = d => ({d, transform: 'rotate(-45 24 24)'})
 
 // Desenhos próprios, em uma prancheta de 48 × 48, com margens para o traço.
 export const officialWeaponGlyphs = {
@@ -9,28 +10,34 @@ export const officialWeaponGlyphs = {
   martelo: outline('M18 14l9-8 7 7 4-1 5 5-4 6-5-3-6 4z M23 20 8 36a3 3 0 0 0 4 4l16-16'),
   punhal: outline('M12 29 24 15 41 7l-8 17-14 12z M12 29l-4-2m11 9 2 4 M14 32l-7 7 3 3 7-7 M16 32 35 13'),
   bastao: outline('M8 32 29 7q5-5 10-1t1 9L19 39l-8 5-5-4z M11 30l8 7 M8 35l6 5'),
-  machete: outline('M14 31 27 14 39 7l4 4-3 15-15 7-6 4z M14 31l-8 9 4 4 9-7 M24 29l13-9'),
+  machete: diagonal('M15 21H5a3 3 0 0 0 0 6h10z M15 19v10 M15 21H39l8 3q-1 6-9 6L15 27 M18 25H37 M8 22.5v3 M11 22.5v3'),
   lanca: outline('M6 42l24-26 M27 13l15-8-6 16-5-2z M5 41l3 3 M25 19l5 5'),
   cajado: outline('M7 41 38 7a3 3 0 0 1 4 4L11 45z M32 14l4 4 M35 11l4 4 M11 37l4 4 M14 34l4 4'),
-  arco: outline('M14 6c4 7 19 9 19 18S18 35 14 42 M14 6v36 M9 24h30 M34 19l5 5-5 5'),
+  arco: diagonal(
+    'M22 4C30 10 33 16 33 24S30 38 22 44 M22 4q-3 0-4 2 M22 44q-3 0-4-2 M19 6 11 24l8 18 M11 24H42 M38 20l5 4-5 4 M13 24l-4-3m4 3-4 3'
+  ),
   besta: outline('M12 33h22v5l-8 4-6-5h-8z M24 8v25 M20 12l4-4 4 4 M8 18q8 8 16 7t16-7 M8 18l16 13 16-13'),
   pistola: profile('M7 16h34v8H25l-2 13H12l2-14H7z M8 20h30 M25 24h5l-2 5h-4 M15 30h5'),
   revolver: profile('M7 18h14l5-4h16v6H30l-2 6h-8l-2 11H8l4-14H7z M21 18h7v6h-7z M20 26h7l-2 5h-6'),
-  fuzil_de_caca: profile('M4 23l13-4h12v-2h14v4H32l-5 4h-7l-5 5-11 3z M21 25l2 4h4l1-4 M17 19h9'),
+  fuzil_de_caca: profile('M3 23 17 21H46v2.5H34v2H23l-3 1-8 2-8 3z M23 25.5q0 4 4 4v-4 M26 21l2.5-3.2 M20 21v5.5'),
 
   // Armas táticas.
-  machadinha: outline('M19 15q6-8 14-7l8 12q-7 5-12 3l-8-3z M23 21 9 36a3 3 0 0 0 4 4l16-17'),
+  machadinha: diagonal('M35 22H12a2 2 0 0 0 0 4h23 M35 28h6v-8l5-9q-8-3-16 0l5 9z'),
   nunchaku: outline('M14 17 7 36l6 3 8-20z M28 19l7 20 6-2-7-20z M16 17v-5l3-4 5-1 5 3 2 7 M10 30l6 2 M32 31l6-2'),
   corrente: outline(
     'M7 30l6-6a5 5 0 0 1 7 7l-6 6a5 5 0 0 1-7-7z M19 20l6-6a5 5 0 0 1 7 7l-6 6a5 5 0 0 1-7-7z M31 10l4-4a5 5 0 0 1 7 7l-4 4 M15 29l8-8 M28 18l8-8'
   ),
   espada: outline('M15 28 34 8l8-2-2 9-19 19z M10 23l16 16 M16 30 7 39l4 4 9-9 M20 29 37 11'),
   florete: outline('M19 27 41 5l2 2-22 22 M15 24q-4 1-5 5t6 9q7 1 10-4l-7-7 M13 33l-7 7 3 3 7-7'),
-  machado: outline('M19 16 26 8q5 4 11 1l6 14q-8 7-17 3l-6-3z M22 24 7 39l4 4 17-16 M30 12l5 12'),
+  machado: diagonal(
+    'M33 22H7a2 2 0 0 0 0 4h26 M33 29h6v-9q2-5 6-10-10-4-18 0 4 5 6 10z M29 13q7-3 14 0 M33 26l3 7 3-7'
+  ),
   maca: outline('M26 11l1-5 5 3 5-2 2 5 5 2-2 5 1 5-5 1-4 4-4-3-5-1 1-5-3-4z M28 25 8 41l3 4 21-18 M31 14l6 5'),
-  acha: outline('M22 14 17 6q9 3 14 5l7-3 7 10-5 9-9-5-10 3-5-7z M28 23 9 44l-4-4 18-16 M30 12l4 9'),
+  acha: diagonal('M30 22H5a2 2 0 0 0 0 4h25 M30 22v-5l-4-7q8-4 16 0l-4 7v5 M30 26v5l-4 7q8 4 16 0l-4-7v-5 M38 24h6'),
   gadanho: outline('M7 41 31 13l4 4-24 28z M35 17Q25 7 6 15 19 2 35 9l5 4z M29 20l4 4'),
-  katana: outline('M15 29C24 23 32 14 41 5c1 12-9 22-22 29z M12 26l10 10 M15 31 6 40l4 4 9-10 M10 37l4 4 M13 34l4 4'),
+  katana: diagonal(
+    'M14 22H4a2 2 0 0 0 0 4h10z M6 22l2 4 2-4 2 4 M15.5 19a1.6 5 0 0 1 0 10 1.6 5 0 0 1 0-10z M17 22C27 22 38 20 46 15.5L44.5 19.5C37 24 27 26 17 26z'
+  ),
   marreta: outline('M16 12 24 5l17 15-8 8z M17 12l16 14 M22 18 7 36l5 5 16-18 M11 32l5 5'),
   montante: outline(
     'M24 3l7 9-2 15-3 3h-4l-3-3-2-15z M24 11v14 M12 26l5 5h14l5-5 1 4-4 5H15l-4-5z M21 35v8l3 2 3-2v-8 M21 39h6'
@@ -45,10 +52,14 @@ export const officialWeaponGlyphs = {
     'M16 33h16l4 5-4 4h-8l-8-6z M24 6v27 M20 10l4-4 4 4 M5 16l5-4q14 13 28 0l5 4-6 5H11z M10 18l14 12 14-12 M20 32h8'
   ),
   submetralhadora: profile('M5 17h25l5 3h8v5H26l-2 14h-7l4-14h-5l-1 8H9l2-9H5z M9 16v-4h13v5 M32 21h6'),
-  espingarda: profile('M4 22h22v-5h18v5h-7v6H24l-5 4h-5l-6 5H4z M27 22h10 M28 23v4m4-4v4 M20 31l2 4h5l1-7'),
-  fuzil_de_assalto: profile('M4 18l9 3h16v-4h10v3h5v4H30l-3 3-1 10h-7l2-10h-4l-1 6h-5l2-8-9 3z M18 20v-4h7v4 M30 25h7'),
+  espingarda: profile(
+    'M16 19.5H46v2H16 M22 21.5v2h6 M37 23.5h5v-2 M28 21.5h9v5h-9z M31 22.5v3 M34 22.5v3 M16 19.5 3 22v7.5l10-2 4-2h5v-4 M17 25.5q0 3.5 3.5 3.5v-3.5'
+  ),
+  fuzil_de_assalto: profile(
+    'M15 19H40v5H15z M40 20.5h6v1.5h-6 M15 19.5 4 19v8l11-3 M18 24l-2 7h4l2-7 M24 24q1 5 3 8h4q-2-4-2-8 M18 19v-2h10v2 M41 20.5V17.5 M30 19v5'
+  ),
   fuzil_de_precisao: profile(
-    'M4 24l11-4h15v-2h14v4H31l-5 5H15l-5 5H4z M17 12h14l2 4H15z M20 16v4m8-4v3 M24 27l-1 5h-5l1-5 M42 17v6'
+    'M15 21H26v4H15z M26 21.5H44v1.5H26 M44 20.5h3v3.5h-3z M15 21 4 20v9l7-2.5 4-1.5 M18 25l-1 5h3l1-5 M18 15.5h10v3H18z M18 15.5l-3-1.5v6l3-1.5 M28 15.5l3-1.5v6l-3-1.5 M20 18.5V21 M26 18.5V21 M36 23l-3 8 M36 23l3 8'
   ),
 
   // Armas pesadas.
