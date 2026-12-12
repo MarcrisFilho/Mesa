@@ -5,6 +5,21 @@ import {favoriteCategoryReduction} from './official-ability-effects.js'
 
 export const INVENTORY_CATEGORIES = ['0', 'I', 'II', 'III', 'IV']
 
+// Peso/carga digitado pelo jogador: aceita vírgula ou ponto ("0,5", "1.5"). Vazio vira null.
+export function parseItemWeight(text) {
+  const clean = String(text ?? '')
+    .trim()
+    .replace(',', '.')
+  if (!clean) return null
+  if (!/^\d+(\.\d+)?$/.test(clean)) return NaN
+  const value = Math.round(Number(clean) * 100) / 100
+  return value <= 1000 ? value : NaN
+}
+
+export function formatItemWeight(value) {
+  return Number.isFinite(value) ? value.toLocaleString('pt-BR', {maximumFractionDigits: 2}) : '—'
+}
+
 function catalogData(snapshot) {
   try {
     return JSON.parse(snapshot.mechanics?.extensions?.catalog_json ?? 'null')
@@ -110,9 +125,9 @@ export function inventoryOverview(sheet, rows) {
     : []
   return {
     counts,
-    used,
+    used: Math.round(used * 100) / 100,
     maximum,
-    overloaded: maximum !== null && used > maximum,
+    overloaded: maximum !== null && Math.round(used * 100) / 100 > maximum,
     assumed,
     uncategorized,
     outsideRank,

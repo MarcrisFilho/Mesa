@@ -21,7 +21,13 @@ import {officialItemSnapshot} from '../../domain/rules/official-item.js'
 import {equipmentBase, equipmentConfiguration} from '../../domain/rules/equipment-customization.js'
 import {combatAttacks} from '../../domain/rules/combat-attacks.js'
 import {chosenSkill} from '../../domain/rules/official-item-effects.js'
-import {INVENTORY_CATEGORIES, inventoryItemSummary, inventoryOverview} from '../../domain/rules/inventory-overview.js'
+import {
+  INVENTORY_CATEGORIES,
+  formatItemWeight,
+  inventoryItemSummary,
+  inventoryOverview,
+  parseItemWeight,
+} from '../../domain/rules/inventory-overview.js'
 import {manualCatalogInstance} from '../../domain/rules/manual-catalog-content.js'
 import OfficialItemCatalog from './OfficialItemCatalog'
 import OfficialAbilityCatalog from './OfficialAbilityCatalog'
@@ -212,7 +218,11 @@ function InstanceEditor({
       ),
     })
   }
-  const slots = item && Number.isFinite(item.slots) ? `${item.slots}${item.assumedSlots ? '*' : ''}` : null
+  const slots =
+    item && Number.isFinite(item.slots) ? `${formatItemWeight(item.slots)}${item.assumedSlots ? '*' : ''}` : null
+  // Item criado na própria ficha (sem catálogo nem Homebrew): o peso é editável aqui.
+  const customWeight =
+    editable && !row.source_creation_id && !catalogItem && ['item', 'equipment'].includes(content.type)
   const summary = (
     <summary className="kit-row">
       <span className="kit-row-glyph">
@@ -279,10 +289,28 @@ function InstanceEditor({
             <dd>{item.category ?? '—'}</dd>
           </div>
           <div>
-            <dt>Espaço</dt>
+            <dt>Peso (espaço)</dt>
             <dd>
-              {item.slots}
-              {item.assumedSlots ? ' (padrão)' : ''}
+              {customWeight ? (
+                <WeightInput
+                  value={
+                    Number.isFinite(data.state?.custom_weight)
+                      ? data.state.custom_weight
+                      : (content.mechanics.weight ?? null)
+                  }
+                  onCommit={weight => {
+                    const state = {...data.state}
+                    if (weight === null) delete state.custom_weight
+                    else state.custom_weight = weight
+                    update({state})
+                  }}
+                />
+              ) : (
+                <>
+                  {formatItemWeight(item.slots)}
+                  {item.assumedSlots ? ' (padrão)' : ''}
+                </>
+              )}
             </dd>
           </div>
           {item.damage && (
@@ -619,6 +647,33 @@ const searchKey = value =>
     .replace(/[̀-ͯ]/g, '')
     .toLocaleLowerCase('pt-BR')
 
+function WeightInput({value, onCommit}) {
+  const [text, setText] = useState(value === null ? '' : formatItemWeight(value))
+  const parsed = parseItemWeight(text)
+  const invalid = Number.isNaN(parsed)
+  return (
+    <input
+      className="kit-weight-input"
+      inputMode="decimal"
+      aria-label="Peso do item"
+      aria-invalid={invalid || undefined}
+      placeholder="1"
+      size={5}
+      value={text}
+      onChange={event => setText(event.target.value)}
+      onBlur={() => {
+        if (!invalid && parsed !== value) onCommit(parsed)
+      }}
+      onKeyDown={event => {
+        if (event.key === 'Enter') {
+          event.preventDefault()
+          event.currentTarget.blur()
+        }
+      }}
+    />
+  )
+}
+
 // Criação rápida: só o essencial. Para algo completo existe o Homebrew.
 function KitCreate({kind, busy, onCreate, onClose}) {
   const [draft, setDraft] = useState({
@@ -627,10 +682,12 @@ function KitCreate({kind, busy, onCreate, onClose}) {
     type: TYPES[kind][kind === 'inventory' ? 2 : 0],
     element: '',
     cost: null,
+    weight: '',
   })
   const nameId = useId()
   const set = patch => setDraft(current => ({...current, ...patch}))
-  const ready = draft.name.trim().length > 0
+  const weightInvalid = kind === 'inventory' && Number.isNaN(parseItemWeight(draft.weight))
+  const ready = draft.name.trim().length > 0 && !weightInvalid
   // A ficha inteira já é um <form>: aqui não pode haver outro, então o envio é manual.
   async function submit() {
     if (!ready || busy) return
@@ -642,7 +699,7 @@ function KitCreate({kind, busy, onCreate, onClose}) {
       title={KIND_COPY[kind].create}
       subtitle={
         kind === 'inventory'
-          ? 'Nome e descrição bastam. Dá para editar depois na própria lista.'
+          ? 'Nome, descrição e peso. O peso entra sozinho na carga do inventário.'
           : 'O básico para usar na mesa. Efeitos e rolagens se cria no Homebrew.'
       }
       onClose={onClose}
@@ -665,6 +722,20 @@ function KitCreate({kind, busy, onCreate, onClose}) {
             }
           }}
         />
+        {kind === 'inventory' && (
+          <label>
+            Peso / carga (espaços)
+            <input
+              inputMode="decimal"
+              maxLength={8}
+              placeholder="Ex.: 1 ou 0,5 (vazio = 1)"
+              aria-invalid={weightInvalid || undefined}
+              value={draft.weight}
+              onChange={event => set({weight: event.target.value})}
+            />
+            {weightInvalid && <small className="kit-field-error">Use um número, como 2 ou 0,5.</small>}
+          </label>
+        )}
         {kind === 'abilities' && (
           <div className="kit-create-pair">
             <label>
@@ -907,6 +978,8 @@ export default function ContentPanel({
         effects: [],
       }
       if (manual.element) snapshot.element = manual.element
+      const weight = parseItemWeight(manual.weight)
+      if (Number.isFinite(weight) && ['item', 'equipment'].includes(manual.type)) snapshot.mechanics.weight = weight
       if (['power', 'ability', 'ritual'].includes(manual.type)) {
         snapshot.mechanics.costs = manual.cost === null || !Number.isFinite(manual.cost) ? {} : {pe: manual.cost}
         snapshot.mechanics.properties = {prerequisites_text: ''}
@@ -1148,7 +1221,7 @@ export default function ContentPanel({
           <div className="kit-load-head">
             <span className="kit-load-label">Carga</span>
             <strong className="kit-load-value">
-              {inventory.used}
+              {formatItemWeight(inventory.used)}
               <small>/ {inventory.maximum ?? '—'}</small>
             </strong>
             {inventory.overloaded && <strong className="inventory-overload-label">Sobrecarregado</strong>}

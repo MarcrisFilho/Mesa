@@ -129,7 +129,11 @@ export function equipmentBase(row) {
   const category =
     item?.mecanicas?.categoria_por_circulo?.[row.data.state?.choice_circulo] ?? item?.categoria ?? mechanics.category
   const baseCategory = CATEGORY_LABELS.indexOf(String(category ?? '').toUpperCase())
-  const rawSlots = item?.espacos ?? mechanics.slots
+  // Itens criados na ficha guardam o peso (carga) em mechanics.weight; o snapshot é imutável,
+  // então a edição posterior fica em state.custom_weight.
+  const customWeight = row.data.state?.custom_weight
+  const rawSlots =
+    item?.espacos ?? (Number.isFinite(customWeight) ? customWeight : (mechanics.slots ?? mechanics.weight))
   return {
     item,
     type,
