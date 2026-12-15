@@ -29,6 +29,14 @@ export function creationRepository(client) {
     shareSummaries,
     load: id => checked(client.from('creations').select('*').eq('id', id).single()),
     create: payload => checked(client.from('creations').insert(payload).select('*').single()),
+    // Importação em lote: um único insert (tudo ou nada) que devolve só o resumo da lista.
+    createMany: payloads =>
+      checked(
+        client
+          .from('creations')
+          .insert(payloads)
+          .select('id,campaign_id,name:document->>name,type:document->>type,element:document->>element')
+      ),
     async save(row, document, visibility) {
       const data = await checked(
         client

@@ -1,0 +1,107 @@
+{
+  "format": "mesa-homebrew",
+  "version": 1,
+  "entries": [
+    {
+      "type": "item",
+      "name": "Ampola de Sangue Coagulado",
+      "description": "Um frasco morno ao toque. Ao beber (ação padrão), recupera 2d6 PV e sofre 1 de dano de Sangue.",
+      "element": "sangue",
+      "category": "I",
+      "uses": 1,
+      "weight": 0.5,
+      "notes": "Some ao fim da missão se não for usada."
+    },
+    {
+      "type": "equipment",
+      "name": "Colete de Placas Rúnicas",
+      "description": "Proteção leve com runas gravadas que desviam golpes paranormais.",
+      "element": "conhecimento",
+      "category": "II",
+      "slots": 2,
+      "equipment_type": "protecao",
+      "armor_type": "light",
+      "effects": [
+        {"target": "defense", "key": "base", "operation": "add", "value": 5, "trigger": "equipped", "label": "Placas rúnicas"},
+        {"target": "resistance", "key": "conhecimento", "operation": "add", "value": 5, "trigger": "equipped"}
+      ]
+    },
+    {
+      "type": "weapon",
+      "name": "Machadinha Ritualística",
+      "description": "Lâmina curta gravada com sigilos de Morte.",
+      "element": "morte",
+      "damage": "1d8",
+      "damage_type": "Corte",
+      "critical_threshold": 19,
+      "critical_multiplier": 3,
+      "weapon_type": "corpo_a_corpo",
+      "proficiency": "simples",
+      "range": "Corpo a corpo",
+      "category": "I",
+      "effects": [{"target": "attack", "key": "melee", "operation": "add", "value": 1, "label": "Lâmina equilibrada"}]
+    },
+    {
+      "type": "ability",
+      "name": "Reflexos Treinados",
+      "description": "Você reage antes de pensar. +2 em Reflexos e Iniciativa.",
+      "ability_type": "Geral",
+      "activation": "Passiva",
+      "prerequisites": "Agilidade 2",
+      "effects": [
+        {"target": "skill", "key": "reflexos", "operation": "add", "value": 2},
+        {"target": "skill", "key": "iniciativa", "operation": "add", "value": 2}
+      ]
+    },
+    {
+      "type": "power",
+      "name": "Fúria Sanguinária",
+      "description": "Gaste 2 PE para entrar em fúria até o fim da cena: +2 em Luta e +5 no dano corpo a corpo, -2 na Defesa.",
+      "element": "sangue",
+      "ability_type": "Paranormal",
+      "activation": "Movimento",
+      "cost_pe": 2,
+      "duration": "Cena",
+      "limitations": ["Não pode usar rituais enquanto estiver em fúria."],
+      "toggle_effects": [
+        {"target": "skill", "key": "luta", "operation": "add", "value": 2, "duration": "scene"},
+        {"target": "damage", "key": "melee", "operation": "add", "value": 5, "duration": "scene"},
+        {"target": "defense", "key": "base", "operation": "subtract", "value": 2, "duration": "scene"}
+      ]
+    },
+    {
+      "type": "ritual",
+      "name": "Lâmina de Sangue",
+      "description": "Sua arma pinga sangue e causa dano extra de Sangue.",
+      "element": "sangue",
+      "circle": 1,
+      "cost_pe": 1,
+      "execution": "Padrão",
+      "range": "Toque",
+      "target": "1 arma",
+      "duration": "Cena",
+      "rolls": [{"label": "Dano", "dice": "1d6"}],
+      "versions": [
+        {"version": "discente", "description": "O dano extra aumenta.", "extra_pe": 2, "roll": {"label": "Dano", "dice": "2d6"}},
+        {"version": "verdadeiro", "description": "O dano extra aumenta ainda mais.", "extra_pe": 5, "roll": {"label": "Dano", "dice": "4d6"}}
+      ]
+    },
+    {
+      "type": "curse",
+      "name": "Sedenta",
+      "description": "A arma exige sangue: causa +1d6 de dano de Sangue, mas o portador perde 1 de Sanidade por cena.",
+      "element": "sangue",
+      "application": "Arma",
+      "weapon_effects": {"extra_damage_dice": "1d6", "extra_damage_type": "Sangue"},
+      "effects": [{"target": "resource_max", "key": "sanidade", "operation": "subtract", "value": 2, "label": "Sede de sangue"}]
+    },
+    {
+      "type": "modification",
+      "name": "Mira Laser",
+      "description": "Um ponto vermelho ajuda a acertar o alvo.",
+      "applies_to": ["weapon"],
+      "restrictions": "Só armas de disparo ou de fogo.",
+      "weapon_effects": {"attack_bonus": 2}
+    }
+  ]
+}

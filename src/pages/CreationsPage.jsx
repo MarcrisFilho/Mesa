@@ -30,7 +30,7 @@ import {
   TYPE_GROUPS,
   TYPES,
 } from '../domain/creations'
-import {cacheKey, currentQueryIdentity, queryClient} from '../lib/query-cache'
+import {cacheKey, cacheScope, currentQueryIdentity, queryClient} from '../lib/query-cache'
 import HomebrewFields, {DiceField} from '../components/creations/HomebrewFields'
 import {creationRepository, CreationConflict} from '../lib/creation-repository'
 import {TextField, NumberField, SelectField} from '../components/character/Fields'
@@ -38,6 +38,7 @@ import {ElementTag} from '../components/UI'
 import EffectsEditor from '../components/creations/EffectsEditor'
 import CreationImage from '../components/creations/CreationImage'
 import CreationThumb from '../components/creations/CreationThumb'
+import HomebrewImport from '../components/creations/HomebrewImport'
 import './CreationsPage.css'
 import '../brand/screens/creations.css'
 const TYPE_ICONS = {
@@ -348,6 +349,7 @@ export default function CreationsPage() {
     [busy, setBusy] = useState(false),
     [loading, setLoading] = useState(true),
     [typesOpen, setTypesOpen] = useState(() => new URLSearchParams(window.location.search).has('nova')),
+    [importScope, setImportScope] = useState(() => new URLSearchParams(window.location.search).get('importar')),
     [invalidDice, setInvalidDice] = useState({})
   useEffect(() => {
     let active = true
@@ -496,6 +498,28 @@ export default function CreationsPage() {
       if (!row) navigate(`/homebrew/${result.id}`)
     })
   }
+  async function importMany({documents, scope: target, visibility: seen}) {
+    const created = await repo.createMany(
+      documents.map(document => ({
+        document,
+        visibility: seen,
+        ...(target === 'personal' ? {} : {campaign_id: target}),
+      }))
+    )
+    forgetHomebrewCache()
+    if (target !== 'personal')
+      queryClient.removeQueries({
+        queryKey: cacheKey.campaignPart(cacheScope(user, account), target, 'creation-cards'),
+        exact: true,
+      })
+    setRows(old => [...(created ?? []), ...old])
+    setImportScope(null)
+    setScopeFilter(target === 'personal' ? 'personal' : target)
+    navigate('/homebrew', {replace: true})
+    setMessage(
+      `${created?.length ?? documents.length} criaç${documents.length === 1 ? 'ão importada' : 'ões importadas'}. Já aparecem na aba Homebrew das fichas.`
+    )
+  }
   async function duplicate() {
     await run(async () => {
       const created = await repo.create({
@@ -592,18 +616,35 @@ export default function CreationsPage() {
             <span className="eyebrow">SUAS CRIAÇÕES</span>
             <h1>Homebrew</h1>
           </div>
-          <button
-            className="btn btn-accent"
-            onClick={() => {
-              if (!abandon()) return
-              setDraft(null)
-              setSelectedType('')
-              setTypesOpen(true)
-              navigate('/homebrew?nova=1')
-            }}
-          >
-            Nova criação
-          </button>
+          <div className="creation-header-actions">
+            <button
+              className="btn btn-outline"
+              onClick={() => {
+                if (!abandon()) return
+                setDraft(null)
+                setSelectedType('')
+                setTypesOpen(false)
+                setMessage('')
+                setImportScope('personal')
+                navigate('/homebrew?importar=personal')
+              }}
+            >
+              Importar JSON
+            </button>
+            <button
+              className="btn btn-accent"
+              onClick={() => {
+                if (!abandon()) return
+                setDraft(null)
+                setSelectedType('')
+                setImportScope(null)
+                setTypesOpen(true)
+                navigate('/homebrew?nova=1')
+              }}
+            >
+              Nova criação
+            </button>
+          </div>
         </header>
         {error && (
           <p role="alert" className="notice notice-error">
@@ -820,6 +861,19 @@ export default function CreationsPage() {
           </>
         ) : (
           <>
+            {importScope && (
+              <HomebrewImport
+                key={importScope}
+                campaigns={campaigns}
+                rows={rows}
+                initialScope={importScope}
+                onImport={importMany}
+                onClose={() => {
+                  setImportScope(null)
+                  navigate('/homebrew')
+                }}
+              />
+            )}
             {typesOpen && (
               <section className="homebrew-picker" aria-label="Escolha o que criar">
                 <header>

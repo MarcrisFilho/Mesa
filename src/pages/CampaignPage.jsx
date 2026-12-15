@@ -27,6 +27,8 @@ import CampaignCast from '../components/npcs/CampaignCast'
 import EncounterPlanner from '../components/encounters/EncounterPlanner'
 import SceneDirector from '../components/scenes/SceneDirector'
 import CreatureRoster from '../components/creatures/CreatureRoster'
+import {HomebrewImportLinks} from '../components/creations/HomebrewImport'
+import {TYPES as CREATION_TYPES} from '../domain/creations'
 import {assetsById, invalidatePrivateAsset, latestAsset, peekLatestAsset} from '../lib/private-image-cache'
 import {calculateResource} from '../domain/rules/character-calculations'
 import {patchCampaignTeamVitals} from '../lib/campaign-character-links'
@@ -1153,18 +1155,22 @@ export default function CampaignPage({embedded = false}) {
                 <p className="hint">
                   Modelos, pedidos de compartilhamento e conteúdo autorizado são administrados no Homebrew.
                 </p>
-                <Link className="btn btn-accent" to="/homebrew">
-                  Abrir Homebrew
-                </Link>
+                <div className="campaign-homebrew-actions">
+                  <Link className="btn btn-accent" to="/homebrew">
+                    Abrir Homebrew
+                  </Link>
+                  <Link className="btn btn-outline" to={`/homebrew?importar=${id}`}>
+                    Importar JSON
+                  </Link>
+                  <HomebrewImportLinks />
+                </div>
                 {models.data?.length ? (
                   <div className="entity-list">
                     {models.data.map(c => (
                       <div className="entity-row" key={c.id}>
                         <div className="entity-info">
-                          <strong>{c.document?.name ?? 'Criação'}</strong>
-                          <div className="entity-sub">
-                            {c.document?.type} · revisão {c.revision}
-                          </div>
+                          <strong>{c.name ?? c.document?.name ?? 'Criação'}</strong>
+                          <div className="entity-sub">{CREATION_TYPES[c.type] ?? c.type ?? 'Criação'}</div>
                         </div>
                         <Link className="btn btn-outline" to={`/homebrew/${c.id}`}>
                           Abrir
