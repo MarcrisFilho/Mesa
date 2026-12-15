@@ -52,12 +52,32 @@ function paint(frame, value) {
   }
 }
 
-export default function MasterWindow({open, scene, tab, onTab, onClose, children, opener, live, viewer}) {
+// Também serve à Central do Mestre: sem `sections` a janela não mostra abas próprias.
+export default function MasterWindow({
+  open,
+  scene,
+  tab,
+  onTab,
+  onClose,
+  children,
+  opener,
+  live,
+  viewer,
+  windowId = 'tt-master-window',
+  title = 'Painel do Mestre',
+  titleOf = 'do Painel do Mestre',
+  storageName = 'master-window',
+  sections = tabs,
+  className = '',
+  raised = false,
+  onRaise,
+}) {
   const frame = useRef(null),
     gesture = useRef(null),
     animation = useRef(0),
     saved = useRef(null)
-  const storageKey = 'mesa.tabletop.master-window.v21.' + viewer
+  const storageKey = 'mesa.tabletop.' + storageName + '.v21.' + viewer
+  const titleId = windowId + '-title'
   useEffect(() => {
     if (!open) return
     const element = frame.current
@@ -165,16 +185,20 @@ export default function MasterWindow({open, scene, tab, onTab, onClose, children
   const drag = {onPointerMove: move, onPointerUp: finish, onPointerCancel: finish, onLostPointerCapture: finish}
   return (
     <section
-      id="tt-master-window"
-      className="tt-master-window"
+      id={windowId}
+      className={
+        'tt-master-window' + (sections.length ? '' : ' is-plain') + (raised ? ' is-raised' : '') + ' ' + className
+      }
       role="dialog"
-      aria-labelledby="tt-master-title"
+      aria-labelledby={titleId}
       ref={frame}
       tabIndex={-1}
+      onPointerDownCapture={onRaise}
+      onFocusCapture={onRaise}
     >
       <header className="tt-master-bar" onPointerDown={event => start(event, false)} {...drag}>
         <div>
-          <h2 id="tt-master-title">Painel do Mestre</h2>
+          <h2 id={titleId}>{title}</h2>
           <span className="tt-master-scene">
             <Map size={13} />
             {scene?.name ?? 'Sem cena'}
@@ -184,7 +208,7 @@ export default function MasterWindow({open, scene, tab, onTab, onClose, children
           <button
             type="button"
             className="tt-master-icon"
-            aria-label="Restaurar tamanho e posição do Painel do Mestre"
+            aria-label={'Restaurar tamanho e posição ' + titleOf}
             title="Restaurar janela"
             onClick={() => save(null)}
           >
@@ -193,7 +217,7 @@ export default function MasterWindow({open, scene, tab, onTab, onClose, children
           <button
             type="button"
             className="tt-master-icon"
-            aria-label="Fechar Painel do Mestre"
+            aria-label={'Fechar ' + title}
             title="Fechar"
             onClick={onClose}
           >
@@ -201,15 +225,17 @@ export default function MasterWindow({open, scene, tab, onTab, onClose, children
           </button>
         </div>
       </header>
-      <nav className="tt-master-nav" aria-label="Seções do Painel do Mestre">
-        {tabs.map(([key, label, Icon]) => (
-          <button type="button" key={key} aria-current={tab === key ? 'page' : undefined} onClick={() => onTab(key)}>
-            <Icon size={16} aria-hidden="true" />
-            {label}
-            {key === 'combat' && live && <span className="tt-encounter-dot" aria-label="Combate ativo" />}
-          </button>
-        ))}
-      </nav>
+      {sections.length > 0 && (
+        <nav className="tt-master-nav" aria-label={'Seções ' + titleOf}>
+          {sections.map(([key, label, Icon]) => (
+            <button type="button" key={key} aria-current={tab === key ? 'page' : undefined} onClick={() => onTab(key)}>
+              <Icon size={16} aria-hidden="true" />
+              {label}
+              {key === 'combat' && live && <span className="tt-encounter-dot" aria-label="Combate ativo" />}
+            </button>
+          ))}
+        </nav>
+      )}
       <div className="tt-master-body" data-section={tab}>
         {children}
       </div>
@@ -225,7 +251,7 @@ export default function MasterWindow({open, scene, tab, onTab, onClose, children
       <button
         type="button"
         className="tt-master-resize"
-        aria-label="Redimensionar Painel do Mestre"
+        aria-label={'Redimensionar ' + title}
         title="Arraste qualquer borda para redimensionar, ou use as setas aqui"
         onPointerDown={event => start(event, 'se')}
         {...drag}

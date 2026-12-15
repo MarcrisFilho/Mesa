@@ -1,6 +1,6 @@
 import {useState} from 'react'
 import {Link, useNavigate} from 'react-router-dom'
-import {BookOpen, Copy, FileText, Heart, Plus, Search, Shield, Skull} from 'lucide-react'
+import {BookOpen, Copy, FileText, Heart, Plus, Search, Shield, Skull, Trash2} from 'lucide-react'
 import {validateCreature} from '../../domain/rules/creature-sheet.js'
 import {
   ELEMENT_LABEL,
@@ -14,8 +14,19 @@ import './creature-roster.css'
 /**
  * Aba "Criaturas" da Central do Mestre: lista em cartões e o assistente de criação.
  * `run` é o executor da página (trava, recarga e aviso); `insert` grava uma linha e devolve o id.
+ * `onDelete` apaga a criatura; a confirmação acontece aqui, antes de chamar.
  */
-export default function CreatureRoster({campaignId, rows, models, busy, run, insert, onDuplicate, renderSecret}) {
+export default function CreatureRoster({
+  campaignId,
+  rows,
+  models,
+  busy,
+  run,
+  insert,
+  onDuplicate,
+  onDelete,
+  renderSecret,
+}) {
   const navigate = useNavigate()
   const [creating, setCreating] = useState(false),
     [wizardKey, setWizardKey] = useState(0),
@@ -42,6 +53,14 @@ export default function CreatureRoster({campaignId, rows, models, busy, run, ins
       })
     }, `${creature.name} entrou no bestiário da campanha.`)
     if (ok && createdId) navigate(`/campanhas/${campaignId}/fichas/${createdId}`)
+  }
+  function confirmDelete(row) {
+    if (
+      window.confirm(
+        `Excluir “${row.name}” permanentemente? A ficha, o segredo do mestre e os tokens dela no Tabletop serão apagados. Isso não pode ser desfeito.`
+      )
+    )
+      void onDelete(row)
   }
   async function createFromModel(event) {
     event.preventDefault()
@@ -202,6 +221,18 @@ export default function CreatureRoster({campaignId, rows, models, busy, run, ins
                   <button type="button" className="btn btn-outline" disabled={busy} onClick={() => onDuplicate(row)}>
                     <Copy size={14} /> Duplicar
                   </button>
+                  {onDelete && (
+                    <button
+                      type="button"
+                      className="btn btn-danger-outline cr-card-delete"
+                      disabled={busy}
+                      title={`Excluir ${row.name}`}
+                      aria-label={`Excluir ${row.name}`}
+                      onClick={() => confirmDelete(row)}
+                    >
+                      <Trash2 size={15} aria-hidden="true" />
+                    </button>
+                  )}
                 </div>
                 <div className="cr-card-secret">{renderSecret(row)}</div>
               </li>

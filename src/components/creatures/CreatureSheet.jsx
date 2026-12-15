@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react'
-import {SlidersHorizontal, Wand2} from 'lucide-react'
+import {Eye, SlidersHorizontal, Wand2} from 'lucide-react'
 import {flushSync} from 'react-dom'
 import {Link} from 'react-router-dom'
 import ImageUploadEditor from '../ImageUploadEditor'
@@ -66,7 +66,8 @@ export default function CreatureSheet({
     [wizard, setWizard] = useState(false)
   const [error, setError] = useState(''),
     [rollNotice, setRollNotice] = useState(null),
-    [images, setImages] = useState({})
+    [images, setImages] = useState({}),
+    [tokenPreview, setTokenPreview] = useState(false)
   const rollSequence = useRef(0),
     table = 'campaign_characters'
   const [writer, view] = useSessionSheetWriter([table, row.id], {
@@ -109,6 +110,14 @@ export default function CreatureSheet({
       active = false
     }
   }, [client, user.id, doc.portraitId, doc.tokenId, Boolean(compactSection)])
+  useEffect(() => {
+    if (!tokenPreview) return
+    const close = event => {
+      if (event.key === 'Escape') setTokenPreview(false)
+    }
+    window.addEventListener('keydown', close)
+    return () => window.removeEventListener('keydown', close)
+  }, [tokenPreview])
   function change(updater) {
     writer.edit(updater)
     setError('')
@@ -332,6 +341,46 @@ export default function CreatureSheet({
       })
     else throwDice(payload.label, {type: 'manual', expression: payload.expression})
   }
+  const tokenAsset = doc.tokenId ? images[doc.tokenId] : null,
+    tokenScope = 'campaign:' + campaignId + ':npc:' + row.id
+  // Token ao lado da ficha: mesmo upload/armazenamento do editor avançado (creature_v1.tokenId + token_state_v1).
+  const tokenCard =
+    editable || doc.tokenId ? (
+      <section className="cs-token" key="token">
+        {doc.tokenId && (
+          <div className="cs-token-head">
+            <button
+              type="button"
+              className="cs-token-preview"
+              aria-label="Ver token ampliado"
+              title="Ver token ampliado"
+              onClick={() => setTokenPreview(true)}
+            >
+              <PrivateImage
+                asset={tokenAsset}
+                mediaScope={tokenScope}
+                variant="token"
+                alt={`Token de ${doc.name}`}
+                fallback={<span>…</span>}
+              />
+            </button>
+            <div>
+              <h2>Token</h2>
+              <button type="button" className="cs-token-view" onClick={() => setTokenPreview(true)}>
+                <Eye size={13} /> Ver ampliado
+              </button>
+            </div>
+          </div>
+        )}
+        {editable && (
+          <ImageUploadEditor
+            profile="token"
+            label={doc.tokenId ? 'Trocar token' : 'Adicionar token'}
+            onConfirm={prepared => upload('token', prepared)}
+          />
+        )}
+      </section>
+    ) : null
   if (wizard)
     return (
       <div className="creature-sheet">
@@ -449,16 +498,19 @@ export default function CreatureSheet({
             )}
             {[
               ['Aparência', doc.appearance],
+              ['Token', null],
               ['Comportamento', doc.behavior],
               ['História', doc.history],
-            ]
-              .filter(([, value]) => value?.trim())
-              .map(([label, value]) => (
+            ].map(([label, value]) =>
+              label === 'Token' ? (
+                tokenCard
+              ) : value?.trim() ? (
                 <section className="cs-note" key={label}>
                   <h2>{label}</h2>
                   <p>{value}</p>
                 </section>
-              ))}
+              ) : null
+            )}
           </aside>
           <CreatureStatBlock
             doc={doc}
@@ -493,6 +545,36 @@ export default function CreatureSheet({
         notice={rollNotice}
         onDismiss={() => setRollNotice(current => (current?.sequence === rollNotice?.sequence ? null : current))}
       />
+      {tokenPreview && doc.tokenId && (
+        <div
+          className="token-preview-backdrop cs-token-backdrop"
+          role="presentation"
+          onClick={() => setTokenPreview(false)}
+        >
+          <div
+            className="token-preview-dialog cs-token-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Prévia do token"
+            onClick={event => event.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="icon-action"
+              aria-label="Fechar prévia"
+              onClick={() => setTokenPreview(false)}
+            >
+              ×
+            </button>
+            <PrivateImage
+              asset={tokenAsset}
+              mediaScope={tokenScope}
+              alt={`Token de ${doc.name}`}
+              fallback={<span>Imagem indisponível</span>}
+            />
+          </div>
+        </div>
+      )}
       {edit && (
         <fieldset disabled={!editable} className="creature-editor">
           {tab === 'status' && (

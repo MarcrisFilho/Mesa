@@ -31,6 +31,7 @@ import {
   Undo2,
   Trash2,
   CircleHelp,
+  LayoutDashboard,
 } from 'lucide-react'
 import Shell from '../components/Shell'
 import {Modal, Spinner} from '../components/UI'
@@ -131,6 +132,8 @@ import '../brand/screens/tabletop.css'
 import '../components/tabletop/tabletop-tools.css'
 
 const EncounterPlanner = lazy(() => import('../components/encounters/EncounterPlanner.jsx'))
+// A Central do Mestre só é baixada quando o mestre abre a janela dela.
+const CampaignCenter = lazy(() => import('./CampaignPage.jsx'))
 
 const result = async query => {
   const {data, error} = await query
@@ -243,6 +246,12 @@ export default function TabletopPage() {
   const [planningCombat, setPlanningCombat] = useState(false)
   const masterOpener = useRef(null)
   const closeMaster = useCallback(() => setMasterOpen(false), [])
+  const [centerOpen, setCenterOpen] = useState(false),
+    [frontWindow, setFrontWindow] = useState('master')
+  const centerOpener = useRef(null)
+  const closeCenter = useCallback(() => setCenterOpen(false), [])
+  const raiseMaster = useCallback(() => setFrontWindow('master'), [])
+  const raiseCenter = useCallback(() => setFrontWindow('center'), [])
   const [sceneToDelete, setSceneToDelete] = useState(null)
   const [folders, setFolders] = useState(null),
     [toolMode, setToolMode] = useState('select'),
@@ -2606,10 +2615,30 @@ export default function TabletopPage() {
               aria-controls="tt-master-window"
               aria-expanded={masterOpen}
               aria-label={encounterLive ? 'Painel do Mestre (combate em andamento)' : undefined}
-              onClick={() => setMasterOpen(value => !value)}
+              onClick={() => {
+                setFrontWindow('master')
+                setMasterOpen(value => !value)
+              }}
             >
               <PanelsTopLeft size={16} /> Painel do Mestre
               {encounterLive && <span className="tt-rail-dot tt-master-launch-dot" aria-hidden="true" />}
+            </button>
+          )}
+          {master && (
+            <button
+              className="tt-master-launch tt-center-launch"
+              type="button"
+              ref={centerOpener}
+              aria-controls="tt-center-window"
+              title="Abrir a Central do Mestre da campanha numa janela"
+              aria-expanded={centerOpen}
+              onClick={() => {
+                setFrontWindow('center')
+                setCenterOpen(value => !value)
+              }}
+            >
+              <LayoutDashboard size={16} aria-hidden="true" />
+              <span>Central do Mestre</span>
             </button>
           )}
           {!master && !sidebarOpen && (
@@ -2836,6 +2865,8 @@ export default function TabletopPage() {
                     onTab={setMasterTab}
                     onClose={closeMaster}
                     live={encounterLive}
+                    raised={frontWindow === 'master'}
+                    onRaise={raiseMaster}
                   >
                     {masterOpen && masterTab === 'scenes' && (
                       <div className="tt-master-scenes">
@@ -2906,6 +2937,30 @@ export default function TabletopPage() {
                       ))}
                     {masterOpen && masterTab === 'dice' && (
                       <DicePanel client={supabase} campaignId={id} master tabletop />
+                    )}
+                  </MasterWindow>
+                )}
+                {master && (
+                  <MasterWindow
+                    key={'center-' + id}
+                    viewer={user.id}
+                    opener={centerOpener}
+                    open={centerOpen}
+                    scene={scene}
+                    onClose={closeCenter}
+                    windowId="tt-center-window"
+                    title="Central do Mestre"
+                    titleOf="da Central do Mestre"
+                    storageName="center-window"
+                    sections={[]}
+                    className="tt-center-window"
+                    raised={frontWindow === 'center'}
+                    onRaise={raiseCenter}
+                  >
+                    {centerOpen && (
+                      <Suspense fallback={<Spinner />}>
+                        <CampaignCenter embedded />
+                      </Suspense>
                     )}
                   </MasterWindow>
                 )}

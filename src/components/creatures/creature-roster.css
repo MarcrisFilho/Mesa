@@ -148,8 +148,11 @@
 }
 .cr-card-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr auto;
   gap: 8px;
+}
+.cr-card-actions .cr-card-delete {
+  padding-inline: 10px;
 }
 .cr-card-actions .btn {
   padding-block: 6px;

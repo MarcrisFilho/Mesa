@@ -1284,3 +1284,37 @@
     transition: none;
   }
 }
+
+/* A janela que vier por último ao foco fica por cima da outra. */
+.tt-master-window.is-raised {
+  z-index: 9;
+}
+/* Janela sem abas próprias (Central do Mestre). */
+.tt-master-window.is-plain {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.tt-center-launch {
+  margin-left: -8px;
+}
+/* Central do Mestre: abre à esquerda para não cobrir o Painel do Mestre. */
+.tt-center-window {
+  left: var(--mp-x, 20px);
+  right: auto;
+  width: var(--mp-width, min(1040px, calc(100vw - 16px)));
+}
+.tt-center-window .tt-master-body {
+  padding: 0 18px 18px;
+}
+.tt-center-window .center-tabs.center-tabs-dock {
+  top: 0;
+}
+@media (max-width: 820px) {
+  .tt-center-window {
+    left: var(--mp-x, 8px);
+  }
+}
+@media (max-width: 600px) {
+  .tt-center-launch > span {
+    display: none;
+  }
+}

@@ -219,7 +219,9 @@ function Cover({campaignId, campaign, master}) {
   )
 }
 
-export default function CampaignPage() {
+// `embedded`: a Central aberta numa janela do Tabletop. A aba fica só na memória,
+// sem mexer no endereço do Tabletop, e a moldura da página (Shell, voltar) some.
+export default function CampaignPage({embedded = false}) {
   const {id} = useParams(),
     navigate = useNavigate(),
     {user, account} = useAuth()
@@ -234,7 +236,7 @@ export default function CampaignPage() {
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
     [tab, setTabState] = useState(() => {
-      const wanted = tabFromSlug[params.get('aba')] ?? 'overview'
+      const wanted = embedded ? 'overview' : (tabFromSlug[params.get('aba')] ?? 'overview')
       return masterOnlyTabs.has(wanted) && !['master', 'admin'].includes(account?.role) ? 'overview' : wanted
     })
   const [edit, setEdit] = useState(null),
@@ -251,6 +253,7 @@ export default function CampaignPage() {
   const setTab = useCallback(
     next => {
       setTabState(next)
+      if (embedded) return
       setParams(
         current => {
           const copy = new URLSearchParams(current)
@@ -261,13 +264,14 @@ export default function CampaignPage() {
         {replace: true}
       )
     },
-    [setParams]
+    [embedded, setParams]
   )
   useEffect(() => {
     if (campaignReady && !isMaster && masterOnlyTabs.has(tab)) setTab('overview')
   }, [campaignReady, isMaster, tab, setTab])
   useEffect(() => {
     // Alt + número troca de aba sem tirar a mão do teclado.
+    if (embedded) return
     const list = isMaster ? masterTabs : playerTabs
     const onKey = event => {
       if (!event.altKey || event.ctrlKey || event.metaKey) return
@@ -278,7 +282,7 @@ export default function CampaignPage() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [isMaster, setTab])
+  }, [embedded, isMaster, setTab])
   const lastRead = useRef(0),
     noteSeeded = useRef(null)
   const entitiesQuery = useQuery({
@@ -661,6 +665,21 @@ export default function CampaignPage() {
         })
       )
     }, 'Instância duplicada.')
+  // Tokens, vínculos de cena e segredo caem junto (on delete cascade). Num combate, o participante
+  // fica sem ficha e visível só ao mestre (on delete set null em encounter_participants).
+  const deleteEntity = entity =>
+    run(async () => {
+      const deleted = await result(
+        supabase
+          .from('campaign_characters')
+          .delete()
+          .eq('id', entity.id)
+          .eq('campaign_id', id)
+          .eq('kind', entity.kind)
+          .select('id')
+      )
+      if (!deleted?.length) throw new Error('A criatura não foi excluída. Recarregue e tente de novo.')
+    }, `${entity.name} foi excluída.`)
   const save = async (table, row, payload) => {
     const updated = await result(
       supabase.from(table).update(payload).eq('id', row.id).eq('revision', row.revision).select('id').maybeSingle()
@@ -696,11 +715,14 @@ export default function CampaignPage() {
     ),
     otherEntities = entities.filter(e => e.kind === 'creature' || e.kind === 'other')
   const tabs = isMaster ? masterTabs : playerTabs
+  const Frame = embedded ? EmbeddedFrame : Shell
   return (
-    <Shell mode={isMaster ? 'mestre' : 'jogador'}>
-      <Link className="back-link" to={`/app?modo=${isMaster ? 'mestre' : 'jogador'}`}>
-        <ArrowLeft size={16} /> Voltar ao painel
-      </Link>
+    <Frame mode={isMaster ? 'mestre' : 'jogador'}>
+      {!embedded && (
+        <Link className="back-link" to={`/app?modo=${isMaster ? 'mestre' : 'jogador'}`}>
+          <ArrowLeft size={16} /> Voltar ao painel
+        </Link>
+      )}
       {loading ? (
         <Spinner />
       ) : !campaign ? (
@@ -719,12 +741,14 @@ export default function CampaignPage() {
                 <h1>{campaign.name}</h1>
               </div>
               <Tag>{statusLabel[campaign.status] ?? campaign.status}</Tag>
-              <Link
-                className="btn btn-accent center-slim-open"
-                to={`/campanhas/${id}/tabletop${tab === 'combat' ? '?aba=combate' : ''}`}
-              >
-                <MapIcon size={15} /> Abrir Tabletop
-              </Link>
+              {!embedded && (
+                <Link
+                  className="btn btn-accent center-slim-open"
+                  to={`/campanhas/${id}/tabletop${tab === 'combat' ? '?aba=combate' : ''}`}
+                >
+                  <MapIcon size={15} /> Abrir Tabletop
+                </Link>
+              )}
             </div>
           ) : (
             <header className="center-hero">
@@ -747,9 +771,11 @@ export default function CampaignPage() {
                     <b>{otherEntities.filter(e => e.kind === 'creature').length}</b> criaturas
                   </li>
                 </ul>
-                <Link className="btn btn-accent center-hero-open" to={`/campanhas/${id}/tabletop`}>
-                  Abrir Tabletop
-                </Link>
+                {!embedded && (
+                  <Link className="btn btn-accent center-hero-open" to={`/campanhas/${id}/tabletop`}>
+                    Abrir Tabletop
+                  </Link>
+                )}
               </div>
             </header>
           )}
@@ -808,6 +834,7 @@ export default function CampaignPage() {
               creatures={otherEntities.filter(e => e.kind === 'creature').length}
               busy={busy}
               archived={campaign.status === 'archived'}
+              embedded={embedded}
               onTab={setTab}
               onInvite={invite}
               onNpc={() => {
@@ -1112,6 +1139,7 @@ export default function CampaignPage() {
                 (await result(supabase.from('campaign_characters').insert(row).select('id').single())).id
               }
               onDuplicate={duplicateEntity}
+              onDelete={deleteEntity}
               renderSecret={e => (
                 <EntitySecret key={scope + ':' + e.id} scope={scope} campaignId={id} entityId={e.id} />
               )}
@@ -1269,11 +1297,27 @@ export default function CampaignPage() {
           )}
         </>
       )}
-    </Shell>
+    </Frame>
   )
 }
 
-function MasterDashboard({campaignId, scenes, members, sheets, creatures, busy, archived, onTab, onInvite, onNpc}) {
+function EmbeddedFrame({children}) {
+  return <div className="center-embedded">{children}</div>
+}
+
+function MasterDashboard({
+  campaignId,
+  scenes,
+  members,
+  sheets,
+  creatures,
+  busy,
+  archived,
+  embedded,
+  onTab,
+  onInvite,
+  onNpc,
+}) {
   const active = scenes?.find(scene => scene.status === 'active')
   const tiles = [
     ['scenes', 'Cenas', scenes ? scenes.length : '…', Clapperboard],
@@ -1294,9 +1338,11 @@ function MasterDashboard({campaignId, scenes, members, sheets, creatures, busy, 
             : 'Escolha uma cena em “Cenas” para os jogadores verem o mapa.'}
         </p>
         <div className="center-dash-actions">
-          <Link className="btn btn-accent" to={`/campanhas/${campaignId}/tabletop`}>
-            <MapIcon size={15} /> Abrir Tabletop
-          </Link>
+          {!embedded && (
+            <Link className="btn btn-accent" to={`/campanhas/${campaignId}/tabletop`}>
+              <MapIcon size={15} /> Abrir Tabletop
+            </Link>
+          )}
           <button type="button" className="btn btn-outline" onClick={() => onTab('scenes')}>
             <Clapperboard size={15} /> Trocar cena
           </button>
