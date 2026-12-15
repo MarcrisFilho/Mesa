@@ -118,6 +118,14 @@
   display: grid;
   gap: 10px;
 }
+/* Jogadores e NPCs com ficha: cartões compactos em 2 colunas. */
+.cast-list {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.cast-list > .cast-empty {
+  grid-column: 1 / -1;
+}
 
 /* Cartão */
 .cast-card {
@@ -129,6 +137,7 @@
   border: 1px solid var(--brand-linha);
   border-left: 3px solid var(--tone);
   border-radius: 10px;
+  min-width: 0;
   background: rgb(11 11 11 / 35%);
   transition:
     transform 0.16s var(--ease-out),
@@ -316,6 +325,81 @@
   justify-content: center;
 }
 
+/* Versão compacta dentro das listas em 2 colunas */
+.cast-list .cast-card {
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 9px;
+  padding: 8px;
+  border-radius: 8px;
+}
+.cast-list .cast-portrait {
+  width: 52px;
+  height: 68px;
+  border-radius: 5px;
+}
+.cast-list .cast-portrait-initial {
+  font-size: 24px;
+}
+.cast-list .cast-portrait-token {
+  right: -6px;
+  bottom: -6px;
+  width: 24px;
+  height: 24px;
+}
+.cast-list .cast-card-body {
+  gap: 4px;
+}
+.cast-list .cast-card-head {
+  gap: 6px;
+}
+.cast-list .cast-card-head strong {
+  font-size: 13px;
+}
+.cast-list .cast-badge {
+  padding: 0 5px;
+  font-size: 9px;
+}
+.cast-list .cast-card-meta {
+  gap: 0 6px;
+  font-size: 10px;
+}
+.cast-list .cast-card-meta > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cast-list .cast-card-meta > span + span::before {
+  margin-right: 6px;
+}
+.cast-list .cast-resources {
+  gap: 2px;
+}
+.cast-list .cast-resource {
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  gap: 6px;
+  font-size: 9px;
+}
+.cast-list .cast-resource-track {
+  height: 4px;
+}
+.cast-list .cast-resource-value {
+  min-width: 30px;
+}
+.cast-list .cast-card-actions {
+  gap: 4px;
+  margin-top: 0;
+}
+.cast-list .cast-card-actions .btn-sm {
+  min-height: 26px;
+  padding: 2px 8px;
+  font-size: 11px;
+}
+.cast-list .cast-card-actions .cast-icon-btn {
+  width: 28px;
+  padding: 2px;
+}
+
 /* Vazio */
 .cast-empty {
   display: grid;
@@ -456,6 +540,9 @@
   }
 }
 @media (max-width: 760px) {
+  .cast-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .cast-npc-split {
     grid-template-columns: minmax(0, 1fr);
   }
