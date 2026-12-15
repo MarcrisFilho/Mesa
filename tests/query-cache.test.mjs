@@ -11,6 +11,7 @@ import {
   setRevisionedRow,
 } from '../src/lib/query-cache.js'
 import {
+  campaignCreatureFields,
   campaignCreaturesQuery,
   campaignEntitiesQuery,
   contentModelsQuery,
@@ -305,14 +306,14 @@ test('projeções de criaturas e NPCs e consulta explícita de segredo têm esco
     },
   }
   const creatures = campaignCreaturesQuery(client, scope, 'campaign')
+  // Os cartões leem só caminhos curtos da ficha, nunca sheet_data inteiro.
+  assert.match(campaignCreatureFields, /^id,name,kind,source_creation_id,/)
+  assert.ok(campaignCreatureFields.split(',').every(field => field !== 'sheet_data'))
   const npc = narrativeNpcsQuery(client, scope, 'campaign')
   const secret = entitySecretQuery(client, scope, 'campaign', 'creature')
   await Promise.all([fetchCached(creatures), fetchCached(npc), fetchCached(npc)])
   assert.deepEqual(reads, [
-    [
-      'campaign_characters',
-      {projection: 'id,name,kind,source_creation_id', campaign_id: 'campaign', kind: ['creature', 'other']},
-    ],
+    ['campaign_characters', {projection: campaignCreatureFields, campaign_id: 'campaign', kind: ['creature', 'other']}],
     [
       'narrative_npcs',
       {projection: 'id,campaign_id,name,portrait_asset_id,token_asset_id,revision', campaign_id: 'campaign'},

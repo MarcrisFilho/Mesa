@@ -1,10 +1,8 @@
 import {useRef, useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
-import {Link, useNavigate} from 'react-router-dom'
-import {UserRound} from 'lucide-react'
+import {useNavigate} from 'react-router-dom'
+import {ScrollText} from 'lucide-react'
 import CharacterCreator from '../character/CharacterCreator'
-import PrivateImage from '../PrivateImage'
-import {usePrivateAssets} from '../usePrivateAssets.js'
 import {useAuth} from '../../context/AuthContext'
 import {supabase} from '../../lib/supabase'
 import {personalCharacterOptionsQuery} from '../../lib/mesa-queries.js'
@@ -14,18 +12,17 @@ const result = async query => {
   if (error) throw error
   return data
 }
-const portraitId = row => row.sheet_data?.modules?.mesa_editor_v1?.portrait_asset_id
 
-export default function FullNpcPanel({campaignId, scope, rows, onChanged}) {
+// Criação de NPC com ficha: o mesmo criador de personagem dos jogadores, ou a
+// cópia de uma ficha pessoal do mestre. Ocupa a largura toda da aba.
+export function FullNpcCreator({campaignId, scope, onChanged, onClose}) {
   const {user} = useAuth(),
     navigate = useNavigate()
-  const [open, setOpen] = useState(false),
-    [selected, setSelected] = useState(''),
+  const [selected, setSelected] = useState(''),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState('')
-  const [requested, setRequested] = useState(false)
+    [error, setError] = useState(''),
+    [requested, setRequested] = useState(false)
   const copyCommand = useRef(null)
-  const portraits = usePrivateAssets(supabase, user.id, rows.map(portraitId))
   const options = useQuery({
     ...personalCharacterOptionsQuery(supabase, scope, campaignId, user.id),
     enabled: requested,
@@ -49,6 +46,7 @@ export default function FullNpcPanel({campaignId, scope, rows, onChanged}) {
       await onChanged()
       copyCommand.current = null
       setSelected('')
+      onClose()
     } catch (cause) {
       setError(cause.message)
     } finally {
@@ -89,55 +87,28 @@ export default function FullNpcPanel({campaignId, scope, rows, onChanged}) {
     await onChanged()
     navigate(`/campanhas/${campaignId}/fichas/${created.id}`)
   }
-  async function remove(row) {
-    if (!window.confirm(`Remover “${row.name}” desta campanha? A ficha pessoal original, se existir, será mantida.`))
-      return
-    setBusy(true)
-    setError('')
-    try {
-      await result(supabase.from('campaign_characters').delete().eq('id', row.id).eq('campaign_id', campaignId))
-      await onChanged()
-    } catch (cause) {
-      setError(cause.message)
-    } finally {
-      setBusy(false)
-    }
-  }
   return (
-    <section className="panel-section">
-      <div className="section-toolbar">
-        <h2>NPCs com ficha</h2>
-        <button
-          type="button"
-          className="btn btn-outline"
-          onClick={() => {
-            setRequested(true)
-            setOpen(value => !value)
-          }}
-        >
-          {open ? 'Fechar criação' : 'Criar NPC com ficha'}
-        </button>
-      </div>
-      {error && (
-        <p className="notice notice-error" role="alert">
-          {error}
-        </p>
-      )}
-      {open && (
-        <div className="center-form">
-          <p>
-            A ficha da campanha mantém seu próprio progresso e usa o retrato e os tokens já cadastrados na ficha
-            pessoal.
-          </p>
+    <section className="cast-creator" aria-label="Criar NPC com ficha">
+      <details
+        className="cast-existing"
+        onToggle={event => {
+          if (event.currentTarget.open) setRequested(true)
+        }}
+      >
+        <summary>
+          <ScrollText size={15} aria-hidden="true" /> Já tem a ficha pronta? Use uma ficha pessoal sua
+        </summary>
+        <div className="cast-existing-body">
+          <p>A cópia da campanha mantém o próprio progresso e usa o retrato e os tokens da ficha pessoal.</p>
           {options.isError && (
             <p className="notice notice-error" role="alert">
               {options.error.message}
             </p>
           )}
-          <label>
-            Ficha pessoal existente
+          <div className="cast-existing-row">
             <select
               className="form-select"
+              aria-label="Ficha pessoal existente"
               disabled={options.isPending}
               value={selected}
               onChange={event => {
@@ -152,49 +123,27 @@ export default function FullNpcPanel({campaignId, scope, rows, onChanged}) {
                 </option>
               ))}
             </select>
-          </label>
-          <button
-            type="button"
-            className="btn btn-outline"
-            disabled={!selected || busy || options.isPending || options.isError}
-            onClick={addExisting}
-          >
-            Atribuir ficha existente
-          </button>
-          <CharacterCreator player="NPC" onCreate={create} onCancel={() => setOpen(false)} />
+            <button
+              type="button"
+              className="btn btn-outline"
+              disabled={!selected || busy || options.isPending || options.isError}
+              onClick={addExisting}
+            >
+              {busy ? 'Copiando…' : 'Usar esta ficha'}
+            </button>
+          </div>
         </div>
+      </details>
+      {error && (
+        <p className="notice notice-error" role="alert">
+          {error}
+        </p>
       )}
-      {rows.length ? (
-        <div className="entity-list">
-          {rows.map(row => (
-            <div className="entity-row" key={row.id}>
-              <span className="narrative-npc-thumb">
-                <PrivateImage
-                  asset={portraits[portraitId(row)]}
-                  compact
-                  mediaScope={'campaign:' + campaignId + ':npc:' + row.id}
-                  variant="portrait"
-                  loading="lazy"
-                  alt=""
-                  fallback={<UserRound aria-hidden="true" />}
-                />
-              </span>
-              <div className="entity-info">
-                <strong>{row.name}</strong>
-                <div className="entity-sub">NPC com ficha completa · instância da campanha</div>
-              </div>
-              <Link className="btn btn-outline" to={`/campanhas/${campaignId}/fichas/${row.id}`}>
-                Abrir ficha
-              </Link>
-              <button className="btn btn-danger-outline" type="button" disabled={busy} onClick={() => remove(row)}>
-                Remover
-              </button>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <p className="panel-placeholder">Nenhum NPC com ficha.</p>
-      )}
+      <CharacterCreator player="NPC" onCreate={create} onCancel={onClose} />
     </section>
   )
+}
+
+export async function removeFullNpc(campaignId, row) {
+  await result(supabase.from('campaign_characters').delete().eq('id', row.id).eq('campaign_id', campaignId))
 }

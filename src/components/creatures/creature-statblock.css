@@ -1,0 +1,469 @@
+/* Bloco de estatísticas da ameaça (assistente e ficha). Prefixo csb-. */
+.csb {
+  --csb-line: var(--brand-linha, rgb(182 167 139 / 34%));
+  position: relative;
+  display: grid;
+  gap: 14px;
+  padding: 0 0 16px;
+  border: 1px solid var(--brand-linha-forte, #6b6150);
+  border-top: 4px solid var(--acc);
+  border-radius: 4px;
+  background:
+    var(--brand-ruido) repeat,
+    linear-gradient(180deg, #1c1b19, #121110);
+  color: var(--brand-papel, #e5dfd0);
+  overflow: hidden;
+}
+.csb > * {
+  padding-inline: 18px;
+}
+.csb-head {
+  position: relative;
+  padding-top: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px dashed var(--csb-line);
+  background: linear-gradient(110deg, color-mix(in srgb, var(--acc) 22%, transparent), transparent 70%);
+}
+.csb-head::after {
+  content: 'AMEAÇA';
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  padding: 0 8px;
+  border: 2px solid var(--brand-evidencia-texto, #d2564f);
+  color: var(--brand-evidencia-texto, #d2564f);
+  font: 600 13px var(--font-mono);
+  letter-spacing: 0.14em;
+  transform: rotate(-6deg);
+  opacity: 0.8;
+  pointer-events: none;
+}
+.csb-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 11px var(--font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--brand-texto-2, #b3aa98);
+}
+.csb-head h3 {
+  margin: 6px 90px 2px 0;
+  font: 400 clamp(24px, 2.6vw, 34px) / 1.1 var(--font-title);
+  overflow-wrap: anywhere;
+}
+.csb-sub {
+  margin: 0;
+  font: 13px var(--font-mono);
+  color: var(--brand-texto-2, #b3aa98);
+}
+.csb-elements {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.csb-element {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border: 1px solid color-mix(in srgb, var(--el, #b6a78b) 70%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--el, #b6a78b) 24%, transparent);
+  font: 600 11px var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #f4efe4;
+}
+.csb-element.is-secondary {
+  background: transparent;
+  border-style: dashed;
+}
+:where(.cw, .csb) [data-element='sangue'] {
+  --el: #c0304a;
+}
+:where(.cw, .csb) [data-element='morte'] {
+  --el: #8a8d8e;
+}
+:where(.cw, .csb) [data-element='conhecimento'] {
+  --el: #d1aa4f;
+}
+:where(.cw, .csb) [data-element='energia'] {
+  --el: #9a5ae6;
+}
+:where(.cw, .csb) [data-element='medo'] {
+  --el: #e4e7ee;
+}
+
+.csb-vitals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+}
+.csb-vitals > div {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--csb-line);
+  border-radius: 4px;
+  background: rgb(11 11 11 / 45%);
+}
+.csb-vitals svg {
+  color: var(--acc-hi);
+}
+.csb-vitals span {
+  font: 600 11px var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--brand-texto-2, #b3aa98);
+}
+.csb-vitals small {
+  grid-column: 1 / -1;
+  font: 12px var(--font-mono);
+  color: var(--brand-texto-2, #b3aa98);
+}
+.csb-vitals strong {
+  grid-column: 1 / -1;
+  font: 400 20px var(--font-title);
+  overflow-wrap: anywhere;
+}
+.csb-presence {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-inline: 18px;
+  padding: 8px 12px !important;
+  border-left: 3px solid var(--brand-evidencia-texto, #d2564f);
+  background: rgb(143 41 41 / 14%);
+}
+.csb-presence div {
+  display: grid;
+}
+.csb-presence strong {
+  font: 400 15px var(--font-title);
+}
+.csb-presence span {
+  font: 12px var(--font-mono);
+  color: var(--brand-texto-2, #b3aa98);
+}
+
+.csb-attributes {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+.csb-roll {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--csb-line);
+  border-radius: 4px;
+  background: rgb(11 11 11 / 40%);
+  color: inherit;
+  font: 13px var(--font-sans);
+  text-align: left;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s,
+    transform 0.15s var(--ease-out);
+}
+button.csb-roll {
+  cursor: pointer;
+}
+button.csb-roll:hover:not(:disabled) {
+  border-color: var(--acc-hi);
+  background: color-mix(in srgb, var(--acc) 18%, transparent);
+  transform: translateY(-1px);
+}
+button.csb-roll:focus-visible {
+  outline: 2px solid var(--acc-hi);
+  outline-offset: 2px;
+}
+button.csb-roll:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.csb-roll > svg {
+  flex: none;
+  margin-left: auto;
+  color: var(--brand-texto-2, #b3aa98);
+}
+.csb-roll code {
+  font: 600 12px var(--font-mono);
+  color: var(--acc-hi);
+  background: none;
+  padding: 0;
+}
+.csb-roll em {
+  font: italic 12px var(--font-sans);
+  color: var(--brand-texto-2, #b3aa98);
+}
+.csb-attr {
+  display: grid;
+  justify-items: center;
+  gap: 0;
+  padding: 8px 4px;
+  text-align: center;
+  border-radius: 50% 50% 6px 6px / 30% 30% 6px 6px;
+}
+.csb-attr > svg {
+  display: none;
+}
+.csb-attr small {
+  font: 600 11px var(--font-mono);
+  letter-spacing: 0.12em;
+  color: var(--brand-texto-2, #b3aa98);
+}
+.csb-attr b {
+  font: 400 26px / 1 var(--font-title);
+}
+.csb-section h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  font: 400 17px var(--font-title);
+  color: var(--brand-papel, #e5dfd0);
+}
+.csb-skills {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 6px;
+}
+.csb-skill span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.csb-traits {
+  display: grid;
+  gap: 6px;
+}
+.csb-traits p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+}
+.csb-traits b {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 600 11px var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--brand-texto-2, #b3aa98);
+}
+.csb-chip,
+.csb-tag {
+  padding: 2px 8px;
+  border: 1px solid var(--csb-line);
+  border-radius: 999px;
+  font: 12px var(--font-mono);
+}
+.csb-tag {
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--brand-texto-2, #b3aa98);
+}
+.csb-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+}
+.csb-card {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--csb-line);
+  border-left: 3px solid var(--el, #b6a78b);
+  border-radius: 4px;
+  background: rgb(11 11 11 / 45%);
+}
+.csb-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.csb-card-head strong {
+  font: 400 17px var(--font-title);
+  overflow-wrap: anywhere;
+}
+.csb-card-meta {
+  margin: 0;
+  font: 12px var(--font-mono);
+  color: var(--brand-texto-2, #b3aa98);
+}
+.csb-card-rolls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.csb-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-line;
+  color: #d9d2c2;
+}
+.csb-empty {
+  margin: 0;
+  font-size: 13px;
+  color: var(--brand-texto-2, #b3aa98);
+}
+.csb.is-compact .csb-cards {
+  grid-template-columns: 1fr;
+}
+.csb.is-compact .csb-skills {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+@media (max-width: 620px) {
+  .csb-attributes {
+    grid-template-columns: repeat(5, minmax(46px, 1fr));
+    gap: 4px;
+  }
+  .csb-head h3 {
+    margin-right: 0;
+    padding-top: 22px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button.csb-roll:hover:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* Ficha da criatura (vista): retrato e vida ao lado do bloco. Prefixo cs-. */
+.cs-heading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cs-heading-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.cs-layout {
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.cs-side {
+  display: grid;
+  gap: 12px;
+}
+.cs-portrait {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  border: 5px solid #ece6d8;
+  border-bottom-width: 22px;
+  background: #0d0c0b;
+  box-shadow: 0 10px 24px rgb(0 0 0 / 45%);
+  transform: rotate(-1.2deg);
+}
+.cs-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cs-portrait > span {
+  font: 13px var(--font-mono);
+  color: var(--brand-texto-2, #b3aa98);
+}
+.cs-hp {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--brand-linha, rgb(182 167 139 / 34%));
+  border-left: 3px solid #c0304a;
+  border-radius: 4px;
+  background: #151413;
+}
+.cs-hp-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.cs-hp-head span {
+  font: 600 11px var(--font-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--brand-texto-2, #b3aa98);
+}
+.cs-hp-head strong {
+  font: 400 26px var(--font-title);
+}
+.cs-hp-head small {
+  font-size: 15px;
+  color: var(--brand-texto-2, #b3aa98);
+}
+.cs-hp-bar {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 8%);
+}
+.cs-hp-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #7d1a2b, #c0304a);
+  transition: width 0.25s var(--ease-out);
+}
+.cs-hp-buttons {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+}
+.cs-hp-buttons button {
+  padding: 4px 0;
+  border: 1px solid var(--brand-linha, rgb(182 167 139 / 34%));
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: 12px var(--font-mono);
+  cursor: pointer;
+}
+.cs-hp-buttons button:hover {
+  border-color: var(--acc-hi);
+}
+.cs-note {
+  padding: 10px 12px;
+  border: 1px solid var(--brand-linha, rgb(182 167 139 / 34%));
+  border-radius: 4px;
+  background: #151413;
+}
+.cs-note h2 {
+  margin: 0 0 4px;
+  font: 400 16px var(--font-title);
+}
+.cs-note p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-line;
+  color: #d9d2c2;
+}
+@media (max-width: 860px) {
+  .cs-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cs-portrait {
+    max-width: 240px;
+    justify-self: center;
+  }
+}

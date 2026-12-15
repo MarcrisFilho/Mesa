@@ -22,12 +22,16 @@ import {
   X,
 } from 'lucide-react'
 import PrivateImage from '../PrivateImage'
+import ImageUploadEditor from '../ImageUploadEditor'
 import {useAuth} from '../../context/AuthContext'
 import {errorMessage} from '../../lib/utils'
 import {assetsById, campaignMediaScope, peekAssetById} from '../../lib/private-image-cache'
 import {campaignRosterSummaryQuery, narrativeNpcsQuery} from '../../lib/mesa-queries'
 import {MAX_FOLDER_DEPTH, cleanFolderName, folderDepth, folderOptions, folderTree} from '../../lib/tabletop-folders'
-import {saveTabletopRow} from '../../lib/tabletop-scene-sync'
+import {requestSceneImageCleanup, saveTabletopRow} from '../../lib/tabletop-scene-sync'
+import {uploadPrivateAsset} from '../../lib/image-upload.js'
+import {prepareTabletopMap} from '../../lib/tabletop-map'
+import {currentQueryIdentity} from '../../lib/query-cache'
 import {
   CAST_DRAG,
   FOLDER_DRAG,
@@ -98,6 +102,10 @@ export default function SceneDirector({client, scope, campaignId, archived = fal
     [search, setSearch] = useState(''),
     [editing, setEditing] = useState(null),
     [covers, setCovers] = useState({})
+  // Capa e mapa opcionais da nova cena, já enquadrados e comprimidos no navegador.
+  const [newCover, setNewCover] = useState(null),
+    [newMap, setNewMap] = useState(null),
+    [localCovers, setLocalCovers] = useState({})
   const [drag, setDrag] = useState(null),
     [hover, setHover] = useState(null)
   // "Na cena" = os tokens de personagens e NPCs do mapa da cena: a mesma lista do painel do Tabletop.
@@ -317,27 +325,75 @@ export default function SceneDirector({client, scope, campaignId, archived = fal
       await result(client.rpc('order_tabletop_scenes', {p_campaign: campaignId, p_scenes: ids}))
     })
   }
+  // Mesmo fluxo do Tabletop: reserva em media_assets, envio ao Storage privado e descarte se algo falhar.
+  async function storeSceneImage(prepared, slot, staged) {
+    const {blob} = prepared
+    const asset = await result(
+      client
+        .from('media_assets')
+        .insert({campaign_id: campaignId, slot, visibility: 'private', mime_type: blob.type, byte_size: blob.size})
+        .select('*')
+        .single()
+    )
+    staged.push(asset.id)
+    return uploadPrivateAsset(client, asset, prepared)
+  }
+  function closeNewScene() {
+    setEditing(null)
+    setNewCover(null)
+    setNewMap(null)
+  }
   async function createScene(name) {
     let created
+    const cover = newCover,
+      map = newMap
     const ok = await run(
       async () => {
-        created = await result(
-          client
-            .from('tabletop_scenes')
-            .insert({
-              campaign_id: campaignId,
-              name,
-              ...(view !== 'all' && view !== 'loose' && folders ? {folder_id: view} : {}),
-            })
-            .select(sceneFields)
-            .single()
-        )
+        const staged = []
+        try {
+          const coverAsset = cover ? await storeSceneImage(cover, 'scene_cover', staged) : null
+          let mapFields = {}
+          if (map) {
+            const {blob, width, height} = await prepareTabletopMap(map)
+            const mapAsset = await storeSceneImage({blob}, 'image', staged)
+            mapFields = {map_asset_id: mapAsset.id, width, height}
+          }
+          created = await result(
+            client
+              .from('tabletop_scenes')
+              .insert({
+                campaign_id: campaignId,
+                name,
+                cover_asset_id: coverAsset?.id ?? null,
+                ...mapFields,
+                ...(view !== 'all' && view !== 'loose' && folders ? {folder_id: view} : {}),
+              })
+              .select(sceneFields)
+              .single()
+          )
+          if (coverAsset) {
+            setCovers(current => ({...current, [coverAsset.id]: coverAsset}))
+            setLocalCovers(current => ({...current, [coverAsset.id]: cover.blob}))
+          }
+        } catch (cause) {
+          await Promise.allSettled(
+            staged.map(assetId =>
+              result(client.rpc('discard_tabletop_upload', {p_campaign: campaignId, p_asset: assetId}))
+            )
+          )
+          if (staged.length)
+            void requestSceneImageCleanup(client, scope, {
+              isCurrent: () => currentQueryIdentity() === scope,
+              rescan: true,
+            }).catch(() => {})
+          throw cause
+        }
         setScenes(current => orderedScenes([...current, created]))
         setSelectedId(created.id)
       },
-      'Cena “' + name + '” criada. Adicione o mapa no Tabletop.'
+      'Cena “' + name + '” criada.' + (map ? '' : ' Adicione o mapa no Tabletop.')
     )
-    if (ok) setEditing(null)
+    if (ok) closeNewScene()
   }
   async function renameScene(scene, name) {
     const ok = await run(async () => {
@@ -748,12 +804,60 @@ export default function SceneDirector({client, scope, campaignId, archived = fal
                   label="Nome da nova cena"
                   placeholder="Nome da cena, como “Hospital abandonado”"
                   busy={busy}
-                  onCancel={() => setEditing(null)}
+                  onCancel={closeNewScene}
                   onSubmit={createScene}
                 />
+                <div className="sd-new-media">
+                  <div className="sd-new-slot">
+                    <ImageUploadEditor
+                      profile="sceneCover"
+                      label={newCover ? 'Trocar capa' : 'Capa (opcional)'}
+                      disabled={busy}
+                      onConfirm={setNewCover}
+                    />
+                    {newCover && (
+                      <span className="sd-new-ready">
+                        Capa pronta
+                        <button
+                          type="button"
+                          className="sd-ghost"
+                          disabled={busy}
+                          onClick={() => setNewCover(null)}
+                          aria-label="Remover capa"
+                        >
+                          <X size={12} />
+                        </button>
+                      </span>
+                    )}
+                  </div>
+                  <div className="sd-new-slot">
+                    <ImageUploadEditor
+                      profile="map"
+                      label={newMap ? 'Trocar mapa' : 'Mapa (opcional)'}
+                      disabled={busy}
+                      onConfirm={setNewMap}
+                    />
+                    {newMap && (
+                      <span className="sd-new-ready">
+                        Mapa pronto
+                        <button
+                          type="button"
+                          className="sd-ghost"
+                          disabled={busy}
+                          onClick={() => setNewMap(null)}
+                          aria-label="Remover mapa"
+                        >
+                          <X size={12} />
+                        </button>
+                      </span>
+                    )}
+                  </div>
+                </div>
                 <small>
-                  {viewFolder ? 'Entra em “' + viewFolder.name + '”. ' : ''}O mapa e a capa você envia depois, no
-                  Tabletop.
+                  {viewFolder ? 'Entra em “' + viewFolder.name + '”. ' : ''}
+                  {busy && (newCover || newMap)
+                    ? 'Enviando imagens…'
+                    : 'Capa e mapa são opcionais; você também pode enviar depois, no Tabletop.'}
                 </small>
               </div>
             )}
@@ -816,6 +920,7 @@ export default function SceneDirector({client, scope, campaignId, archived = fal
                       <span className="sd-card-photo">
                         <PrivateImage
                           asset={covers[scene.cover_asset_id]}
+                          pendingBlob={localCovers[scene.cover_asset_id] ?? null}
                           compact
                           mediaScope={campaignMediaScope(campaignId, 'scene:' + scene.id)}
                           variant="cover"
@@ -866,6 +971,7 @@ export default function SceneDirector({client, scope, campaignId, archived = fal
                 <div className="sd-dossier-cover">
                   <PrivateImage
                     asset={covers[selected.cover_asset_id]}
+                    pendingBlob={localCovers[selected.cover_asset_id] ?? null}
                     compact
                     mediaScope={campaignMediaScope(campaignId, 'scene:' + selected.id)}
                     variant="cover"

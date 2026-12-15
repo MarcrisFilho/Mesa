@@ -48,7 +48,15 @@ export const campaignRosterSummaryQuery = (client, scope, id) => ({
   ),
 })
 
-export const campaignCreatureFields = 'id,name,kind,source_creation_id'
+// Resumo leve para os cartões da aba Criaturas: só caminhos JSON curtos, sem baixar a ficha inteira.
+export const campaignCreatureFields =
+  'id,name,kind,source_creation_id,' +
+  'creature_type:sheet_data->modules->creature_v1->>type,' +
+  'creature_vd:sheet_data->modules->creature_v1->>vd,' +
+  'creature_hp:sheet_data->modules->creature_v1->hp->>max,' +
+  'creature_defense:sheet_data->modules->creature_v1->>defense,' +
+  'creature_elements:sheet_data->modules->creature_v1->>elements,' +
+  'creature_primary_element:sheet_data->modules->creature_profile_v1->>primaryElement'
 export const campaignCreaturesQuery = (client, scope, id) => ({
   queryKey: cacheKey.campaignPart(scope, id, 'creatures'),
   staleTime: cacheTime.sheet,
@@ -82,6 +90,16 @@ export const narrativeNpcsQuery = (client, scope, id) => ({
         signal
       )
     )
+  ),
+})
+
+// Descrição e notas dos NPCs sem ficha: tabela só do mestre (RLS).
+export const narrativeNpcNotesFields = 'npc_id,description,notes,revision'
+export const narrativeNpcNotesQuery = (client, scope, id) => ({
+  queryKey: cacheKey.campaignPart(scope, id, 'narrative-npc-notes'),
+  staleTime: cacheTime.campaign,
+  queryFn: guardedQuery(scope, ({signal}) =>
+    value(abort(client.from('narrative_npc_notes').select(narrativeNpcNotesFields).eq('campaign_id', id), signal))
   ),
 })
 

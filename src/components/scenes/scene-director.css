@@ -394,6 +394,28 @@
   color: var(--brand-texto-2);
   font: 500 11px/1.4 var(--font-mono);
 }
+.sd-new-media {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 2px 0;
+}
+.sd-new-slot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sd-new-slot .image-editor-trigger {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+.sd-new-ready {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--sd-paper);
+  font: 600 11px/1 var(--font-mono);
+}
 .sd-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));

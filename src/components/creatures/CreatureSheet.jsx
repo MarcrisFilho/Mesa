@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from 'react'
+import {SlidersHorizontal, Wand2} from 'lucide-react'
 import {flushSync} from 'react-dom'
 import {Link} from 'react-router-dom'
 import ImageUploadEditor from '../ImageUploadEditor'
@@ -8,7 +9,6 @@ import {useAuth} from '../../context/AuthContext'
 import {assetsById} from '../../lib/private-image-cache'
 import {uploadCharacterToken, uploadPortrait} from '../../lib/portrait-storage'
 import {beginRollTrace} from '../../lib/roll-latency.js'
-import {ATTRIBUTES} from '../../domain/rules/registry.js'
 import {
   CREATURE_ATTRIBUTES,
   CREATURE_RESISTANCES,
@@ -17,13 +17,23 @@ import {
   creatureTestExpression,
   validateCreature,
 } from '../../domain/rules/creature-sheet'
+import {
+  ATTRIBUTE_LABEL,
+  buildCreature,
+  creatureProfile,
+  draftFromCreature,
+} from '../../domain/rules/creature-profile.js'
 import {createCharacterRepository} from '../../lib/character-repository.js'
 import useSessionSheetWriter from '../character/useSessionSheetWriter.js'
 import CreatureInstanceResources from './CreatureInstanceResources'
 import MasterResource from '../tabletop/MasterResource.jsx'
+import CreatureStatBlock from './CreatureStatBlock'
+import CreatureWizard from './CreatureWizard'
 import './creature-sheet.css'
 import '../../brand/screens/creature.css'
 
+// O rascunho leva o perfil (elementos, poderes...) junto; creature_v1 continua no contrato do banco.
+const adaptRow = row => ({...creatureDocument(row), profile: creatureProfile(row)})
 const numberValue = value => (value === '' ? null : Number(value))
 const numberInput = (value, change, min = 0, disabled = false) => (
   <input
@@ -52,7 +62,8 @@ export default function CreatureSheet({
 }) {
   const {user} = useAuth(),
     [tab, setTab] = useState('status'),
-    [edit, setEdit] = useState(false)
+    [edit, setEdit] = useState(false),
+    [wizard, setWizard] = useState(false)
   const [error, setError] = useState(''),
     [rollNotice, setRollNotice] = useState(null),
     [images, setImages] = useState({})
@@ -60,22 +71,25 @@ export default function CreatureSheet({
     table = 'campaign_characters'
   const [writer, view] = useSessionSheetWriter([table, row.id], {
     row,
-    draft: creatureDocument(row),
-    adapt: creatureDocument,
+    draft: adaptRow(row),
+    adapt: adaptRow,
     delay: 650,
     prepare: (snapshot, prior) => {
-      validateCreature(snapshot)
+      const {profile, ...creature} = snapshot
+      validateCreature(creature)
       const source = prior.sheet_data ?? {},
         modules = source.modules ?? {}
+      const {present, ...storedProfile} = profile ?? {}
       const sheet_data = {
         ...source,
         modules: {
           ...modules,
-          creature_v1: snapshot,
-          token_state_v1: {...modules.token_state_v1, normal_asset_id: snapshot.tokenId ?? null},
+          creature_v1: creature,
+          ...(present ? {creature_profile_v1: storedProfile} : {}),
+          token_state_v1: {...modules.token_state_v1, normal_asset_id: creature.tokenId ?? null},
         },
       }
-      return {name: snapshot.name.trim(), sheet_data}
+      return {name: creature.name.trim(), sheet_data}
     },
     save: (prior, payload) => createCharacterRepository(client).save(table, prior, payload),
   })
@@ -296,22 +310,69 @@ export default function CreatureSheet({
       </div>
     )
   const legacy = !row.sheet_data?.modules?.creature_v1
+  const profile = doc.profile ?? creatureProfile(row)
+  const displayName = encounterInstance?.name ?? doc.name
+  const hpRatio =
+    doc.hp.max > 0 && doc.hp.current != null ? Math.max(0, Math.min(1, doc.hp.current / doc.hp.max)) : null
+  function roll(payload) {
+    if (payload.type === 'attribute')
+      throwDice(`${displayName} · Teste puro de ${ATTRIBUTE_LABEL[payload.key]}`, {
+        type: 'attribute',
+        campaign_character_id: row.id,
+        attribute_id: payload.key,
+        visibility: 'master',
+      })
+    else if (payload.type === 'skill')
+      throwDice(payload.name, {type: 'skill', campaign_character_id: row.id, skill_id: payload.name})
+    else if (payload.type === 'attack')
+      throwDice(payload.attack.name, {
+        type: 'attack',
+        campaign_character_id: row.id,
+        attack_id: payload.attack.id ?? String(payload.index),
+      })
+    else throwDice(payload.label, {type: 'manual', expression: payload.expression})
+  }
+  if (wizard)
+    return (
+      <div className="creature-sheet">
+        <CreatureWizard
+          mode="edit"
+          initial={draftFromCreature(doc, profile)}
+          onCancel={() => setWizard(false)}
+          onSubmit={draft => {
+            const built = buildCreature(draft, doc)
+            change(next => {
+              Object.assign(next, built.creature)
+              next.profile = {...built.profile, present: true}
+            })
+            setWizard(false)
+          }}
+        />
+      </div>
+    )
   return (
     <div className="creature-sheet">
       {!embedded && (
-        <Link className="back-link" to={`/campanhas/${campaignId}`}>
-          ← Voltar à campanha
+        <Link className="back-link" to={`/campanhas/${campaignId}?aba=criaturas`}>
+          ← Voltar às criaturas
         </Link>
       )}
       <header className="creature-heading">
         <div>
           <span className="eyebrow">{encounterInstance ? 'AMEAÇA · COMBATE' : 'AMEAÇA · CAMPANHA'}</span>
-          <h1>{encounterInstance?.name ?? doc.name}</h1>
+          <h1>{displayName}</h1>
         </div>
         {editable && (
-          <button className="btn btn-outline" onClick={() => setEdit(value => !value)}>
-            {edit ? 'Fechar editor' : 'Editar ficha'}
-          </button>
+          <div className="cs-heading-actions">
+            {!edit && (
+              <button type="button" className="btn btn-accent" onClick={() => setWizard(true)}>
+                <Wand2 size={15} /> Editar no assistente
+              </button>
+            )}
+            <button type="button" className="btn btn-outline" onClick={() => setEdit(value => !value)}>
+              <SlidersHorizontal size={15} /> {edit ? 'Fechar editor' : 'Editor avançado'}
+            </button>
+          </div>
         )}
       </header>
       {(error || view.error) && (
@@ -326,164 +387,106 @@ export default function CreatureSheet({
       )}
       {legacy && (
         <p className="notice">
-          Ficha anterior preservada. Configure os dados da ameaça ao editar; nenhum valor foi preenchido
+          Ficha anterior preservada. Use “Editar no assistente” para configurar a ameaça; nenhum valor foi preenchido
           automaticamente.
         </p>
       )}
-      <div className="creature-overview">
-        <div className="creature-portrait">
-          <PrivateImage
-            asset={images[doc.portraitId]}
-            mediaScope={'campaign:' + campaignId + ':npc:' + row.id}
-            variant="portrait"
-            alt={`Retrato de ${doc.name}`}
-            fallback={<span>Sem retrato</span>}
-          />
-          {editable && edit && (
-            <ImageUploadEditor
-              profile="portrait"
-              label="Trocar retrato"
-              onConfirm={prepared => upload('portrait', prepared)}
-            />
-          )}
-        </div>
-        <div>
-          <strong>
-            {doc.type || 'Tipo pendente'} · {doc.size || 'Tamanho pendente'} · VD {doc.vd ?? '—'}
-          </strong>
-          <p>{doc.elements || 'Elementos não configurados'}</p>
-          {encounterInstance ? (
-            <CreatureInstanceResources instance={encounterInstance} onSave={onSaveInstance} />
-          ) : (
-            <div className="creature-hp">
-              <span>
-                PV {doc.hp.current ?? '—'} / {doc.hp.max ?? '—'}
-              </span>
-              {editable &&
-                [-5, -1, 1, 5].map(delta => (
-                  <button
-                    type="button"
-                    key={delta}
-                    onClick={() =>
-                      change(next => {
-                        next.hp.current = Math.max(0, (Number(next.hp.current) || 0) + delta)
-                      })
-                    }
-                  >
-                    {delta > 0 ? '+' : ''}
-                    {delta}
-                  </button>
-                ))}
+      {!edit && (
+        <div className="cs-layout" data-tint={profile.primaryElement || undefined}>
+          <aside className="cs-side">
+            <div className="cs-portrait">
+              <PrivateImage
+                asset={images[doc.portraitId]}
+                mediaScope={'campaign:' + campaignId + ':npc:' + row.id}
+                variant="portrait"
+                alt={`Retrato de ${doc.name}`}
+                fallback={<span>Sem retrato</span>}
+              />
             </div>
-          )}
-        </div>
-      </div>
-      <nav className="creature-tabs" aria-label="Seções da ameaça">
-        {[
-          ['status', 'Status'],
-          ['combat', 'Combate'],
-          ['description', 'Descrição'],
-        ].map(([key, label]) => (
-          <button
-            type="button"
-            key={key}
-            aria-current={tab === key ? 'page' : undefined}
-            className={tab === key ? 'active' : ''}
-            onClick={() => setTab(key)}
-          >
-            {label}
-          </button>
-        ))}
-      </nav>
-      {!edit && tab === 'status' && (
-        <>
-          <div className="creature-attributes">
-            {ATTRIBUTES.map(([, short, name]) => {
-              const key = short.toLowerCase(),
-                label = `Rolar teste puro de ${name}`
-              return (
-                <div key={key}>
-                  <small>{short}</small>
-                  <button
-                    type="button"
-                    className="creature-attribute-roll"
-                    title={label}
-                    aria-label={`${label} (${doc.attributes[key] ?? 'não definido'})`}
-                    disabled={doc.attributes[key] == null || rollNotice?.pending}
-                    onClick={() =>
-                      throwDice(`${encounterInstance?.name ?? doc.name} · Teste puro de ${name}`, {
-                        type: 'attribute',
-                        campaign_character_id: row.id,
-                        attribute_id: key,
-                        visibility: 'master',
-                      })
-                    }
-                  >
-                    {doc.attributes[key] ?? '—'}
-                  </button>
+            {editable && (
+              <ImageUploadEditor
+                profile="portrait"
+                label="Trocar retrato"
+                onConfirm={prepared => upload('portrait', prepared)}
+              />
+            )}
+            {encounterInstance ? (
+              <CreatureInstanceResources instance={encounterInstance} onSave={onSaveInstance} />
+            ) : (
+              <div className="cs-hp">
+                <div className="cs-hp-head">
+                  <span>Vida</span>
+                  <strong>
+                    {doc.hp.current ?? '—'} <small>/ {doc.hp.max ?? '—'}</small>
+                  </strong>
                 </div>
-              )
-            })}
-          </div>
-          <div className="creature-stats">
-            <span>
-              Defesa <strong>{doc.defense ?? '—'}</strong>
-            </span>
-            <span>
-              Deslocamento <strong>{doc.movement ?? '—'} m</strong>
-            </span>
-            <span>
-              Sentidos <strong>{doc.senses || '—'}</strong>
-            </span>
-          </div>
-          <h2>Testes</h2>
-          {[...CREATURE_TESTS, ...doc.extraSkills.map(item => item.name)].map(name => {
-            const test = doc.tests[name] ?? doc.extraSkills.find(item => item.name === name)
-            let expression
-            try {
-              expression = creatureTestExpression(test, doc.attributes)
-            } catch {
-              return <p key={name}>{name} · configuração pendente</p>
-            }
-            return (
-              <div className="creature-roll-row" key={name}>
-                <span>{name}</span>
-                <code>{expression} · melhor dado</code>
-                <button
-                  className="btn btn-outline"
-                  onClick={() => throwDice(name, {type: 'skill', campaign_character_id: row.id, skill_id: name})}
-                >
-                  Rolar
-                </button>
+                {hpRatio != null && (
+                  <div className="cs-hp-bar" aria-hidden="true">
+                    <i style={{width: `${hpRatio * 100}%`}} />
+                  </div>
+                )}
+                {editable && (
+                  <div className="cs-hp-buttons">
+                    {[-10, -5, -1, 1, 5, 10].map(delta => (
+                      <button
+                        type="button"
+                        key={delta}
+                        aria-label={`${delta > 0 ? 'Curar' : 'Causar'} ${Math.abs(delta)} de dano`}
+                        onClick={() =>
+                          change(next => {
+                            const value = Math.max(0, (Number(next.hp.current) || 0) + delta)
+                            next.hp.current = next.hp.max != null ? Math.min(next.hp.max, value) : value
+                          })
+                        }
+                      >
+                        {delta > 0 ? '+' : ''}
+                        {delta}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
-            )
-          })}
-          <p>
-            Resistências:{' '}
-            {Object.entries(doc.resistances)
-              .filter(([, value]) => value !== null && value !== '' && value !== 0)
-              .map(([key, value]) => `${key} ${value}`)
-              .join(' · ') || '—'}
-          </p>
-          <p>
-            Imunidades: {doc.immunities || '—'} · Vulnerabilidades: {doc.vulnerabilities || '—'}
-          </p>
-        </>
-      )}
-      {!edit && tab === 'combat' && combatActions}
-      {!edit && tab === 'description' && (
-        <div className="creature-description">
-          {[
-            ['Aparência', doc.appearance],
-            ['Comportamento', doc.behavior],
-            ['História', doc.history],
-          ].map(([label, value]) => (
-            <section key={label}>
-              <h2>{label}</h2>
-              <p>{value || 'Não informado.'}</p>
-            </section>
-          ))}
+            )}
+            {[
+              ['Aparência', doc.appearance],
+              ['Comportamento', doc.behavior],
+              ['História', doc.history],
+            ]
+              .filter(([, value]) => value?.trim())
+              .map(([label, value]) => (
+                <section className="cs-note" key={label}>
+                  <h2>{label}</h2>
+                  <p>{value}</p>
+                </section>
+              ))}
+          </aside>
+          <CreatureStatBlock
+            doc={doc}
+            profile={profile}
+            onRoll={roll}
+            rolling={Boolean(rollNotice?.pending)}
+            title={encounterInstance ? 'Ameaça em combate' : 'Registro de ameaça'}
+          />
         </div>
+      )}
+      {edit && (
+        <nav className="creature-tabs" aria-label="Seções da ameaça">
+          {[
+            ['status', 'Status'],
+            ['combat', 'Combate'],
+            ['description', 'Descrição'],
+          ].map(([key, label]) => (
+            <button
+              type="button"
+              key={key}
+              aria-current={tab === key ? 'page' : undefined}
+              className={tab === key ? 'active' : ''}
+              onClick={() => setTab(key)}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
       )}
       <RollToast
         key={rollNotice?.sequence}

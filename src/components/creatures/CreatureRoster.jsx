@@ -1,0 +1,219 @@
+import {useState} from 'react'
+import {Link, useNavigate} from 'react-router-dom'
+import {BookOpen, Copy, FileText, Heart, Plus, Search, Shield, Skull} from 'lucide-react'
+import {validateCreature} from '../../domain/rules/creature-sheet.js'
+import {
+  ELEMENT_LABEL,
+  blankWizardDraft,
+  buildCreature,
+  creatureCardSummary,
+} from '../../domain/rules/creature-profile.js'
+import CreatureWizard from './CreatureWizard'
+import './creature-roster.css'
+
+/**
+ * Aba "Criaturas" da Central do Mestre: lista em cartões e o assistente de criação.
+ * `run` é o executor da página (trava, recarga e aviso); `insert` grava uma linha e devolve o id.
+ */
+export default function CreatureRoster({campaignId, rows, models, busy, run, insert, onDuplicate, renderSecret}) {
+  const navigate = useNavigate()
+  const [creating, setCreating] = useState(false),
+    [wizardKey, setWizardKey] = useState(0),
+    [fromModel, setFromModel] = useState(false),
+    [modelName, setModelName] = useState(''),
+    [modelId, setModelId] = useState(''),
+    [query, setQuery] = useState('')
+  const creatureModels = (models ?? []).filter(model => model.type === 'creature')
+  const visible = query.trim()
+    ? rows.filter(row => row.name.toLocaleLowerCase('pt-BR').includes(query.trim().toLocaleLowerCase('pt-BR')))
+    : rows
+
+  async function create(draft) {
+    const {creature, profile} = buildCreature(draft)
+    let createdId = null
+    const ok = await run(async () => {
+      validateCreature(creature)
+      createdId = await insert({
+        campaign_id: campaignId,
+        kind: 'creature',
+        name: creature.name,
+        notes: '',
+        sheet_data: {modules: {creature_v1: creature, creature_profile_v1: profile}},
+      })
+    }, `${creature.name} entrou no bestiário da campanha.`)
+    if (ok && createdId) navigate(`/campanhas/${campaignId}/fichas/${createdId}`)
+  }
+  async function createFromModel(event) {
+    event.preventDefault()
+    const ok = await run(async () => {
+      await insert({
+        campaign_id: campaignId,
+        kind: 'creature',
+        name: modelName.trim(),
+        notes: '',
+        sheet_data: {},
+        ...(modelId ? {source_creation_id: modelId} : {}),
+      })
+    }, 'Criatura criada a partir do modelo.')
+    if (ok) {
+      setModelName('')
+      setModelId('')
+      setFromModel(false)
+    }
+  }
+
+  if (creating)
+    return (
+      <CreatureWizard
+        key={wizardKey}
+        initial={blankWizardDraft()}
+        busy={busy}
+        onSubmit={create}
+        onCancel={() => setCreating(false)}
+      />
+    )
+
+  return (
+    <section className="panel-section cr" aria-labelledby="cr-title">
+      <div className="section-toolbar cr-toolbar">
+        <h2 id="cr-title">Criaturas</h2>
+        <div className="cr-actions">
+          {creatureModels.length > 0 && (
+            <button
+              type="button"
+              className="btn btn-outline"
+              aria-expanded={fromModel}
+              onClick={() => setFromModel(value => !value)}
+            >
+              <BookOpen size={15} /> Usar modelo
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn btn-accent"
+            disabled={busy}
+            onClick={() => {
+              setWizardKey(value => value + 1)
+              setCreating(true)
+            }}
+          >
+            <Plus size={17} /> Criar criatura
+          </button>
+        </div>
+      </div>
+
+      {fromModel && (
+        <form className="cr-model" onSubmit={createFromModel}>
+          <label>
+            Nome
+            <input
+              className="form-control"
+              value={modelName}
+              required
+              maxLength={90}
+              onChange={event => setModelName(event.target.value)}
+            />
+          </label>
+          <label>
+            Modelo do Homebrew
+            <select className="form-select" value={modelId} required onChange={event => setModelId(event.target.value)}>
+              <option value="">Escolha um modelo</option>
+              {creatureModels.map(model => (
+                <option key={model.id} value={model.id}>
+                  {model.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button className="btn btn-accent" disabled={busy || !modelName.trim() || !modelId}>
+            Criar
+          </button>
+        </form>
+      )}
+
+      {rows.length > 6 && (
+        <label className="cr-search">
+          <Search size={15} aria-hidden="true" />
+          <input
+            className="form-control"
+            type="search"
+            placeholder="Buscar criatura"
+            aria-label="Buscar criatura"
+            value={query}
+            onChange={event => setQuery(event.target.value)}
+          />
+        </label>
+      )}
+
+      {rows.length === 0 ? (
+        <div className="cr-empty">
+          <Skull size={34} aria-hidden="true" />
+          <h3>O bestiário está vazio</h3>
+          <p>Crie a primeira ameaça em etapas: atributos, defesas, ataques e poderes. A ficha sai pronta no final.</p>
+          <button
+            type="button"
+            className="btn btn-accent"
+            disabled={busy}
+            onClick={() => {
+              setWizardKey(value => value + 1)
+              setCreating(true)
+            }}
+          >
+            <Plus size={17} /> Criar criatura
+          </button>
+        </div>
+      ) : (
+        <ul className="cr-grid">
+          {visible.map(row => {
+            const summary = creatureCardSummary(row)
+            return (
+              <li key={row.id} className="cr-card" data-element={summary.primary || undefined}>
+                <div className="cr-card-main">
+                  <span className="cr-card-kind">
+                    {row.kind === 'creature' ? summary.type || 'Criatura' : 'Outra entidade'}
+                    {row.source_creation_id ? ' · Homebrew' : ''}
+                  </span>
+                  <h3 title={row.name}>{row.name}</h3>
+                  {summary.configured ? (
+                    <div className="cr-card-stats">
+                      {summary.vd != null && <span>VD {summary.vd}</span>}
+                      {summary.hp != null && (
+                        <span>
+                          <Heart size={12} aria-hidden="true" /> {summary.hp}
+                        </span>
+                      )}
+                      {summary.defense != null && (
+                        <span>
+                          <Shield size={12} aria-hidden="true" /> {summary.defense}
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="cr-card-pending">Ficha ainda não configurada</p>
+                  )}
+                  {(summary.primary || summary.elements) && (
+                    <span className="cr-card-element">{summary.elements || ELEMENT_LABEL[summary.primary]}</span>
+                  )}
+                </div>
+                <div className="cr-card-actions">
+                  <Link className="btn btn-accent" to={`/campanhas/${campaignId}/fichas/${row.id}`}>
+                    <FileText size={14} /> Ficha
+                  </Link>
+                  <button type="button" className="btn btn-outline" disabled={busy} onClick={() => onDuplicate(row)}>
+                    <Copy size={14} /> Duplicar
+                  </button>
+                </div>
+                <div className="cr-card-secret">{renderSecret(row)}</div>
+              </li>
+            )
+          })}
+          {visible.length === 0 && <li className="cr-card-none">Nenhuma criatura com esse nome.</li>}
+        </ul>
+      )}
+      <p className="cr-hint">
+        <Shield size={14} aria-hidden="true" /> Criaturas são privadas do mestre. Cada uma tem estado próprio; duplique
+        para ter várias do mesmo tipo.
+      </p>
+    </section>
+  )
+}

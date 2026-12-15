@@ -1,93 +1,123 @@
-.narrative-npcs {
-  border: 1px solid var(--mesa-border);
-  padding: 16px;
-  margin: 18px 0;
-  min-width: 0;
-}
-.narrative-npcs .section-toolbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-.narrative-npc-form {
-  border-top: 1px solid var(--mesa-border);
-  padding-top: 16px;
-  margin-bottom: 20px;
+/* Janela do NPC sem ficha: imagens à esquerda, texto à direita. */
+.cast-npc-form {
   display: grid;
-  gap: 14px;
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: 18px;
 }
-.narrative-npc-form h3 {
-  font-size: 16px;
-}
-.narrative-npc-form label {
-  display: grid;
-  gap: 6px;
-  font-size: 12px;
-}
-.narrative-npc-images {
+.cast-npc-media {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  align-content: start;
+  gap: 12px;
 }
-.narrative-npc-images > div {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+.cast-npc-slot {
+  display: grid;
+  justify-items: center;
   gap: 8px;
   min-width: 0;
-  border: 1px solid var(--mesa-border);
-  padding: 12px;
 }
-.narrative-npc-images > div > span {
-  width: 100%;
-  font-size: 12px;
+.cast-npc-slot-label {
+  color: var(--brand-texto-2);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
-.narrative-npc-images img {
-  width: 72px;
-  height: 72px;
-  object-fit: contain;
-  background: var(--mesa-sidebar);
-}
-.narrative-npc-images small {
-  width: 100%;
-  color: var(--mesa-text-secondary);
-}
-.narrative-npc-form .narrative-npc-check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.narrative-npc-check input {
-  accent-color: var(--mesa-primary);
-}
-.narrative-npc-form .btn-row {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-.narrative-npc-row {
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.narrative-npc-thumb {
-  width: 44px;
-  height: 44px;
+.cast-npc-frame {
   display: grid;
   place-items: center;
-  background: var(--mesa-sidebar);
+  overflow: hidden;
+  border: 1px dashed var(--brand-linha-forte);
+  background: var(--brand-ruido), #121110;
+  color: var(--brand-kraft-escuro);
 }
-.narrative-npc-thumb img {
+.cast-npc-frame img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
-@media (max-width: 650px) {
-  .narrative-npc-images {
-    grid-template-columns: 1fr;
+.cast-npc-frame-portrait {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  border-radius: 6px;
+}
+.cast-npc-frame-token {
+  width: 84px;
+  height: 84px;
+  margin: 8px 0;
+  border-radius: 50%;
+}
+.cast-npc-slot .btn {
+  width: 100%;
+  font-size: 12px;
+}
+.cast-link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--brand-texto-2);
+  font-size: 11px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.cast-link-btn:hover {
+  color: var(--brand-evidencia-texto);
+}
+.cast-npc-check {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.cast-npc-check input {
+  accent-color: var(--acc);
+}
+.cast-npc-fields {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+.cast-npc-fields label {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+}
+.cast-npc-fields small {
+  color: var(--brand-texto-2);
+  font-weight: 400;
+}
+.cast-npc-fields textarea {
+  resize: vertical;
+}
+.cast-private-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.cast-private {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 1px 7px;
+  border: 1px solid rgb(143 41 41 / 55%);
+  border-radius: 3px;
+  color: var(--brand-evidencia-texto);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+.cast-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+@media (max-width: 640px) {
+  .cast-npc-form {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .narrative-npc-row .entity-info {
-    flex-basis: calc(100% - 60px);
+  .cast-npc-dialog {
+    padding: 16px;
   }
 }

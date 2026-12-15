@@ -1,0 +1,215 @@
+/* Aba Criaturas da Central do Mestre. Prefixo cr-. */
+.cr {
+  display: grid;
+  gap: 16px;
+}
+.cr-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.cr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cr-actions .btn,
+.cr-empty .btn,
+.cr-card-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.cr-model {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px dashed var(--brand-linha-forte, #6b6150);
+  border-radius: 6px;
+}
+.cr-model label {
+  display: grid;
+  gap: 4px;
+  font: 600 12px var(--font-mono);
+  color: var(--brand-texto-2, #b3aa98);
+}
+.cr-search {
+  position: relative;
+  display: block;
+  max-width: 320px;
+}
+.cr-search svg {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  transform: translateY(-50%);
+  color: var(--brand-texto-2, #b3aa98);
+}
+.cr-search input {
+  padding-left: 32px;
+}
+
+.cr-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cr-card {
+  position: relative;
+  display: grid;
+  grid-template-rows: 1fr auto auto;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px 16px 12px;
+  border: 1px solid var(--brand-linha, rgb(182 167 139 / 34%));
+  border-top: 3px solid var(--el, #b6a78b);
+  border-radius: 6px;
+  background:
+    linear-gradient(160deg, color-mix(in srgb, var(--el, #b6a78b) 14%, transparent), transparent 55%), #151413;
+  transition:
+    transform 0.16s var(--ease-out),
+    border-color 0.16s,
+    box-shadow 0.16s;
+}
+.cr-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--el, #b6a78b) 60%, var(--brand-linha, #5f5748));
+  box-shadow: 0 10px 24px rgb(0 0 0 / 35%);
+}
+.cr-card[data-element='sangue'] {
+  --el: #c0304a;
+}
+.cr-card[data-element='morte'] {
+  --el: #8a8d8e;
+}
+.cr-card[data-element='conhecimento'] {
+  --el: #d1aa4f;
+}
+.cr-card[data-element='energia'] {
+  --el: #9a5ae6;
+}
+.cr-card[data-element='medo'] {
+  --el: #e4e7ee;
+}
+.cr-card-main {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+}
+.cr-card-kind {
+  font: 600 11px var(--font-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--brand-texto-2, #b3aa98);
+}
+.cr-card h3 {
+  margin: 0;
+  font: 400 21px / 1.15 var(--font-title);
+  color: var(--brand-papel, #e5dfd0);
+  overflow-wrap: anywhere;
+}
+.cr-card-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cr-card-stats span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--brand-linha, rgb(182 167 139 / 34%));
+  border-radius: 999px;
+  font: 12px var(--font-mono);
+}
+.cr-card-pending {
+  margin: 0;
+  font-size: 12px;
+  font-style: italic;
+  color: var(--brand-texto-2, #b3aa98);
+}
+.cr-card-element {
+  justify-self: start;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--el, #b6a78b) 26%, transparent);
+  font: 600 11px var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.cr-card-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.cr-card-actions .btn {
+  padding-block: 6px;
+  font-size: 13px;
+}
+.cr-card-secret .center-entity-secret {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-top: 8px;
+  border-top: 1px dashed var(--brand-linha, rgb(182 167 139 / 34%));
+}
+.cr-card-secret summary {
+  font: 12px var(--font-mono);
+  color: var(--brand-texto-2, #b3aa98);
+  cursor: pointer;
+}
+.cr-card-secret .btn {
+  justify-self: start;
+}
+.cr-card-none {
+  grid-column: 1 / -1;
+  color: var(--brand-texto-2, #b3aa98);
+}
+.cr-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 36px 20px;
+  border: 1px dashed var(--brand-linha-forte, #6b6150);
+  border-radius: 8px;
+  text-align: center;
+}
+.cr-empty svg {
+  color: var(--brand-evidencia-texto, #d2564f);
+}
+.cr-empty h3 {
+  margin: 0;
+  font: 400 22px var(--font-title);
+}
+.cr-empty p {
+  max-width: 460px;
+  margin: 0 0 6px;
+  color: var(--brand-texto-2, #b3aa98);
+}
+.cr-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--brand-texto-2, #b3aa98);
+}
+@media (max-width: 640px) {
+  .cr-model {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cr-card:hover {
+    transform: none;
+  }
+}

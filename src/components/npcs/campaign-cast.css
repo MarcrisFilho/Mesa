@@ -1,0 +1,488 @@
+/* Aba Personagens da Central do Mestre: jogadores 1/3, NPCs 2/3. */
+.cast-board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 18px;
+  align-items: start;
+  margin-bottom: 18px;
+}
+.cast-column,
+.cast-npcs {
+  min-width: 0;
+}
+.cast-players,
+.cast-npcs {
+  border: 1px solid var(--brand-linha);
+  border-radius: 14px;
+  background: linear-gradient(180deg, #1b1a18, #151413);
+  box-shadow: 0 10px 24px rgb(0 0 0 / 30%);
+  padding: 16px;
+}
+.cast-players {
+  border-top: 3px solid var(--acc);
+}
+.cast-npcs {
+  border-top: 3px solid var(--brand-evidencia);
+  background:
+    radial-gradient(ellipse 60% 40% at 100% 0%, rgb(143 41 41 / 10%), transparent 70%),
+    linear-gradient(180deg, #1b1a18, #151413);
+}
+
+/* Cabeçalhos */
+.cast-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.cast-head h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 3px 22px 3px 12px;
+  background: var(--acc);
+  color: var(--acc-ink);
+  font-family: var(--font-title);
+  font-weight: 400;
+  font-size: 18px;
+  clip-path: var(--slant);
+}
+.cast-npc-split .cast-head h2 {
+  background: transparent;
+  color: var(--brand-papel);
+  padding: 0;
+  clip-path: none;
+  font-size: 16px;
+}
+.cast-count {
+  min-width: 22px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgb(11 11 11 / 45%);
+  color: inherit;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-align: center;
+}
+.cast-npc-split .cast-count {
+  background: rgb(229 223 208 / 10%);
+}
+.cast-npcs-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px dashed var(--brand-linha);
+}
+.cast-npcs-head .eyebrow {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--brand-evidencia-texto);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+}
+.cast-npcs-head h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 400;
+  font-size: 24px;
+  color: var(--brand-papel);
+}
+.cast-create {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* NPCs: metade com ficha, metade sem ficha */
+.cast-npc-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.cast-npc-split > .cast-column + .cast-column {
+  padding-left: 16px;
+  border-left: 1px solid var(--brand-linha);
+}
+.cast-list,
+.cast-npc-list {
+  display: grid;
+  gap: 10px;
+}
+
+/* Cartão */
+.cast-card {
+  --tone: var(--acc);
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid var(--brand-linha);
+  border-left: 3px solid var(--tone);
+  border-radius: 10px;
+  background: rgb(11 11 11 / 35%);
+  transition:
+    transform 0.16s var(--ease-out),
+    border-color 0.16s,
+    background-color 0.16s;
+}
+.cast-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--tone) 55%, var(--brand-linha));
+  background: rgb(229 223 208 / 4%);
+}
+.cast-card-full {
+  --tone: #b25050;
+}
+.cast-card-narrative {
+  --tone: var(--brand-kraft-escuro);
+}
+.cast-portrait {
+  position: relative;
+  width: 76px;
+  height: 96px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--brand-linha-forte);
+  border-radius: 6px;
+  background: linear-gradient(160deg, rgb(229 223 208 / 8%), transparent 60%), var(--brand-ruido), #121110;
+  overflow: visible;
+}
+.cast-portrait > img,
+.cast-portrait > picture,
+.cast-portrait > picture img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 5px;
+}
+.cast-portrait-initial {
+  font-family: var(--font-title);
+  font-size: 32px;
+  color: var(--brand-kraft);
+}
+.cast-portrait-token {
+  position: absolute;
+  right: -8px;
+  bottom: -8px;
+  width: 34px;
+  height: 34px;
+  border: 2px solid #151413;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #121110;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 50%);
+}
+.cast-portrait-token img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cast-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.cast-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cast-card-head strong {
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cast-badge {
+  flex: none;
+  padding: 1px 7px;
+  border: 1px solid var(--brand-linha-forte);
+  border-radius: 3px;
+  color: var(--brand-papel-sombra);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.cast-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  color: var(--brand-texto-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.cast-card-meta > span + span::before {
+  content: '·';
+  margin-right: 10px;
+  color: var(--brand-kraft-escuro);
+}
+.cast-description {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.4;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.cast-muted {
+  color: var(--brand-texto-2);
+  font-style: italic;
+  opacity: 0.75;
+}
+
+/* Recursos */
+.cast-resources {
+  display: grid;
+  gap: 4px;
+}
+.cast-resource {
+  --bar: #b25050;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+.cast-resource-pe {
+  --bar: #4f82b5;
+}
+.cast-resource-sanidade {
+  --bar: #8468ad;
+}
+.cast-resource-label {
+  color: var(--brand-texto-2);
+}
+.cast-resource-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgb(229 223 208 / 8%);
+  overflow: hidden;
+}
+.cast-resource-track > span {
+  display: block;
+  width: calc(var(--fill, 0) * 100%);
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--bar) 70%, #000), var(--bar));
+  transition: width 0.3s var(--ease-out);
+}
+.cast-resource-value {
+  min-width: 40px;
+  color: var(--brand-papel-sombra);
+  text-align: right;
+}
+
+/* Ações */
+.cast-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+.cast-card-actions .btn-sm {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+.cast-card-actions .cast-icon-btn {
+  justify-content: center;
+  width: 32px;
+  padding: 4px;
+}
+.cast-card-actions .btn-sm:first-child {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
+/* Vazio */
+.cast-empty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 22px 14px;
+  border: 1px dashed var(--brand-linha);
+  border-radius: 10px;
+  color: var(--brand-texto-2);
+  text-align: center;
+}
+.cast-empty p {
+  max-width: 30ch;
+  margin: 0;
+  font-size: 12px;
+}
+
+/* Escolha do tipo de NPC */
+.cast-choice-dialog,
+.cast-npc-dialog {
+  display: grid;
+  gap: 16px;
+  width: min(720px, calc(100vw - 32px));
+  padding: 22px;
+}
+.cast-dialog-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.cast-dialog-head .eyebrow {
+  margin-bottom: 6px;
+  color: var(--brand-texto-2);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+}
+.cast-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.cast-choice {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: 8px;
+  min-height: 190px;
+  padding: 18px;
+  border: 1px solid var(--brand-linha-forte);
+  border-radius: 10px;
+  background: linear-gradient(160deg, rgb(229 223 208 / 6%), transparent 55%), rgb(11 11 11 / 45%);
+  color: var(--brand-papel);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform 0.18s var(--ease-settle),
+    border-color 0.16s,
+    background-color 0.16s;
+}
+.cast-choice:hover,
+.cast-choice:focus-visible {
+  transform: translateY(-3px);
+  border-color: var(--acc);
+  background: linear-gradient(160deg, var(--acc-soft), transparent 60%), rgb(11 11 11 / 45%);
+}
+.cast-choice svg {
+  color: var(--acc);
+}
+.cast-choice strong {
+  font-family: var(--font-title);
+  font-weight: 400;
+  font-size: 22px;
+}
+.cast-choice span {
+  color: var(--brand-papel-sombra);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.cast-choice em {
+  margin-top: auto;
+  color: var(--brand-texto-2);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-style: normal;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* Criação de NPC com ficha */
+.cast-creator-wrap {
+  margin-bottom: 18px;
+  scroll-margin-top: 90px;
+}
+.cast-creator {
+  display: grid;
+  gap: 12px;
+}
+.cast-existing {
+  border: 1px solid var(--brand-linha);
+  border-radius: 10px;
+  background: rgb(11 11 11 / 35%);
+}
+.cast-existing summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  color: var(--brand-papel-sombra);
+  font-size: 13px;
+  cursor: pointer;
+}
+.cast-existing-body {
+  display: grid;
+  gap: 10px;
+  padding: 0 14px 14px;
+}
+.cast-existing-body p {
+  margin: 0;
+  color: var(--brand-texto-2);
+  font-size: 12px;
+}
+.cast-existing-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cast-existing-row select {
+  flex: 1 1 220px;
+  max-width: 420px;
+}
+
+/* Telas estreitas: as colunas empilham. */
+@media (max-width: 1180px) {
+  .cast-board {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  .cast-npc-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cast-npc-split > .cast-column + .cast-column {
+    padding: 16px 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--brand-linha);
+  }
+  .cast-choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cast-choice {
+    min-height: 0;
+  }
+  .cast-players,
+  .cast-npcs {
+    padding: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cast-card,
+  .cast-choice,
+  .cast-resource-track > span {
+    transition: none;
+  }
+  .cast-card:hover,
+  .cast-choice:hover {
+    transform: none;
+  }
+}
