@@ -84,7 +84,7 @@ O catálogo do MESA não tem o poder Transcender para Ocultista. Isso é um limi
 
 ## Publicação
 
-Não foi feito deploy nem aplicada migração em produção. Com autorização do Marcris, a ordem é:
+Publicado em 18/12/2026, com autorização do Marcris: a migração entrou no projeto `vksrkkaeeeadhvikohyl` (o dry run listou só ela) e o frontend é o deploy `mesa-1g01qyf4o`, do commit `374a3fb`. O deploy anterior, para rollback, é `mesa-tpsg4poif`. A homologação com login (passo 5) ainda está pendente. A ordem seguida foi:
 
 1. Conferir o projeto de destino e o histórico de migrações (veja `AGENTS.md`).
 2. Rodar `npx supabase db push --dry-run`. A lista deve trazer somente `20261221120000_campaign_import_rpc.sql`. Havendo outra versão, interromper.
