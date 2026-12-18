@@ -22,6 +22,7 @@ import {equipmentBase, equipmentConfiguration} from '../../domain/rules/equipmen
 import {combatAttacks} from '../../domain/rules/combat-attacks.js'
 import {chosenSkill} from '../../domain/rules/official-item-effects.js'
 import {
+  BACKPACK_CAPACITY_BONUS,
   INVENTORY_CATEGORIES,
   formatItemWeight,
   inventoryItemSummary,
@@ -255,11 +256,21 @@ function InstanceEditor({
             <span className="visually-hidden">Equipado</span>
           </span>
         )}
-        {slots != null && (
-          <span className="kit-row-slots" title={`Ocupa ${slots} espaço(s)`}>
-            {slots}
-            <small>esp</small>
+        {item?.backpack ? (
+          <span
+            className="kit-row-slots is-bonus"
+            title={`Não ocupa espaço e aumenta a capacidade de carga em ${BACKPACK_CAPACITY_BONUS}`}
+          >
+            +{BACKPACK_CAPACITY_BONUS}
+            <small>carga</small>
           </span>
+        ) : (
+          slots != null && (
+            <span className="kit-row-slots" title={`Ocupa ${slots} espaço(s)`}>
+              {slots}
+              <small>esp</small>
+            </span>
+          )
         )}
       </span>
       <ChevronDown className="kit-row-chevron" size={16} aria-hidden="true" />
@@ -1224,6 +1235,11 @@ export default function ContentPanel({
               {formatItemWeight(inventory.used)}
               <small>/ {inventory.maximum ?? '—'}</small>
             </strong>
+            {inventory.backpackBonus > 0 && (
+              <span className="kit-load-bonus" title="A mochila militar aumenta a capacidade de carga">
+                +{inventory.backpackBonus} mochila
+              </span>
+            )}
             {inventory.overloaded && <strong className="inventory-overload-label">Sobrecarregado</strong>}
           </div>
           {inventory.maximum !== null && (
