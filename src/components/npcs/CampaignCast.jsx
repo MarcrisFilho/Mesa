@@ -251,46 +251,48 @@ export default function CampaignCast({
           )}
           <NarrativeNpcPanel key={narrativeKey} campaignId={campaignId} scope={scope} createRequest={narrativeRequest}>
             {(narratives, renderNarrative) => (
-              <NpcFolders
-                store={folders}
-                entries={[
-                  ...npcs.map(row => ({kind: 'full', id: row.id, name: row.name, row})),
-                  ...narratives.map(row => ({kind: 'narrative', id: row.id, name: row.name, row})),
-                ]}
-                renderCard={entry => (entry.kind === 'full' ? renderFull(entry.row) : renderNarrative(entry.row))}
-                renderLoose={(loose, wrap) => {
-                  const full = loose.filter(entry => entry.kind === 'full')
-                  const narrative = loose.filter(entry => entry.kind === 'narrative')
-                  return (
-                    <div className="cast-npc-split">
-                      <section className="cast-column" aria-label="NPCs com ficha">
-                        <ColumnHead icon={ScrollText} title="Com ficha" count={full.length} />
-                        <div className="cast-list">
-                          {full.map(wrap)}
-                          {!npcs.length && (
-                            <div className="cast-empty">
-                              <ScrollText size={22} strokeWidth={1.5} aria-hidden="true" />
-                              <p>Aliados e antagonistas com atributos, perícias e combate.</p>
-                            </div>
-                          )}
-                        </div>
-                      </section>
-                      <section className="cast-column" aria-label="NPCs sem ficha">
-                        <ColumnHead icon={Feather} title="Sem ficha" count={narrative.length} />
-                        <div className="cast-npc-list">
-                          {narrative.map(wrap)}
-                          {!narratives.length && (
-                            <div className="cast-empty">
-                              <Feather size={22} strokeWidth={1.5} aria-hidden="true" />
-                              <p>Figurantes, contatos e testemunhas. Só nome, imagens e suas anotações.</p>
-                            </div>
-                          )}
-                        </div>
-                      </section>
-                    </div>
-                  )
-                }}
-              />
+              <div className="cast-npc-split">
+                <section className="cast-column" aria-label="NPCs com ficha">
+                  <NpcFolders
+                    kind="full"
+                    store={folders}
+                    entries={npcs.map(row => ({kind: 'full', id: row.id, name: row.name, row}))}
+                    renderCard={entry => renderFull(entry.row)}
+                    listClass="cast-list"
+                    head={button => (
+                      <ColumnHead icon={ScrollText} title="Com ficha" count={npcs.length}>
+                        {button}
+                      </ColumnHead>
+                    )}
+                    empty={
+                      <div className="cast-empty">
+                        <ScrollText size={22} strokeWidth={1.5} aria-hidden="true" />
+                        <p>Aliados e antagonistas com atributos, perícias e combate.</p>
+                      </div>
+                    }
+                  />
+                </section>
+                <section className="cast-column" aria-label="NPCs sem ficha">
+                  <NpcFolders
+                    kind="narrative"
+                    store={folders}
+                    entries={narratives.map(row => ({kind: 'narrative', id: row.id, name: row.name, row}))}
+                    renderCard={entry => renderNarrative(entry.row)}
+                    listClass="cast-npc-list"
+                    head={button => (
+                      <ColumnHead icon={Feather} title="Sem ficha" count={narratives.length}>
+                        {button}
+                      </ColumnHead>
+                    )}
+                    empty={
+                      <div className="cast-empty">
+                        <Feather size={22} strokeWidth={1.5} aria-hidden="true" />
+                        <p>Figurantes, contatos e testemunhas. Só nome, imagens e suas anotações.</p>
+                      </div>
+                    }
+                  />
+                </section>
+              </div>
             )}
           </NarrativeNpcPanel>
         </section>

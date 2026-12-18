@@ -104,7 +104,7 @@ export const narrativeNpcNotesQuery = (client, scope, id) => ({
 })
 
 // Pastas de NPCs do mestre e o vínculo de cada NPC (RLS só do mestre).
-export const npcFolderFields = 'id,campaign_id,parent_id,name,sort_order'
+export const npcFolderFields = 'id,campaign_id,parent_id,name,sort_order,kind'
 export const npcFolderItemFields = 'id,folder_id,campaign_character_id,narrative_npc_id'
 export const campaignNpcFoldersQuery = (client, scope, id) => ({
   queryKey: cacheKey.campaignPart(scope, id, 'npc-folders'),

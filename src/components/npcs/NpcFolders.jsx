@@ -108,7 +108,7 @@ function FolderNode({node, depth, store, editing, setEditing, drag, wrap}) {
               busy={store.busy}
               onCancel={() => setEditing(null)}
               onSubmit={async name => {
-                if (await store.create(name, folder.id)) setEditing(null)
+                if (await store.create(folder.kind, name, folder.id)) setEditing(null)
               }}
             />
           )}
@@ -124,7 +124,7 @@ function FolderNode({node, depth, store, editing, setEditing, drag, wrap}) {
               wrap={wrap}
             />
           ))}
-          {node.scenes.length > 0 && <div className="cast-list">{node.scenes.map(wrap)}</div>}
+          {node.scenes.length > 0 && <div className="cast-list npc-folder-list">{node.scenes.map(wrap)}</div>}
           {!node.scenes.length && !node.children.length && (
             <p className="tt-folder-empty">Pasta vazia. Arraste um NPC para cá.</p>
           )}
@@ -134,13 +134,14 @@ function FolderNode({node, depth, store, editing, setEditing, drag, wrap}) {
   )
 }
 
-/** Pastas de NPCs, com e sem ficha juntos. O que não tem pasta segue nas duas colunas de sempre. */
-export default function NpcFolders({store, entries, renderCard, renderLoose}) {
+/** Uma coluna de NPCs (com ou sem ficha) e as pastas só dela. `head` recebe o botão de nova pasta. */
+export default function NpcFolders({kind, store, entries, renderCard, head, listClass, empty}) {
   const [editing, setEditing] = useState(null),
     [dragging, setDragging] = useState(null),
     [over, setOver] = useState(null)
-  const {roots, loose} = npcFolderTree(store.folders, store.items, entries)
-  const options = folderOptions(store.folders)
+  const folders = store.folders.filter(folder => folder.kind === kind)
+  const {roots, loose} = npcFolderTree(folders, store.items, entries)
+  const options = folderOptions(folders)
   const canMove = store.ready && options.length > 0
   const reset = () => {
     setDragging(null)
@@ -204,29 +205,30 @@ export default function NpcFolders({store, entries, renderCard, renderLoose}) {
   )
   return (
     <>
-      {store.ready && (
+      {head(
+        store.ready && (
+          <button
+            type="button"
+            className="tt-new-folder"
+            disabled={store.busy}
+            onClick={() => setEditing({kind: 'create', id: null})}
+          >
+            <FolderPlus size={15} aria-hidden="true" /> Nova pasta
+          </button>
+        )
+      )}
+      {editing?.kind === 'create' && editing.id === null && (
+        <FolderNameForm
+          label="Nome da nova pasta"
+          busy={store.busy}
+          onCancel={() => setEditing(null)}
+          onSubmit={async name => {
+            if (await store.create(kind, name, null)) setEditing(null)
+          }}
+        />
+      )}
+      {roots.length > 0 && (
         <div className="npc-folders">
-          <div className="npc-folders-bar">
-            {canMove && <p>Arraste um NPC para uma pasta ou use o ícone de pasta no cartão.</p>}
-            <button
-              type="button"
-              className="tt-new-folder"
-              disabled={store.busy}
-              onClick={() => setEditing({kind: 'create', id: null})}
-            >
-              <FolderPlus size={15} aria-hidden="true" /> Nova pasta
-            </button>
-          </div>
-          {editing?.kind === 'create' && editing.id === null && (
-            <FolderNameForm
-              label="Nome da nova pasta"
-              busy={store.busy}
-              onCancel={() => setEditing(null)}
-              onSubmit={async name => {
-                if (await store.create(name, null)) setEditing(null)
-              }}
-            />
-          )}
           {roots.map(node => (
             <FolderNode
               key={node.folder.id}
@@ -242,10 +244,13 @@ export default function NpcFolders({store, entries, renderCard, renderLoose}) {
         </div>
       )}
       <div className={'npc-loose' + (over === 'loose' ? ' is-target' : '')} {...drag.zone('loose')}>
-        {roots.length > 0 && (
+        {roots.length > 0 && (loose.length > 0 || dragging) && (
           <h3 className="tt-folder-loose">Soltos{dragging && ' · solte aqui para tirar da pasta'}</h3>
         )}
-        {renderLoose(loose, wrap)}
+        <div className={listClass}>
+          {loose.map(wrap)}
+          {!entries.length && empty}
+        </div>
       </div>
     </>
   )

@@ -48,15 +48,18 @@ export function useNpcFolders(campaignId, scope, onError) {
     busy,
     folders,
     items,
-    create: (name, parentId) =>
+    create: (kind, name, parentId) =>
       run(async () => {
-        const siblings = folders.filter(folder => (folder.parent_id ?? null) === (parentId ?? null))
+        const siblings = folders.filter(
+          folder => folder.kind === kind && (folder.parent_id ?? null) === (parentId ?? null)
+        )
         const created = await result(
           supabase
             .from('campaign_npc_folders')
             .insert({
               campaign_id: campaignId,
               parent_id: parentId ?? null,
+              kind,
               name,
               sort_order: siblings.reduce((top, folder) => Math.max(top, folder.sort_order ?? 0), 0) + 1,
             })

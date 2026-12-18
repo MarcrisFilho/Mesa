@@ -40,12 +40,18 @@ test('pastas de NPCs no banco: só o mestre, mesma campanha, três níveis e NPC
   const all = async (sql, args = []) => (await db.query(sql, args)).rows
   const as = n =>
     db.exec("reset role;set role authenticated;select set_config('request.jwt.claim.sub','" + id(n) + "',false)")
-  const folder = (campaign, name, parent = null) =>
-    one('insert into public.campaign_npc_folders(campaign_id,parent_id,name) values($1,$2,$3) returning *', [
-      campaign,
-      parent,
-      name,
-    ])
+  const folder = (campaign, name, parent = null, kind = null) =>
+    kind
+      ? one(
+          'insert into public.campaign_npc_folders(campaign_id,parent_id,name,kind) values($1,$2,$3,$4) returning *',
+          [campaign, parent, name, kind]
+        )
+      : one('insert into public.campaign_npc_folders(campaign_id,parent_id,name) values($1,$2,$3) returning *', [
+          campaign,
+          parent,
+          name,
+        ])
+  const kindMigration = '20261220120000_npc_folder_kind.sql'
   const put = (campaign, folderId, column, npc) =>
     one(
       `insert into public.campaign_npc_folder_items(campaign_id,folder_id,${column}) values($1,$2,$3) returning id,folder_id`,
@@ -62,7 +68,8 @@ test('pastas de NPCs no banco: só o mestre, mesma campanha, três níveis e NPC
    grant select,insert,update,delete on storage.objects to authenticated,anon;create publication supabase_realtime;`)
     const directory = new URL('../supabase/migrations/', import.meta.url)
     const names = (await readdir(directory)).filter(name => name.endsWith('.sql')).sort()
-    for (const name of names) await db.exec(await readFile(new URL(name, directory), 'utf8'))
+    for (const name of names.filter(name => name < kindMigration))
+      await db.exec(await readFile(new URL(name, directory), 'utf8'))
     for (const [n, role] of [
       [1, 'master'],
       [2, 'player'],
@@ -123,6 +130,32 @@ test('pastas de NPCs no banco: só o mestre, mesma campanha, três níveis e NPC
       full.revision
     )
 
+    // Separação por tipo: a pasta mista vira duas e a hierarquia é mantida.
+    await db.query('update public.campaign_npc_folder_items set folder_id=$1 where id=$2', [vila.id, item.id])
+    await db.exec('reset role')
+    for (const name of names.filter(name => name >= kindMigration))
+      await db.exec(await readFile(new URL(name, directory), 'utf8'))
+    await as(1)
+    const after = await all(
+      `select f.kind,f.name,p.name as parent,count(i.id)::int as npcs from public.campaign_npc_folders f
+       left join public.campaign_npc_folders p on p.id=f.parent_id
+       left join public.campaign_npc_folder_items i on i.folder_id=f.id
+       where f.campaign_id=$1 group by f.id,p.name order by f.kind,f.name`,
+      [id(10)]
+    )
+    assert.deepEqual(after, [
+      {kind: 'full', name: 'Porão', parent: null, npcs: 0},
+      {kind: 'full', name: 'Vila', parent: null, npcs: 1},
+      {kind: 'narrative', name: 'Taverna', parent: 'Vila', npcs: 1},
+      {kind: 'narrative', name: 'Vila', parent: null, npcs: 0},
+    ])
+    const semFicha = await one("select id from public.campaign_npc_folders where name='Taverna'")
+    await assert.rejects(folder(id(10), 'Mista', semFicha.id, 'full'), /another kind/)
+    await assert.rejects(
+      db.query('update public.campaign_npc_folder_items set folder_id=$1 where id=$2', [semFicha.id, item.id]),
+      /different kinds/
+    )
+
     for (const outsider of [2, 3]) {
       await as(outsider)
       assert.deepEqual(await all('select * from public.campaign_npc_folders where campaign_id=$1', [id(10)]), [])
@@ -132,12 +165,13 @@ test('pastas de NPCs no banco: só o mestre, mesma campanha, três níveis e NPC
 
     // Excluir a pasta solta os NPCs e mantém a subpasta.
     await as(1)
-    await db.query('delete from public.campaign_npc_folders where id=$1', [taverna.id])
+    const andar = await folder(id(10), 'Andar', vila.id, 'full')
+    await db.query('delete from public.campaign_npc_folders where id=any($1)', [[vila.id, semFicha.id]])
     assert.deepEqual(await all('select * from public.campaign_npc_folder_items'), [])
     assert.equal((await all('select id from public.campaign_characters where id=$1', [full.id])).length, 1)
     assert.equal((await all('select id from public.narrative_npcs where id=$1', [narrative.id])).length, 1)
     assert.equal(
-      (await one('select parent_id from public.campaign_npc_folders where id=$1', [porao.id])).parent_id,
+      (await one('select parent_id from public.campaign_npc_folders where id=$1', [andar.id])).parent_id,
       null
     )
   } finally {

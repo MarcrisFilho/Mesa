@@ -2,15 +2,12 @@
 .npc-folders {
   margin-bottom: 14px;
 }
-.npc-folders-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+.cast-list.npc-folder-list {
+  grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr));
 }
-.npc-folders-bar p {
-  margin: 0;
-  color: var(--brand-texto-2);
-  font-size: 12px;
+/* Área de soltar com altura mesmo quando todos os NPCs estão em pastas. */
+.npc-loose {
+  min-height: 48px;
 }
 .npc-folders .tt-folder.is-target,
 .npc-loose.is-target {
@@ -29,27 +26,25 @@
 .npc-drag.can-move {
   cursor: grab;
 }
-.npc-drag.can-move .cast-card-head {
-  padding-right: 28px;
-}
 .npc-drag.is-dragging {
   opacity: 0.45;
 }
-/* O seletor nativo cobre o ícone: funciona no toque e no teclado, onde não há arraste. */
+/* Fica sobre o retrato para não tirar espaço do nome. O seletor nativo cobre o ícone: funciona no toque e no teclado, onde não há arraste. */
 .npc-folder-pick {
   position: absolute;
-  top: 6px;
-  right: 6px;
+  top: 4px;
+  left: 6px;
   display: grid;
   place-items: center;
   width: 26px;
   height: 26px;
   border-radius: 4px;
+  background: rgb(11 11 11 / 78%);
   color: var(--brand-kraft);
 }
 .npc-folder-pick:hover,
 .npc-folder-pick:focus-within {
-  background: rgb(229 223 208 / 12%);
+  background: #3a342a;
 }
 .npc-folder-pick:focus-within {
   outline: 2px solid var(--acc);
