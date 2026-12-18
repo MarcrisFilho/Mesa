@@ -1,0 +1,144 @@
+/* Importação de NPCs e criaturas por JSON (Central do Mestre). */
+.campaign-import-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.campaign-import-links .btn,
+.campaign-import .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.campaign-import {
+  display: grid;
+  gap: 14px;
+  width: min(820px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  padding: 22px;
+  overflow: auto;
+}
+.campaign-import-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.campaign-import-head .eyebrow {
+  margin-bottom: 6px;
+  color: var(--brand-texto-2);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+}
+.campaign-import-head h2 {
+  margin: 0;
+  font-family: var(--font-title);
+  font-weight: 400;
+}
+.campaign-import-intro {
+  margin: 0;
+  color: var(--brand-texto-2);
+  line-height: 1.45;
+}
+.campaign-import-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.campaign-import-file span {
+  font: 500 12.5px var(--font-mono);
+  color: var(--brand-texto-2);
+  overflow-wrap: anywhere;
+}
+.campaign-import-paste summary {
+  cursor: pointer;
+}
+.campaign-import-paste textarea {
+  margin-top: 8px;
+  font: 12.5px/1.45 var(--font-mono);
+}
+.campaign-import-preview {
+  display: grid;
+  gap: 8px;
+}
+.campaign-import-preview > p {
+  margin: 0;
+}
+.campaign-import-warning,
+.campaign-import-warnings {
+  color: #e0b25a;
+}
+.campaign-import-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 380px;
+  overflow: auto;
+}
+.campaign-import-list > li {
+  padding: 8px 10px;
+  border: 1px solid var(--brand-linha);
+  border-left: 4px solid #5d9b65;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 3%);
+}
+.campaign-import-list > li[data-state='warn'] {
+  border-left-color: #c99a3a;
+}
+.campaign-import-list > li[data-state='error'] {
+  border-left-color: #c0443f;
+  background: rgb(192 68 63 / 8%);
+}
+.campaign-import-list > li[data-state='ok'] svg {
+  color: #5d9b65;
+}
+.campaign-import-list > li[data-state='warn'] svg {
+  color: #c99a3a;
+}
+.campaign-import-list > li[data-state='error'] svg {
+  color: #c0443f;
+}
+.campaign-import-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+.campaign-import-kind {
+  font: 600 10.5px var(--font-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--brand-texto-2);
+}
+.campaign-import-entry small {
+  color: var(--brand-texto-2);
+}
+.campaign-import-errors,
+.campaign-import-warnings {
+  margin: 6px 0 0;
+  padding-left: 20px;
+  font: 12.5px/1.45 var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.campaign-import-errors {
+  color: #f08a85;
+}
+.campaign-import-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.cast-npcs-actions,
+.campaign-import-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.campaign-import-notice {
+  margin-bottom: 12px;
+}

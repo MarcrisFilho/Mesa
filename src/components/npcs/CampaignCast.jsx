@@ -1,10 +1,11 @@
 import {useCallback, useEffect, useRef, useState} from 'react'
 import {Link} from 'react-router-dom'
-import {Feather, Plus, ScrollText, UserMinus, Trash2, UsersRound, VenetianMask} from 'lucide-react'
+import {FileJson, Feather, Plus, ScrollText, UserMinus, Trash2, UsersRound, VenetianMask} from 'lucide-react'
 import {Modal} from '../UI'
 import CastCard, {CastPortrait, CastResources} from './CastCard'
 import NarrativeNpcPanel from './NarrativeNpcPanel'
 import {FullNpcCreator, removeFullNpc} from './FullNpcPanel'
+import CampaignImport from './CampaignImport'
 import {useAuth} from '../../context/AuthContext'
 import {supabase} from '../../lib/supabase'
 import {usePrivateAssets} from '../usePrivateAssets.js'
@@ -66,7 +67,10 @@ export default function CampaignCast({
     [narrativeRequest, setNarrativeRequest] = useState(0),
     [narrativeCount, setNarrativeCount] = useState(0),
     [npcBusy, setNpcBusy] = useState(false),
-    [error, setError] = useState('')
+    [error, setError] = useState(''),
+    [importing, setImporting] = useState(false),
+    [importNotice, setImportNotice] = useState(''),
+    [narrativeKey, setNarrativeKey] = useState(0)
   const lastRequest = useRef(createRequest),
     creatorRef = useRef(null)
   useEffect(() => {
@@ -182,10 +186,27 @@ export default function CampaignCast({
                 <VenetianMask size={18} aria-hidden="true" /> NPCs
               </h2>
             </div>
-            <button type="button" className="btn btn-accent cast-create" onClick={() => setChoosing(true)}>
-              <Plus size={17} aria-hidden="true" /> Criar NPC
-            </button>
+            <div className="cast-npcs-actions">
+              <button
+                type="button"
+                className="btn btn-outline cast-create"
+                onClick={() => {
+                  setImportNotice('')
+                  setImporting(true)
+                }}
+              >
+                <FileJson size={16} aria-hidden="true" /> Importar JSON
+              </button>
+              <button type="button" className="btn btn-accent cast-create" onClick={() => setChoosing(true)}>
+                <Plus size={17} aria-hidden="true" /> Criar NPC
+              </button>
+            </div>
           </header>
+          {importNotice && (
+            <p className="notice notice-success campaign-import-notice" role="status">
+              {importNotice}
+            </p>
+          )}
           {error && (
             <p className="notice notice-error" role="alert">
               {error}
@@ -242,6 +263,7 @@ export default function CampaignCast({
             <section className="cast-column" aria-label="NPCs sem ficha">
               <ColumnHead icon={Feather} title="Sem ficha" count={narrativeCount} />
               <NarrativeNpcPanel
+                key={narrativeKey}
                 campaignId={campaignId}
                 scope={scope}
                 createRequest={narrativeRequest}
@@ -252,6 +274,20 @@ export default function CampaignCast({
         </section>
       </div>
 
+      {importing && (
+        <CampaignImport
+          campaignId={campaignId}
+          scope={scope}
+          existing={[...players, ...npcs].map(row => row.name)}
+          onClose={() => setImporting(false)}
+          onDone={async message => {
+            setImporting(false)
+            setImportNotice(message)
+            setNarrativeKey(value => value + 1)
+            await onChanged()
+          }}
+        />
+      )}
       {choosing && (
         <Modal onClose={() => setChoosing(false)} ariaLabel="Escolher tipo de NPC">
           <div className="edit-dialog cast-choice-dialog">
