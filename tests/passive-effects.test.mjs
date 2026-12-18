@@ -212,10 +212,11 @@ test('origem Militar e Tiro Certeiro só alteram dano de arma elegível', () => 
   assert.equal(combatAttacks(s, [gun, bow]).find(attack => attack.name === 'pistola').damage[0].modifier, 2)
 })
 
-test('mochila só aumenta capacidade quando equipada', () => {
+test('mochila aumenta capacidade enquanto estiver no inventário, equipada ou não', () => {
   const s = sheet(),
     bag = item('mochila_militar', {categoria: 'I', espacos: '*'}, {equipped: false})
-  assert.equal(inventoryOverview(s, [bag]).maximum, 10)
+  assert.equal(inventoryOverview(s, []).maximum, 10)
+  assert.equal(inventoryOverview(s, [bag]).maximum, 12)
   bag.data.equipped = true
   assert.equal(inventoryOverview(s, [bag]).maximum, 12)
 })
@@ -261,7 +262,7 @@ test('troca de equipamento atualiza Defesa, perícia e capacidade sem acumular e
       skillTotal(s, skill(s, 'Investigação'), [], rows).total,
       inventoryOverview(s, rows).maximum,
     ],
-    [12, 0, 10]
+    [12, 0, 12]
   )
   rows.splice(0, 1, item('protecao_pesada'))
   assert.equal(defense(s, rows).total, 22)

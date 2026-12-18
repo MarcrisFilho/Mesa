@@ -5,6 +5,20 @@ import {favoriteCategoryReduction} from './official-ability-effects.js'
 
 export const INVENTORY_CATEGORIES = ['0', 'I', 'II', 'III', 'IV']
 
+// Mochila militar: não ocupa espaço e aumenta a capacidade de carga em 2 (uma vez, mesmo com várias).
+export const BACKPACK_CAPACITY_BONUS = 2
+const BACKPACK_ID = 'mochila_militar'
+
+// Reconhece a mochila pelo registro do catálogo, pelo id guardado nas propriedades ou pela origem,
+// para que cópias antigas ou com o JSON do catálogo ausente também apliquem o efeito.
+function isBackpack(snapshot, catalog) {
+  return (
+    catalog?.id === BACKPACK_ID ||
+    snapshot?.mechanics?.properties?.catalog_id === BACKPACK_ID ||
+    snapshot?.origin?.id === `official-item:${BACKPACK_ID}`
+  )
+}
+
 // Peso/carga digitado pelo jogador: aceita vírgula ou ponto ("0,5", "1.5"). Vazio vira null.
 export function parseItemWeight(text) {
   const clean = String(text ?? '')
@@ -56,7 +70,7 @@ export function inventoryItemSummary(row, sheet, rows = [], attack = null) {
         ? 'Indefinida +' + profile.categoryIncrease
         : (profile.baseLabel ?? null)
       : categoryLabel(profile.category)
-  const backpack = catalog?.id === 'mochila_militar'
+  const backpack = isBackpack(snapshot, catalog)
   const slots = Number.isFinite(legacy?.slots) ? legacy.slots : backpack ? 0 : profile.slots
   return {
     name: snapshot.name,
@@ -105,7 +119,8 @@ export function inventoryOverview(sheet, rows) {
     if (Object.hasOwn(counts, item.category)) counts[item.category] += item.quantity
     else if (typeof item.category === 'string' && /^([IVX]+|\d+)$/.test(item.category)) outsideRank += item.quantity
     else uncategorized += item.quantity
-    if (item.backpack && row.data.equipped) backpack = true
+    // Basta carregar a mochila no inventário: não depende de marcar "Equipado".
+    if (item.backpack) backpack = true
   }
   const strength = effectiveAttribute(sheet, 'strength', rows)
   const optimized =
@@ -117,7 +132,8 @@ export function inventoryOverview(sheet, rows) {
       ))
   const intellect = optimized ? effectiveAttribute(sheet, 'intellect', rows) : 0
   const points = Number.isFinite(strength) && Number.isFinite(intellect) ? strength + intellect : null
-  const maximum = points === null ? null : Math.max(2, points * 5) + (backpack ? 2 : 0)
+  const backpackBonus = backpack ? BACKPACK_CAPACITY_BONUS : 0
+  const maximum = points === null ? null : Math.max(2, points * 5) + backpackBonus
   // Categoria estendida: mais itens que a patente permite. Só aviso, nada é bloqueado.
   const limits = rankCategoryLimits(sheet.identity?.rank)
   const extended = limits
@@ -127,6 +143,7 @@ export function inventoryOverview(sheet, rows) {
     counts,
     used: Math.round(used * 100) / 100,
     maximum,
+    backpackBonus,
     overloaded: maximum !== null && Math.round(used * 100) / 100 > maximum,
     assumed,
     uncategorized,

@@ -156,6 +156,10 @@
   color: var(--kit-muted);
   font-size: 14px;
 }
+.sheet-section.kit-panel .kit-load-bonus {
+  color: var(--kit-acc);
+  font-size: 11px;
+}
 .sheet-section.kit-panel .kit-load-track {
   grid-column: 2 / -1;
   position: relative;
@@ -495,6 +499,10 @@
   border-radius: 2px;
   color: var(--kit-ink);
   font: 600 13px/1 var(--font-mono);
+}
+.sheet-section.kit-panel .kit-row-slots.is-bonus {
+  border-color: color-mix(in srgb, var(--kit-acc) 55%, var(--kit-line));
+  color: var(--kit-acc);
 }
 .sheet-section.kit-panel .kit-row-slots small {
   margin-top: 2px;

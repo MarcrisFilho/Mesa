@@ -49,7 +49,6 @@ test('contagem usa cópias, modificações e carga informa sobrecarga sem bloque
     ]),
     item('Mochila militar', 'equipment', {id: 'mochila_militar', categoria: 'I', espacos: '*'}),
   ]
-  rows[2].data.equipped = true
   const overview = inventoryOverview(sheet(0), rows)
   assert.equal(overview.counts.I, 3)
   assert.equal(overview.counts.II, 1)
@@ -67,11 +66,11 @@ test('Força efetiva, Técnico e mochila aumentam a capacidade uma vez', () => {
   value.identity = {class: {id: 'especialista'}, path: {label: 'Técnico'}, nex: 10}
   value.modules.attribute_adjustments = {strength: 1}
   const rows = [item('Mochila militar', 'equipment', {id: 'mochila_militar', categoria: 'I', espacos: '*'}, 3)]
-  rows[0].data.equipped = true
   assert.equal(inventoryOverview(value, rows).maximum, 27)
-  rows[0].data.equipped = false
+  assert.equal(inventoryOverview(value, rows).backpackBonus, 2)
+  rows[0].data.quantity = 0
   assert.equal(inventoryOverview(value, rows).maximum, 25)
-  rows[0].data.equipped = true
+  rows[0].data.quantity = 3
   value.identity.nex = 5
   assert.equal(inventoryOverview(value, rows).maximum, 12)
 })
@@ -123,4 +122,15 @@ test('categoria estendida marca só o que passa do limite da patente, sem bloque
   assert.deepEqual(inventoryOverview(value, rows).extended, [])
   value.identity.rank = 'Recruta' // I 2 · II 0
   assert.deepEqual(inventoryOverview(value, rows).extended, ['I', 'II'])
+})
+
+test('mochila aplica +2 de capacidade sem marcar Equipado e é reconhecida sem o JSON do catálogo', () => {
+  const carried = item('Mochila militar', 'equipment', {id: 'mochila_militar', categoria: 'I', espacos: '*'})
+  assert.equal(inventoryOverview(sheet(2), [carried]).maximum, 12)
+  const legacy = item('Mochila militar', 'equipment', null)
+  legacy.data.snapshot.origin = {id: 'official-item:mochila_militar', version: '1'}
+  const summary = inventoryItemSummary(legacy)
+  assert.deepEqual([summary.backpack, summary.slots, summary.assumedSlots], [true, 0, false])
+  assert.equal(inventoryOverview(sheet(2), [legacy, carried]).maximum, 12)
+  assert.equal(inventoryOverview(sheet(2), []).backpackBonus, 0)
 })
