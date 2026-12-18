@@ -66,7 +66,7 @@ export const WEAPON_EFFECT_FIELDS = {
   automatic: 'weapon_automatic',
 }
 
-const plain = value =>
+export const plain = value =>
   String(value ?? '')
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
@@ -130,12 +130,12 @@ const EFFECT_FIELDS = [
   'conditions',
 ]
 
-const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value)
-const show = value => (typeof value === 'string' ? `"${value}"` : JSON.stringify(value))
-const list = values => values.map(value => `"${value}"`).join(', ')
+export const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value)
+export const show = value => (typeof value === 'string' ? `"${value}"` : JSON.stringify(value))
+export const list = values => values.map(value => `"${value}"`).join(', ')
 
 // Coleta erros e avisos com o caminho do campo, para a prévia mostrar onde corrigir.
-function reporter() {
+export function reporter() {
   const errors = [],
     warnings = []
   return {
@@ -146,7 +146,7 @@ function reporter() {
   }
 }
 
-function readText(r, path, value, {max = 10000, required = false} = {}) {
+export function readText(r, path, value, {max = 10000, required = false} = {}) {
   if (value === undefined || value === null) {
     if (required) r.error(path, 'campo obrigatório.')
     return undefined
@@ -167,7 +167,7 @@ function readText(r, path, value, {max = 10000, required = false} = {}) {
   return text
 }
 
-function readNumber(r, path, value, {min = -1e9, max = 1e9, integer = false} = {}) {
+export function readNumber(r, path, value, {min = -1e9, max = 1e9, integer = false} = {}) {
   if (value === undefined || value === null) return undefined
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     r.error(path, `deve ser um número (sem aspas), veio ${show(value)}.`)
@@ -184,7 +184,7 @@ function readNumber(r, path, value, {min = -1e9, max = 1e9, integer = false} = {
   return value
 }
 
-function readChoice(r, path, value, options) {
+export function readChoice(r, path, value, options) {
   if (value === undefined || value === null || value === '') return undefined
   const normalized = typeof value === 'string' ? plain(value) : value
   const match = options.find(option => plain(option) === normalized)
@@ -195,7 +195,7 @@ function readChoice(r, path, value, options) {
   return match
 }
 
-function readBoolean(r, path, value) {
+export function readBoolean(r, path, value) {
   if (value === undefined || value === null) return undefined
   if (typeof value !== 'boolean') {
     r.error(path, `deve ser true ou false (sem aspas), veio ${show(value)}.`)
@@ -204,7 +204,7 @@ function readBoolean(r, path, value) {
   return value
 }
 
-function readDice(r, path, value, {required = false} = {}) {
+export function readDice(r, path, value, {required = false} = {}) {
   if (value === undefined || value === null || value === '') {
     if (required) r.error(path, 'informe os dados, ex.: "2d6+2".')
     return undefined
@@ -222,7 +222,7 @@ function readDice(r, path, value, {required = false} = {}) {
   }
 }
 
-function unknownFields(r, path, object, allowed) {
+export function unknownFields(r, path, object, allowed) {
   for (const field of Object.keys(object))
     if (!allowed.includes(field))
       r.error(path ? `${path}.${field}` : field, `campo desconhecido. Campos aceitos aqui: ${list(allowed)}.`)
@@ -380,7 +380,7 @@ function readWeaponEffects(r, path, raw, properties) {
   }
 }
 
-function readTextList(r, path, raw) {
+export function readTextList(r, path, raw) {
   if (raw === undefined || raw === null) return undefined
   if (typeof raw === 'string') return raw.trim() ? [raw.trim()] : []
   if (!Array.isArray(raw) || raw.some(item => typeof item !== 'string')) {
@@ -390,7 +390,7 @@ function readTextList(r, path, raw) {
   return raw.map(item => item.trim()).filter(Boolean)
 }
 
-function customOrigin(label) {
+export function customOrigin(label) {
   const id = plain(label).replace(/:/g, '_').slice(0, 70) || 'vinculo'
   return {id: `custom:${id}`, label, version: 'manual-1'}
 }
@@ -576,7 +576,7 @@ function buildEntry(raw, r) {
   }
 }
 
-function readRoot(text) {
+export function readRoot(text, format = IMPORT_FORMAT) {
   if (typeof text !== 'string' || !text.trim()) return {error: 'O arquivo está vazio.'}
   if (new TextEncoder().encode(text).length > IMPORT_MAX_BYTES) return {error: 'O arquivo passa de 1 MB.'}
   let data
@@ -588,13 +588,12 @@ function readRoot(text) {
     }
   }
   if (Array.isArray(data)) return {entries: data}
-  if (!isObject(data)) return {error: 'O JSON deve ser um objeto { "format": "mesa-homebrew", ... } ou uma lista.'}
+  if (!isObject(data)) return {error: `O JSON deve ser um objeto { "format": "${format}", ... } ou uma lista.`}
   const extra = Object.keys(data).filter(key => !['format', 'version', 'entries', 'source'].includes(key))
-  if (data.format !== IMPORT_FORMAT)
-    return {error: `O campo "format" deve ser "${IMPORT_FORMAT}", veio ${show(data.format)}.`}
+  if (data.format !== format) return {error: `O campo "format" deve ser "${format}", veio ${show(data.format)}.`}
   if (data.version !== IMPORT_VERSION)
     return {error: `O campo "version" deve ser ${IMPORT_VERSION} (número), veio ${show(data.version)}.`}
-  if (!Array.isArray(data.entries)) return {error: 'O campo "entries" deve ser uma lista de criações.'}
+  if (!Array.isArray(data.entries)) return {error: 'O campo "entries" deve ser uma lista.'}
   return {
     entries: data.entries,
     warnings: extra.length ? [`Campos ignorados na raiz do arquivo: ${list(extra)}.`] : [],

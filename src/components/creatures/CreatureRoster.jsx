@@ -1,6 +1,6 @@
 import {useState} from 'react'
 import {Link, useNavigate} from 'react-router-dom'
-import {BookOpen, Copy, FileText, Heart, Plus, Search, Shield, Skull, Trash2} from 'lucide-react'
+import {BookOpen, Copy, FileJson, FileText, Heart, Plus, Search, Shield, Skull, Trash2} from 'lucide-react'
 import {validateCreature} from '../../domain/rules/creature-sheet.js'
 import {
   ELEMENT_LABEL,
@@ -9,6 +9,7 @@ import {
   creatureCardSummary,
 } from '../../domain/rules/creature-profile.js'
 import CreatureWizard from './CreatureWizard'
+import CampaignImport from '../npcs/CampaignImport'
 import './creature-roster.css'
 
 /**
@@ -26,6 +27,8 @@ export default function CreatureRoster({
   onDuplicate,
   onDelete,
   renderSecret,
+  scope,
+  onImported,
 }) {
   const navigate = useNavigate()
   const [creating, setCreating] = useState(false),
@@ -33,7 +36,9 @@ export default function CreatureRoster({
     [fromModel, setFromModel] = useState(false),
     [modelName, setModelName] = useState(''),
     [modelId, setModelId] = useState(''),
-    [query, setQuery] = useState('')
+    [query, setQuery] = useState(''),
+    [importing, setImporting] = useState(false),
+    [importNotice, setImportNotice] = useState('')
   const creatureModels = (models ?? []).filter(model => model.type === 'creature')
   const visible = query.trim()
     ? rows.filter(row => row.name.toLocaleLowerCase('pt-BR').includes(query.trim().toLocaleLowerCase('pt-BR')))
@@ -97,6 +102,19 @@ export default function CreatureRoster({
       <div className="section-toolbar cr-toolbar">
         <h2 id="cr-title">Criaturas</h2>
         <div className="cr-actions">
+          {onImported && (
+            <button
+              type="button"
+              className="btn btn-outline"
+              disabled={busy}
+              onClick={() => {
+                setImportNotice('')
+                setImporting(true)
+              }}
+            >
+              <FileJson size={15} /> Importar JSON
+            </button>
+          )}
           {creatureModels.length > 0 && (
             <button
               type="button"
@@ -121,6 +139,24 @@ export default function CreatureRoster({
         </div>
       </div>
 
+      {importNotice && (
+        <p className="notice notice-success campaign-import-notice" role="status">
+          {importNotice}
+        </p>
+      )}
+      {importing && (
+        <CampaignImport
+          campaignId={campaignId}
+          scope={scope}
+          existing={rows.map(row => row.name)}
+          onClose={() => setImporting(false)}
+          onDone={async message => {
+            setImporting(false)
+            setImportNotice(message)
+            await onImported()
+          }}
+        />
+      )}
       {fromModel && (
         <form className="cr-model" onSubmit={createFromModel}>
           <label>

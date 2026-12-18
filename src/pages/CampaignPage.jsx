@@ -1133,6 +1133,8 @@ export default function CampaignPage({embedded = false}) {
           {tab === 'entities' && isMaster && (
             <CreatureRoster
               campaignId={id}
+              scope={scope}
+              onImported={() => load(true)}
               rows={otherEntities}
               models={models.data}
               busy={busy}
