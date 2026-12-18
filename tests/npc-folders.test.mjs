@@ -1,0 +1,146 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFile, readdir} from 'node:fs/promises'
+import {PGlite} from '@electric-sql/pglite'
+import {npcFolderTree} from '../src/lib/npc-folders.js'
+
+const id = n => '00000000-0000-4000-8000-' + String(n).padStart(12, '0')
+
+test('árvore junta NPCs com e sem ficha e manda vínculo quebrado para "Soltos"', () => {
+  const entries = ['full', 'narrative', 'narrative', 'full'].map((kind, n) => ({kind, id: 'n' + n}))
+  const {roots, loose} = npcFolderTree(
+    [
+      {id: 'a', parent_id: null, name: 'Vila'},
+      {id: 'b', parent_id: 'a', name: 'Taverna'},
+    ],
+    [
+      {folder_id: 'a', campaign_character_id: 'n0', narrative_npc_id: null},
+      {folder_id: 'b', campaign_character_id: null, narrative_npc_id: 'n1'},
+      {folder_id: 'sumida', campaign_character_id: null, narrative_npc_id: 'n2'},
+    ],
+    entries
+  )
+  assert.deepEqual(
+    roots[0].scenes.map(entry => entry.id),
+    ['n0']
+  )
+  assert.deepEqual(
+    roots[0].children[0].scenes.map(entry => entry.id),
+    ['n1']
+  )
+  assert.deepEqual(
+    loose.map(entry => entry.id),
+    ['n2', 'n3']
+  )
+})
+
+test('pastas de NPCs no banco: só o mestre, mesma campanha, três níveis e NPC preservado ao excluir', async () => {
+  const db = new PGlite()
+  const one = async (sql, args = []) => (await db.query(sql, args)).rows[0]
+  const all = async (sql, args = []) => (await db.query(sql, args)).rows
+  const as = n =>
+    db.exec("reset role;set role authenticated;select set_config('request.jwt.claim.sub','" + id(n) + "',false)")
+  const folder = (campaign, name, parent = null) =>
+    one('insert into public.campaign_npc_folders(campaign_id,parent_id,name) values($1,$2,$3) returning *', [
+      campaign,
+      parent,
+      name,
+    ])
+  const put = (campaign, folderId, column, npc) =>
+    one(
+      `insert into public.campaign_npc_folder_items(campaign_id,folder_id,${column}) values($1,$2,$3) returning id,folder_id`,
+      [campaign, folderId, npc]
+    )
+  try {
+    await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;create role supabase_auth_admin;
+   create schema auth;create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb default '{}',raw_app_meta_data jsonb default '{}',encrypted_password text default 'fixture');
+   create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+   grant usage on schema auth to authenticated;grant execute on function auth.uid() to authenticated;
+   create schema storage;create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+   create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text references storage.buckets(id),name text,unique(bucket_id,name));
+   alter table storage.objects enable row level security;grant usage on schema storage to authenticated,anon;
+   grant select,insert,update,delete on storage.objects to authenticated,anon;create publication supabase_realtime;`)
+    const directory = new URL('../supabase/migrations/', import.meta.url)
+    const names = (await readdir(directory)).filter(name => name.endsWith('.sql')).sort()
+    for (const name of names) await db.exec(await readFile(new URL(name, directory), 'utf8'))
+    for (const [n, role] of [
+      [1, 'master'],
+      [2, 'player'],
+      [3, 'master'],
+    ]) {
+      await db.query('insert into auth.users(id,email,raw_app_meta_data) values($1,$2,$3)', [
+        id(n),
+        'npc.' + n + '@example.test',
+        {mesa_username: 'npc.' + n},
+      ])
+      await db.query(
+        'insert into public.managed_accounts(user_id,username,display_name,role,active,must_change_password) values($1,$2,$2,$3,true,false)',
+        [id(n), 'npc.' + n, role]
+      )
+    }
+    await db.query("insert into public.campaigns(id,owner_id,name) values($1,$2,'Mesa A'),($3,$4,'Mesa B')", [
+      id(10),
+      id(1),
+      id(11),
+      id(3),
+    ])
+    await db.query('insert into public.campaign_members(campaign_id,user_id) values($1,$2)', [id(10), id(2)])
+
+    await as(3)
+    const alheia = await folder(id(11), 'Outra mesa')
+
+    await db.exec('reset role')
+    const full = await one(
+      "insert into public.campaign_characters(campaign_id,kind,name) values($1,'npc','Delegada') returning id,revision",
+      [id(10)]
+    )
+    await as(1)
+    const narrative = await one(
+      "insert into public.narrative_npcs(campaign_id,name) values($1,'Dona Cida') returning id,revision",
+      [id(10)]
+    )
+    const vila = await folder(id(10), 'Vila')
+    const taverna = await folder(id(10), 'Taverna', vila.id)
+    const porao = await folder(id(10), 'Porão', taverna.id)
+    await assert.rejects(folder(id(10), 'Fundo', porao.id), /depth limit/)
+    await assert.rejects(
+      db.query('update public.campaign_npc_folders set parent_id=$1 where id=$2', [porao.id, vila.id]),
+      /cycle|depth limit/
+    )
+
+    const item = await put(id(10), vila.id, 'campaign_character_id', full.id)
+    await put(id(10), taverna.id, 'narrative_npc_id', narrative.id)
+    await assert.rejects(put(id(10), taverna.id, 'campaign_character_id', full.id), /duplicate key/)
+    await assert.rejects(put(id(10), alheia.id, 'narrative_npc_id', narrative.id), /another campaign/)
+    const moved = await one(
+      'update public.campaign_npc_folder_items set folder_id=$1 where id=$2 returning folder_id',
+      [taverna.id, item.id]
+    )
+    assert.equal(moved.folder_id, taverna.id)
+    // Mover não mexe na revisão da ficha.
+    assert.equal(
+      (await one('select revision from public.campaign_characters where id=$1', [full.id])).revision,
+      full.revision
+    )
+
+    for (const outsider of [2, 3]) {
+      await as(outsider)
+      assert.deepEqual(await all('select * from public.campaign_npc_folders where campaign_id=$1', [id(10)]), [])
+      assert.deepEqual(await all('select * from public.campaign_npc_folder_items'), [])
+      await assert.rejects(folder(id(10), 'Invasão'), /row-level security/)
+    }
+
+    // Excluir a pasta solta os NPCs e mantém a subpasta.
+    await as(1)
+    await db.query('delete from public.campaign_npc_folders where id=$1', [taverna.id])
+    assert.deepEqual(await all('select * from public.campaign_npc_folder_items'), [])
+    assert.equal((await all('select id from public.campaign_characters where id=$1', [full.id])).length, 1)
+    assert.equal((await all('select id from public.narrative_npcs where id=$1', [narrative.id])).length, 1)
+    assert.equal(
+      (await one('select parent_id from public.campaign_npc_folders where id=$1', [porao.id])).parent_id,
+      null
+    )
+  } finally {
+    await db.close()
+  }
+})

@@ -1,0 +1,68 @@
+/* Pastas de NPCs na aba Personagens. As abas usam as classes tt-folder dos mapas. */
+.npc-folders {
+  margin-bottom: 14px;
+}
+.npc-folders-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.npc-folders-bar p {
+  margin: 0;
+  color: var(--brand-texto-2);
+  font-size: 12px;
+}
+.npc-folders .tt-folder.is-target,
+.npc-loose.is-target {
+  outline: 1px dashed var(--brand-kraft);
+  outline-offset: 3px;
+  border-radius: 4px;
+  background: rgb(182 167 139 / 10%);
+}
+.npc-drag {
+  position: relative;
+  min-width: 0;
+}
+.npc-drag > .cast-card {
+  height: 100%;
+}
+.npc-drag.can-move {
+  cursor: grab;
+}
+.npc-drag.can-move .cast-card-head {
+  padding-right: 28px;
+}
+.npc-drag.is-dragging {
+  opacity: 0.45;
+}
+/* O seletor nativo cobre o ícone: funciona no toque e no teclado, onde não há arraste. */
+.npc-folder-pick {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 4px;
+  color: var(--brand-kraft);
+}
+.npc-folder-pick:hover,
+.npc-folder-pick:focus-within {
+  background: rgb(229 223 208 / 12%);
+}
+.npc-folder-pick:focus-within {
+  outline: 2px solid var(--acc);
+}
+.npc-folder-pick select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.npc-folder-pick option {
+  background: #151413;
+  color: #eee7da;
+}

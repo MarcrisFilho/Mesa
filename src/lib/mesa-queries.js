@@ -103,6 +103,26 @@ export const narrativeNpcNotesQuery = (client, scope, id) => ({
   ),
 })
 
+// Pastas de NPCs do mestre e o vínculo de cada NPC (RLS só do mestre).
+export const npcFolderFields = 'id,campaign_id,parent_id,name,sort_order'
+export const npcFolderItemFields = 'id,folder_id,campaign_character_id,narrative_npc_id'
+export const campaignNpcFoldersQuery = (client, scope, id) => ({
+  queryKey: cacheKey.campaignPart(scope, id, 'npc-folders'),
+  staleTime: cacheTime.campaign,
+  queryFn: guardedQuery(scope, async ({signal}) => {
+    const [folders, items] = await Promise.all([
+      value(
+        abort(
+          client.from('campaign_npc_folders').select(npcFolderFields).eq('campaign_id', id).order('sort_order'),
+          signal
+        )
+      ),
+      value(abort(client.from('campaign_npc_folder_items').select(npcFolderItemFields).eq('campaign_id', id), signal)),
+    ])
+    return {folders: folders ?? [], items: items ?? []}
+  }),
+})
+
 export const entitySecretFields = 'id,notes,revision'
 export const entitySecretQuery = (client, scope, campaignId, entityId) => ({
   queryKey: [...cacheKey.campaignPart(scope, campaignId, 'entity-secret'), entityId],

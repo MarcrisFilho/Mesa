@@ -1,9 +1,11 @@
-import {useCallback, useEffect, useRef, useState} from 'react'
+import {useEffect, useRef, useState} from 'react'
 import {Link} from 'react-router-dom'
 import {FileJson, Feather, Plus, ScrollText, UserMinus, Trash2, UsersRound, VenetianMask} from 'lucide-react'
 import {Modal} from '../UI'
 import CastCard, {CastPortrait, CastResources} from './CastCard'
 import NarrativeNpcPanel from './NarrativeNpcPanel'
+import NpcFolders from './NpcFolders'
+import {useNpcFolders} from './useNpcFolders'
 import {FullNpcCreator, removeFullNpc} from './FullNpcPanel'
 import CampaignImport from './CampaignImport'
 import {useAuth} from '../../context/AuthContext'
@@ -65,7 +67,6 @@ export default function CampaignCast({
   const [choosing, setChoosing] = useState(false),
     [creatingFull, setCreatingFull] = useState(false),
     [narrativeRequest, setNarrativeRequest] = useState(0),
-    [narrativeCount, setNarrativeCount] = useState(0),
     [npcBusy, setNpcBusy] = useState(false),
     [error, setError] = useState(''),
     [importing, setImporting] = useState(false),
@@ -84,7 +85,7 @@ export default function CampaignCast({
   }, [creatingFull])
   const portraits = usePrivateAssets(supabase, user.id, [...players, ...npcs].map(portraitOf))
   const campaignScope = campaignMediaScope(campaignId)
-  const onNarrativeCount = useCallback(count => setNarrativeCount(count), [])
+  const folders = useNpcFolders(campaignId, scope, setError)
 
   function pick(kind) {
     setChoosing(false)
@@ -105,6 +106,42 @@ export default function CampaignCast({
       setNpcBusy(false)
     }
   }
+
+  const renderFull = row => (
+    <CastCard
+      key={row.id}
+      tone="full"
+      title={row.name}
+      badge={nexOf(row.sheet_data)}
+      portrait={
+        <CastPortrait
+          asset={portraits[portraitOf(row)]}
+          mediaScope={'campaign:' + campaignId + ':npc:' + row.id}
+          name={row.name}
+        />
+      }
+      meta={<span>{row.sheet_data?.identity?.class?.label ?? 'Ficha completa'}</span>}
+      actions={
+        <>
+          <Link className="btn btn-outline btn-sm" to={`/campanhas/${campaignId}/fichas/${row.id}`}>
+            Abrir ficha
+          </Link>
+          <button
+            type="button"
+            className="btn btn-danger-outline btn-sm cast-icon-btn"
+            disabled={npcBusy}
+            title={`Remover ${row.name}`}
+            aria-label={`Remover ${row.name}`}
+            onClick={() => void removeNpc(row)}
+          >
+            <Trash2 size={14} aria-hidden="true" />
+          </button>
+        </>
+      }
+    >
+      <CastResources stats={sheetStats(row.sheet_data, resourceMax, manualResource)} />
+    </CastCard>
+  )
 
   return (
     <>
@@ -212,65 +249,50 @@ export default function CampaignCast({
               {error}
             </p>
           )}
-          <div className="cast-npc-split">
-            <section className="cast-column" aria-label="NPCs com ficha">
-              <ColumnHead icon={ScrollText} title="Com ficha" count={npcs.length} />
-              <div className="cast-list">
-                {npcs.length ? (
-                  npcs.map(row => (
-                    <CastCard
-                      key={row.id}
-                      tone="full"
-                      title={row.name}
-                      badge={nexOf(row.sheet_data)}
-                      portrait={
-                        <CastPortrait
-                          asset={portraits[portraitOf(row)]}
-                          mediaScope={'campaign:' + campaignId + ':npc:' + row.id}
-                          name={row.name}
-                        />
-                      }
-                      meta={<span>{row.sheet_data?.identity?.class?.label ?? 'Ficha completa'}</span>}
-                      actions={
-                        <>
-                          <Link className="btn btn-outline btn-sm" to={`/campanhas/${campaignId}/fichas/${row.id}`}>
-                            Abrir ficha
-                          </Link>
-                          <button
-                            type="button"
-                            className="btn btn-danger-outline btn-sm cast-icon-btn"
-                            disabled={npcBusy}
-                            title={`Remover ${row.name}`}
-                            aria-label={`Remover ${row.name}`}
-                            onClick={() => void removeNpc(row)}
-                          >
-                            <Trash2 size={14} aria-hidden="true" />
-                          </button>
-                        </>
-                      }
-                    >
-                      <CastResources stats={sheetStats(row.sheet_data, resourceMax, manualResource)} />
-                    </CastCard>
-                  ))
-                ) : (
-                  <div className="cast-empty">
-                    <ScrollText size={22} strokeWidth={1.5} aria-hidden="true" />
-                    <p>Aliados e antagonistas com atributos, perícias e combate.</p>
-                  </div>
-                )}
-              </div>
-            </section>
-            <section className="cast-column" aria-label="NPCs sem ficha">
-              <ColumnHead icon={Feather} title="Sem ficha" count={narrativeCount} />
-              <NarrativeNpcPanel
-                key={narrativeKey}
-                campaignId={campaignId}
-                scope={scope}
-                createRequest={narrativeRequest}
-                onCount={onNarrativeCount}
+          <NarrativeNpcPanel key={narrativeKey} campaignId={campaignId} scope={scope} createRequest={narrativeRequest}>
+            {(narratives, renderNarrative) => (
+              <NpcFolders
+                store={folders}
+                entries={[
+                  ...npcs.map(row => ({kind: 'full', id: row.id, name: row.name, row})),
+                  ...narratives.map(row => ({kind: 'narrative', id: row.id, name: row.name, row})),
+                ]}
+                renderCard={entry => (entry.kind === 'full' ? renderFull(entry.row) : renderNarrative(entry.row))}
+                renderLoose={(loose, wrap) => {
+                  const full = loose.filter(entry => entry.kind === 'full')
+                  const narrative = loose.filter(entry => entry.kind === 'narrative')
+                  return (
+                    <div className="cast-npc-split">
+                      <section className="cast-column" aria-label="NPCs com ficha">
+                        <ColumnHead icon={ScrollText} title="Com ficha" count={full.length} />
+                        <div className="cast-list">
+                          {full.map(wrap)}
+                          {!npcs.length && (
+                            <div className="cast-empty">
+                              <ScrollText size={22} strokeWidth={1.5} aria-hidden="true" />
+                              <p>Aliados e antagonistas com atributos, perícias e combate.</p>
+                            </div>
+                          )}
+                        </div>
+                      </section>
+                      <section className="cast-column" aria-label="NPCs sem ficha">
+                        <ColumnHead icon={Feather} title="Sem ficha" count={narrative.length} />
+                        <div className="cast-npc-list">
+                          {narrative.map(wrap)}
+                          {!narratives.length && (
+                            <div className="cast-empty">
+                              <Feather size={22} strokeWidth={1.5} aria-hidden="true" />
+                              <p>Figurantes, contatos e testemunhas. Só nome, imagens e suas anotações.</p>
+                            </div>
+                          )}
+                        </div>
+                      </section>
+                    </div>
+                  )
+                }}
               />
-            </section>
-          </div>
+            )}
+          </NarrativeNpcPanel>
         </section>
       </div>
 

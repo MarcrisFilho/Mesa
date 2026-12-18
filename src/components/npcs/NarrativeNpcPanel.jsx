@@ -1,5 +1,5 @@
 import {useEffect, useMemo, useRef, useState} from 'react'
-import {Feather, ImageIcon, Lock, Pencil, Trash2, UserRound} from 'lucide-react'
+import {ImageIcon, Lock, Pencil, Trash2, UserRound} from 'lucide-react'
 import ImageUploadEditor from '../ImageUploadEditor'
 import PrivateImage from '../PrivateImage'
 import {Modal} from '../UI'
@@ -46,8 +46,9 @@ function useBlobUrl(blob) {
   return url
 }
 
-// NPCs sem ficha: nome, retrato, token e anotações do mestre.
-export default function NarrativeNpcPanel({campaignId, scope, createRequest, onCount}) {
+// NPCs sem ficha: nome, retrato, token e anotações do mestre. Quem chama decide
+// onde cada cartão aparece: children(linhas, renderCard).
+export default function NarrativeNpcPanel({campaignId, scope, createRequest, children}) {
   const {user} = useAuth(),
     [rows, setRows] = useState([]),
     [images, setImages] = useState({}),
@@ -108,9 +109,6 @@ export default function NarrativeNpcPanel({campaignId, scope, createRequest, onC
       alive = false
     }
   }, [campaignId, scope, user.id])
-  useEffect(() => {
-    onCount?.(rows.length)
-  }, [rows.length, onCount])
   function begin(row = null) {
     setEditing(row)
     setDraft({
@@ -284,8 +282,52 @@ export default function NarrativeNpcPanel({campaignId, scope, createRequest, onC
   const showPortrait = draft.portrait || (editing?.portrait_asset_id && !draft.removePortrait)
   const showToken = draft.usePortrait ? showPortrait : draft.token || (editing?.token_asset_id && !draft.removeToken)
   const scopeFor = editing ? npcScope(campaignId, editing.id) : ''
+  const renderCard = row => {
+    const description = notes[row.id]?.description
+    return (
+      <CastCard
+        key={row.id}
+        tone="narrative"
+        title={row.name}
+        portrait={
+          <CastPortrait
+            asset={images[row.portrait_asset_id]}
+            mediaScope={npcScope(campaignId, row.id)}
+            name={row.name}
+            token={row.token_asset_id !== row.portrait_asset_id ? images[row.token_asset_id] : null}
+            pendingBlob={previews[row.portrait_asset_id]}
+            onPreviewLoaded={() => setPreviews(old => ({...old, [row.portrait_asset_id]: null}))}
+          />
+        }
+        meta={
+          description ? (
+            <p className="cast-description">{description}</p>
+          ) : (
+            <span className="cast-muted">Sem descrição</span>
+          )
+        }
+        actions={
+          <>
+            <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={() => begin(row)}>
+              <Pencil size={13} aria-hidden="true" /> Editar
+            </button>
+            <button
+              type="button"
+              className="btn btn-danger-outline btn-sm cast-icon-btn"
+              disabled={busy}
+              title={`Excluir ${row.name}`}
+              aria-label={`Excluir ${row.name}`}
+              onClick={() => void remove(row)}
+            >
+              <Trash2 size={14} aria-hidden="true" />
+            </button>
+          </>
+        }
+      />
+    )
+  }
   return (
-    <div className="cast-npc-list">
+    <>
       {error && !open && (
         <p className="notice notice-error" role="alert">
           {error}
@@ -296,57 +338,7 @@ export default function NarrativeNpcPanel({campaignId, scope, createRequest, onC
           {notice}
         </p>
       )}
-      {rows.length ? (
-        rows.map(row => {
-          const description = notes[row.id]?.description
-          return (
-            <CastCard
-              key={row.id}
-              tone="narrative"
-              title={row.name}
-              portrait={
-                <CastPortrait
-                  asset={images[row.portrait_asset_id]}
-                  mediaScope={npcScope(campaignId, row.id)}
-                  name={row.name}
-                  token={row.token_asset_id !== row.portrait_asset_id ? images[row.token_asset_id] : null}
-                  pendingBlob={previews[row.portrait_asset_id]}
-                  onPreviewLoaded={() => setPreviews(old => ({...old, [row.portrait_asset_id]: null}))}
-                />
-              }
-              meta={
-                description ? (
-                  <p className="cast-description">{description}</p>
-                ) : (
-                  <span className="cast-muted">Sem descrição</span>
-                )
-              }
-              actions={
-                <>
-                  <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={() => begin(row)}>
-                    <Pencil size={13} aria-hidden="true" /> Editar
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-danger-outline btn-sm cast-icon-btn"
-                    disabled={busy}
-                    title={`Excluir ${row.name}`}
-                    aria-label={`Excluir ${row.name}`}
-                    onClick={() => void remove(row)}
-                  >
-                    <Trash2 size={14} aria-hidden="true" />
-                  </button>
-                </>
-              }
-            />
-          )
-        })
-      ) : (
-        <div className="cast-empty">
-          <Feather size={22} strokeWidth={1.5} aria-hidden="true" />
-          <p>Figurantes, contatos e testemunhas. Só nome, imagens e suas anotações.</p>
-        </div>
-      )}
+      {children(rows, renderCard)}
       {open && (
         <Modal onClose={cancel} ariaLabel={editing ? 'Editar NPC sem ficha' : 'Criar NPC sem ficha'}>
           <form className="edit-dialog cast-npc-dialog" onSubmit={save}>
@@ -539,6 +531,6 @@ export default function NarrativeNpcPanel({campaignId, scope, createRequest, onC
           </form>
         </Modal>
       )}
-    </div>
+    </>
   )
 }

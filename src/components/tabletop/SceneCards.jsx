@@ -98,7 +98,7 @@ function SceneCard({item, sceneId, assets, campaignId, busy, drag, onView, onAct
   )
 }
 
-function FolderNameForm({initial = '', label, busy, onSubmit, onCancel}) {
+export function FolderNameForm({initial = '', label, busy, onSubmit, onCancel}) {
   const [name, setName] = useState(initial)
   const clean = cleanFolderName(name)
   return (
