@@ -10,6 +10,10 @@ import {
 } from '../../domain/rules/creature-profile.js'
 import CreatureWizard from './CreatureWizard'
 import CampaignImport from '../npcs/CampaignImport'
+import PrivateImage from '../PrivateImage'
+import {usePrivateAssets} from '../usePrivateAssets.js'
+import {useAuth} from '../../context/AuthContext'
+import {supabase} from '../../lib/supabase'
 import './creature-roster.css'
 
 /**
@@ -31,6 +35,7 @@ export default function CreatureRoster({
   onImported,
 }) {
   const navigate = useNavigate()
+  const {user} = useAuth()
   const [creating, setCreating] = useState(false),
     [wizardKey, setWizardKey] = useState(0),
     [fromModel, setFromModel] = useState(false),
@@ -43,6 +48,11 @@ export default function CreatureRoster({
   const visible = query.trim()
     ? rows.filter(row => row.name.toLocaleLowerCase('pt-BR').includes(query.trim().toLocaleLowerCase('pt-BR')))
     : rows
+  const portraits = usePrivateAssets(
+    supabase,
+    user?.id,
+    rows.map(row => creatureCardSummary(row).portraitId)
+  )
 
   async function create(draft) {
     const {creature, profile} = buildCreature(draft)
@@ -223,6 +233,17 @@ export default function CreatureRoster({
             const summary = creatureCardSummary(row)
             return (
               <li key={row.id} className="cr-card" data-element={summary.primary || undefined}>
+                <div className="cr-card-photo">
+                  <PrivateImage
+                    asset={portraits[summary.portraitId]}
+                    compact
+                    mediaScope={'campaign:' + campaignId + ':npc:' + row.id}
+                    variant="portrait"
+                    loading="lazy"
+                    alt={`Retrato de ${row.name}`}
+                    fallback={<Skull size={44} strokeWidth={1.25} aria-hidden="true" />}
+                  />
+                </div>
                 <div className="cr-card-main">
                   <span className="cr-card-kind">
                     {row.kind === 'creature' ? summary.type || 'Criatura' : 'Outra entidade'}

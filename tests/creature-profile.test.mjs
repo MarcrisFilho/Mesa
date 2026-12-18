@@ -162,8 +162,21 @@ test('resumo do cartão lê a projeção curta', () => {
       creature_defense: '16',
       creature_elements: 'Sangue',
       creature_primary_element: 'sangue',
+      creature_portrait_id: 'retrato',
+      editor_portrait_id: 'antigo',
     }),
-    {type: 'Criatura paranormal', vd: 40, hp: 45, defense: 16, elements: 'Sangue', primary: 'sangue', configured: true}
+    {
+      type: 'Criatura paranormal',
+      vd: 40,
+      hp: 45,
+      defense: 16,
+      elements: 'Sangue',
+      primary: 'sangue',
+      portraitId: 'retrato',
+      configured: true,
+    }
   )
   assert.equal(creatureCardSummary({}).configured, false)
+  assert.equal(creatureCardSummary({}).portraitId, null)
+  assert.equal(creatureCardSummary({editor_portrait_id: 'antigo'}).portraitId, 'antigo')
 })

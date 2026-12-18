@@ -420,6 +420,7 @@ export function creatureCardSummary(row) {
     defense: toInt(row.creature_defense),
     elements: str(row.creature_elements),
     primary: elementOrEmpty(row.creature_primary_element),
+    portraitId: row.creature_portrait_id ?? row.editor_portrait_id ?? null,
     configured: row.creature_type != null || row.creature_hp != null || row.creature_elements != null,
   }
 }

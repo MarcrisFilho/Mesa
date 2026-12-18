@@ -56,7 +56,9 @@ export const campaignCreatureFields =
   'creature_hp:sheet_data->modules->creature_v1->hp->>max,' +
   'creature_defense:sheet_data->modules->creature_v1->>defense,' +
   'creature_elements:sheet_data->modules->creature_v1->>elements,' +
-  'creature_primary_element:sheet_data->modules->creature_profile_v1->>primaryElement'
+  'creature_primary_element:sheet_data->modules->creature_profile_v1->>primaryElement,' +
+  'creature_portrait_id:sheet_data->modules->creature_v1->>portraitId,' +
+  'editor_portrait_id:sheet_data->modules->mesa_editor_v1->>portrait_asset_id'
 export const campaignCreaturesQuery = (client, scope, id) => ({
   queryKey: cacheKey.campaignPart(scope, id, 'creatures'),
   staleTime: cacheTime.sheet,
