@@ -76,8 +76,6 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  max-height: 380px;
-  overflow: auto;
 }
 .campaign-import-list > li {
   padding: 8px 10px;

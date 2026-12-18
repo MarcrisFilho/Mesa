@@ -401,6 +401,8 @@ test('11, 12, 16 e 18. Importação mista grava tudo, reabre igual e guarda segr
   const dante = await stored('Dante Vilar')
   assert.equal(adaptSheet(dante.sheet).error, undefined)
   assert.equal(dante.instances.length, 6)
+  // Sem dono, a regra de acesso deixa só o mestre ler o segredo.
+  assert.equal(dante.row.owner_id, null)
   const attack = combatAttacks(dante.sheet, dante.instances).find(item => item.name === 'Carabina')
   assert.ok(findCombatAttack(dante.sheet, dante.instances, attack.id).damage.length)
   const events = await db.query(
