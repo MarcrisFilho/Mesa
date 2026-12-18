@@ -13,6 +13,8 @@ import {progressionChoices} from '../src/domain/rules/progression-choices.js'
 import {previewNexProgression} from '../src/domain/rules/progression.js'
 import {ritualRolls} from '../src/domain/creations.js'
 import {creatureDocument, validateCreature} from '../src/domain/rules/creature-sheet.js'
+import {ritualCatalogData, ritualVersions} from '../src/domain/rules/ritual-rolls.js'
+import {createDiceHandler} from '../supabase/functions/dice-roll/handler.js'
 import {mesaCatalogs, mesaDatabase, testId} from './helpers/mesa-database.mjs'
 
 const example = () => readFileSync(new URL('../public/docs/mesa-campanha-exemplo.json', import.meta.url), 'utf8')
@@ -444,6 +446,135 @@ test('11, 12, 16 e 18. Importação mista grava tudo, reabre igual e guarda segr
   await as(1)
   const old = await saveCampaignImport(client, CAMPAIGN, importablePlan(parse(legacy())))
   assert.deepEqual([old.sheets, old.creatures, old.narratives], [2, 2, 1])
+})
+
+test('No combate do tabletop, iniciativa, ataques e rituais das fichas importadas rolam no servidor', async () => {
+  await db.exec('reset role')
+  const admin = {
+    auth: {getUser: async () => ({data: {user: {id: testId(1)}}})},
+    // Mesmo contrato do supabase-js, com as funções SQL reais.
+    async rpc(name, args) {
+      const keys = Object.keys(args)
+      const values = keys.map(key =>
+        args[key] && typeof args[key] === 'object' ? JSON.stringify(args[key]) : args[key]
+      )
+      const list = keys.map((key, index) => `${key}=>$${index + 1}`).join(',')
+      try {
+        return {
+          data: (await db.query(`select to_jsonb(public.${name}(${list})) data`, values)).rows[0].data,
+          error: null,
+        }
+      } catch (error) {
+        return {data: null, error}
+      }
+    },
+    from(table) {
+      let filter
+      const query = {
+        select: () => query,
+        eq: (key, value) => {
+          filter = [key, value]
+          return query
+        },
+        async maybeSingle() {
+          const {rows} = await db.query(`select * from public.${table} where ${filter[0]}=$1`, [filter[1]])
+          return {data: rows[0] ?? null, error: null}
+        },
+      }
+      return query
+    },
+  }
+  const handler = createDiceHandler({
+    admin,
+    die: sides => Math.ceil(sides / 2),
+    loadContext: args => admin.rpc('load_dice_context_v1', args),
+  })
+  const post = async body => {
+    const response = await handler(
+      new Request('https://mesa.test', {
+        method: 'POST',
+        headers: {authorization: 'Bearer fixture'},
+        body: JSON.stringify(body),
+      })
+    )
+    const data = await response.json()
+    assert.equal(response.status, 200, `${JSON.stringify(body)} ${JSON.stringify(data)}`)
+    return data
+  }
+  const roll = (row, body) =>
+    post({
+      command_id: crypto.randomUUID(),
+      campaign_character_id: row.id,
+      campaign_id: CAMPAIGN,
+      visibility: 'master',
+      ...(row.kind === 'creature' ? {expected_revision: Number(row.revision)} : {}),
+      ...body,
+    })
+
+  const loaded = []
+  for (const name of ['Dante Vilar', 'Helena Prado', 'Irmã Benedita', 'Caio Menezes', 'Guardião do Portão'])
+    loaded.push(await stored(name))
+  const creature = (
+    await db.query("select * from public.campaign_characters where kind='creature' and name=$1 order by created_at", [
+      'Carniçal de Sangue',
+    ])
+  ).rows[0]
+
+  const encounter = testId(500)
+  const team = (n, rows) => ({
+    id: testId(n),
+    name: `Equipe ${n}`,
+    color: '#cba177',
+    participants: rows.map((row, index) => ({
+      id: testId(n * 10 + index),
+      campaign_character_id: row.id,
+      visibility: 'master',
+      instance_number: row.kind === 'creature' ? 1 : null,
+    })),
+  })
+  await as(1)
+  const teams = [
+    team(
+      501,
+      loaded.map(item => item.row)
+    ),
+    team(502, [creature]),
+  ]
+  await db.query('select public.save_encounter_v2($1,$2,$3,$4,$5::jsonb)', [
+    CAMPAIGN,
+    encounter,
+    null,
+    'Importados',
+    JSON.stringify(teams),
+  ])
+  const prepared = (await db.query('select public.read_encounter_v2($1,$2) data', [CAMPAIGN, encounter])).rows[0].data
+  await db.exec('reset role')
+  await post({type: 'encounter_start', encounter_id: encounter, expected_revision: prepared.encounter.revision})
+
+  for (const {row, sheet, instances} of loaded) {
+    const attacks = allAttacks(sheet, instances)
+    assert.ok(attacks.length, row.name)
+    for (const attack of attacks) {
+      const kind = attack.kind ?? sheet.modules.attack_context_v1[attack.id]
+      const skill_id = sheet.modules.attack_skill_v1?.[attack.id] ?? (kind === 'melee' ? 'luta' : 'pontaria')
+      await roll(row, {type: 'attack', attack_id: attack.id, skill_id, include_damage: true})
+    }
+    await roll(row, {type: 'skill', skill_id: 'percepcao'})
+  }
+  const claws = creature.sheet_data.modules.creature_v1.attacks[0].id
+  await roll(creature, {type: 'attack', attack_id: claws})
+  const nun = loaded[2]
+  for (const name of ['Decadência', 'Cinzas do Claustro']) {
+    const instance = nun.instances.find(row => row.data.snapshot.name === name)
+    const version = ritualVersions(ritualCatalogData(instance.data.snapshot), instance.data.snapshot)[0]
+    assert.ok(version.dice.length, name)
+    await roll(nun.row, {
+      type: 'ritual',
+      ritual_instance_id: instance.id,
+      ritual_version: version.id,
+      ritual_formula: version.dice[0].label,
+    })
+  }
 })
 
 test('Referência a ritual dentro da ficha acompanha o id criado pelo banco', async () => {
