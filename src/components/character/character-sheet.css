@@ -3581,3 +3581,9 @@ details.ritual-dt .override-field {
   margin-top: 6px;
   font-size: 12px;
 }
+.character-sheet-view .progression-trail li .progression-choice {
+  grid-column: 2;
+  font-style: normal;
+  color: #e9e7e1;
+  overflow-wrap: anywhere;
+}

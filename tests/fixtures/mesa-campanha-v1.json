@@ -1,0 +1,95 @@
+{
+  "format": "mesa-campanha",
+  "version": 1,
+  "entries": [
+    {
+      "kind": "npc",
+      "name": "Dona Celeste",
+      "description": "Dona da pensão onde os agentes se hospedam. Sabe de tudo que acontece na rua.",
+      "notes": "Esconde que o filho desapareceu depois de um ritual. Só conta se ganharem a confiança dela."
+    },
+    {
+      "kind": "npc_sheet",
+      "name": "Agente Rui Tavares",
+      "concept": "Veterano da Ordem, desconfiado e protetor.",
+      "class": "combatente",
+      "nex": 40,
+      "origin": "Militar",
+      "attributes": {"agility": 2, "strength": 3, "intellect": 1, "presence": 1, "vigor": 3},
+      "skills": {
+        "luta": "veteran",
+        "pontaria": "trained",
+        "fortitude": "trained",
+        "percepcao": {"training": "trained", "bonus": 2}
+      },
+      "defense": 19,
+      "movement": 9,
+      "resistances": {"sangue": 5},
+      "attacks": [
+        {"name": "Machado de incêndio", "damage": "1d10+3", "damage_type": "Corte", "attack_kind": "melee", "critical_threshold": 20, "critical_multiplier": 3},
+        {"name": "Pistola", "damage": "1d12", "damage_type": "Balístico", "range": "Curto", "attack_kind": "ranged", "critical_threshold": 18}
+      ],
+      "abilities": [
+        {"name": "Ataque Especial", "description": "Gasta 2 PE para +5 no ataque ou no dano."}
+      ],
+      "personality": "Fala pouco, observa muito.",
+      "objective": "Proteger os agentes novatos a qualquer custo.",
+      "appearance": "Cicatriz no queixo, jaqueta de couro gasta."
+    },
+    {
+      "kind": "npc_sheet",
+      "name": "Cultista Encapuzado",
+      "concept": "Seguidor do culto da Lua Sangrenta.",
+      "nex": 10,
+      "attributes": {"agi": 2, "for": 1, "int": 1, "pre": 2, "vig": 1},
+      "skills": {"ocultismo": "trained", "furtividade": "trained"},
+      "resources": {"pv": 18, "pe": 6, "sanidade": 8},
+      "defense": 13,
+      "attacks": [{"name": "Adaga ritual", "damage": "1d4+1", "damage_type": "Perfuração", "attack_kind": "melee", "critical_threshold": 19}]
+    },
+    {
+      "kind": "creature",
+      "name": "Carniçal de Sangue",
+      "type": "Criatura paranormal",
+      "size": "Médio",
+      "vd": 40,
+      "element": "sangue",
+      "appearance": "Um corpo humano esfolado que se move aos trancos.",
+      "behavior": "Ataca o alvo mais ferido e foge quando sobra pouco PV.",
+      "attributes": {"agi": 2, "for": 3, "int": 0, "pre": 1, "vig": 3},
+      "hp": 60,
+      "defense": 16,
+      "movement": 12,
+      "senses": ["Faro", "Visão no escuro"],
+      "resistances": {"sangue": 10, "balistico": 5},
+      "vulnerabilities": ["conhecimento"],
+      "presence": {"dt": 18, "damage": "2d6", "nex_immune": 30},
+      "tests": {"percepcao": {"attribute": "pre", "bonus": 5}, "fortitude": {"attribute": "vig", "bonus": 10}},
+      "extra_skills": [{"name": "Atletismo", "bonus": 8}],
+      "attacks": [
+        {"name": "Garras", "kind": "Corpo a corpo", "attribute": "for", "bonus": 10, "damage": "2d6+4", "damage_type": "corte", "element": "sangue", "critical_threshold": 19}
+      ],
+      "abilities": [{"name": "Frenesi", "description": "Ao reduzir um alvo a 0 PV, faz um ataque extra."}],
+      "powers": [
+        {"name": "Jato de Sangue", "element": "sangue", "cost": "2 PE", "action": "Padrão", "description": "Cone de 6 m.", "damage": "3d6", "damage_type": "sangue", "dt": 18}
+      ]
+    },
+    {
+      "kind": "creature",
+      "name": "Sombra Sussurrante",
+      "type": "Criatura paranormal",
+      "size": "Pequeno",
+      "vd": 20,
+      "element": "medo",
+      "attributes": {"agi": 3, "for": 0, "int": 1, "pre": 3, "vig": 1},
+      "hp": 25,
+      "defense": 18,
+      "movement": 0,
+      "alternative_movement": [{"type": "Voo", "meters": 12}],
+      "immunities": ["impacto", "corte"],
+      "attacks": [
+        {"name": "Toque gélido", "attribute": "pre", "bonus": 5, "damage": "2d8", "damage_type": "medo", "element": "medo"}
+      ]
+    }
+  ]
+}

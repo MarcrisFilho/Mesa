@@ -17,9 +17,9 @@ import {creatureProfile, draftFromCreature} from '../src/domain/rules/creature-p
 
 const wrap = entries => JSON.stringify({format: 'mesa-campanha', version: 1, entries})
 const one = entry => parseCampaignImport(wrap([entry])).entries[0]
-const example = () => readFileSync(new URL('../public/docs/mesa-campanha-exemplo.json', import.meta.url), 'utf8')
+const example = () => readFileSync(new URL('./fixtures/mesa-campanha-v1.json', import.meta.url), 'utf8')
 
-test('O exemplo baixável pelo site importa inteiro, sem erros nem avisos, e cobre os três tipos', () => {
+test('Um arquivo da versão 1 continua importando inteiro, sem erros nem avisos, e cobre os três tipos', () => {
   const result = parseCampaignImport(example())
   assert.equal(result.error, '')
   for (const entry of result.entries) {

@@ -4,6 +4,7 @@ import {RollDetail} from './RollFeedback.jsx'
 import DiceGlyph from './DiceGlyph.jsx'
 import {getNextNex, isValidNex} from '../../domain/rules/progression.js'
 import {progressionMilestones} from '../../domain/rules/progression-milestones.js'
+import {progressionChoices} from '../../domain/rules/progression-choices.js'
 import NexEvolutionModal from './NexEvolutionModal.jsx'
 import SurvivorEvolutionModal from './SurvivorEvolutionModal.jsx'
 import {isSurvivor} from '../../domain/rules/survivor-transition.js'
@@ -536,6 +537,7 @@ export function ProgressionPanel({sheet, change, client, target, onProgressed, c
   const classId = sheet.identity.class?.id,
     className = sheet.identity.class?.label ?? classId ?? 'Classe não definida'
   const milestones = progressionMilestones(classId)
+  const chosen = progressionChoices(sheet)
   useEffect(() => {
     confirmedAt.current = null
     setProgressError('')
@@ -710,6 +712,7 @@ export function ProgressionPanel({sheet, change, client, target, onProgressed, c
             >
               <span>{stage.nex}%</span>
               <strong>{stage.label}</strong>
+              {chosen.has(stage.nex) && <em className="progression-choice">{chosen.get(stage.nex).join(' · ')}</em>}
             </li>
           ))}
         </ol>

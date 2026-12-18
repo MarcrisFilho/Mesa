@@ -1,5 +1,6 @@
-// Importação de NPCs e criaturas por arquivo JSON (formato "mesa-campanha", versão 1).
+// Importação de NPCs e criaturas por arquivo JSON (formato "mesa-campanha", versões 1 e 2).
 // Só domínio: valida cada entrada e monta as linhas prontas para gravar na campanha.
+// A versão 1 continua idêntica; a ficha completa da versão 2 fica em campaign-import-v2.js.
 // O guia em public/docs/mesa-campanha-json.pdf descreve este mesmo formato.
 import {
   customOrigin,
@@ -16,8 +17,18 @@ import {
   show,
   unknownFields,
 } from './homebrew-import.js'
+import {
+  SHEET_ATTRIBUTES,
+  SKILL_IDS,
+  TRAINING_ALIASES,
+  TRAINING_LEVELS,
+  namedItems,
+  readKey,
+  readList,
+  readMap,
+} from './campaign-import-readers.js'
 import {emptySheet, basicSkills, prepareSheetSave} from './character-sheet.js'
-import {ATTRIBUTES, BASIC_SKILLS, CLASSES, RESOURCE_RULE, TRAINING} from './rules/registry.js'
+import {ATTRIBUTES, CLASSES, RESOURCE_RULE} from './rules/registry.js'
 import {VALID_NEX} from './rules/progression.js'
 import {
   ATTACK_KINDS,
@@ -32,13 +43,17 @@ import {
   wizardErrors,
 } from './rules/creature-profile.js'
 import {CREATURE_RESISTANCES, CREATURE_TESTS, validateCreature} from './rules/creature-sheet.js'
+import {readDefinitions} from './campaign-import-catalog.js'
+import {SHEET_V2_FIELDS, buildSheetV2, sheetPreview} from './campaign-import-v2.js'
 
 export const CAMPAIGN_IMPORT_FORMAT = 'mesa-campanha'
-export const CAMPAIGN_IMPORT_VERSION = 1
+export const CAMPAIGN_IMPORT_VERSION = 2
+export const CAMPAIGN_IMPORT_VERSIONS = [1, 2]
 export const CAMPAIGN_IMPORT_MAX_ENTRIES = 60
 export const CAMPAIGN_IMPORT_GUIDE_URL = '/docs/mesa-campanha-json.pdf'
 export const CAMPAIGN_IMPORT_EXAMPLE_URL = '/docs/mesa-campanha-exemplo.json'
 
+export {TRAINING_LEVELS}
 export const CAMPAIGN_KINDS = ['creature', 'npc', 'npc_sheet']
 export const CAMPAIGN_KIND_LABEL = {creature: 'Criatura', npc: 'NPC sem ficha', npc_sheet: 'NPC com ficha'}
 const KIND_ALIASES = {
@@ -50,15 +65,6 @@ const KIND_ALIASES = {
   npc_ficha: 'npc_sheet',
 }
 export const NPC_CLASSES = Object.keys(CLASSES).filter(id => id !== 'sobrevivente')
-export const TRAINING_LEVELS = Object.keys(TRAINING)
-const TRAINING_ALIASES = {nao_treinado: 'untrained', treinado: 'trained', veterano: 'veteran'}
-const SHEET_ATTRIBUTES = Object.fromEntries(
-  ATTRIBUTES.flatMap(([key, short, name]) => [
-    [key, key],
-    [plain(short), key],
-    [plain(name), key],
-  ])
-)
 const CREATURE_ATTRIBUTE_KEYS = {
   agi: 'agi',
   agility: 'agi',
@@ -75,7 +81,6 @@ const CREATURE_ATTRIBUTE_KEYS = {
   vig: 'vig',
   vigor: 'vig',
 }
-const SKILL_IDS = Object.fromEntries(BASIC_SKILLS.map(([name]) => [plain(name), plain(name)]))
 const TEST_NAMES = Object.fromEntries(CREATURE_TESTS.map(name => [plain(name), name]))
 const DAMAGE_KEYS = Object.fromEntries(DAMAGE_TYPES.map(([key]) => [plain(key), key]))
 const RESISTANCE_KEYS = Object.fromEntries(CREATURE_RESISTANCES.map(key => [plain(key), key]))
@@ -134,50 +139,36 @@ const FIELDS = {
     'powers',
   ],
 }
-
-function readList(r, path, raw, {max = 60} = {}) {
-  if (raw === undefined || raw === null) return []
-  if (!Array.isArray(raw)) {
-    r.error(path, 'deve ser uma lista [ ... ].')
-    return []
-  }
-  if (raw.length > max) r.error(path, `no máximo ${max} itens.`)
-  return raw.slice(0, max)
-}
-function readMap(r, path, raw) {
-  if (raw === undefined || raw === null) return {}
-  if (!isObject(raw)) {
-    r.error(path, 'deve ser um objeto { "chave": valor }.')
-    return {}
-  }
-  return raw
-}
-function readKey(r, path, raw, table, hint) {
-  const key = table[plain(raw)]
-  if (!key) r.error(path, `${show(raw)} não existe. Use: ${hint}.`)
-  return key
-}
-function namedItems(r, path, raw, fields, max = 60) {
-  return readList(r, path, raw, {max}).flatMap((item, index) => {
-    const at = `${path}[${index}]`
-    if (!isObject(item)) {
-      r.error(at, `use um objeto { ${fields.map(f => `"${f}"`).join(', ')} }.`)
-      return []
-    }
-    unknownFields(r, at, item, fields)
-    return [[item, at]]
-  })
+// Campos que só existem na versão 2, somados aos da versão 1.
+const FIELDS_V2 = {
+  npc: [...FIELDS.npc, 'portrait_asset_id', 'token_asset_id'],
+  npc_sheet: SHEET_V2_FIELDS,
+  creature: [...FIELDS.creature, 'elements_text', 'senses_note', 'secrets', 'images'],
 }
 
 // ---------------------------------------------------------------------------
 // NPC sem ficha: nome e anotações do mestre.
 // ---------------------------------------------------------------------------
-function buildNarrative(raw, r) {
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+function readAsset(r, field, raw) {
+  if (raw === undefined || raw === null || raw === '') return null
+  if (typeof raw === 'string' && UUID.test(raw)) return raw
+  r.warn(field, 'não é o id de uma imagem do MESA; o NPC entra sem ela.')
+  return null
+}
+function buildNarrative(raw, r, version) {
   const name = readText(r, 'name', raw.name, {max: 90, required: true})
-  const description = readText(r, 'description', raw.description, {max: 2000}) ?? ''
+  const description = readText(r, 'description', raw.description, {max: version === 2 ? 4000 : 2000}) ?? ''
   const notes = readText(r, 'notes', raw.notes, {max: 20000}) ?? ''
   if (r.errors.length) return null
-  return {name, description, notes}
+  if (version === 1) return {name, description, notes}
+  return {
+    name,
+    description,
+    notes,
+    portrait: readAsset(r, 'portrait_asset_id', raw.portrait_asset_id),
+    token: readAsset(r, 'token_asset_id', raw.token_asset_id),
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -355,7 +346,15 @@ function creatureTest(r, at, raw, {allowFixed = false} = {}) {
     config.dice = readNumber(r, `${at}.dice`, raw.dice, {min: 1, max: 100, integer: true}) ?? 1
   config.bonus = readNumber(r, `${at}.bonus`, raw.bonus, {min: -1000, max: 1000, integer: true}) ?? 0
   config.extraDice = readNumber(r, `${at}.extra_dice`, raw.extra_dice, {min: 0, max: 100, integer: true}) ?? 0
+  // Só a versão 2 aceita "sides" e "modifier"; na 1 eles já foram recusados como desconhecidos.
+  config.sides = readNumber(r, `${at}.sides`, raw.sides, {min: 2, max: 1000, integer: true})
+  config.modifier = readNumber(r, `${at}.modifier`, raw.modifier, {min: -1000, max: 1000, integer: true})
   return config
+}
+// O assistente só grava d20 sem modificador; aqui entram os valores do editor avançado.
+function applyTestExtras(target, config) {
+  if (config.sides !== undefined) target.sides = config.sides
+  if (config.modifier !== undefined) target.modifier = config.modifier
 }
 function damageType(r, at, raw) {
   if (raw === undefined || raw === null || raw === '') return ''
@@ -367,7 +366,9 @@ function damageList(r, path, raw) {
     .filter(Boolean)
 }
 
-function buildCreatureEntry(raw, r) {
+function buildCreatureEntry(raw, r, version) {
+  const full = version === 2
+  const testFields = full ? ['sides', 'modifier'] : []
   const draft = blankWizardDraft()
   draft.name = readText(r, 'name', raw.name, {max: 90, required: true}) ?? ''
   const type = readText(r, 'type', raw.type, {max: 90})
@@ -387,10 +388,18 @@ function buildCreatureEntry(raw, r) {
     const number = readNumber(r, at, value, {min: 0, max: 100, integer: true})
     if (key && number !== undefined) draft.attributes[key] = number
   }
-  for (const field of ['hp', 'defense', 'movement']) {
-    const value = readNumber(r, field, raw[field], {min: 0, max: 1000000, integer: true})
+  const hp = full && isObject(raw.hp) ? raw.hp : {max: raw.hp}
+  unknownFields(r, 'hp', hp, ['max', 'current'])
+  const currentHp = readNumber(r, 'hp.current', hp.current, {min: 0, max: 1000000, integer: true})
+  for (const [field, source] of [
+    ['hp', hp.max],
+    ['defense', raw.defense],
+    ['movement', raw.movement],
+  ]) {
+    const value = readNumber(r, field, source, {min: 0, max: 1000000, integer: true})
     if (value !== undefined) draft[field] = value
   }
+  if (currentHp > draft.hp) r.warn('hp.current', `${currentHp} passa do máximo ${draft.hp}; entra com ${draft.hp}.`)
   draft.alternativeMovement = namedItems(
     r,
     'alternative_movement',
@@ -402,7 +411,7 @@ function buildCreatureEntry(raw, r) {
     meters: readNumber(r, `${at}.meters`, item.meters, {min: 0, max: 1000000, integer: true}) ?? null,
   }))
   draft.senses = readTextList(r, 'senses', raw.senses) ?? []
-  draft.sensesNote = ''
+  draft.sensesNote = (full && readText(r, 'senses_note', raw.senses_note, {max: 1000})) || ''
   draft.resistances = {}
   for (const [rawKey, value] of Object.entries(readMap(r, 'resistances', raw.resistances))) {
     const at = `resistances.${rawKey}`
@@ -432,7 +441,7 @@ function buildCreatureEntry(raw, r) {
       r.error(at, 'use { "attribute": "pre", "bonus": 5, "extra_dice": 0 }.')
       continue
     }
-    unknownFields(r, at, value, ['attribute', 'bonus', 'extra_dice', 'dice'])
+    unknownFields(r, at, value, ['attribute', 'bonus', 'extra_dice', 'dice', ...testFields])
     if (name) draft.tests[name] = {...draft.tests[name], ...creatureTest(r, at, value, {allowFixed: true})}
   }
   draft.extraSkills = namedItems(r, 'extra_skills', raw.extra_skills, [
@@ -441,6 +450,7 @@ function buildCreatureEntry(raw, r) {
     'bonus',
     'extra_dice',
     'dice',
+    ...testFields,
   ]).map(([item, at]) => {
     const skillName = readText(r, `${at}.name`, item.name, {max: 90, required: true}) ?? ''
     const suggested = SKILL_SUGGESTIONS.find(([label]) => plain(label) === plain(skillName))?.[1]
@@ -465,6 +475,7 @@ function buildCreatureEntry(raw, r) {
     'element',
     'critical_threshold',
     'critical_multiplier',
+    ...(full ? ['dice', ...testFields] : []),
   ]).map(([item, at]) => {
     const base = blankAttack(draft.attributes)
     const kind = readChoice(r, `${at}.kind`, item.kind, ATTACK_KINDS) ?? base.kind
@@ -477,7 +488,7 @@ function buildCreatureEntry(raw, r) {
         readText(r, `${at}.range`, item.range, {max: 90}) ??
         (kind === 'À distância' ? 'Médio (18 m)' : 'Corpo a corpo'),
       attribute: kind === 'À distância' && item.attribute === undefined ? 'agi' : base.attribute,
-      ...creatureTest(r, at, item),
+      ...creatureTest(r, at, item, {allowFixed: full}),
       damage: damage ? item.damage.replaceAll(' ', '') : item.damage === undefined ? base.damage : '',
       damageType:
         item.damage_type === undefined ? base.damageType : damageType(r, `${at}.damage_type`, item.damage_type),
@@ -517,13 +528,21 @@ function buildCreatureEntry(raw, r) {
       dt: readNumber(r, `${at}.dt`, item.dt, {min: 0, max: 1000, integer: true}) ?? null,
     }
   })
+  const elementsText = full ? readText(r, 'elements_text', raw.elements_text, {max: 500}) : ''
+  const secrets = (full && readText(r, 'secrets', raw.secrets, {max: 20000})) || ''
+  if (full && raw.images !== undefined)
+    r.warn('images', 'retrato e token são enviados no editor: cada imagem do MESA pertence a uma só ficha.')
   if (r.errors.length) return null
   const problems = wizardErrors(draft, 'all')
   if (problems.length) {
     problems.forEach(problem => r.error('', problem))
     return null
   }
-  const {creature, profile} = buildCreature(draft)
+  const {creature, profile} = buildCreature(draft, {hp: {current: currentHp}})
+  for (const [name, config] of Object.entries(draft.tests)) applyTestExtras(creature.tests[name], config)
+  draft.extraSkills.forEach((config, index) => applyTestExtras(creature.extraSkills[index], config))
+  draft.attacks.forEach((config, index) => applyTestExtras(creature.attacks[index], config))
+  if (elementsText) creature.elements = elementsText
   try {
     validateCreature(creature)
   } catch (cause) {
@@ -531,14 +550,19 @@ function buildCreatureEntry(raw, r) {
     return null
   }
   return {
-    kind: 'creature',
-    name: creature.name,
-    notes: '',
-    sheet_data: {modules: {creature_v1: creature, creature_profile_v1: profile}},
+    row: {
+      kind: 'creature',
+      name: creature.name,
+      notes: '',
+      sheet_data: {modules: {creature_v1: creature, creature_profile_v1: profile}},
+    },
+    secrets,
+    instances: [],
+    events: [],
   }
 }
 
-function buildEntry(raw, r) {
+function buildEntry(raw, r, version, context) {
   if (!isObject(raw)) {
     r.error('', 'a entrada deve ser um objeto { "kind": ..., "name": ... }.')
     return {}
@@ -554,33 +578,58 @@ function buildEntry(raw, r) {
     )
     return {}
   }
-  unknownFields(r, '', raw, FIELDS[kind])
-  if (kind === 'npc') return {kind, narrative: buildNarrative(raw, r)}
-  if (kind === 'npc_sheet') return {kind, row: buildSheetNpc(raw, r)}
-  return {kind, row: buildCreatureEntry(raw, r)}
+  unknownFields(r, '', raw, (version === 2 ? FIELDS_V2 : FIELDS)[kind])
+  if (kind === 'npc') return {kind, narrative: buildNarrative(raw, r, version)}
+  if (kind === 'npc_sheet' && version === 2) return {kind, bundle: buildSheetV2(raw, r, context)}
+  if (kind === 'npc_sheet') {
+    const row = buildSheetNpc(raw, r)
+    return {kind, bundle: row && {row, secrets: '', instances: [], events: []}}
+  }
+  return {kind, bundle: buildCreatureEntry(raw, r, version)}
+}
+
+// Versão declarada no arquivo, para a tela saber se precisa carregar os catálogos.
+export function campaignImportVersion(text) {
+  try {
+    const root = JSON.parse(text.replace(/^\uFEFF/, ''))
+    return isObject(root) && root.version === 2 ? 2 : 1
+  } catch {
+    return 1
+  }
 }
 
 // Lê o arquivo inteiro. `existing` (nomes já na campanha) só gera avisos.
-export function parseCampaignImport(text, {existing = []} = {}) {
-  const root = readRoot(text, CAMPAIGN_IMPORT_FORMAT)
-  if (root.error) return {error: root.error, warnings: [], entries: []}
-  if (!root.error && !Array.isArray(JSON.parse(text.replace(/^\uFEFF/, ''))) && root.entries) {
-    // readRoot confere o formato; a versão deste formato é conferida aqui.
-  }
+// A versão 2 precisa de `catalogs` ({items, abilities, origins, rituals}) e usa
+// `models` (criações homebrew visíveis) e `campaignId` para citar o que já existe.
+export function parseCampaignImport(text, {existing = [], catalogs = null, models = [], campaignId = null} = {}) {
+  const root = readRoot(text, CAMPAIGN_IMPORT_FORMAT, {versions: CAMPAIGN_IMPORT_VERSIONS, rootFields: ['homebrew']})
+  if (root.error) return {error: root.error, warnings: [], entries: [], definitions: []}
+  if (root.version === 2 && !catalogs)
+    return {error: 'Os catálogos do MESA não foram carregados.', warnings: [], entries: [], definitions: []}
   const warnings = [...(root.warnings ?? [])]
-  if (!root.entries.length) return {error: 'A lista "entries" está vazia.', warnings, entries: []}
+  let definitions = []
+  if (root.version === 2) {
+    const read = readDefinitions(root.root.homebrew, {models, campaignId})
+    if (read.error) return {error: read.error, warnings, entries: [], definitions: []}
+    definitions = read.definitions
+  } else if (root.root?.homebrew !== undefined)
+    warnings.push('"homebrew" na raiz só vale com "version": 2; foi ignorado.')
+  if (!root.entries.length && !definitions.length)
+    return {error: 'A lista "entries" está vazia.', warnings, entries: [], definitions}
   if (root.entries.length > CAMPAIGN_IMPORT_MAX_ENTRIES)
     return {
       error: `O arquivo tem ${root.entries.length} entradas; o limite é ${CAMPAIGN_IMPORT_MAX_ENTRIES} por importação. Divida em arquivos menores.`,
       warnings,
       entries: [],
+      definitions,
     }
+  const context = {...catalogs, models, campaignId, definitions}
   const taken = new Set(existing.map(name => plain(name)))
   const seen = new Map()
   const entries = root.entries.map((raw, index) => {
     const r = reporter()
-    const built = buildEntry(raw, r)
-    const ok = !r.errors.length && Boolean(built.row || built.narrative)
+    const built = buildEntry(raw, r, root.version, context)
+    const ok = !r.errors.length && Boolean(built.bundle || built.narrative)
     const name =
       isObject(raw) && typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : `Entrada ${index + 1}`
     const key = plain(name)
@@ -591,14 +640,15 @@ export function parseCampaignImport(text, {existing = []} = {}) {
       index,
       name,
       kind: built.kind,
-      row: ok ? (built.row ?? null) : null,
+      row: ok ? (built.bundle?.row ?? null) : null,
+      bundle: ok ? (built.bundle ?? null) : null,
       narrative: ok ? (built.narrative ?? null) : null,
       ok,
       errors: r.errors,
       warnings: r.warnings,
     }
   })
-  return {error: '', warnings, entries}
+  return {error: '', version: root.version, warnings, entries, definitions}
 }
 
 // Resumo de uma linha da prévia.
@@ -628,10 +678,33 @@ export function campaignEntrySummary(entry) {
     .join(' · ')
 }
 
+// Detalhe da prévia de uma entrada: [{label, items}], lido do que será gravado.
+export function campaignEntryDetails(entry) {
+  if (!entry.ok || entry.kind === 'npc') return []
+  if (entry.kind === 'npc_sheet') return sheetPreview(entry.bundle)
+  const creature = entry.row.sheet_data.modules.creature_v1
+  const names = rows => rows.map(row => row.name)
+  return [
+    ['Ataques', names(creature.attacks)],
+    ['Habilidades', names(creature.abilities)],
+    ['Poderes', names(entry.row.sheet_data.modules.creature_profile_v1.powers)],
+    ['Perícias extras', names(creature.extraSkills)],
+    ['Segredos do mestre', entry.bundle.secrets ? ['sim, visíveis só para o mestre'] : []],
+  ]
+    .filter(([, items]) => items.length)
+    .map(([label, items]) => ({label, items}))
+}
+
+// O que vai para o banco, numa gravação só. Criações iguais às da campanha não são recriadas.
 export function importablePlan(result) {
   const valid = (result?.entries ?? []).filter(entry => entry.ok)
+  const sheets = valid.filter(entry => entry.bundle)
   return {
-    rows: valid.filter(entry => entry.row).map(entry => entry.row),
+    rows: sheets.map(entry => entry.row),
+    characters: sheets.map(({bundle: {row, secrets, instances, events}}) => ({...row, secrets, instances, events})),
     narratives: valid.filter(entry => entry.narrative).map(entry => entry.narrative),
+    creations: (result?.definitions ?? [])
+      .filter(item => item.ok && !item.existing)
+      .map(({id, document}) => ({id, document})),
   }
 }

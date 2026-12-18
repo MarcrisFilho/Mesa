@@ -127,6 +127,44 @@
 .campaign-import-errors {
   color: #f08a85;
 }
+.campaign-import-definitions h3 {
+  margin: 4px 0 6px;
+  font-size: 14px;
+}
+.campaign-import-details {
+  margin-top: 6px;
+}
+.campaign-import-details summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--brand-texto-2);
+}
+.campaign-import-details dl {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 2px;
+}
+.campaign-import-details dl > div {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 10px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.campaign-import-details dt {
+  color: var(--brand-texto-2);
+  font-weight: 600;
+}
+.campaign-import-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .campaign-import-details dl > div {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}
 .campaign-import-actions {
   display: flex;
   justify-content: flex-end;

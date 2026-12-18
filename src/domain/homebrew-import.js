@@ -21,7 +21,7 @@ export const IMPORT_GUIDE_URL = '/docs/mesa-homebrew-json.pdf'
 export const IMPORT_EXAMPLE_URL = '/docs/mesa-homebrew-exemplo.json'
 
 export const IMPORT_TYPES = ['weapon', 'equipment', 'item', 'ritual', 'ability', 'power', 'curse', 'modification']
-const TYPE_ALIASES = {
+export const TYPE_ALIASES = {
   arma: 'weapon',
   equipamento: 'equipment',
   item: 'item',
@@ -93,8 +93,17 @@ const KNOWN_KEYS = {
   movement: ['base'],
 }
 
-const COMMON_FIELDS = ['type', 'name', 'description', 'element', 'secondary_elements', 'link', 'notes', 'effects']
-const TYPE_FIELDS = {
+export const COMMON_FIELDS = [
+  'type',
+  'name',
+  'description',
+  'element',
+  'secondary_elements',
+  'link',
+  'notes',
+  'effects',
+]
+export const TYPE_FIELDS = {
   weapon: [
     'damage',
     'damage_type',
@@ -327,7 +336,7 @@ function readEffect(r, path, raw, label) {
   }
 }
 
-function readEffects(r, path, raw, label) {
+export function readEffects(r, path, raw, label) {
   if (raw === undefined || raw === null) return []
   if (!Array.isArray(raw)) {
     r.error(path, 'deve ser uma lista de efeitos [ {...}, {...} ].')
@@ -337,7 +346,7 @@ function readEffects(r, path, raw, label) {
   return raw.map((effect, index) => readEffect(r, `${path}[${index}]`, effect, label)).filter(Boolean)
 }
 
-function readRoll(r, path, raw) {
+export function readRoll(r, path, raw) {
   if (!isObject(raw)) {
     r.error(path, 'use { "label": "Dano", "dice": "2d6+2" }.')
     return null
@@ -409,7 +418,7 @@ function gearFields(r, m, properties, raw) {
 }
 
 // Monta o documento de Criação a partir de uma entrada do arquivo.
-function buildEntry(raw, r) {
+export function buildHomebrewDocument(raw, r) {
   if (!isObject(raw)) {
     r.error('', 'a entrada deve ser um objeto { "type": ..., "name": ... }.')
     return null
@@ -576,7 +585,7 @@ function buildEntry(raw, r) {
   }
 }
 
-export function readRoot(text, format = IMPORT_FORMAT) {
+export function readRoot(text, format = IMPORT_FORMAT, {versions = [IMPORT_VERSION], rootFields = []} = {}) {
   if (typeof text !== 'string' || !text.trim()) return {error: 'O arquivo está vazio.'}
   if (new TextEncoder().encode(text).length > IMPORT_MAX_BYTES) return {error: 'O arquivo passa de 1 MB.'}
   let data
@@ -587,15 +596,19 @@ export function readRoot(text, format = IMPORT_FORMAT) {
       error: `O arquivo não é um JSON válido (${cause.message}). Confira vírgulas, aspas duplas e chaves.`,
     }
   }
-  if (Array.isArray(data)) return {entries: data}
+  if (Array.isArray(data)) return {entries: data, version: IMPORT_VERSION, root: {}}
   if (!isObject(data)) return {error: `O JSON deve ser um objeto { "format": "${format}", ... } ou uma lista.`}
-  const extra = Object.keys(data).filter(key => !['format', 'version', 'entries', 'source'].includes(key))
+  const extra = Object.keys(data).filter(
+    key => !['format', 'version', 'entries', 'source', ...rootFields].includes(key)
+  )
   if (data.format !== format) return {error: `O campo "format" deve ser "${format}", veio ${show(data.format)}.`}
-  if (data.version !== IMPORT_VERSION)
-    return {error: `O campo "version" deve ser ${IMPORT_VERSION} (número), veio ${show(data.version)}.`}
+  if (!versions.includes(data.version))
+    return {error: `O campo "version" deve ser ${versions.join(' ou ')} (número), veio ${show(data.version)}.`}
   if (!Array.isArray(data.entries)) return {error: 'O campo "entries" deve ser uma lista.'}
   return {
     entries: data.entries,
+    version: data.version,
+    root: data,
     warnings: extra.length ? [`Campos ignorados na raiz do arquivo: ${list(extra)}.`] : [],
   }
 }
@@ -616,7 +629,7 @@ export function parseHomebrewImport(text, {existing = []} = {}) {
   const seen = new Map()
   const entries = root.entries.map((raw, index) => {
     const r = reporter()
-    const document = buildEntry(raw, r)
+    const document = buildHomebrewDocument(raw, r)
     const name =
       isObject(raw) && typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : `Entrada ${index + 1}`
     const key = plain(name)

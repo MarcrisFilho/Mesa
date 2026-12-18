@@ -1,19 +1,79 @@
-import {useMemo, useRef, useState} from 'react'
+import {useEffect, useMemo, useRef, useState} from 'react'
 import {AlertTriangle, CheckCircle2, FileJson, FileText, Upload, XCircle} from 'lucide-react'
 import {Modal} from '../UI'
 import {
   CAMPAIGN_IMPORT_EXAMPLE_URL,
   CAMPAIGN_IMPORT_GUIDE_URL,
   CAMPAIGN_KIND_LABEL,
+  campaignEntryDetails,
   campaignEntrySummary,
+  campaignImportVersion,
   importablePlan,
   parseCampaignImport,
 } from '../../domain/campaign-import'
 import {IMPORT_MAX_BYTES} from '../../domain/homebrew-import'
 import {saveCampaignImport, importSummaryText} from '../../lib/campaign-import-repository'
-import {cacheKey, queryClient} from '../../lib/query-cache'
+import {catalogQuery, homebrewModelsQuery} from '../../lib/mesa-queries'
+import {cacheKey, fetchCached, queryClient} from '../../lib/query-cache'
 import {supabase} from '../../lib/supabase'
 import './campaign-import.css'
+
+// A versão 2 cita itens, poderes, origens e rituais oficiais. Vêm do mesmo cache da
+// ficha, uma vez por sessão; arquivo da versão 1 não carrega nada.
+async function loadReferences(scope) {
+  const names = ['official_items', 'official_abilities', 'official_origins', 'official_rituals']
+  const [items, abilities, origins, rituals, models] = await Promise.all([
+    ...names.map(name => fetchCached(catalogQuery(supabase, scope, name))),
+    fetchCached(homebrewModelsQuery(supabase, scope)),
+  ])
+  return {catalogs: {items, abilities, origins, rituals}, models}
+}
+
+function EntryIcon({entry}) {
+  if (!entry.ok) return <XCircle size={16} aria-label="Com erro" />
+  if (entry.warnings.length) return <AlertTriangle size={16} aria-label="Com aviso" />
+  return <CheckCircle2 size={16} aria-label="Válida" />
+}
+const entryState = entry => (entry.ok ? (entry.warnings.length ? 'warn' : 'ok') : 'error')
+
+function Messages({entry}) {
+  return (
+    <>
+      {entry.errors.length > 0 && (
+        <ul className="campaign-import-errors">
+          {entry.errors.map((message, i) => (
+            <li key={i}>{message}</li>
+          ))}
+        </ul>
+      )}
+      {entry.warnings.length > 0 && (
+        <ul className="campaign-import-warnings">
+          {entry.warnings.map((message, i) => (
+            <li key={i}>{message}</li>
+          ))}
+        </ul>
+      )}
+    </>
+  )
+}
+
+function EntryDetails({entry}) {
+  const lines = campaignEntryDetails(entry)
+  if (!lines.length) return null
+  return (
+    <details className="campaign-import-details">
+      <summary>O que será importado</summary>
+      <dl>
+        {lines.map(({label, items}) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{items.join(' · ')}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  )
+}
 
 export function CampaignImportLinks() {
   return (
@@ -45,9 +105,28 @@ export default function CampaignImport({campaignId, scope, existing = [], onClos
     const narrative = queryClient.getQueryData(cacheKey.campaignPart(scope, campaignId, 'narrative-npcs')) ?? []
     return [...existing, ...narrative.map(row => row.name)].filter(Boolean)
   }, [existing, scope, campaignId])
-  const result = useMemo(() => (text.trim() ? parseCampaignImport(text, {existing: names}) : null), [text, names])
-  const plan = importablePlan(result)
+  const [references, setReferences] = useState(null),
+    [referenceError, setReferenceError] = useState('')
+  const needsReferences = useMemo(() => campaignImportVersion(text) === 2, [text])
+  useEffect(() => {
+    if (!needsReferences || references) return
+    let active = true
+    setReferenceError('')
+    loadReferences(scope)
+      .then(value => active && setReferences(value))
+      .catch(cause => active && setReferenceError(cause?.message ?? 'erro desconhecido'))
+    return () => {
+      active = false
+    }
+  }, [needsReferences, references, scope, text])
+  const waiting = needsReferences && !references
+  const result = useMemo(
+    () => (text.trim() && !waiting ? parseCampaignImport(text, {existing: names, campaignId, ...references}) : null),
+    [text, names, waiting, campaignId, references]
+  )
+  const plan = useMemo(() => importablePlan(result), [result])
   const total = plan.rows.length + plan.narratives.length
+  const pending = total + plan.creations.length
   const failed = result?.entries.filter(entry => !entry.ok).length ?? 0
   const warned = result?.entries.filter(entry => entry.ok && entry.warnings.length).length ?? 0
 
@@ -67,7 +146,7 @@ export default function CampaignImport({campaignId, scope, existing = [], onClos
     }
   }
   async function submit() {
-    if (busy || !total) return
+    if (busy || !pending) return
     setBusy(true)
     setError('')
     try {
@@ -79,9 +158,12 @@ export default function CampaignImport({campaignId, scope, existing = [], onClos
           exact: true,
         })
       }
+      if (summary.creations)
+        for (const key of ['homebrew', campaignId])
+          queryClient.removeQueries({queryKey: cacheKey.models(scope, key), exact: true})
       await onDone(importSummaryText(summary), summary)
     } catch (cause) {
-      setError(`Nada foi confirmado pelo banco: ${cause?.message ?? 'erro desconhecido'}`)
+      setError(`Nada foi importado: ${cause?.message ?? 'erro desconhecido'}`)
     } finally {
       setBusy(false)
     }
@@ -132,12 +214,19 @@ export default function CampaignImport({campaignId, scope, existing = [], onClos
               setFileName('')
               setText(event.target.value)
             }}
-            placeholder='{"format": "mesa-campanha", "version": 1, "entries": [ ... ]}'
+            placeholder='{"format": "mesa-campanha", "version": 2, "entries": [ ... ]}'
           />
         </details>
         {readError && (
           <p role="alert" className="notice notice-error">
             {readError}
+          </p>
+        )}
+        {waiting && (
+          <p role={referenceError ? 'alert' : 'status'} className={referenceError ? 'notice notice-error' : undefined}>
+            {referenceError
+              ? `Não foi possível carregar os catálogos do MESA (${referenceError}). Escolha o arquivo de novo para tentar.`
+              : 'Carregando os catálogos do MESA para conferir o arquivo…'}
           </p>
         )}
         {result?.error && (
@@ -167,37 +256,34 @@ export default function CampaignImport({campaignId, scope, existing = [], onClos
                 {warning}
               </p>
             ))}
+            {result.definitions.length > 0 && (
+              <section className="campaign-import-definitions">
+                <h3>Novas criações na biblioteca da campanha</h3>
+                <ul className="campaign-import-list">
+                  {result.definitions.map(item => (
+                    <li key={item.index} data-state={entryState(item)}>
+                      <div className="campaign-import-entry">
+                        <EntryIcon entry={item} />
+                        <strong>{item.name}</strong>
+                        <span className="campaign-import-kind">{item.existing ? 'já existe' : 'nova'}</span>
+                      </div>
+                      <Messages entry={item} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
             <ol className="campaign-import-list">
               {result.entries.map(entry => (
-                <li key={entry.index} data-state={entry.ok ? (entry.warnings.length ? 'warn' : 'ok') : 'error'}>
+                <li key={entry.index} data-state={entryState(entry)}>
                   <div className="campaign-import-entry">
-                    {entry.ok ? (
-                      entry.warnings.length ? (
-                        <AlertTriangle size={16} aria-label="Com aviso" />
-                      ) : (
-                        <CheckCircle2 size={16} aria-label="Válida" />
-                      )
-                    ) : (
-                      <XCircle size={16} aria-label="Com erro" />
-                    )}
+                    <EntryIcon entry={entry} />
                     <strong>{entry.name}</strong>
                     <span className="campaign-import-kind">{CAMPAIGN_KIND_LABEL[entry.kind] ?? 'sem tipo'}</span>
                     {entry.ok && <small>{campaignEntrySummary(entry)}</small>}
                   </div>
-                  {entry.errors.length > 0 && (
-                    <ul className="campaign-import-errors">
-                      {entry.errors.map((message, i) => (
-                        <li key={i}>{message}</li>
-                      ))}
-                    </ul>
-                  )}
-                  {entry.warnings.length > 0 && (
-                    <ul className="campaign-import-warnings">
-                      {entry.warnings.map((message, i) => (
-                        <li key={i}>{message}</li>
-                      ))}
-                    </ul>
-                  )}
+                  <Messages entry={entry} />
+                  <EntryDetails entry={entry} />
                 </li>
               ))}
             </ol>
@@ -212,8 +298,8 @@ export default function CampaignImport({campaignId, scope, existing = [], onClos
           <button type="button" className="btn btn-outline" disabled={busy} onClick={onClose}>
             Cancelar
           </button>
-          <button type="button" className="btn btn-accent" disabled={busy || !total} onClick={submit}>
-            {busy ? 'Importando…' : total ? `Importar ${total}` : 'Importar'}
+          <button type="button" className="btn btn-accent" disabled={busy || !pending} onClick={submit}>
+            {busy ? 'Importando…' : pending ? `Importar ${pending}` : 'Importar'}
           </button>
         </div>
       </div>
