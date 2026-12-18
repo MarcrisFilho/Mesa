@@ -88,3 +88,9 @@ export function tokenImageId(sheet, fallback = null, availableKeys) {
 export function isAssetId(value) {
   return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
 }
+
+// O mestre não acrescenta tokens à ficha de um jogador: usa os tokens da campanha.
+// NPCs com ficha não têm esse catálogo (nem dono), então a galeria da ficha é o único caminho.
+export function canAddSheetToken({editable, master, row, userId}) {
+  return Boolean(editable && (!master || row.kind === 'npc' || row.owner_id === userId))
+}

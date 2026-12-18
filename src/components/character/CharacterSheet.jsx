@@ -40,7 +40,7 @@ import {
   setRevisionedRow,
 } from '../../lib/query-cache.js'
 import useSessionSheetWriter from './useSessionSheetWriter.js'
-import {tokenGallery} from '../../domain/rules/character-token.js'
+import {canAddSheetToken, tokenGallery} from '../../domain/rules/character-token.js'
 import {calculationSignature} from '../../domain/rules/calculation-signature.js'
 import {beginRollTrace} from '../../lib/roll-latency.js'
 import {recordRollInOpenHistories} from '../../lib/roll-history.js'
@@ -1148,7 +1148,7 @@ export default function CharacterSheet({
                             mediaScope={campaignId ? 'campaign:' + campaignId : 'personal'}
                             sheet={s}
                             canEdit={editable || Boolean(campaignId && canAct)}
-                            allowNew={editable && (!campaignMaster || row.owner_id === user?.id)}
+                            allowNew={canAddSheetToken({editable, master: campaignMaster, row, userId: user?.id})}
                             onSetting={setTokenSetting}
                             onRename={editable ? renameToken : undefined}
                           />

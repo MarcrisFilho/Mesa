@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {PGlite} from '@electric-sql/pglite'
 import {emptySheet} from '../src/domain/character-sheet.js'
-import {tokenImageId, tokenVariant} from '../src/domain/rules/character-token.js'
+import {mesaDatabase} from './helpers/mesa-database.mjs'
+import {canAddSheetToken, tokenImageId, tokenVariant} from '../src/domain/rules/character-token.js'
 
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const migrations = [
@@ -47,6 +48,16 @@ test('variantes priorizam Caído, Armado e Normal sem criar condições', () => 
   sheet.modules.token_state_v1.in_combat = false
   assert.equal(tokenVariant(sheet), 'normal')
   assert.equal(tokenImageId(sheet), id(50))
+})
+
+test('mestre acrescenta tokens ao NPC com ficha, mas não à ficha de um jogador', () => {
+  const can = (row, extra = {}) => canAddSheetToken({editable: true, master: true, row, userId: id(1), ...extra})
+  assert.equal(can({kind: 'npc', owner_id: null}), true)
+  assert.equal(can({kind: 'player_character', owner_id: id(2)}), false)
+  assert.equal(can({owner_id: id(2), liveLink: true}), false)
+  assert.equal(can({owner_id: id(1)}), true)
+  assert.equal(can({owner_id: id(2)}, {master: false, userId: id(2)}), true)
+  assert.equal(can({kind: 'npc', owner_id: null}, {editable: false}), false)
 })
 
 test('SQL local sincroniza imagens para a mesa, preserva geometria e limita edição do jogador', async () => {
@@ -262,6 +273,44 @@ test('SQL local sincroniza imagens para a mesa, preserva geometria e limita edi�
       (await one('select count(*)::int n from public.media_assets where character_id=$1', [preserved.id])).n,
       3
     )
+  } finally {
+    await db.close()
+  }
+})
+
+test('token avulso do NPC com ficha é aceito pelo banco atual e aparece no Tabletop', async () => {
+  const db = await mesaDatabase(),
+    one = async (sql, args = []) => (await db.query(sql, args)).rows[0]
+  try {
+    await db.query('insert into auth.users(id,email,raw_app_meta_data) values($1,$2,$3)', [
+      id(1),
+      'tokens1@example.test',
+      {mesa_username: 'tokens.1'},
+    ])
+    await db.query(
+      "insert into public.managed_accounts(user_id,username,display_name,role,active,must_change_password) values($1,'tokens.1','tokens.1','master',true,false)",
+      [id(1)]
+    )
+    await db.query('insert into public.campaigns(id,owner_id,name) values($1,$2,$3)', [id(10), id(1), 'Mesa'])
+    await db.exec(`set role authenticated;select set_config('request.jwt.claim.sub','${id(1)}',false)`)
+    const sheet = emptySheet()
+    const npc = await one(
+      "insert into public.campaign_characters(campaign_id,kind,name,sheet_data) values($1,'npc','Helena',$2) returning *",
+      [id(10), sheet]
+    )
+    assert.equal(canAddSheetToken({editable: true, master: true, row: npc, userId: id(1)}), true)
+    const asset = await one(
+      "insert into public.media_assets(campaign_character_id,slot,visibility,mime_type,byte_size) values($1,'token','private','image/png',100) returning id",
+      [npc.id]
+    )
+    sheet.modules.token_state_v1 = {gallery: [{id: id(60), name: 'Disfarce', asset_id: asset.id}]}
+    const saved = await db.query(
+      'update public.campaign_characters set sheet_data=$1 where id=$2 and revision=$3 returning id',
+      [sheet, npc.id, npc.revision]
+    )
+    assert.equal(saved.rows.length, 1)
+    const looks = (await db.query('select * from public.list_tabletop_token_appearances($1,null)', [npc.id])).rows
+    assert.ok(looks.some(row => row.name === 'Disfarce'))
   } finally {
     await db.close()
   }
