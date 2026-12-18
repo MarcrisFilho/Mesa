@@ -120,18 +120,6 @@
   padding: 3px 6px;
   color: #e4c88d;
 }
-.equipment-dialog .equipment-ammunition {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin: 8px 0 12px;
-  color: var(--equipment-muted);
-}
-.equipment-ammunition small {
-  flex-basis: 100%;
-  color: #f0b484;
-}
 .equipment-tabs {
   display: flex;
   gap: 6px;

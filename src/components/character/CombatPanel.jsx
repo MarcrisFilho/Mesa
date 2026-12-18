@@ -227,7 +227,7 @@ export default function CombatPanel({
           damageBonus = modifiers[attack.id]?.damage ?? 0
         const actionId = queued[attack.id] ?? (equipmentAttack?.id === attack.id ? equipmentAttack.action : null)
         const action = attack.actions?.find(effect => effect.id === actionId && onAttack(effect))
-        const ready = !rolling && attack.kind && skillId && attack.damage?.length && !attack.ammunitionError
+        const ready = !rolling && attack.kind && skillId && attack.damage?.length
         return (
           <div className="sheet-entry attack-entry" key={attack.id}>
             <div className="attack-row">
@@ -283,7 +283,7 @@ export default function CombatPanel({
                 className={`attack-button attack-damage ${rolling === `damage:${attack.id}` ? 'is-rolling' : ''}`}
                 title="Rolar dano avulso"
                 aria-label={`Rolar dano avulso de ${attack.name}`}
-                disabled={Boolean(rolling) || !attack.kind || !attack.damage?.length || Boolean(attack.ammunitionError)}
+                disabled={Boolean(rolling) || !attack.kind || !attack.damage?.length}
                 onClick={() => roll('damage', attack)}
               >
                 <Swords size={17} /> Dano
@@ -306,7 +306,7 @@ export default function CombatPanel({
                   : 'Selecione a forma de uso no Inventário para rolar o dano.'}
               </p>
             )}
-            {Boolean(attack.modifications?.length || attack.curses?.length || attack.ammunition) && (
+            {Boolean(attack.modifications?.length || attack.curses?.length) && (
               <div className="equipment-indicators">
                 <span>Cat. {attack.category ?? '—'}</span>
                 {Boolean(attack.modifications?.length) && (
@@ -323,10 +323,8 @@ export default function CombatPanel({
                     {element ? <ElementTag element={element} /> : 'Maldição'}
                   </span>
                 ))}
-                {attack.ammunition && <span>{attack.ammunition}</span>}
               </div>
             )}
-            {attack.ammunitionError && <p className="equipment-warning">{attack.ammunitionError}</p>}
             {attack.cursesInactive && (
               <p className="equipment-warning">
                 Maldições inativas: marque a arma como “Equipado” no inventário para aplicar os efeitos.

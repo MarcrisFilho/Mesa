@@ -2,7 +2,6 @@ import {effectiveAttribute} from './character-calculations.js'
 import {criticalMarginBonus, extraDamageDice, favoriteWeaponId, ownedAbilityIds} from './official-ability-effects.js'
 import {officialOriginId} from './official-origin.js'
 import {
-  ammunitionChoices,
   categoryLabel,
   curseElement,
   equipmentProfile,
@@ -85,13 +84,6 @@ function applyEquipmentToAttack(attack, row, sheet, instances, mode) {
   ]
   attack.cursesInactive = !profile.use && attack.curses.length > 0
   attack.actions = equipmentActionDefinitions(profile, sheet, instances)
-  const selected = profile.config.ammo
-    ? ammunitionChoices(row, sheet, instances).find(ammo => ammo.id === profile.config.ammo)
-    : null
-  const ammo = selected ? equipmentProfile(selected, sheet, instances) : null
-  attack.ammunition = selected?.data.snapshot.name ?? null
-  attack.ammunitionError =
-    apply('ammunition_requirement').length && !selected ? 'Selecione munição de calibre grosso nas configurações.' : ''
   const diceToAdd = total('damage_dice_add') + Number(burst) + (thrown ? throwing.extraDamageDice : 0)
   if (attack.damage.length) {
     const [first, ...rest] = attack.damage
@@ -109,7 +101,6 @@ function applyEquipmentToAttack(attack, row, sheet, instances, mode) {
     // Sanguinária: o 1d6 de sangramento entra no dano do acerto. As rodadas
     // seguintes do sangramento continuam com o mestre.
     ...apply('stacking_bleed').map(effect => ({...effect, damageType: effect.damageType ?? 'sangue'})),
-    ...(ammo?.effects.filter(effect => effect.type === 'damage_extra') ?? []),
   ].flatMap(effect =>
     diceFrom(effect.value).map(dice => ({
       ...dice,
@@ -117,9 +108,7 @@ function applyEquipmentToAttack(attack, row, sheet, instances, mode) {
       critical: effect.multiplyOnCritical === true,
     }))
   )
-  const multiplier =
-    total('critical_multiplier_bonus') +
-    (ammo?.effects.find(effect => effect.type === 'critical_multiplier_bonus')?.value ?? 0)
+  const multiplier = total('critical_multiplier_bonus')
   const damageType = apply('damage_type_set').at(-1)?.value
   if (damageType) attack.damage_type = damageType
   const width = (21 - attack.critical.threshold) * (apply('critical_threat_width_multiplier')[0]?.value ?? 1)

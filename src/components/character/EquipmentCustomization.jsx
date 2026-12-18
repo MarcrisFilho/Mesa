@@ -8,7 +8,6 @@ import {attackOverrideSummary} from '../../domain/rules/sheet-overrides.js'
 import {
   accessorySkills,
   ADDITIONAL_FUNCTION,
-  ammunitionChoices,
   categoryLabel,
   CURSE_ELEMENTS,
   PROTECTION_ELEMENTS,
@@ -21,7 +20,6 @@ import {
   equipmentProfile,
   equipmentUpgradeError,
   findEquipmentSkill,
-  LARGE_CALIBER_AMMUNITION,
   normalizeEquipmentName,
   ritualCanBeStored,
   validateEquipmentConfiguration,
@@ -287,10 +285,6 @@ export default function EquipmentCustomization({
     setError('')
     setNotice('')
   }
-  const ammunition = useMemo(
-    () => ammunitionChoices(row, sheet, rows, configuration),
-    [row, sheet, rows, configuration]
-  )
   const {validated, warnings} = useMemo(() => {
     const warnings = []
     try {
@@ -371,11 +365,7 @@ export default function EquipmentCustomization({
     if (hasRitual && !rituals.length) void onNeedRituals?.().catch(() => setError('Catálogo de rituais indisponível.'))
   }, [hasRitual, onNeedRituals, rituals.length])
   function updateUpgrades(updates) {
-    updateDraft(current => {
-      const next = {...current, upgrades: updates(current.upgrades)}
-      if (next.ammo && !ammunitionChoices(row, sheet, rows, next).some(ammo => ammo.id === next.ammo)) delete next.ammo
-      return next
-    })
+    updateDraft(current => ({...current, upgrades: updates(current.upgrades)}))
   }
   function updateApplication(index, patch) {
     updateUpgrades(upgrades =>
@@ -567,49 +557,6 @@ export default function EquipmentCustomization({
             ))}
             {dt !== null && <li>DT de ritual no item {dt}</li>}
           </ul>
-        )}
-        {profile.type === 'weapon' && profile.ammo && (
-          <label className="equipment-ammunition">
-            Munição usada
-            <select
-              value={configuration.ammo ?? ''}
-              onChange={event =>
-                updateDraft(current => {
-                  const next = {...current}
-                  if (event.target.value) next.ammo = event.target.value
-                  else delete next.ammo
-                  return next
-                })
-              }
-            >
-              <option value="">Nenhuma selecionada</option>
-              {ammunition.map(item => (
-                <option key={item.id} value={item.id}>
-                  {item.data.snapshot.name}
-                  {equipmentConfiguration(item).large ? ' · calibre grosso' : ''}
-                  {equipmentConfiguration(item).upgrades.length ? ' · modificada' : ''}
-                </option>
-              ))}
-            </select>
-            {after?.ammunitionError && <small>{after.ammunitionError}</small>}
-          </label>
-        )}
-        {profile.type === 'ammunition' && LARGE_CALIBER_AMMUNITION.includes(profile.ammo) && (
-          <label className="equipment-day">
-            <input
-              type="checkbox"
-              checked={configuration.large === true}
-              onChange={event =>
-                updateDraft(current => {
-                  const next = {...current}
-                  if (event.target.checked) next.large = true
-                  else delete next.large
-                  return next
-                })
-              }
-            />{' '}
-            Munição de calibre grosso
-          </label>
         )}
         <div className="equipment-tabs" role="group" aria-label="Personalização">
           <button

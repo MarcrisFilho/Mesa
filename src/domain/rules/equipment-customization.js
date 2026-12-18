@@ -348,21 +348,6 @@ export function equipmentProfile(row, sheet, rows = [], configuration) {
   }
 }
 
-export function ammunitionChoices(row, sheet, rows, configuration) {
-  const weapon = equipmentProfile(row, sheet, rows, configuration)
-  const large = weapon.effects.some(effect => effect.type === 'ammunition_requirement')
-  if (weapon.type !== 'weapon' || !weapon.ammo) return []
-  return rows.filter(candidate => {
-    if (candidate.data.quantity <= 0) return false
-    const base = equipmentBase(candidate)
-    return (
-      base.type === 'ammunition' &&
-      base.ammo === weapon.ammo &&
-      Boolean(equipmentConfiguration(candidate, base).large) === large
-    )
-  })
-}
-
 function requirementMessage(entry, base, automatic) {
   if (
     (entry.requirements?.includes('firearm') ||
@@ -488,17 +473,8 @@ export function validateEquipmentConfiguration(
     if (element) elements.add(element)
     next.upgrades.push(valid)
   }
-  if (configuration.large === true) {
-    if (base.type !== 'ammunition') throw Error('Pacote incompatível com calibre grosso.')
-    if (!LARGE_CALIBER_AMMUNITION.includes(base.ammo))
-      warn('Esta munição normalmente não tem versão de calibre grosso.')
-    next.large = true
-  } else if (configuration.large !== undefined) throw Error('Calibre inválido.')
-  if (configuration.ammo !== undefined) {
-    if (!ammunitionChoices(row, sheet, rows, next).some(ammo => ammo.id === configuration.ammo))
-      throw Error('A munição selecionada não é compatível com a arma.')
-    next.ammo = configuration.ammo
-  }
+  // 'ammo' e 'large' (seleção de munição) foram removidos: configs antigas
+  // continuam válidas, mas essas chaves são descartadas ao salvar.
   const before = equipmentProfile(row, sheet, rows, old)
   const after = equipmentProfile(row, sheet, rows, next)
   const newCurse = after.curses.some(({entry}) => !before.curses.some(oldEntry => oldEntry.entry.id === entry.id))

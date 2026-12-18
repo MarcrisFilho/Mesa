@@ -15,7 +15,6 @@ import {equipmentActionDefinitions, equipmentTestContexts} from '../src/domain/r
 import {sheetSkillProfile} from '../src/domain/rules/test-profile.js'
 import {
   ADDITIONAL_FUNCTION,
-  ammunitionChoices,
   EQUIPMENT_STATE,
   EQUIPMENT_UPGRADES,
   ENHANCED,
@@ -201,41 +200,29 @@ test('restrições, elementos opressores e limites de patente usam o estado resu
   warns(sword, sheet, [mod('weapon', 'cruel')], /limite/, {master: false, rows: [sword, another]})
 })
 
-test('munição é estritamente vinculada, Calibre Grosso exige o pacote correto e Explosiva fica fora do multiplicador', () => {
+test('seleção de munição foi removida: chaves antigas são descartadas e Calibre Grosso não bloqueia o ataque', () => {
   const sheet = makeSheet(),
     pistol = instance(sheet, 'pistola'),
-    normal = instance(sheet, 'balas_curtas', 'normal'),
-    large = instance(sheet, 'balas_curtas', 'large')
-  const configured = withConfig(large, {
-    upgrades: changes(large, sheet, [mod('ammunition', 'dum-dum'), mod('ammunition', 'explosiva')]).upgrades,
-    large: true,
-  })
+    pack = instance(sheet, 'balas_curtas', 'pack')
   const upgrades = [mod('weapon', 'calibre-grosso'), mod('weapon', 'alongada')]
-  const rows = [pistol, normal, configured]
-  assert.throws(
-    () => validateEquipmentConfiguration(pistol, {upgrades, ammo: 'normal'}, {sheet, rows, master: true}),
-    /munição/
-  )
-  const weapon = withConfig(
+  const validated = validateEquipmentConfiguration(
     pistol,
-    validateEquipmentConfiguration(pistol, {upgrades, ammo: 'large'}, {sheet, rows, master: true})
+    {upgrades, ammo: 'ammo'},
+    {sheet, rows: [pistol], master: true}
   )
-  const effective = attack(weapon, sheet, [normal, configured])
-  assert.deepEqual(
-    ammunitionChoices(weapon, sheet, [normal, configured]).map(row => row.id),
-    ['large']
+  assert.equal(Object.hasOwn(validated, 'ammo'), false)
+  const packConfig = validateEquipmentConfiguration(
+    pack,
+    {upgrades: [], large: true},
+    {sheet, rows: [pack], master: true}
   )
-  assert.deepEqual(
-    ammunitionChoices(pistol, sheet, [normal, configured]).map(row => row.id),
-    ['normal']
-  )
+  assert.equal(Object.hasOwn(packConfig, 'large'), false)
+  const plain = attack(pistol, sheet),
+    effective = attack(withConfig(pistol, validated), sheet)
+  assert.equal(effective.ammunitionError, undefined)
   assert.equal(effective.attackBonus, 2)
-  assert.equal(effective.critical.multiplier, 3)
-  assert.equal(attackDamageTerms(effective, effective.damage, 3).filter(die => die.kind === 'dice')[1].count, 2)
-  assert.ok(attack(weapon, sheet, [normal]).ammunitionError)
-  assert.equal(attack(pistol, sheet, [configured]).extraDamage.length, 0)
-  assert.equal(configured.data.quantity, large.data.quantity)
-  assert.equal(equipmentProfile(configured, sheet).category, equipmentProfile(large, sheet).category + 2)
+  assert.equal(effective.critical.multiplier, plain.critical.multiplier)
+  assert.equal(effective.damage[0].count, plain.damage[0].count + 1)
 })
 
 test('proteções alteram Defesa, espaços e RD ao vestir; Crime continua circunstancial', () => {
