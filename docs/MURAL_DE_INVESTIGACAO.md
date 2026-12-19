@@ -1,6 +1,6 @@
 # Mural de Investigação
 
-Mural colaborativo do caso, em janela própria, para o mestre e os jogadores de uma campanha. Entregue em 18/12/2026 na `main` local, atrás da flag `VITE_MURAL_INVESTIGACAO`. **Não está publicado**: a migração, a flag e o deploy dependem da autorização do Marcris.
+Mural colaborativo do caso, em janela própria, para o mestre e os jogadores de uma campanha. Publicado em 18/12/2026, com autorização do Marcris, com a flag `VITE_MURAL_INVESTIGACAO` ligada. Falta homologar com login real.
 
 ## Diagnóstico do projeto antes da mudança
 
@@ -175,6 +175,8 @@ Sessão de 4 horas, 5 pessoas, 100 cartões, 300 edições, uma abertura por pes
 3. Olhe o consumo no painel do Supabase antes e depois.
 
 ## Publicação manual
+
+Publicado em 18/12/2026: a migração entrou no projeto `vksrkkaeeeadhvikohyl` (o dry run listou só ela) e o site é o deploy `mesa-q9eyzut58`, do commit `78c30ae`. O deploy anterior, para voltar atrás, é `mesa-ernantefo`. Conferido depois: domínio oficial no deploy novo, rota e arquivos do mural respondendo, RLS ligada nas 13 tabelas e acesso anônimo negado. O roteiro abaixo fica como referência.
 
 **Só com autorização.** Ordem: banco primeiro, site depois. O site atual funciona com o banco novo.
 
