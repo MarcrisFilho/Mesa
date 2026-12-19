@@ -38,6 +38,14 @@ Jogador não tem leitura direta em nenhuma dessas tabelas. Ele lê `case_feed`, 
 - A busca do jogador só procura no que foi entregue a ele.
 - "Ver como jogador" pede ao servidor a visão daquela pessoa, em vez de esconder itens na tela.
 
+### Janela
+
+O mural abre numa janela dentro do próprio site, a mesma peça do Painel e da Central do Mestre: arrastar pela barra, puxar qualquer borda, restaurar. Tamanho e posição ficam guardados no navegador. No celular ocupa a tela. O ícone ao lado de "Restaurar" abre o mural em janela separada, para outro monitor.
+
+O conteúdo é a rota do mural num quadro (`src/components/MuralWindow.jsx`), então atalhos e estilos não se misturam com os do Tabletop. Fechar só esconde: o mural segue conectado e recebendo as mudanças até a pessoa sair do Tabletop.
+
+Medido na bancada, comparando com a janela separada: mesmas consultas ao banco na abertura, 0 requisições parado e 141 FPS ao mover a câmera nos dois casos. Reabrir depois de fechar: 0 downloads.
+
 ## Decisões e bibliotecas
 
 | Decisão | Motivo |
@@ -56,7 +64,7 @@ Skills usadas no desenvolvimento: `caveman`, `supabase-postgres-best-practices`,
 
 ## O que foi implementado
 
-- Botão no Tabletop para mestre e jogadores, janela independente, reaproveitamento da janela aberta e alternativa em aba quando o pop-up é bloqueado.
+- Botão no Tabletop para mestre e jogadores, janela dentro do site com tamanho ajustável e opção de janela separada, com alternativa em aba quando o navegador bloqueia.
 - Superfície com arrastar, girar, redimensionar, agrupar por área, alinhar, distribuir, desfazer, refazer, minimapa, lugares salvos e lista.
 - Fotografia, jornal, carta, relatório, mapa, bilhete, nota, pergunta, hipótese, texto, formas e linha do tempo.
 - Fios com tipo, cor, rótulo, curva e responsável.
@@ -85,7 +93,7 @@ Tudo local, com dados inventados e PostgreSQL em memória. Nenhum acesso ao Supa
 | --- | --- |
 | `tests/case-mural-sql.test.mjs` | 6 de 6: permissões, sigilo, conflitos, idempotência, limpeza e reversão |
 | `tests/mural-domain.test.mjs` | 7 de 7 |
-| `node scripts/mural-lab/run.mjs` | 30 de 30, em Chrome real com 1 mestre e 4 jogadores |
+| `node scripts/mural-lab/run.mjs` | 31 de 31, em Chrome real com 1 mestre e 4 jogadores |
 | `npm run build` com a flag ligada e desligada | Concluído |
 | `npm run lint` | 0 erros, 51 avisos |
 | `npm test` | 563 testes: 558 passaram, 5 falharam (abaixo) |
@@ -164,7 +172,7 @@ Sessão de 4 horas, 5 pessoas, 100 cartões, 300 edições, uma abertura por pes
 
 ## Homologação
 
-1. Na pasta do projeto, rode `node scripts/mural-lab/run.mjs saida` para repetir as 30 verificações. `node scripts/mural-lab/stress.mjs 100 150` mede desempenho e `node scripts/mural-lab/shots.mjs saida` gera as imagens.
+1. Na pasta do projeto, rode `node scripts/mural-lab/run.mjs saida` para repetir as 31 verificações. `node scripts/mural-lab/stress.mjs 100 150` mede desempenho e `node scripts/mural-lab/shots.mjs saida` gera as imagens.
 2. Depois de publicar, use `mestre.claude` e `jogador.claude` em uma campanha de teste:
    - abrir o mural pelo Tabletop nas duas contas;
    - importar um PDF, entregar uma página e conferir que só ela aparece;

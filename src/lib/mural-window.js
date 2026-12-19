@@ -1,7 +1,10 @@
-// Abre o mural numa janela própria e só uma por campanha. Carregado pelo Tabletop e pela
-// Central: não importa nada do mural.
+// Endereço, flag e a janela separada do navegador (uma por campanha). Carregado pelo Tabletop
+// e pela Central: não importa nada do mural.
 export const muralEnabled = import.meta.env?.VITE_MURAL_INVESTIGACAO === 'true'
 export const muralPath = campaignId => `/campanhas/${campaignId}/mural`
+
+// A Central dentro do Tabletop pede a janela do mural por este evento.
+export const OPEN_MURAL = 'mesa:abrir-mural'
 
 const windows = new Map()
 const channelName = campaignId => 'mesa-mural:' + campaignId

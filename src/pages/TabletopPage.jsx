@@ -34,6 +34,8 @@ import {
   LayoutDashboard,
 } from 'lucide-react'
 import MuralButton from '../components/MuralButton'
+import MuralWindow from '../components/MuralWindow'
+import {muralEnabled, OPEN_MURAL} from '../lib/mural-window.js'
 import Shell from '../components/Shell'
 import {Modal, Spinner} from '../components/UI'
 import {useAuth} from '../context/AuthContext'
@@ -253,6 +255,19 @@ export default function TabletopPage() {
   const closeCenter = useCallback(() => setCenterOpen(false), [])
   const raiseMaster = useCallback(() => setFrontWindow('master'), [])
   const raiseCenter = useCallback(() => setFrontWindow('center'), [])
+  const [muralOpen, setMuralOpen] = useState(false)
+  const muralOpener = useRef(null)
+  const closeMural = useCallback(() => setMuralOpen(false), [])
+  const raiseMural = useCallback(() => setFrontWindow('mural'), [])
+  // A Central aberta aqui dentro também tem um botão do mural: a janela é uma só.
+  useEffect(() => {
+    const show = () => {
+      setFrontWindow('mural')
+      setMuralOpen(true)
+    }
+    window.addEventListener(OPEN_MURAL, show)
+    return () => window.removeEventListener(OPEN_MURAL, show)
+  }, [])
   const [sceneToDelete, setSceneToDelete] = useState(null)
   const [folders, setFolders] = useState(null),
     [toolMode, setToolMode] = useState('select'),
@@ -2642,7 +2657,14 @@ export default function TabletopPage() {
               <span>Central do Mestre</span>
             </button>
           )}
-          <MuralButton campaignId={id} />
+          <MuralButton
+            open={muralOpen}
+            buttonRef={muralOpener}
+            onClick={() => {
+              setFrontWindow('mural')
+              setMuralOpen(value => !value)
+            }}
+          />
           {!master && !sidebarOpen && (
             <button
               type="button"
@@ -2965,6 +2987,18 @@ export default function TabletopPage() {
                       </Suspense>
                     )}
                   </MasterWindow>
+                )}
+                {muralEnabled && (
+                  <MuralWindow
+                    key={'mural-' + id}
+                    campaignId={id}
+                    viewer={user.id}
+                    opener={muralOpener}
+                    open={muralOpen}
+                    onClose={closeMural}
+                    raised={frontWindow === 'mural'}
+                    onRaise={raiseMural}
+                  />
                 )}
                 <TabletopEncounter
                   client={supabase}

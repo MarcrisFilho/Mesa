@@ -70,12 +70,15 @@ export default function MasterWindow({
   sections = tabs,
   className = '',
   raised = false,
+  keep = false,
+  actions,
   onRaise,
 }) {
   const frame = useRef(null),
     gesture = useRef(null),
     animation = useRef(0),
-    saved = useRef(null)
+    saved = useRef(null),
+    opened = useRef(false)
   const storageKey = 'mesa.tabletop.' + storageName + '.v21.' + viewer
   const titleId = windowId + '-title'
   useEffect(() => {
@@ -181,18 +184,26 @@ export default function MasterWindow({
     const {x, y, width, height} = frame.current.getBoundingClientRect()
     save(fit({x, y, width: width + step[0], height: height + step[1]}, frame.current))
   }
-  if (!open) return null
+  // `keep`: depois de aberta, fechar só esconde. O conteúdo continua montado.
+  if (open) opened.current = true
+  else if (!keep) opened.current = false
+  if (!opened.current) return null
   const drag = {onPointerMove: move, onPointerUp: finish, onPointerCancel: finish, onLostPointerCapture: finish}
   return (
     <section
       id={windowId}
       className={
-        'tt-master-window' + (sections.length ? '' : ' is-plain') + (raised ? ' is-raised' : '') + ' ' + className
+        'tt-master-window' +
+        (sections.length ? '' : ' is-plain') +
+        (raised ? ' is-raised' : '') +
+        (open ? ' ' : ' is-away ') +
+        className
       }
       role="dialog"
       aria-labelledby={titleId}
       ref={frame}
       tabIndex={-1}
+      inert={!open}
       onPointerDownCapture={onRaise}
       onFocusCapture={onRaise}
     >
@@ -205,6 +216,7 @@ export default function MasterWindow({
           </span>
         </div>
         <div className="tt-master-window-actions">
+          {actions}
           <button
             type="button"
             className="tt-master-icon"

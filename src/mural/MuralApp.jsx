@@ -143,6 +143,13 @@ function MuralWindow({store, images, channel, client, user, campaignId}) {
     [store, images, channel, client, campaignId, prefs, setPrefs, detail, lite, ui, seen]
   )
 
+  // Janela encolheu: o painel lateral sai para sobrar mural. Ele volta pelo botão.
+  useEffect(() => {
+    const narrow = matchMedia('(max-width: 1180px)')
+    const tuck = () => narrow.matches && setPanel(false)
+    narrow.addEventListener('change', tuck)
+    return () => narrow.removeEventListener('change', tuck)
+  }, [])
   useEffect(() => {
     document.title = `${s.title || 'Mural do caso'} | MESA`
   }, [s.title])

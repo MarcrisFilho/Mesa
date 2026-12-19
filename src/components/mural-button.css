@@ -13,25 +13,69 @@
 .mural-central-open {
   margin: 16px 0;
 }
-.mural-blocked {
-  display: grid;
-  place-items: center;
+.tt-master-window.is-away {
+  visibility: hidden;
+  pointer-events: none;
 }
-.mural-blocked-card {
-  width: min(440px, calc(100vw - 32px));
-  padding: 24px;
-  background: var(--brand-carvao);
-  border: 1px solid var(--brand-linha-forte);
-  color: var(--brand-papel);
+.tt-master-window.tt-mural-window {
+  left: var(--mp-x, 20px);
+  right: auto;
+  width: var(--mp-width, calc(100vw - 40px));
+  height: var(--mp-height, calc(100dvh - 122px));
 }
-.mural-blocked-card h2 {
-  margin: 0 0 12px;
-  font: 400 22px/1.2 var(--font-title);
+.tt-master-window.tt-mural-window .tt-master-scene {
+  display: none;
 }
-.mural-blocked-actions {
+.tt-master-window.tt-mural-window .tt-master-bar {
+  padding: 7px 12px;
+}
+.tt-master-window.tt-mural-window .tt-master-bar h2 {
+  font-size: 15px;
+}
+.tt-master-window.tt-mural-window .tt-master-body {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 20px;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.tt-master-window.tt-mural-window iframe {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  background: #12100f;
+}
+/* Enquanto arrasta a janela, o quadro não pode engolir o ponteiro. */
+.tt-master-window.tt-mural-window:has(.tt-master-bar:active, .tt-master-edge:active, .tt-master-resize:active) iframe {
+  pointer-events: none;
+}
+.tt-mural-blocked {
+  margin: 0;
+  padding: 8px 14px;
+  background: #2c2420;
+  color: #f1ebe0;
+  font-size: 13px;
+}
+.tt-mural-blocked a {
+  color: #f3cf9c;
+}
+/* Fora do Tabletop a janela passa por cima do topo do site. */
+.tt-master-window.tt-mural-window.is-over-page {
+  top: var(--mp-y, 40px);
+  height: var(--mp-height, calc(100dvh - 60px));
+  z-index: 1000;
+}
+/* No celular ocupa a tela: não há espaço para janela dentro de janela. */
+@media (max-width: 700px) {
+  .tt-master-window.tt-mural-window {
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100dvh !important;
+    z-index: 1000;
+    border: 0;
+    border-radius: 0;
+  }
+  .tt-master-window.tt-mural-window :is(.tt-master-edge, .tt-master-resize, [title='Restaurar janela']) {
+    display: none;
+  }
 }

@@ -54,12 +54,13 @@ import {
 } from '../lib/mesa-queries'
 import {useRollHistory} from '../lib/use-roll-history'
 import {uploadPrivateAsset} from '../lib/image-upload.js'
-import {muralEnabled} from '../lib/mural-window.js'
+import {muralEnabled, OPEN_MURAL} from '../lib/mural-window.js'
 import MuralButton from '../components/MuralButton'
 import './campaign-center.css'
 import '../brand/screens/campaign.css'
 
 const CentralArchive = lazy(() => import('../mural/CentralArchive.jsx'))
+const MuralWindow = lazy(() => import('../components/MuralWindow.jsx'))
 
 const masterTabs = [
   ['overview', 'Visão geral', LayoutDashboard],
@@ -233,7 +234,10 @@ function Cover({campaignId, campaign, master}) {
 export default function CampaignPage({embedded = false}) {
   const {id} = useParams(),
     navigate = useNavigate(),
-    {user, account} = useAuth()
+    {user, account} = useAuth(),
+    [muralOpen, setMuralOpen] = useState(false),
+    muralOpener = useRef(null),
+    closeMural = useCallback(() => setMuralOpen(false), [])
   const loadGeneration = useRef(0),
     operationLock = useRef(false)
   const [campaign, setCampaign] = useState(null),
@@ -826,7 +830,23 @@ export default function CampaignPage({embedded = false}) {
           )}
           {tab === 'mural' && isMaster && muralEnabled && (
             <Suspense fallback={<Spinner text="Abrindo o acervo..." />}>
-              <MuralButton campaignId={id} className="btn btn-accent mural-central-open" />
+              <MuralButton
+                className="btn btn-accent mural-central-open"
+                buttonRef={muralOpener}
+                open={muralOpen}
+                onClick={() => (embedded ? window.dispatchEvent(new Event(OPEN_MURAL)) : setMuralOpen(v => !v))}
+              />
+              {!embedded && (
+                <MuralWindow
+                  key={'mural-' + id}
+                  className="is-over-page"
+                  campaignId={id}
+                  viewer={user.id}
+                  opener={muralOpener}
+                  open={muralOpen}
+                  onClose={closeMural}
+                />
+              )}
               <CentralArchive key={id} client={supabase} campaignId={id} />
             </Suspense>
           )}

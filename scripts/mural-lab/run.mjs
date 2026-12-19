@@ -67,9 +67,18 @@ await L.admin(db =>
 )
 const P = {}
 const enterTable = (key, options) => L.enter(key, {path: `/campanhas/${CASE}/tabletop`, ...options})
+const launch = table => table.getByRole('button', {name: 'Mural de Investigação', exact: true})
+const showInside = async table => {
+  await launch(table).click()
+  const frame = table.frameLocator('#tt-mural-window iframe')
+  await frame.locator('.mural-surface').waitFor({timeout: 30_000})
+  return frame
+}
 const openFromTable = async (table, key) => {
+  // As verificações seguem na janela separada, que é a mesma rota da janela interna.
+  await showInside(table)
   const popup = table.waitForEvent('popup')
-  await table.getByRole('button', {name: 'Mural de Investigação'}).click()
+  await table.getByRole('button', {name: 'Abrir o mural fora do site'}).click()
   const page = await popup
   L.watch(page, key)
   await page.waitForSelector('.mural-surface', {timeout: 30_000})
@@ -109,31 +118,88 @@ await check(4, 'Tabletop e mural ao mesmo tempo', async () => {
   await P.mesaMestre.getByRole('button', {name: 'Painel do Mestre', exact: true}).click()
   return '5 pessoas com as duas janelas'
 })
-await check(5, 'Reaproveita a janela já aberta', async () => {
-  await P.mestre.evaluate(() => (window.__same = true))
-  const pages = P.mesaMestre.context().pages().length
-  await P.mesaMestre.getByRole('button', {name: 'Mural de Investigação'}).click()
-  await P.mesaMestre.waitForTimeout(500)
-  ok(P.mesaMestre.context().pages().length === pages, 'abriu outra janela')
-  ok(await P.mestre.evaluate(() => window.__same), 'recarregou o mural')
-  await P.mesaMestre.reload()
-  await P.mesaMestre.waitForTimeout(2000)
-  await P.mesaMestre.getByRole('button', {name: 'Mural de Investigação'}).click()
-  await P.mesaMestre.waitForTimeout(700)
-  ok(P.mesaMestre.context().pages().length === pages, 'F5 no tabletop criou outra janela')
-  ok(await P.mestre.evaluate(() => window.__same), 'F5 no tabletop recarregou o mural')
+await check(5, 'Janela dentro do site: mover, redimensionar e guardar', async () => {
+  const page = await enterTable('helena')
+  await page.waitForTimeout(1200)
+  await page.getByText('Pular tour').click()
+  const pages = page.context().pages().length
+  const frame = await showInside(page)
+  const win = page.locator('#tt-mural-window')
+  await page.waitForTimeout(800)
+  await shot(page, '03-janela-interna')
+  ok(page.context().pages().length === pages, 'abriu janela do navegador')
+  const inner = () => page.frames().find(f => f.url().endsWith('/mural'))
+  const pull = async (from, by) => {
+    await page.mouse.move(...from)
+    await page.mouse.down()
+    await page.mouse.move(from[0] + by[0], from[1] + by[1], {steps: 8})
+    await page.mouse.up()
+    await page.waitForTimeout(200)
+  }
+  let a = await win.boundingBox()
+  // Passa o ponteiro por cima do quadro: a alça não pode se perder no caminho.
+  await pull([a.x + a.width - 2, a.y + a.height / 2], [-420, 0])
+  let b = await win.boundingBox()
+  ok(Math.abs(a.width - b.width - 420) < 4, `largura ${a.width} / ${b.width}`)
+  await pull([b.x + b.width / 2, b.y + b.height - 2], [0, -180])
+  await pull([b.x + 300, b.y + 14], [160, 60])
+  const c = await win.boundingBox()
+  ok(Math.abs(c.x - b.x - 160) < 4 && Math.abs(b.height - c.height - 180) < 4, 'não moveu ou não mudou a altura')
+  ok(Math.abs((await frame.locator('.mural').boundingBox()).width - c.width) < 4, 'mural não acompanhou o tamanho')
+  await shot(page, '03-janela-interna-menor')
+  // Fechar e reabrir: mesmo mural, nenhum download.
+  await inner().evaluate(() => (window.__same = true))
+  const traffic = []
+  page.on('request', r => /rest|storage|rpc/.test(r.url()) && traffic.push(r.url()))
+  await page.getByRole('button', {name: 'Fechar Mural de Investigação'}).click()
+  ok(!(await win.isVisible()), 'não fechou')
+  await page.waitForTimeout(400)
+  await launch(page).click()
+  await page.waitForTimeout(600)
+  ok(await win.isVisible(), 'não reabriu')
+  ok(await inner().evaluate(() => window.__same), 'reabrir recarregou o mural')
+  ok(!traffic.some(u => /case_|storage/.test(u)), 'reabrir baixou de novo')
+  // F5 no Tabletop guarda tamanho e posição.
+  await page.reload()
+  await page.waitForTimeout(1500)
+  await showInside(page)
+  const d = await win.boundingBox()
+  ok(Math.abs(d.x - c.x) < 2 && Math.abs(d.width - c.width) < 2, 'perdeu tamanho ou posição')
+  // Atalho: depois de um clique no mural, o teclado é dele.
+  const pressed = () =>
+    inner().evaluate(() => document.querySelector('.mural-rail [aria-pressed="true"]')?.getAttribute('aria-label'))
+  const tool = await pressed()
+  await page.mouse.click(d.x + d.width / 2, d.y + d.height - 60)
+  await page.keyboard.press('n')
+  await page.waitForTimeout(150)
+  ok((await pressed()) !== tool, 'atalho não chegou ao mural: ' + tool)
+  await page.context().close()
+  return 'reabrir: 0 downloads'
 })
-await check('5b', 'Pop-up bloqueado oferece outra aba', async () => {
+await check('5b', 'Janela separada bloqueada oferece outra aba', async () => {
   const page = await enterTable('iara')
   await page.waitForTimeout(800)
+  await showInside(page)
   await page.evaluate(() => (window.open = () => null))
-  await page.getByRole('button', {name: 'Mural de Investigação'}).click()
+  await page.getByRole('button', {name: 'Abrir o mural fora do site'}).click()
   const link = page.getByRole('link', {name: 'Abrir em outra aba'})
   await link.waitFor()
-  await shot(page, '03-popup-bloqueado')
   const next = page.waitForEvent('popup')
   await link.click()
   await (await next).waitForSelector('.mural-surface')
+  await page.context().close()
+})
+await check('5c', 'Central do Mestre abre a janela; celular ocupa a tela', async () => {
+  const page = await L.enter('mestre', {path: `/campanhas/${CASE}?aba=mural`})
+  await page.waitForTimeout(1500)
+  await showInside(page)
+  await page.waitForTimeout(600)
+  await shot(page, '03-janela-na-central')
+  await page.setViewportSize({width: 390, height: 844})
+  await page.waitForTimeout(400)
+  const box = await page.locator('#tt-mural-window').boundingBox()
+  ok(box.x === 0 && box.y === 0 && box.width === 390 && box.height === 844, 'celular: ' + JSON.stringify(box))
+  await shot(page, '03-janela-celular')
   await page.context().close()
 })
 await check(6, 'Redimensionar e maximizar', async () => {
