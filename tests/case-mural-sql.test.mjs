@@ -481,6 +481,114 @@ test('acervo: versões, importação de pistas, pastas, canal e exclusão da cam
   }
 })
 
+test('jogador põe o próprio arquivo na mesa, sem alcançar o que é do mestre', async () => {
+  const f = await fixture()
+  try {
+    for (const n of [MASTER, ANA, BETO]) await f.sync(n)
+    const draft = async n => {
+      await f.as(n)
+      const row = await f.one(
+        `insert into public.media_assets(campaign_id,slot,visibility,mime_type,byte_size)
+         values($1,'image','private','image/webp',100) returning id,object_path`,
+        [CASE]
+      )
+      await f.db.query("insert into storage.objects(bucket_id,name) values('mesa-images',$1)", [row.object_path])
+      return row
+    }
+    const upload = async (n, pages, delivery = f.next(), spec = {}) => {
+      await f.as(n)
+      const item = f.next()
+      const body = {title: 'Foto do bar', kind: 'photo', pages, place: place(item), ...spec}
+      const {r} = await f.one('select public.case_upload($1,$2,$3) r', [CASE, delivery, JSON.stringify(body)])
+      return {delivery, item, r}
+    }
+    const photo = await draft(ANA)
+    assert.equal(await f.readable(BETO, photo.object_path), false, 'rascunho é só de quem enviou')
+    assert.equal(await f.readable(ANA, photo.object_path), true)
+    const {delivery, item} = await upload(ANA, [{asset: photo.id, w: 80, h: 60, body: 'LEGENDA'}])
+    const seen = (await f.feed(BETO))[0].payload
+    assert.equal(seen.deliveries[0].author, id(ANA))
+    assert.equal(seen.deliveries[0].download, true)
+    assert.equal(seen.items[0].id, item)
+    assert.equal(await f.readable(BETO, photo.object_path), true)
+    await f.as(ANA)
+    assert.equal((await f.one("select public.case_search($1,'legenda') r", [CASE])).r.length, 1)
+    assert.equal((await upload(ANA, [{asset: photo.id}], delivery)).r.repeated, true, 'repetir não duplica')
+    // O documento entra no acervo do mestre, e só dele.
+    await f.as(MASTER)
+    assert.equal((await f.one('select author_id from public.case_documents')).author_id, id(ANA))
+    await f.as(BETO)
+    assert.equal((await f.db.query('select * from public.case_documents')).rows.length, 0)
+    // Publicada, a imagem deixa de ser rascunho.
+    await f.as(ANA)
+    assert.equal((await f.db.query('delete from public.media_assets where id=$1', [photo.id])).affectedRows, 0)
+    // O id de uma imagem secreta, ou de outra pessoa, não vira documento.
+    const secret = await f.asset(),
+      other = await draft(BETO),
+      foreign = await f.asset(OTHER)
+    for (const row of [secret, other, foreign, photo])
+      for (const key of ['asset', 'preview'])
+        await assert.rejects(upload(ANA, [{[key]: row.id, body: 'x'}]), /Imagem indisponível/)
+    await assert.rejects(upload(ANA, []), /Arquivo inválido/)
+    await assert.rejects(upload(OUTSIDER, [{body: 'x'}]), /indisponível/)
+    await assert.rejects(upload(BETO, [{body: 'x'}], delivery), /./, 'id de entrega alheia')
+    // Jogador não envia para outra campanha nem com outro tipo de vínculo.
+    await f.as(ANA)
+    for (const [campaign, slot, visibility] of [
+      [OTHER, 'image', 'private'],
+      [CASE, 'cover', 'private'],
+      [CASE, 'image', 'target'],
+    ])
+      await assert.rejects(
+        f.db.query(
+          "insert into public.media_assets(campaign_id,slot,visibility,mime_type,byte_size) values($1,$2,$3,'image/webp',9)",
+          [campaign, slot, visibility]
+        ),
+        /row-level security/
+      )
+    // Envio abandonado: cada um só devolve o que é seu.
+    await f.db.query('select public.case_discard_uploads($1,$2)', [CASE, [other.id, secret.id, photo.id]])
+    await f.reset()
+    assert.equal(
+      (
+        await f.one('select count(*)::int n from public.media_assets where id=any($1)', [
+          [other.id, secret.id, photo.id],
+        ])
+      ).n,
+      3
+    )
+    // O mestre desliga o envio.
+    await f.as(MASTER)
+    await f.db.query('select public.case_settings($1,$2)', [CASE, '{"permissions":{"all":{"upload":false}}}'])
+    await assert.rejects(upload(ANA, [{body: 'x'}]), /não liberou/)
+    await assert.rejects(draft(ANA), /row-level security/)
+    await f.as(MASTER)
+    await f.db.query('select public.case_settings($1,$2)', [CASE, '{"permissions":{}}'])
+    // Só o autor apaga, e a tela dos outros recarrega.
+    await f.as(BETO)
+    await assert.rejects(f.db.query('select public.case_delete_upload($1)', [delivery]), /indisponível/)
+    await f.as(ANA)
+    await f.db.query('select public.case_delete_upload($1)', [delivery])
+    assert.deepEqual((await f.feed(BETO))[0].payload, {reset: true})
+    assert.ok(!('items' in (await f.sync(BETO)).change))
+    assert.equal(await f.readable(BETO, photo.object_path), false)
+    // Depois que o mestre recorta, o documento não some por baixo dele.
+    const kept = await upload(ANA, [{body: 'carta'}])
+    await f.as(MASTER)
+    const doc = (await f.one('select id from public.case_documents')).id
+    await f.db.query('select * from public.case_save_pages($1,$2)', [doc, '[{"body":"parte","origin":"crop"}]'])
+    await f.as(ANA)
+    await assert.rejects(f.db.query('select public.case_delete_upload($1)', [kept.delivery]), /Peça para ele/)
+    // Do mestre: sem autor, e o texto escondido do arquivo não vai junto.
+    const own = await draft(MASTER)
+    await upload(MASTER, [{asset: own.id, body: 'OCULTO'}])
+    const last = JSON.stringify((await f.feed(BETO))[0].payload)
+    assert.ok(!last.includes('author_id') && !last.includes('"text"') && !last.includes('OCULTO'))
+  } finally {
+    await f.db.close()
+  }
+})
+
 test('a reversão devolve o esquema anterior e põe as imagens na fila de limpeza', async () => {
   const name = '20261222120000_case_mural.sql'
   const db = await mesaDatabase({before: name})
@@ -522,5 +630,23 @@ test('a reversão devolve o esquema anterior e põe as imagens na fila de limpez
   assert.deepEqual(await picture(), before)
   assert.equal((await db.query('select count(*)::int n from private.tabletop_image_cleanup')).rows[0].n, 1)
   // E a migração pode ser aplicada de novo.
+  await db.exec(await file('migrations'))
+})
+
+test('a reversão do envio de arquivos devolve as funções anteriores', async () => {
+  const name = '20261223120000_case_mural_uploads.sql'
+  const db = await mesaDatabase({before: name})
+  const file = folder => readFile(new URL(`../supabase/${folder}/${name}`, import.meta.url), 'utf8')
+  const picture = async () =>
+    (
+      await db.query(`select p.oid::regprocedure::text n,pg_get_functiondef(p.oid)||coalesce(p.proacl::text,'') v from pg_proc p
+       join pg_namespace s on s.oid=p.pronamespace where s.nspname in ('public','private') and p.prokind='f'
+       union all select table_name||'.'||column_name,data_type from information_schema.columns where table_schema='public' order by 1,2`)
+    ).rows
+  const before = await picture()
+  await db.exec(await file('migrations'))
+  assert.notDeepEqual(await picture(), before)
+  await db.exec(await file('rollbacks'))
+  assert.deepEqual(await picture(), before)
   await db.exec(await file('migrations'))
 })

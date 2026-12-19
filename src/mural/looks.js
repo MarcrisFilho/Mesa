@@ -30,6 +30,7 @@ export const INK_LABEL = {
   amber: 'Âmbar',
   black: 'Preto',
 }
+export const COVER = {kraft: 'Couro', rose: 'Vinho', slate: 'Azul', green: 'Verde', black: 'Preto'}
 export const PAPER = {kraft: 'Kraft', paper: 'Papel', rose: 'Rosado', slate: 'Grafite', amber: 'Amarelado'}
 const PHOTO = new Set(['photo', 'digital', 'video'])
 const LETTER = new Set(['letter', 'diary', 'note'])

@@ -1,29 +1,39 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
-import {FilePlus2, FolderPlus, Search, Trash2, Upload} from 'lucide-react'
-import {DOC_KIND, fold} from '../domain/mural-state.js'
-import {Dialog} from './Dialog.jsx'
+import {ArrowLeft, Folder, FolderPlus, MapPin, PenLine, Plus, Search, Settings, Trash2, X} from 'lucide-react'
+import {deliveryOf} from '../domain/mural-documents.js'
+import {fold} from '../domain/mural-state.js'
 import {DocumentPanel} from './DocumentPanel.jsx'
 import {Field} from './Fields.jsx'
-import {ACCEPT, readFile, savePages, sweepImages} from './ingest.js'
+import {DOC_TYPE, heldDocument, holdDocument} from './held.js'
+import {ACCEPT} from './ingest.js'
 import {Picture} from './nodes.jsx'
-import {useMural, useMuralContext} from './context.js'
+import {
+  DOC_COLUMNS,
+  asPage,
+  audienceText,
+  check,
+  importToArchive,
+  liveDeliveries,
+  putOnTable,
+  takeBack,
+} from './publish.js'
+import {memberName, useMural, useMuralContext} from './context.js'
+import './drawer.css'
 
-export const DOC_COLUMNS =
-  'id,folder_id,kind,title,summary,master_note,location,characters,session_label,category,tags,status,version,updated_at'
-export const check = ({data, error}) => {
-  if (error) throw error
-  return data
-}
-export const asPage = page =>
-  page && {asset: page.asset_id, preview: page.preview_asset_id, w: page.width, h: page.height}
-const SHELVES = ['all', 'secret', 'loose', 'archived']
-const NO_FILTER = {text: '', kind: '', location: '', character: '', session: '', category: ''}
-
-export default function Archive({onClose}) {
+// Gaveta ao lado do mural: a mesa continua à vista, para o mestre arrastar até ela.
+export default function Archive({first, onClose}) {
   return (
-    <Dialog title="Acervo do mestre" onClose={onClose} className="mural-archive-dialog">
-      <ArchiveBody />
-    </Dialog>
+    <aside
+      className="mural-drawer"
+      aria-label="Acervo do mestre"
+      onKeyDown={event => {
+        if (event.key !== 'Escape' || event.defaultPrevented) return
+        event.stopPropagation()
+        onClose()
+      }}
+    >
+      <ArchiveBody first={first} onClose={onClose} />
+    </aside>
   )
 }
 
@@ -86,170 +96,206 @@ function useTextHits(text) {
   return hits
 }
 
-export function ArchiveBody() {
-  const {client, campaignId, store} = useMuralContext()
-  const {docs, folders, covers, loading, load, setData} = useArchive()
-  const deliveries = useMural(s => s.deliveries)
-  const [folder, setFolder] = useState('all')
-  const [filters, setFilters] = useState(NO_FILTER)
-  const [selected, setSelected] = useState(null)
-  const [progress, setProgress] = useState('')
-  const [dragging, setDragging] = useState(false)
-  const picker = useRef(null)
-  const hits = useTextHits(filters.text.trim())
-  const sent = useMemo(
-    () => new Set([...deliveries.values()].filter(d => d.master && !d.master.revoked).map(d => d.master.document)),
-    [deliveries]
-  )
-  const inside = useMemo(() => {
-    if (SHELVES.includes(folder)) return null
-    const ids = new Set([folder])
-    for (let size = 0; size !== ids.size;) {
-      size = ids.size
-      for (const f of folders) if (ids.has(f.parent_id)) ids.add(f.id)
-    }
-    return ids
-  }, [folder, folders])
+const PLAYERS = 'players'
+const coversTable = () => window.innerWidth <= 760
 
-  const needle = fold(filters.text.trim())
+export function ArchiveBody({first = null, onClose}) {
+  const context = useMuralContext()
+  const {client, campaignId, store, ui} = context
+  const {docs, folders, covers, loading, load, setData} = useArchive()
+  const {deliveries, members, busy} = useMural(s => ({deliveries: s.deliveries, members: s.members, busy: s.busy}))
+  const [folder, setFolder] = useState(null)
+  const [show, setShow] = useState('all')
+  const [text, setText] = useState('')
+  const [selected, setSelected] = useState(first)
+  const [dropping, setDropping] = useState('')
+  const [naming, setNaming] = useState(false)
+  const [sending, setSending] = useState('')
+  const picker = useRef(null)
+  const hits = useTextHits(text.trim())
+  useEffect(() => {
+    if (first) setSelected(first)
+  }, [first])
+
+  const live = useMemo(() => {
+    const map = new Map()
+    for (const d of deliveries.values()) if (d.master && !d.master.revoked) map.set(d.master.document, d)
+    return map
+  }, [deliveries])
+  // Um jogador pôs algo na mesa com a gaveta aberta: aparece aqui também.
+  const tried = useRef(new Set())
+  useEffect(() => {
+    if (loading) return
+    const known = new Set(docs.map(doc => doc.id))
+    const fresh = [...live.keys()].filter(id => !known.has(id) && !tried.current.has(id))
+    if (!fresh.length) return
+    for (const id of fresh) tried.current.add(id)
+    void load()
+  }, [live, docs, loading, load])
+
+  const needle = fold(text.trim())
+  const active = docs.filter(doc => doc.status === 'active')
+  const archived = docs.length - active.length
+  const matches = doc =>
+    !needle ||
+    hits?.has(doc.id) ||
+    fold(
+      [doc.title, doc.summary, doc.location, doc.category, doc.session_label, ...doc.tags, ...doc.characters].join(' ')
+    ).includes(needle)
+  // Como num explorador de arquivos: o que está em pasta aparece dentro dela. Busca e
+  // separação por situação olham o acervo inteiro.
+  const browsing = !needle && show === 'all'
+  const here = folders.find(f => f.id === folder)
+  const inPlace = doc => {
+    if (!browsing) return true
+    if (folder === PLAYERS) return Boolean(doc.author_id) && !doc.folder_id
+    return folder ? doc.folder_id === folder : !doc.folder_id && !doc.author_id
+  }
   const rows = docs.filter(
     doc =>
-      (folder === 'archived') === (doc.status === 'archived') &&
-      (!inside || inside.has(doc.folder_id)) &&
-      !(folder === 'loose' && doc.folder_id) &&
-      !(folder === 'secret' && sent.has(doc.id)) &&
-      (!filters.kind || doc.kind === filters.kind) &&
-      (!filters.location || doc.location === filters.location) &&
-      (!filters.session || doc.session_label === filters.session) &&
-      (!filters.category || doc.category === filters.category) &&
-      (!filters.character || doc.characters.includes(filters.character)) &&
-      (!needle ||
-        hits?.has(doc.id) ||
-        fold(
-          [doc.title, doc.summary, doc.location, doc.category, doc.session_label, ...doc.tags, ...doc.characters].join(
-            ' '
-          )
-        ).includes(needle))
+      (show === 'archived') === (doc.status === 'archived') &&
+      (show !== 'on' || live.has(doc.id)) &&
+      (show !== 'off' || !live.has(doc.id)) &&
+      matches(doc) &&
+      inPlace(doc)
   )
-  const active = docs.filter(doc => doc.status === 'active')
+  const tiles = browsing && folder !== PLAYERS ? folders.filter(f => (f.parent_id ?? null) === folder) : []
+  const sentByPlayers = active.filter(doc => doc.author_id && !doc.folder_id).length
+  const showPlayers = browsing && folder === null && sentByPlayers > 0
   const fail = error => store.notify(error.message, 'error')
+  const patch = row => setData(old => ({...old, docs: old.docs.map(d => (d.id === row.id ? {...d, ...row} : d))}))
+  const run = request => Promise.resolve(request).then(check).then(load, fail)
+  const importFiles = files => void importToArchive(context, files, here?.id, load)
 
-  const create = async (title, kind) => {
-    const row = check(
-      await client
+  const put = async doc => {
+    setSending(doc.id)
+    const card = await putOnTable(context, doc)
+    setSending('')
+    if (!card || !ui.locate) return
+    // Na tela pequena a gaveta cobre a mesa: sai da frente para mostrar o resultado.
+    if (coversTable()) onClose?.()
+    requestAnimationFrame(() => ui.locate(card))
+  }
+  const locate = doc => {
+    const state = store.getState()
+    const ids = new Set(liveDeliveries(state, doc.id).map(d => d.id))
+    const card = [...state.items.values()].find(item => item.kind === 'evidence' && ids.has(item.delivery))
+    if (!card) return void put(doc)
+    if (coversTable()) onClose?.()
+    ui.select(new Set([card.id]))
+    ui.locate(card.id)
+  }
+  const write = () =>
+    Promise.resolve(
+      client
         .from('case_documents')
-        .insert({campaign_id: campaignId, title: title.slice(0, 160), kind, ...(inside && {folder_id: folder})})
+        .insert({campaign_id: campaignId, title: 'Sem título', kind: 'letter', ...(here && {folder_id: here.id})})
         .select(DOC_COLUMNS)
         .single()
     )
-    setData(old => ({...old, docs: [row, ...old.docs]}))
-    return row
+      .then(check)
+      .then(row => {
+        setData(old => ({...old, docs: [row, ...old.docs]}))
+        setSelected(row.id)
+      }, fail)
+  const createFolder = event => {
+    event.preventDefault()
+    const name = new FormData(event.currentTarget).get('name').trim()
+    setNaming(false)
+    if (name) void run(client.from('case_folders').insert({campaign_id: campaignId, name, parent_id: here?.id ?? null}))
   }
-  const importFiles = async files => {
-    for (const [n, file] of [...files].entries()) {
-      const tag = files.length > 1 ? `${n + 1} de ${files.length}: ` : ''
-      let source, doc
-      try {
-        setProgress(`${tag}lendo ${file.name}…`)
-        source = await readFile(file)
-        doc = await create(
-          file.name.replace(/\.\w+$/, '') || 'Sem título',
-          file.type.startsWith('image/') ? 'photo' : 'document'
-        )
-        await savePages(client, campaignId, doc.id, source.pages, {
-          onProgress: (done, all) => setProgress(`${tag}${file.name}, página ${done} de ${all}`),
-        })
-        setSelected(doc.id)
-      } catch (error) {
-        fail(error)
-        // Documento criado pela metade não fica no acervo.
-        if (doc) await client.rpc('case_delete_document', {p_document: doc.id}).then(() => sweepImages(client))
-      } finally {
-        void source?.close()
-      }
-    }
-    setProgress('')
-    await load()
-  }
+  // Soltar um documento na pasta guarda nela.
+  const target = (key, into) => ({
+    onDragOver: event => {
+      if (!event.dataTransfer.types.includes(DOC_TYPE)) return
+      event.preventDefault()
+      event.stopPropagation()
+      setDropping(key)
+    },
+    onDragLeave: () => setDropping(''),
+    onDrop: event => {
+      const doc = heldDocument(event)
+      if (!doc) return
+      event.preventDefault()
+      event.stopPropagation()
+      setDropping('')
+      void run(client.from('case_documents').update({folder_id: into}).eq('id', doc.id))
+    },
+  })
 
-  const values = key =>
-    [...new Set(docs.flatMap(doc => doc[key]).filter(Boolean))]
-      .sort((a, b) => a.localeCompare(b, 'pt-BR'))
-      .map(value => [value, value])
-  const filter = (key, label, options) =>
-    options.length > 0 && (
-      <select
-        key={key}
-        aria-label={label}
-        value={filters[key]}
-        onChange={event => setFilters({...filters, [key]: event.target.value})}
-      >
-        <option value="">{label}</option>
-        {options.map(([id, text]) => (
-          <option key={id} value={id}>
-            {text}
-          </option>
-        ))}
-      </select>
+  const doc = docs.find(d => d.id === selected)
+  if (doc)
+    return (
+      <DocumentPanel
+        key={doc.id}
+        doc={doc}
+        folders={folders}
+        load={load}
+        fail={fail}
+        onPatch={patch}
+        onPut={() => put(doc)}
+        onLocate={ui.locate && (() => locate(doc))}
+        onClose={() => setSelected(null)}
+        onLeave={onClose}
+      />
     )
-  const shelf = (id, label, count, depth = 0) => (
-    <button style={{paddingLeft: 10 + depth * 14}} aria-current={folder === id} onClick={() => setFolder(id)}>
-      {label} <small>{count}</small>
+
+  const tab = (id, label) => (
+    <button aria-pressed={show === id} onClick={() => setShow(id)}>
+      {label}
     </button>
   )
-  const tree = (parent, depth = 0) =>
-    folders
-      .filter(f => (f.parent_id ?? null) === parent)
-      .map(f => (
-        <li key={f.id}>
-          {shelf(f.id, f.name, active.filter(d => d.folder_id === f.id).length, depth)}
-          {depth < 6 && <ul>{tree(f.id, depth + 1)}</ul>}
-        </li>
-      ))
-  const doc = docs.find(d => d.id === selected)
-
+  const empty = loading
+    ? 'Abrindo o acervo…'
+    : !docs.length
+      ? 'Solte fotos, PDFs ou textos aqui. Eles ficam guardados só para você até irem para a mesa.'
+      : browsing
+        ? 'Solte arquivos aqui para guardar.'
+        : 'Nada por aqui.'
   return (
     <div
-      className={'mural-archive' + (dragging ? ' is-dropping' : '') + (doc ? ' has-doc' : '')}
+      className={'mural-archive' + (dropping === 'files' ? ' is-dropping' : '')}
       onDragOver={event => {
         if (!event.dataTransfer.types.includes('Files')) return
         event.preventDefault()
-        setDragging(true)
+        setDropping('files')
       }}
-      onDragLeave={event => !event.currentTarget.contains(event.relatedTarget) && setDragging(false)}
+      onDragLeave={event => !event.currentTarget.contains(event.relatedTarget) && setDropping('')}
       onDrop={event => {
+        if (!event.dataTransfer.types.includes('Files')) return
         event.preventDefault()
-        setDragging(false)
-        if (!progress) void importFiles(event.dataTransfer.files)
+        setDropping('')
+        importFiles(event.dataTransfer.files)
       }}
     >
-      <nav className="mural-shelves" aria-label="Coleções">
-        <h3>Coleções</h3>
-        <ul>
-          <li>{shelf('all', 'Tudo', active.length)}</li>
-          <li>{shelf('secret', 'Ainda secretos', active.filter(d => !sent.has(d.id)).length)}</li>
-          <li>{shelf('loose', 'Sem pasta', active.filter(d => !d.folder_id).length)}</li>
-          <li>{shelf('archived', 'Arquivados', docs.length - active.length)}</li>
-        </ul>
-        <h3>Pastas</h3>
-        <ul>{tree(null)}</ul>
-        <FolderTools
-          folder={inside ? folders.find(f => f.id === folder) : null}
-          load={load}
-          fail={fail}
-          reset={() => setFolder('all')}
-        />
-      </nav>
-      <section className="mural-docs" aria-label="Documentos">
-        <div className="mural-row">
-          <button className="mural-button is-kraft" disabled={Boolean(progress)} onClick={() => picker.current.click()}>
-            <Upload aria-hidden="true" /> Importar arquivos
+      <header className="drawer-top">
+        <div className="drawer-title">
+          <h2>Acervo do mestre</h2>
+          {onClose && (
+            <button className="mural-icon" aria-label="Fechar o acervo" onClick={onClose}>
+              <X aria-hidden="true" />
+            </button>
+          )}
+        </div>
+        <p className="mural-small">
+          {ui.locate ? 'Arraste para a mesa.' : 'Use “Pôr na mesa” para mostrar aos jogadores.'} Todos veem e podem
+          baixar, a não ser que você mude.
+        </p>
+        <div className="drawer-actions">
+          <button className="mural-button is-kraft" disabled={Boolean(busy)} onClick={() => picker.current.click()}>
+            <Plus aria-hidden="true" /> Adicionar arquivos
+          </button>
+          <button className="mural-icon" aria-label="Escrever documento" title="Escrever documento" onClick={write}>
+            <PenLine aria-hidden="true" />
           </button>
           <button
-            className="mural-button"
-            onClick={() => create('Documento sem título', 'document').then(row => setSelected(row.id), fail)}
+            className="mural-icon"
+            aria-label="Nova pasta"
+            title="Nova pasta"
+            aria-expanded={naming}
+            onClick={() => setNaming(!naming)}
           >
-            <FilePlus2 aria-hidden="true" /> Escrever
+            <FolderPlus aria-hidden="true" />
           </button>
           <input
             ref={picker}
@@ -261,49 +307,138 @@ export function ArchiveBody() {
             onChange={event => {
               const files = [...event.target.files]
               event.target.value = ''
-              void importFiles(files)
+              importFiles(files)
             }}
           />
         </div>
+        {naming && (
+          <form className="drawer-naming" onSubmit={createFolder}>
+            <input name="name" autoFocus maxLength={80} aria-label="Nome da pasta" placeholder="Nome da pasta" />
+            <button className="mural-button">Criar</button>
+          </form>
+        )}
         <label className="mural-search">
           <Search aria-hidden="true" />
           <input
-            data-focus
-            value={filters.text}
-            placeholder="Título, etiqueta ou texto"
+            value={text}
+            placeholder="Buscar por nome ou texto"
             aria-label="Buscar no acervo"
-            onChange={event => setFilters({...filters, text: event.target.value})}
+            onChange={event => setText(event.target.value)}
           />
         </label>
-        <div className="mural-filters">
-          {filter(
-            'kind',
-            'Tipo',
-            [...new Set(docs.map(d => d.kind))].map(kind => [kind, DOC_KIND[kind]])
-          )}
-          {filter('location', 'Local', values('location'))}
-          {filter('character', 'Personagem', values('characters'))}
-          {filter('session', 'Sessão', values('session_label'))}
-          {filter('category', 'Categoria', values('category'))}
+        <div className="drawer-tabs" role="group" aria-label="Mostrar">
+          {tab('all', 'Tudo')}
+          {tab('off', 'Fora da mesa')}
+          {tab('on', 'Na mesa')}
+          {(archived > 0 || show === 'archived') && tab('archived', 'Arquivados')}
         </div>
-        {progress && <p role="status">{progress}</p>}
-        <ul className="mural-file-list">
-          {rows.slice(0, 200).map(row => {
-            const cover = covers.get(row.id)
-            return (
-              <li key={row.id}>
-                <button className="mural-file" aria-current={selected === row.id} onClick={() => setSelected(row.id)}>
-                  <span className="mural-file-thumb">
-                    {cover?.asset_id ? <Picture page={asPage(cover)} width={64} alt="" /> : <i>{row.title}</i>}
-                  </span>
-                  <span>
-                    <b>{row.title}</b>
-                    <small>{[DOC_KIND[row.kind], row.location, row.session_label].filter(Boolean).join(', ')}</small>
-                    <small className={sent.has(row.id) ? 'is-sent' : ''}>
-                      {sent.has(row.id) ? 'Entregue' : 'Secreto'}
-                    </small>
-                  </span>
+        {busy && !ui.locate && <p role="status">{busy}</p>}
+      </header>
+
+      <div className="drawer-body">
+        {browsing && folder !== null && (
+          <div className="drawer-folder-head">
+            <button
+              className={'mural-button' + (dropping === 'up' ? ' is-target' : '')}
+              onClick={() => setFolder(here?.parent_id ?? null)}
+              {...(here && target('up', here.parent_id ?? null))}
+            >
+              <ArrowLeft aria-hidden="true" /> Voltar
+            </button>
+            {here ? (
+              <>
+                <Field
+                  key={here.id}
+                  label="Pasta"
+                  value={here.name}
+                  limit={80}
+                  onSave={name => name && run(client.from('case_folders').update({name}).eq('id', here.id))}
+                />
+                <button
+                  className="mural-icon"
+                  aria-label="Desfazer pasta"
+                  title="Desfazer a pasta. O que está dentro continua no acervo."
+                  onClick={() => {
+                    setFolder(here.parent_id ?? null)
+                    void run(client.from('case_folders').delete().eq('id', here.id))
+                  }}
+                >
+                  <Trash2 aria-hidden="true" />
                 </button>
+              </>
+            ) : (
+              <h3>Dos jogadores</h3>
+            )}
+          </div>
+        )}
+        {(tiles.length > 0 || showPlayers) && (
+          <ul className="drawer-folders">
+            {tiles.map(f => (
+              <li key={f.id}>
+                <button
+                  className={dropping === f.id ? 'is-target' : ''}
+                  onClick={() => setFolder(f.id)}
+                  {...target(f.id, f.id)}
+                >
+                  <Folder aria-hidden="true" />
+                  <span>{f.name}</span>
+                  <small>{active.filter(d => d.folder_id === f.id).length}</small>
+                </button>
+              </li>
+            ))}
+            {showPlayers && (
+              <li>
+                <button onClick={() => setFolder(PLAYERS)}>
+                  <Folder aria-hidden="true" />
+                  <span>Dos jogadores</span>
+                  <small>{sentByPlayers}</small>
+                </button>
+              </li>
+            )}
+          </ul>
+        )}
+        <ul className="drawer-docs">
+          {rows.slice(0, 200).map(row => {
+            const cover = covers.get(row.id),
+              open = live.get(row.id),
+              state = open ? open.master : deliveryOf(row)
+            return (
+              <li key={row.id} className={open ? 'is-live' : ''}>
+                <button
+                  className="drawer-paper"
+                  aria-label={`${row.title}, abrir configurações`}
+                  onClick={() => setSelected(row.id)}
+                  {...holdDocument(row)}
+                >
+                  {cover?.asset_id ? <Picture page={asPage(cover)} width={150} alt="" /> : <i>{row.title}</i>}
+                  {open && <em>Na mesa</em>}
+                </button>
+                <b title={row.title}>{row.title}</b>
+                {row.author_id && <small>De {memberName(members, row.author_id)}</small>}
+                {state.audience !== 'all' && <small className="is-some">{audienceText(members, state)}</small>}
+                <div className="drawer-doc-actions">
+                  {open && ui.locate ? (
+                    <button className="mural-button" onClick={() => locate(row)}>
+                      <MapPin aria-hidden="true" /> Ver
+                    </button>
+                  ) : (
+                    <button
+                      className="mural-button"
+                      disabled={sending === row.id || (!open && row.status === 'archived')}
+                      onClick={() => (open ? takeBack(context, row.id) : put(row))}
+                    >
+                      {open ? 'Recolher' : 'Pôr na mesa'}
+                    </button>
+                  )}
+                  <button
+                    className="mural-icon"
+                    aria-label={`Configurações de ${row.title}`}
+                    title="Configurações"
+                    onClick={() => setSelected(row.id)}
+                  >
+                    <Settings aria-hidden="true" />
+                  </button>
+                </div>
               </li>
             )
           })}
@@ -311,15 +446,9 @@ export function ArchiveBody() {
         {rows.length > 200 && (
           <p className="mural-small">Mostrando 200 de {rows.length}. Use a busca para chegar ao resto.</p>
         )}
-        {!rows.length && (
+        {!rows.length && !tiles.length && !showPlayers && (
           <div className="mural-none">
-            <p>
-              {loading
-                ? 'Abrindo o acervo…'
-                : docs.length
-                  ? 'Nada com esse filtro.'
-                  : 'Arraste fotos, PDFs ou textos para cá.'}
-            </p>
+            <p>{empty}</p>
             {!loading && !docs.length && (
               <button
                 className="mural-button"
@@ -340,74 +469,7 @@ export function ArchiveBody() {
             )}
           </div>
         )}
-      </section>
-      {doc ? (
-        <DocumentPanel
-          key={doc.id}
-          doc={doc}
-          folders={folders}
-          load={load}
-          fail={fail}
-          onPatch={row => setData(old => ({...old, docs: old.docs.map(d => (d.id === row.id ? row : d))}))}
-          onClose={() => setSelected(null)}
-        />
-      ) : (
-        <p className="mural-none mural-doc-panel">Escolha um documento para ver as páginas e conferir a entrega.</p>
-      )}
-    </div>
-  )
-}
-
-function FolderTools({folder, load, fail, reset}) {
-  const {client, campaignId} = useMuralContext()
-  const [name, setName] = useState('')
-  const run = request => Promise.resolve(request).then(check).then(load, fail)
-  const label = folder ? 'Nova subpasta' : 'Nova pasta'
-  return (
-    <div className="mural-folder-tools">
-      <form
-        onSubmit={event => {
-          event.preventDefault()
-          if (!name.trim()) return
-          void run(
-            client
-              .from('case_folders')
-              .insert({campaign_id: campaignId, name: name.trim(), parent_id: folder?.id ?? null})
-          )
-          setName('')
-        }}
-      >
-        <input
-          value={name}
-          maxLength={80}
-          aria-label={label}
-          placeholder={label}
-          onChange={event => setName(event.target.value)}
-        />
-        <button className="mural-icon" aria-label="Criar pasta">
-          <FolderPlus aria-hidden="true" />
-        </button>
-      </form>
-      {folder && (
-        <>
-          <Field
-            label="Nome da pasta"
-            value={folder.name}
-            limit={80}
-            onSave={value => value && run(client.from('case_folders').update({name: value}).eq('id', folder.id))}
-          />
-          <button
-            className="mural-button"
-            onClick={() => {
-              reset()
-              void run(client.from('case_folders').delete().eq('id', folder.id))
-            }}
-          >
-            <Trash2 aria-hidden="true" /> Desfazer pasta
-          </button>
-          <p className="mural-small">O que está dentro continua no acervo.</p>
-        </>
-      )}
+      </div>
     </div>
   )
 }

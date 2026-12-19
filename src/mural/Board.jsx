@@ -4,6 +4,7 @@ import '@xyflow/react/dist/base.css'
 import {RotateCw} from 'lucide-react'
 import {angleTo, anchorPoint, outline, resizeBox, round, strokeItem, toAnchor} from '../domain/mural-geometry.js'
 import {canEdit} from '../domain/mural-state.js'
+import {heldDocument, DOC_TYPE} from './held.js'
 import {INK} from './looks.js'
 import {ItemNode} from './nodes.jsx'
 import {Threads} from './Threads.jsx'
@@ -240,6 +241,8 @@ export function Board({boardRef, onMenu, linkFilter}) {
           moved = true
         } else if (change.type === 'select') {
           next ??= new Set(ui.selected())
+          // Encostar basta para pegar um papel. Região é pano de fundo: só entra inteira.
+          if (change.selected && area.current && store.getState().items.get(change.id)?.kind === 'region') continue
           if (change.selected) next.add(change.id)
           else next.delete(change.id)
         }
@@ -247,7 +250,27 @@ export function Board({boardRef, onMenu, linkFilter}) {
       if (next) ui.select(next, {expand: true})
       if (moved) redraw()
     },
-    [redraw, ui]
+    [redraw, ui, store]
+  )
+  const area = useRef(null)
+  const startArea = useCallback(event => {
+    area.current = {x: event.clientX, y: event.clientY}
+  }, [])
+  const stopArea = useCallback(
+    event => {
+      const from = area.current
+      area.current = null
+      if (!from) return
+      const a = flow.screenToFlowPosition({x: Math.min(from.x, event.clientX), y: Math.min(from.y, event.clientY)}),
+        b = flow.screenToFlowPosition({x: Math.max(from.x, event.clientX), y: Math.max(from.y, event.clientY)})
+      const whole = [...store.getState().items.values()].filter(
+        item =>
+          item.kind === 'region' && item.x >= a.x && item.y >= a.y && item.x + item.w <= b.x && item.y + item.h <= b.y
+      )
+      if (whole.length) ui.select(new Set([...ui.selected(), ...whole.map(item => item.id)]), {expand: true})
+      if (tool.name === 'area') ui.setTool('select')
+    },
+    [flow, store, ui, tool.name]
   )
   const startDrag = useCallback(
     (_, __, dragged) => {
@@ -277,6 +300,10 @@ export function Board({boardRef, onMenu, linkFilter}) {
     (event, node) => {
       const point = flow.screenToFlowPosition({x: event.clientX, y: event.clientY})
       if (tool.connect) ui.connectTo(node.id, toAnchor(boxOf(node.id), point))
+      // Papel novo também pode ficar por cima de outro.
+      else if (tool.place) ui.placeAt(point)
+      // O caderno abre no primeiro clique. Com Ctrl ou Shift, só entra na seleção.
+      else if (node.data.item.data.folded && !event.ctrlKey && !event.metaKey && !event.shiftKey) ui.openItem(node.id)
     },
     [flow, tool, ui, boxOf]
   )
@@ -327,11 +354,30 @@ export function Board({boardRef, onMenu, linkFilter}) {
   })
 
   const drawing = DRAW.has(tool.name)
+  const [landing, setLanding] = useState(false)
+  const carries = event => event.dataTransfer.types.includes(DOC_TYPE) || event.dataTransfer.types.includes('Files')
+  const land = event => {
+    if (!carries(event)) return
+    event.preventDefault()
+    setLanding(false)
+    const point = flow.screenToFlowPosition({x: event.clientX, y: event.clientY})
+    const doc = heldDocument(event)
+    if (doc) ui.dropDocument(doc, point)
+    else if (event.dataTransfer.files.length) ui.dropFiles([...event.dataTransfer.files], point)
+  }
   return (
     <div
       ref={surface}
-      className={`mural-surface tool-${tool.name}${tool.connect ? ' is-connecting' : ''}${tool.place ? ' is-placing' : ''}`}
+      className={`mural-surface tool-${tool.name}${tool.connect ? ' is-connecting' : ''}${tool.place ? ' is-placing' : ''}${landing ? ' is-landing' : ''}`}
       onPointerMove={onPaneMouseMove}
+      onDragOver={event => {
+        if (!carries(event) || viewing) return
+        event.preventDefault()
+        event.dataTransfer.dropEffect = 'copy'
+        if (!landing) setLanding(true)
+      }}
+      onDragLeave={event => !event.currentTarget.contains(event.relatedTarget) && setLanding(false)}
+      onDrop={land}
     >
       <div ref={cloth} className="mural-cloth" aria-hidden="true" />
       <ReactFlow
@@ -364,6 +410,9 @@ export function Board({boardRef, onMenu, linkFilter}) {
         autoPanOnNodeFocus={false}
         deleteKeyCode={null}
         selectionKeyCode="Shift"
+        selectionMode="partial"
+        onSelectionStart={startArea}
+        onSelectionEnd={stopArea}
         multiSelectionKeyCode={['Control', 'Meta', 'Shift']}
         panActivationKeyCode="Space"
         selectionOnDrag={tool.name === 'area'}

@@ -1,39 +1,20 @@
 import {useEffect, useMemo, useState} from 'react'
 import {useReactFlow, useViewportStore} from '@xyflow/react'
 import {
-  ArrowUpRight,
-  BoxSelect,
-  Circle,
-  Clock3,
-  Crosshair,
   FolderOpen,
-  Frame,
-  HelpCircle,
-  Highlighter,
-  Lightbulb,
   List,
   Map as MapIcon,
   Megaphone,
-  MessageSquare,
   Minus,
-  MousePointer2,
   PanelRight,
-  PenLine,
   Plus,
   Redo2,
   Scan,
   Search,
-  Shapes,
-  Spline,
-  Square,
-  SquareDashed,
-  StickyNote,
-  Type,
   Undo2,
 } from 'lucide-react'
 import {itemTitle} from '../domain/mural-state.js'
 import {NEW_ITEM} from './actions.js'
-import {INK, INK_LABEL, SYMBOLS} from './looks.js'
 import {initials, memberColor, memberName, useChannel, useMural, useMuralContext} from './context.js'
 
 export function Waiting({status, error, store}) {
@@ -63,8 +44,8 @@ export function FirstSteps({master, openArchive}) {
       <h2>O mural está vazio</h2>
       <p>
         {master
-          ? 'Guarde fotos e documentos no acervo e revele a primeira pista. Ela já aparece presa no pano.'
-          : 'Quando o mestre revelar uma pista, ela aparece aqui. Enquanto isso, comece com uma nota.'}
+          ? 'Solte uma foto ou um PDF aqui e todos já veem. Para preparar antes da sessão, use o acervo.'
+          : 'As pistas do mestre aparecem aqui. Você também pode soltar uma imagem ou começar com uma nota.'}
       </p>
       {master && (
         <button className="mural-button is-red" onClick={openArchive}>
@@ -75,7 +56,7 @@ export function FirstSteps({master, openArchive}) {
   )
 }
 
-export function TopBar({panel, setPanel, openArchive, openFiles, list, setList}) {
+export function TopBar({panel, setPanel, archive, toggleArchive, openFiles, list, setList}) {
   const {ui} = useMuralContext()
   const s = useMural(m => ({
     title: m.board.title,
@@ -94,8 +75,8 @@ export function TopBar({panel, setPanel, openArchive, openFiles, list, setList})
         <img src="/assets/branding/mesa-logo-header-v1.webp" alt="MESA" width="78" height="40" />
         <strong>{s.title}</strong>
       </span>
-      {s.master && (
-        <button className="mural-button is-kraft" onClick={openArchive}>
+      {s.master && !s.viewing && (
+        <button className="mural-button is-kraft" aria-expanded={archive} onClick={toggleArchive}>
           <FolderOpen aria-hidden="true" /> <span>Acervo do mestre</span>
         </button>
       )}
@@ -192,130 +173,11 @@ export function ViewingBar() {
 }
 export {NOBODY}
 
-const TOOLS = [
-  ['select', MousePointer2, 'Selecionar e mover (V)'],
-  ['area', BoxSelect, 'Selecionar uma área (S)'],
-  ['note', StickyNote, 'Nova nota (N)'],
-  ['question', HelpCircle, 'Pergunta (Q)'],
-  ['hypothesis', Lightbulb, 'Hipótese (H)'],
-  ['text', Type, 'Texto livre (T)'],
-  ['thread', Spline, 'Ligar com barbante (L)'],
-  ['comment', MessageSquare, 'Comentários (C)'],
-  ['ping', Crosshair, 'Sinalizar um ponto (P)'],
-]
-const DRAWINGS = [
-  ['stroke', PenLine, 'Desenho livre (D)'],
-  ['marker', Highlighter, 'Marca-texto (M)'],
-  ['arrow', ArrowUpRight, 'Seta'],
-  ['circle', Circle, 'Círculo'],
-  ['rect', Square, 'Retângulo'],
-  ['region', SquareDashed, 'Região temática (R)'],
-  ['timeline', Clock3, 'Linha do tempo'],
-  ['view', Frame, 'Guardar enquadramento'],
-]
-const CREATES = new Set(['note', 'question', 'hypothesis', 'text', 'timeline', 'region', 'view'])
-const INKED = new Set(['stroke', 'marker', 'arrow', 'circle', 'rect', 'symbol'])
-
 const ToolButton = ({icon: Icon, label, ...props}) => (
   <button aria-label={label} title={label} {...props}>
     <Icon aria-hidden="true" />
   </button>
 )
-export function ToolRail() {
-  const {ui} = useMuralContext()
-  const {rights, master} = useMural(s => ({rights: s.rights, master: s.role === 'master'}))
-  const [more, setMore] = useState(false)
-  const {tool} = ui
-  const drawing = DRAWINGS.some(([name]) => name === tool.name) || tool.name === 'symbol'
-  const can = name => {
-    if (master || ['select', 'area', 'ping', 'comment'].includes(name)) return true
-    return Boolean(name === 'thread' ? rights.link : CREATES.has(name) ? rights.create : rights.draw)
-  }
-  const choose = name => {
-    if (name === 'comment') return ui.showDetails('comments')
-    ui.setTool(tool.name === name ? 'select' : name)
-  }
-  const ink = patch => ui.setTool(INKED.has(tool.name) ? tool.name : 'stroke', {symbol: tool.symbol, ...patch})
-  return (
-    <>
-      <nav className="mural-rail" aria-label="Ferramentas do mural">
-        {TOOLS.filter(([name]) => can(name)).map(([name, icon, label]) => (
-          <ToolButton
-            key={name}
-            icon={icon}
-            label={label}
-            aria-pressed={tool.name === name}
-            onClick={() => choose(name)}
-          />
-        ))}
-        {(can('stroke') || can('region')) && (
-          <ToolButton
-            icon={Shapes}
-            label="Desenho, formas e regiões"
-            aria-expanded={more || drawing}
-            aria-pressed={drawing}
-            onClick={() => {
-              if (drawing) ui.setTool('select')
-              setMore(!(more || drawing))
-            }}
-          />
-        )}
-      </nav>
-      {(more || drawing) && (
-        <div className="mural-tray" role="group" aria-label="Desenho e formas">
-          <div className="mural-tray-row">
-            {DRAWINGS.filter(([name]) => can(name)).map(([name, icon, label]) => (
-              <ToolButton
-                key={name}
-                icon={icon}
-                label={label}
-                aria-pressed={tool.name === name}
-                onClick={() => choose(name)}
-              />
-            ))}
-          </div>
-          {can('stroke') && (
-            <>
-              <div className="mural-tray-row">
-                {Object.entries(SYMBOLS).map(([name, [icon, label]]) => (
-                  <ToolButton
-                    key={name}
-                    icon={icon}
-                    label={'Símbolo: ' + label}
-                    aria-pressed={tool.symbol === name}
-                    onClick={() => ui.setTool('symbol', {symbol: name})}
-                  />
-                ))}
-              </div>
-              <div className="mural-tray-row mural-inks">
-                {Object.entries(INK).map(([name, color]) => (
-                  <button
-                    key={name}
-                    aria-label={INK_LABEL[name]}
-                    title={INK_LABEL[name]}
-                    aria-pressed={(tool.color ?? 'red') === name}
-                    style={{'--ink': color}}
-                    onClick={() => ink({color: name})}
-                  />
-                ))}
-              </div>
-              <label className="mural-width">
-                Espessura
-                <input
-                  type="range"
-                  min="2"
-                  max="14"
-                  value={tool.width ?? 4}
-                  onChange={event => ink({width: Number(event.target.value)})}
-                />
-              </label>
-            </>
-          )}
-        </div>
-      )}
-    </>
-  )
-}
 
 const GUIDE = {
   ping: 'Clique no ponto que todos devem olhar.',
@@ -369,13 +231,13 @@ export function ZoomPill() {
 
 export function Notices({calls, setCalls, news, setNews}) {
   const {ui} = useMuralContext()
-  const {notice, members} = useMural(s => ({notice: s.notice, members: s.members}))
+  const {notice, members, busy} = useMural(s => ({notice: s.notice, members: s.members, busy: s.busy}))
   const following = useChannel(c => c.following)
   const [shown, setShown] = useState(null)
   useEffect(() => {
     if (!notice) return undefined
     setShown(notice)
-    const timer = setTimeout(() => setShown(null), notice.tone === 'info' ? 4200 : 7000)
+    const timer = setTimeout(() => setShown(null), notice.tone === 'info' && !notice.action ? 4200 : 7000)
     return () => clearTimeout(timer)
   }, [notice])
   const dropCall = call => setCalls(old => old.filter(c => c !== call))
@@ -411,7 +273,7 @@ export function Notices({calls, setCalls, news, setNews}) {
         entry.kind === 'delivery' ? (
           <div className="mural-envelope" key={entry.id}>
             <span>
-              Nova pista no arquivo
+              {entry.author ? `${memberName(members, entry.author)} pôs na mesa` : 'Nova pista no arquivo'}
               <b>{entry.title}</b>
             </span>
             <button
@@ -448,9 +310,25 @@ export function Notices({calls, setCalls, news, setNews}) {
           </div>
         )
       )}
+      {busy && (
+        <div className="mural-toast">
+          <span>{busy}</span>
+        </div>
+      )}
       {shown && (
         <div className={`mural-toast is-${shown.tone}`}>
           <span>{shown.text}</span>
+          {shown.action && (
+            <button
+              className="mural-button is-kraft"
+              onClick={() => {
+                shown.action.run()
+                setShown(null)
+              }}
+            >
+              {shown.action.label}
+            </button>
+          )}
           <button className="mural-button" onClick={() => setShown(null)}>
             Fechar
           </button>
@@ -494,7 +372,7 @@ export function ItemList({openFiles, showMap}) {
             <button
               onClick={() => {
                 ui.select(new Set([item.id]))
-                if (item.delivery) ui.openItem(item.id)
+                if (item.delivery || item.data.folded) ui.openItem(item.id)
                 else {
                   showMap()
                   requestAnimationFrame(() => ui.locate(item.id))

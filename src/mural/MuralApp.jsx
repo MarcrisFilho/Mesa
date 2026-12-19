@@ -5,11 +5,13 @@ import {Board} from './Board.jsx'
 import {ItemMenu, SelectionBar} from './Actions.jsx'
 import {SidePanel} from './SidePanel.jsx'
 import {Files} from './Files.jsx'
-import {FirstSteps, Guide, ItemList, Notices, ToolRail, TopBar, ViewingBar, Waiting, ZoomPill} from './Chrome.jsx'
+import {FirstSteps, Guide, ItemList, Notices, TopBar, ViewingBar, Waiting, ZoomPill} from './Chrome.jsx'
+import {ToolRail} from './Tools.jsx'
 import {createActions} from './actions.js'
 import {MuralChannel} from './channel.js'
 import {MuralContext, useMural} from './context.js'
 import {MuralImages} from './images.js'
+import {ACCEPT} from './ingest.js'
 import {usePrefs, useSeen} from './prefs.js'
 import {play} from './sound.js'
 import {MuralStore} from './store.js'
@@ -17,6 +19,7 @@ import {bakeTextures} from './textures.js'
 import './mural.css'
 
 const Archive = lazy(() => import('./Archive.jsx'))
+const Notebook = lazy(() => import('./Notebook.jsx'))
 const Reader = lazy(() => import('./Reader.jsx'))
 
 // Quando uma entrega é retirada, os arquivos dela saem da memória desta janela.
@@ -82,7 +85,10 @@ function MuralWindow({store, images, channel, client, user, campaignId}) {
   const [found, setFound] = useState(null)
   const [menu, setMenu] = useState(null)
   const [reader, setReader] = useState(null)
-  const [archive, setArchive] = useState(false)
+  // null: fechada. {first}: aberta, e first é o documento para mostrar.
+  const [archive, setArchive] = useState(null)
+  const [notebook, setNotebook] = useState(null)
+  const picker = useRef(null)
   const [files, setFiles] = useState(false)
   const [panel, setPanel] = useState(() => window.innerWidth > 1180)
   const [tab, setTab] = useState('details')
@@ -105,13 +111,14 @@ function MuralWindow({store, images, channel, client, user, campaignId}) {
   const lite = detail < 0.2 && s.items.size > 150
 
   const now = useRef({}).current
-  Object.assign(now, {tool, prefs, link, busy: Boolean(reader || archive || files), menu})
+  Object.assign(now, {tool, prefs, link, busy: Boolean(reader || notebook || files), menu})
   now.selection ??= selection
 
   const actions = useMemo(
     () =>
       createActions({
         store,
+        client,
         channel,
         flow,
         board,
@@ -130,9 +137,15 @@ function MuralWindow({store, images, channel, client, user, campaignId}) {
           reader: setReader,
           panel: setPanel,
           tab: setTab,
+          archive: setArchive,
+          notebook: setNotebook,
+          picking: () => {
+            const {role, rights} = store.getState()
+            if (role === 'master' || rights.upload) picker.current?.click()
+          },
         },
       }),
-    [store, channel, flow, now, user, campaignId, markSeen]
+    [store, client, channel, flow, now, user, campaignId, markSeen]
   )
   const ui = useMemo(
     () => ({...actions, selection, tool, link, editing, pings, found}),
@@ -175,12 +188,13 @@ function MuralWindow({store, images, channel, client, user, campaignId}) {
 
   useEffect(() => {
     const stopNews = store.onNews(({deliveries, mentions}) => {
-      const fresh = store.getState().role === 'master' ? [] : deliveries
+      const {role, me} = store.getState()
+      const fresh = deliveries.filter(d => (role === 'master' ? d.author : d.author !== me))
       if (fresh.length) play('envelope', now.prefs.sounds)
       setNews(old =>
         [
           ...old,
-          ...fresh.map(d => ({id: d.id, title: d.title, kind: 'delivery'})),
+          ...fresh.map(d => ({id: d.id, title: d.title, author: d.author, kind: 'delivery'})),
           ...mentions.map(comment => ({id: comment.id, kind: 'mention', comment})),
         ].slice(-4)
       )
@@ -221,6 +235,26 @@ function MuralWindow({store, images, channel, client, user, campaignId}) {
     }
   }, [reader, s.deliveries, s.status, s.viewing, store])
 
+  // Arquivo solto fora do pano não pode tirar a pessoa do mural. Ctrl+V põe a imagem copiada na mesa.
+  useEffect(() => {
+    const keep = event => event.dataTransfer?.types.includes('Files') && event.preventDefault()
+    const paste = event => {
+      if (now.busy || event.target.closest?.('input,textarea,[contenteditable],.mural-dialog')) return
+      const files = [...(event.clipboardData?.files ?? [])]
+      if (!files.length) return
+      event.preventDefault()
+      actions.dropFiles(files)
+    }
+    window.addEventListener('dragover', keep)
+    window.addEventListener('drop', keep)
+    window.addEventListener('paste', paste)
+    return () => {
+      window.removeEventListener('dragover', keep)
+      window.removeEventListener('drop', keep)
+      window.removeEventListener('paste', paste)
+    }
+  }, [actions, now])
+
   useKeyboard({store, actions, flow, now, setFiles, setMenu, setLink})
 
   if (s.status !== 'ready') return <Waiting status={s.status} error={s.error} store={store} />
@@ -235,11 +269,30 @@ function MuralWindow({store, images, channel, client, user, campaignId}) {
           setPanel={setPanel}
           list={list}
           setList={setList}
-          openArchive={() => setArchive(true)}
+          archive={Boolean(archive)}
+          toggleArchive={() => setArchive(archive ? null : {})}
           openFiles={() => setFiles(true)}
         />
         {s.viewing && <ViewingBar />}
+        <input
+          ref={picker}
+          type="file"
+          hidden
+          multiple
+          accept={ACCEPT}
+          data-testid="mural-upload"
+          onChange={event => {
+            const files = [...event.target.files]
+            event.target.value = ''
+            actions.dropFiles(files)
+          }}
+        />
         <div className="mural-main">
+          {archive && s.master && !s.viewing && (
+            <Suspense fallback={<aside className="mural-drawer" />}>
+              <Archive first={archive.first} onClose={() => setArchive(null)} />
+            </Suspense>
+          )}
           <div className="mural-stage">
             <Board
               boardRef={board}
@@ -256,7 +309,7 @@ function MuralWindow({store, images, channel, client, user, campaignId}) {
               }}
             />
             {s.empty && !s.viewing && tool.name === 'select' && (
-              <FirstSteps master={s.master} openArchive={() => setArchive(true)} />
+              <FirstSteps master={s.master} openArchive={() => setArchive({})} />
             )}
             {!s.viewing && <ToolRail />}
             <ZoomPill />
@@ -278,7 +331,7 @@ function MuralWindow({store, images, channel, client, user, campaignId}) {
         {files && <Files onClose={() => setFiles(false)} />}
         <Notices calls={calls} setCalls={setCalls} news={news} setNews={setNews} />
         <Suspense fallback={<div className="mural-loading">Abrindo…</div>}>
-          {archive && <Archive onClose={() => setArchive(false)} />}
+          {notebook && <Notebook key={notebook} id={notebook} onClose={() => setNotebook(null)} />}
           {reader && (
             <Reader
               key={reader.delivery + (reader.page ?? '')}
@@ -300,6 +353,7 @@ const TOOL_KEYS = {
   v: 'select',
   s: 'area',
   n: 'note',
+  b: 'notebook',
   t: 'text',
   q: 'question',
   h: 'hypothesis',
@@ -313,7 +367,7 @@ function useKeyboard({store, actions, flow, now, setFiles, setMenu, setLink}) {
   useEffect(() => {
     const down = event => {
       if (now.busy || store.getState().status !== 'ready') return
-      if (event.target.closest?.('input,textarea,select,[contenteditable],.mural-dialog')) return
+      if (event.target.closest?.('input,textarea,select,[contenteditable],.mural-dialog,.mural-drawer')) return
       const mod = event.ctrlKey || event.metaKey,
         key = event.key.toLowerCase(),
         ids = now.selection,
@@ -360,6 +414,7 @@ function useKeyboard({store, actions, flow, now, setFiles, setMenu, setLink}) {
         run(() => actions.nudge(ids, dir[0] * step, dir[1] * step))
       } else if (key === ']' && ids.size) run(() => actions.layer(ids, 'front'))
       else if (key === '[' && ids.size) run(() => actions.layer(ids, 'back'))
+      else if (key === 'i') run(actions.pickFiles)
       else if (key === 'c') run(() => actions.showDetails('comments'))
       else if (TOOL_KEYS[key]) run(() => actions.setTool(TOOL_KEYS[key]))
     }

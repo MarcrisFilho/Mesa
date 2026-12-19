@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as g from '../src/domain/mural-geometry.js'
 import * as s from '../src/domain/mural-state.js'
+import * as d from '../src/domain/mural-documents.js'
 
 const near = (a, b, e = 0.02) => assert.ok(Math.abs(a - b) <= e, `${a} ≈ ${b}`)
 
@@ -124,4 +125,52 @@ test('vaga livre não cobre papéis, ignora regiões e prefere o ponto pedido', 
   const spot = g.freePlace(items, size, near)
   assert.equal(g.intersects({...spot, ...size}, g.bounds([items[1]])), false)
   assert.ok(Math.hypot(spot.x + 100, spot.y + 75) < 400)
+})
+
+test('documento vai para a mesa sem o mestre escolher nada', () => {
+  assert.equal(d.titleFrom('retrato_da_vitima.png', 'photo'), 'Retrato da vitima')
+  assert.equal(d.titleFrom('Carta de Otávio.pdf'), 'Carta de Otávio')
+  for (const name of ['IMG_20261218_223011.jpg', 'WhatsApp Image 2026-12-18 at 22.10.33 (1).jpeg', 'DSC0042.JPG', ''])
+    assert.equal(d.titleFrom(name, 'photo'), 'Foto', name)
+  assert.equal(d.titleFrom('0b5f7c1e-1111-4222-8333-abcdefabcdef.pdf'), 'Documento')
+  assert.equal(d.kindFrom('Mapa_do_Esgoto.pdf', false), 'map')
+  assert.equal(d.kindFrom('diário da irmã.png', true), 'diary')
+  assert.equal(d.kindFrom('beco.png', true), 'photo')
+  assert.equal(d.kindFrom('cartaz.pdf', false), 'document')
+  const doc = {title: 'Carta', preset: {}}
+  assert.deepEqual(d.deliveryOf(doc), {
+    title: 'Carta',
+    description: '',
+    audience: 'all',
+    readers: [],
+    download: true,
+    movers: null,
+  })
+  const some = d.deliveryOf(doc, {audience: 'some', readers: ['a'], download: false, fixed: true, title: 'Papel'})
+  assert.deepEqual(
+    [some.title, some.audience, some.readers, some.download, some.movers],
+    ['Papel', 'some', ['a'], false, []]
+  )
+})
+
+test('página coberta vai no lugar da original, e o texto da imagem só sai se o mestre marcar', () => {
+  const pages = [
+    {id: 'a', asset_id: 1},
+    {id: 'b', asset_id: 2},
+    {id: 'c', asset_id: 3, source_page_id: 'b'},
+    {id: 'd', asset_id: null},
+  ]
+  const ids = preset => d.publicPages(pages, preset).map(({page, text}) => page.id + (text ? '+' : ''))
+  assert.deepEqual(ids(), ['a', 'c', 'd+'])
+  assert.deepEqual(ids({pages: {b: true, a: false}}), ['a', 'b+'])
+  // Escolha feita em outra versão do documento não vale para esta.
+  assert.deepEqual(ids({pages: {antiga: true}}), ['a', 'c', 'd+'])
+})
+
+test('entrega nova troca o mapa, para a tela perceber', () => {
+  const base = s.emptyBase(),
+    before = base.deliveries
+  const {base: next} = s.mergeChange(base, {deliveries: [{id: 'x', pages: []}]})
+  assert.notEqual(next.deliveries, before)
+  assert.equal(before.size, 0)
 })

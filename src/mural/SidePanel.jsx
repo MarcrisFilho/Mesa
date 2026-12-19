@@ -1,10 +1,10 @@
 import {useState} from 'react'
-import {BookOpen, Crosshair, Frame, Trash2, X} from 'lucide-react'
+import {BookOpen, Crosshair, Frame, Settings, Trash2, X} from 'lucide-react'
 import {KIND_LABEL, LINK_KIND, canEdit, itemTitle} from '../domain/mural-state.js'
 import {Comments} from './Comments.jsx'
 import {Check, Choice, Field, Inks} from './Fields.jsx'
 import {Timeline} from './Timeline.jsx'
-import {HYPOTHESIS_STATES, INK, PAPER} from './looks.js'
+import {COVER, HYPOTHESIS_STATES, INK, PAPER} from './looks.js'
 import {memberColor, memberName, useChannel, useMural, useMuralContext, when} from './context.js'
 
 const TABS = [
@@ -83,7 +83,9 @@ function Details() {
         <dt>Zoom</dt>
         <dd>roda do mouse, + e −</dd>
         <dt>Selecionar vários</dt>
-        <dd>Shift e arraste, ou Ctrl e clique</dd>
+        <dd>Shift e arraste até encostar, ou Ctrl e clique</dd>
+        <dt>Pôr uma imagem ou documento</dt>
+        <dd>solte o arquivo no pano, ou cole com Ctrl+V</dd>
         <dt>Mover a seleção</dt>
         <dd>setas; com Shift, passo maior</dd>
         <dt>Ligar pistas</dt>
@@ -104,7 +106,7 @@ function ItemDetails({item}) {
     links: m.links,
     items: m.items,
     members: m.members,
-    master: m.role === 'master',
+    me: m.me,
     edit: canEdit(m, item, 'edit'),
     share: canEdit(m, item, 'private'),
     link: !m.viewing && (m.role === 'master' || Boolean(m.rights.link)),
@@ -119,7 +121,7 @@ function ItemDetails({item}) {
     <>
       <h2 className="mural-panel-title">{itemTitle(item, s.deliveries)}</h2>
       <p className="mural-small">
-        {KIND_LABEL[item.kind]} de {memberName(s.members, item.author)}, {when(item.at)}.
+        {item.data.folded ? 'Caderno' : KIND_LABEL[item.kind]} de {memberName(s.members, item.author)}, {when(item.at)}.
         {item.by && item.by !== item.author && ` Última mudança de ${memberName(s.members, item.by)}.`}
       </p>
       {delivery && (
@@ -133,6 +135,12 @@ function ItemDetails({item}) {
           <button className="mural-button" onClick={() => ui.openItem(item.id)}>
             <BookOpen aria-hidden="true" /> Abrir no leitor
           </button>
+          {delivery.master && (
+            <button className="mural-button" onClick={() => ui.openArchive(delivery.master.document)}>
+              <Settings aria-hidden="true" /> Configurações do documento
+            </button>
+          )}
+          {delivery.author === s.me && <RemoveUpload delivery={delivery} />}
           {item.kind === 'evidence' && delivery.pages.length > 1 && (
             <Choice
               label="Página à mostra"
@@ -152,7 +160,21 @@ function ItemDetails({item}) {
           )}
         </>
       )}
-      {item.kind === 'note' && (
+      {item.kind === 'note' && item.data.folded && (
+        <>
+          <button className="mural-button" onClick={() => ui.openItem(item.id)}>
+            <BookOpen aria-hidden="true" /> Abrir o caderno
+          </button>
+          <Choice
+            label="Capa"
+            value={item.data.color ?? 'kraft'}
+            options={COVER}
+            disabled={disabled}
+            onChange={color => save({color})}
+          />
+        </>
+      )}
+      {item.kind === 'note' && !item.data.folded && (
         <>
           <Choice
             label="Papel"
@@ -224,6 +246,37 @@ function ItemDetails({item}) {
         {s.link && <LinkTo item={item} taken={new Set([item.id, ...near.map(other)])} />}
       </section>
     </>
+  )
+}
+
+// Só para quem enviou: some da mesa, do arquivo de pistas e do acervo do mestre.
+function RemoveUpload({delivery}) {
+  const {store} = useMuralContext()
+  const [sure, setSure] = useState(false)
+  if (!sure)
+    return (
+      <button className="mural-button is-danger" onClick={() => setSure(true)}>
+        <Trash2 aria-hidden="true" /> Apagar o arquivo que enviei
+      </button>
+    )
+  return (
+    <div className="mural-row">
+      <p className="mural-small">Apaga para todos, com as marcações feitas nele. Não tem volta.</p>
+      <button
+        className="mural-button is-danger"
+        onClick={() =>
+          store
+            .rpc('case_delete_upload', {p_delivery: delivery.id})
+            .then(() => store.sync())
+            .catch(error => store.notify(error.message, 'error'))
+        }
+      >
+        Apagar de vez
+      </button>
+      <button className="mural-button" onClick={() => setSure(false)}>
+        Manter
+      </button>
+    </div>
   )
 }
 
@@ -396,6 +449,7 @@ function Talks() {
 
 const RIGHTS = {
   create: 'Criar notas, perguntas e cartões',
+  upload: 'Pôr as próprias imagens e documentos',
   move: 'Mover o que é dos outros',
   link: 'Ligar pistas com fios',
   draw: 'Desenhar e usar símbolos',

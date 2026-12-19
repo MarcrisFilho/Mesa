@@ -34,6 +34,8 @@ export const emptyBase = () => ({
 export function mergeChange(base, change = {}, {full = false} = {}) {
   const next = full ? emptyBase() : base,
     touched = new Set()
+  // visibleState entrega este mapa como está: precisa ser outro para a tela notar a mudança.
+  if (!full && change.deliveries?.length) next.deliveries = new Map(next.deliveries)
   for (const list of LISTS)
     for (const row of change[list] ?? []) {
       const old = next[list].get(row.id)

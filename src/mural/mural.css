@@ -1241,8 +1241,6 @@ html.is-mural #root {
 }
 
 /* ------------------------------------------------------------ controles sobre o pano */
-.mural-rail,
-.mural-tray,
 .mural-zoom,
 .mural-bar,
 .mural-menu {
@@ -1252,15 +1250,7 @@ html.is-mural #root {
   border: 1px solid var(--line);
   box-shadow: 0 6px 18px rgb(0 0 0 / 55%);
 }
-.mural-rail {
-  left: 14px;
-  top: 50%;
-  display: grid;
-  max-height: calc(100% - 28px);
-  overflow: auto;
-  transform: translateY(-50%);
-}
-:is(.mural-rail, .mural-tray-row, .mural-bar, .mural-zoom) > button,
+:is(.mural-bar, .mural-zoom) > button,
 .mural-bar-more > button {
   display: inline-flex;
   align-items: center;
@@ -1272,52 +1262,16 @@ html.is-mural #root {
   background: none;
   border: 0;
 }
-.mural-rail > button {
-  width: 44px;
-  height: 44px;
-}
-:is(.mural-rail, .mural-tray, .mural-bar, .mural-zoom) button:hover:not(:disabled) {
+:is(.mural-bar, .mural-zoom) button:hover:not(:disabled) {
   background-color: #2b2724;
 }
-:is(.mural-rail, .mural-tray-row, .mural-zoom) > button[aria-pressed='true'] {
+.mural-zoom > button[aria-pressed='true'] {
   background: var(--brand-evidencia);
   color: #fff;
 }
-:is(.mural-rail, .mural-tray, .mural-bar, .mural-zoom) svg {
+:is(.mural-bar, .mural-zoom) svg {
   width: 19px;
   height: 19px;
-}
-.mural-tray {
-  left: 70px;
-  top: 50%;
-  display: grid;
-  gap: 10px;
-  width: 212px;
-  padding: 10px;
-  transform: translateY(-50%);
-}
-.mural-tray-row {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-}
-.mural-tray .mural-inks {
-  display: flex;
-}
-.mural-tray .mural-inks > button {
-  min-width: 0;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  background: var(--ink) !important;
-}
-.mural-width {
-  display: grid;
-  gap: 4px;
-  font-size: 12.5px;
-}
-.mural-width input {
-  width: 100%;
-  accent-color: var(--brand-kraft);
 }
 .mural-zoom {
   right: 14px;
@@ -1538,15 +1492,11 @@ html.is-mural #root {
   margin-top: 10px;
   color: var(--brand-kraft);
 }
-.mural-event,
-.mural-sent {
+.mural-event {
   display: grid;
   gap: 8px;
   padding: 10px;
   background: #1c1a18;
-}
-.mural-sent.is-off b {
-  text-decoration: line-through;
 }
 .mural-place {
   display: flex;
@@ -1804,156 +1754,7 @@ html.is-mural #root {
   text-align: center;
 }
 
-/* ------------------------------------------------------------ acervo */
-.mural-archive-dialog {
-  width: min(1240px, 100%);
-  height: 100%;
-}
-.mural-archive {
-  display: grid;
-  flex: 1;
-  grid-template-columns: 200px minmax(260px, 1fr) minmax(330px, 1.1fr);
-  min-height: 0;
-}
-.mural-archive.is-dropping {
-  outline: 3px dashed var(--brand-kraft);
-  outline-offset: -8px;
-}
-.mural-archive > * {
-  min-width: 0;
-  padding: 16px;
-  overflow: auto;
-}
-.mural-archive > * + * {
-  border-left: 1px solid var(--line);
-}
-.mural-shelves {
-  display: grid;
-  align-content: start;
-  gap: 10px;
-}
-.mural-shelves li button {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  padding: 7px 10px;
-  background: none;
-  border: 0;
-  text-align: left;
-}
-.mural-shelves li button:hover {
-  background: #211e1c;
-}
-.mural-shelves li button[aria-current='true'] {
-  background: #332d27;
-}
-.mural-shelves small {
-  color: var(--brand-texto-2);
-}
-.mural-folder-tools {
-  display: grid;
-  gap: 8px;
-}
-.mural-folder-tools form {
-  display: flex;
-  gap: 4px;
-}
-.mural-docs {
-  display: grid;
-  align-content: start;
-  gap: 12px;
-}
-.mural-docs .mural-search {
-  flex: none;
-}
-.mural-doc-panel {
-  display: grid;
-  align-content: start;
-  gap: 14px;
-}
-.mural-doc-panel fieldset {
-  display: grid;
-  gap: 2px;
-}
-.mural-pages {
-  display: grid;
-  gap: 8px;
-}
-.mural-pages li {
-  display: grid;
-  grid-template-columns: 74px minmax(0, 1fr) auto;
-  gap: 12px;
-  align-items: center;
-}
-.mural-pages li > span:nth-child(2) {
-  display: grid;
-  gap: 5px;
-  justify-items: start;
-}
-.mural-pages .mural-file-thumb {
-  height: 88px;
-}
-.mural-write {
-  display: grid;
-  gap: 8px;
-}
-.mural-archive details,
-.mural-central details {
-  padding: 10px 0;
-  border-block: 1px solid var(--line);
-}
-.mural-archive details[open] {
-  display: grid;
-  gap: 12px;
-}
-.mural-archive details > .mural-field {
-  margin-top: 10px;
-}
-.mural-archive summary,
-.mural-central summary {
-  color: var(--brand-kraft);
-  cursor: pointer;
-}
-.mural-deliver {
-  display: grid;
-  gap: 12px;
-  padding: 16px;
-  background: #1c1a18;
-  border: 1px solid var(--brand-kraft-escuro);
-}
-.mural-deliver-view {
-  display: grid;
-  place-items: center;
-  padding: 30px 12px 24px;
-  background: #1b1917 var(--cloth);
-  overflow: hidden;
-}
-.mural-deliver-view > div {
-  position: relative;
-  color: var(--ink);
-  isolation: isolate;
-  transform: rotate(-1.5deg);
-}
-.mural-doc-end {
-  justify-content: flex-end;
-}
-.mural-central {
-  position: relative;
-  background: #141312;
-  border: 1px solid var(--line);
-}
-.mural-central .mural-archive {
-  height: max(540px, calc(100vh - 290px));
-}
-.mural-central > details,
-.mural-central > p {
-  padding: 14px 16px;
-}
-.mural-central .mural-near {
-  max-width: 460px;
-  border: 0;
-}
+/* ------------------------------------------------------------ recorte */
 .mural-crop-area {
   display: grid;
   flex: 1;
@@ -2301,21 +2102,6 @@ html.is-mural #root {
   }
 }
 @media (max-width: 900px) {
-  .mural-archive {
-    grid-template-columns: 1fr;
-    align-content: start;
-    overflow: auto;
-  }
-  .mural-archive > * {
-    overflow: visible;
-  }
-  .mural-archive > * + * {
-    border-left: 0;
-    border-top: 1px solid var(--line);
-  }
-  .mural-archive.has-doc > :is(.mural-shelves, .mural-docs) {
-    display: none;
-  }
   .only-small {
     display: inline-flex !important;
   }
@@ -2362,28 +2148,9 @@ html.is-mural #root {
     height: 100%;
     border: 0;
   }
-  .mural-rail {
-    left: 0;
-    right: 0;
-    top: auto;
-    bottom: 0;
-    display: flex;
-    max-height: none;
-    overflow-x: auto;
-    transform: none;
-  }
-  .mural-rail > button {
-    flex: none;
-  }
-  .mural-tray {
-    left: 8px;
-    top: auto;
-    bottom: 54px;
-    transform: none;
-  }
   .mural-zoom {
     right: 8px;
-    bottom: 54px;
+    bottom: 66px;
   }
   .mural-zoom > :is(i, [aria-label='Minimapa'], [aria-label='Afastar'], [aria-label='Aproximar'], .mural-zoom-value),
   .mural-minimap.react-flow__panel,

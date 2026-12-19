@@ -151,6 +151,16 @@ function Signature({item}) {
   return <span className="mural-signature">{memberName(members, item.author).split(' ')[0]}</span>
 }
 
+// Caderno fechado: só a etiqueta aparece. O texto mora dentro, em Notebook.jsx.
+function Notebook({item}) {
+  return (
+    <div className={`mural-book is-${item.data.color ?? 'kraft'}`}>
+      <span className="mural-book-label">{item.data.title || 'Sem título'}</span>
+      <Signature item={item} />
+    </div>
+  )
+}
+
 function Shape({item}) {
   const {shape = 'rect', color = 'red', width = 4, dir = [0, 0, 1, 1]} = item.data
   const ink = INK[color] ?? INK.red
@@ -222,6 +232,7 @@ function Body({item}) {
     case 'crop':
       return <Crop item={item} />
     case 'note':
+      if (item.data.folded) return <Notebook item={item} />
       return (
         <div className={`mural-note is-${item.data.color ?? 'kraft'}`}>
           <EditableText item={item} placeholder="Escreva a nota" className={item.data.typed ? 'is-typed' : ''} />
@@ -294,7 +305,7 @@ function Lite({item}) {
     page?.asset ? images.thumbnail(page.preview ?? page.asset) : ''
   )
   return (
-    <div className={`mural-lite is-${item.kind}`}>
+    <div className={`mural-lite is-${item.kind}${item.data.folded ? ' is-folded' : ''}`}>
       {src && <img src={src} alt="" draggable="false" decoding="async" />}
     </div>
   )
@@ -305,7 +316,7 @@ export const ItemNode = memo(function ItemNode({data, selected}) {
   const {item, deliveryTitle, talk} = data
   const {ui, store, lite} = useMuralContext()
   const remote = useMural(s => s.remote?.has(item.id) && s.members)
-  const label = `${KIND_LABEL[item.kind]}: ${deliveryTitle || itemTitle(item, store.getState().deliveries)}`
+  const label = `${item.data.folded ? 'Caderno' : KIND_LABEL[item.kind]}: ${deliveryTitle || itemTitle(item, store.getState().deliveries)}`
   return (
     <div
       className={`mural-item is-${item.kind}${selected ? ' is-selected' : ''}${item.private ? ' is-private' : ''}`}

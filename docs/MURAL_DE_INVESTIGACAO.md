@@ -46,6 +46,18 @@ O conteúdo é a rota do mural num quadro (`src/components/MuralWindow.jsx`), en
 
 Medido na bancada, comparando com a janela separada: mesmas consultas ao banco na abertura, 0 requisições parado e 141 FPS ao mover a câmera nos dois casos. Reabrir depois de fechar: 0 downloads.
 
+### Pôr na mesa
+
+- O acervo é uma gaveta ao lado do mural. Arrastar um documento para o pano já publica: todos veem, baixam e movem. "Pôr na mesa" faz o mesmo com um clique, e o aviso traz "Desfazer".
+- Só muda alguma coisa quem abre "Configurações" no documento: quem vê, se baixa, páginas, título para os jogadores, nota secreta. O que o mestre mudar fica em `case_documents.preset` e vale de novo na próxima vez.
+- Página recortada ou com tarja entra no lugar da original. O texto extraído de um PDF só acompanha a imagem se o mestre marcar.
+- Nome e tipo saem do nome do arquivo. Nome de câmera ou de aplicativo vira "Foto" ou "Documento".
+- Jogador solta a imagem ou o PDF no pano, cola com Ctrl+V ou usa "Arquivo" na barra. `case_upload` grava documento, entrega e cartão de uma vez, aceita só imagem enviada por ele e ainda sem uso, e confere a permissão `upload`, que vem ligada. O mestre encontra tudo em "Dos jogadores". Quem enviou pode apagar, a não ser que o mestre já tenha usado o documento em outro lugar.
+
+### Caderno
+
+É uma nota com `data.folded`: no pano aparece a capa com o título; o clique abre a página grande. Não mudou nada no banco. O texto faz parte do cartão, então só fica escondido da vista, não de quem pode ver o cartão.
+
 ## Decisões e bibliotecas
 
 | Decisão | Motivo |
@@ -69,7 +81,10 @@ Skills usadas no desenvolvimento: `caveman`, `supabase-postgres-best-practices`,
 - Fotografia, jornal, carta, relatório, mapa, bilhete, nota, pergunta, hipótese, texto, formas e linha do tempo.
 - Fios com tipo, cor, rótulo, curva e responsável.
 - Acervo com pastas, etiquetas, filtros, importação de imagem e PDF, texto escrito, versões, recorte e tarja.
-- Entrega para todos ou para pessoas escolhidas, por página, com conferência antes de enviar, ajuste e revogação.
+- Entrega por arrasto, já liberada para todos, com ajuste de leitores e páginas e recolhimento.
+- Imagens e documentos enviados pelos jogadores.
+- Caderno que abre grande ao clicar.
+- Seleção por área que pega o papel ao encostar. Região só entra quando fica inteira dentro.
 - Leitor com zoom, giro, tela cheia, busca, transcrição, marcas, comentários e recorte que vira evidência ligada à origem.
 - Comparação lado a lado, com fio ou hipótese a partir de dois trechos.
 - Aba "Mural e pistas" na Central do Mestre.
@@ -91,12 +106,12 @@ Tudo local, com dados inventados e PostgreSQL em memória. Nenhum acesso ao Supa
 
 | Verificação | Resultado |
 | --- | --- |
-| `tests/case-mural-sql.test.mjs` | 6 de 6: permissões, sigilo, conflitos, idempotência, limpeza e reversão |
-| `tests/mural-domain.test.mjs` | 7 de 7 |
-| `node scripts/mural-lab/run.mjs` | 31 de 31, em Chrome real com 1 mestre e 4 jogadores |
+| `tests/case-mural-sql.test.mjs` | 8 de 8: permissões, sigilo, envio dos jogadores, conflitos, idempotência, limpeza e reversão |
+| `tests/mural-domain.test.mjs` | 10 de 10 |
+| `node scripts/mural-lab/run.mjs` | 35 de 35, em Chrome real com 1 mestre e 4 jogadores |
 | `npm run build` com a flag ligada e desligada | Concluído |
 | `npm run lint` | 0 erros, 51 avisos |
-| `npm test` | 563 testes: 558 passaram, 5 falharam (abaixo) |
+| `npm test`, na primeira publicação do mural | 563 testes: 558 passaram, 5 falharam (abaixo) |
 
 Das 5 falhas do `npm test`, uma era do mural (`mural-domain`) e foi corrigida; o arquivo passou sozinho depois. As outras quatro estão em dois arquivos e **se repetem na `main` sem o mural**, em cópia separada do commit `8c2de15`:
 
@@ -205,15 +220,18 @@ No mesmo dia, a janela dentro do site foi publicada no deploy `mesa-qlrewepfj`, 
 
 Nenhuma Edge Function muda.
 
+O envio dos jogadores depende de `20261223120000_case_mural_uploads.sql`. Aplique a migração antes do site: o site antigo funciona com o banco novo, mas o novo não funciona com o banco antigo.
+
 ### Voltar atrás
 
 - **Esconder sem perder nada:** `VITE_MURAL_INVESTIGACAO=false` e novo deploy. É o caminho recomendado.
-- **Remover do banco:** publique antes o site sem o mural e rode `supabase/rollbacks/20261222120000_case_mural.sql`. Apaga acervo, entregas e mural sem volta. Pistas antigas não são tocadas. Depois, registre a versão como revertida no histórico. O teste automatizado confirma que funções, tabelas e políticas voltam a ser idênticas às anteriores.
+- **Só o envio dos jogadores:** publique o site anterior e rode `supabase/rollbacks/20261223120000_case_mural_uploads.sql`. Os documentos já enviados ficam no acervo, sem o nome de quem enviou.
+- **Remover do banco:** rode antes o rollback acima. Publique o site sem o mural e rode `supabase/rollbacks/20261222120000_case_mural.sql`. Apaga acervo, entregas e mural sem volta. Pistas antigas não são tocadas. Depois, registre a versão como revertida no histórico. O teste automatizado confirma que funções, tabelas e políticas voltam a ser idênticas às anteriores.
 
 ## Arquivos
 
-- **Banco:** `supabase/migrations/20261222120000_case_mural.sql` e o rollback de mesmo nome.
-- **Módulo:** `src/mural/`, `src/pages/MuralPage.jsx`, `src/components/MuralButton.jsx`, `src/components/mural-button.css`, `src/lib/mural-window.js`, `src/domain/mural-geometry.js`, `src/domain/mural-state.js`.
+- **Banco:** `supabase/migrations/20261222120000_case_mural.sql`, `20261223120000_case_mural_uploads.sql` e os rollbacks de mesmo nome.
+- **Módulo:** `src/mural/`, `src/pages/MuralPage.jsx`, `src/components/MuralButton.jsx`, `src/components/mural-button.css`, `src/lib/mural-window.js`, `src/domain/mural-geometry.js`, `src/domain/mural-state.js`, `src/domain/mural-documents.js`.
 - **Fonte:** `public/assets/fonts/caveat-600-latin-v1.woff2`.
 - **Bancada:** `scripts/mural-lab/`.
 - **Testes:** `tests/case-mural-sql.test.mjs`, `tests/mural-domain.test.mjs`.

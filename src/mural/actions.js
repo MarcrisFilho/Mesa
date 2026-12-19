@@ -1,5 +1,6 @@
 import {alignBoxes, bounds, center, distributeBoxes, frameView, freePlace, round} from '../domain/mural-geometry.js'
 import {canEdit} from '../domain/mural-state.js'
+import {putOnTable, uploadToTable} from './publish.js'
 import {cameraKey, loadCamera, saveCamera} from './prefs.js'
 import {play} from './sound.js'
 import {SYMBOLS, evidenceSize} from './looks.js'
@@ -11,6 +12,7 @@ export const NEW_ITEM = {
   note: {w: 210, h: 170, data: {color: 'kraft'}},
   question: {w: 210, h: 150, data: {}},
   hypothesis: {w: 270, h: 170, data: {state: 'open'}},
+  notebook: {kind: 'note', w: 150, h: 196, data: {folded: true, color: 'kraft'}},
   text: {w: 320, h: 70, data: {color: 'paper', size: 30}},
   timeline: {w: 620, h: 170, data: {title: 'Linha do tempo', events: []}},
 }
@@ -18,7 +20,7 @@ const TEXT_KINDS = ['note', 'text', 'question', 'hypothesis', 'region']
 
 // Tudo que a interface faz com o mural. `now` é um objeto vivo com o estado atual da janela:
 // as funções são criadas uma vez só e os cartões não redesenham por causa delas.
-export function createActions({store, channel, flow, board, now, set, user, campaignId, markSeen}) {
+export function createActions({store, client, channel, flow, board, now, set, user, campaignId, markSeen}) {
   const state = () => store.getState()
   const itemOf = id => state().items.get(id)
   const sound = name => play(name, now.prefs.sounds)
@@ -102,18 +104,21 @@ export function createActions({store, channel, flow, board, now, set, user, camp
     placeAt(point) {
       const {name, symbol, color} = now.tool
       const base = name === 'symbol' ? {w: 72, h: 72, data: {shape: symbol, color}} : NEW_ITEM[name]
-      ui.createItem(
-        name === 'symbol' ? 'shape' : name,
+      const id = ui.createItem(
+        name === 'symbol' ? 'shape' : (base.kind ?? name),
         {
-          ...base,
+          w: base.w,
+          h: base.h,
+          data: base.data,
           x: round(point.x - base.w / 2),
           y: round(point.y - base.h / 2),
-          rot: ['note', 'question', 'hypothesis'].includes(name) ? tilt() : 0,
+          rot: ['note', 'notebook', 'question', 'hypothesis'].includes(name) ? tilt() : 0,
         },
-        {edit: !['symbol', 'timeline'].includes(name)}
+        {edit: !['symbol', 'timeline', 'notebook'].includes(name)}
       )
       ui.setTool('select')
       if (name === 'timeline') ui.showDetails()
+      if (name === 'notebook') setTimeout(() => ui.openItem(id), 60)
     },
     drawn(v) {
       const keep = v.kind === 'stroke'
@@ -126,6 +131,11 @@ export function createActions({store, channel, flow, board, now, set, user, camp
       // O lápis continua na mão; as outras ferramentas voltam ao cursor.
       if (!keep) ui.setTool('select')
     },
+    // Documento do acervo ou arquivo do computador. Sem ponto, vai para o meio da tela.
+    dropDocument: (doc, point) => void putOnTable(context, doc, point),
+    dropFiles: (files, point) => void uploadToTable(context, files, point),
+    pickFiles: () => set.picking(),
+    openArchive: first => set.archive({first}),
     // Cartão novo para uma entrega que já existe. Nenhum arquivo é copiado.
     pinDelivery(delivery, page, point) {
       const row = state().deliveries.get(delivery)
@@ -197,7 +207,8 @@ export function createActions({store, channel, flow, board, now, set, user, camp
       if (!item) return
       if (item.delivery) {
         ui.openDelivery(item.delivery, item.page, item.data.rect ? {rect: item.data.rect, item: id} : {item: id})
-      } else if (TEXT_KINDS.includes(item.kind) && canEdit(state(), item, 'edit')) set.editing(id)
+      } else if (item.data.folded) set.notebook(id)
+      else if (TEXT_KINDS.includes(item.kind) && canEdit(state(), item, 'edit')) set.editing(id)
       else ui.showDetails()
     },
     patch(ids, change) {
@@ -375,5 +386,6 @@ export function createActions({store, channel, flow, board, now, set, user, camp
       } else store.notify('Espere alguns segundos antes de chamar de novo.', 'warn')
     },
   }
+  const context = {store, client, campaignId, ui}
   return ui
 }

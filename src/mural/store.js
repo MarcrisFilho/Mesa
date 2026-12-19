@@ -42,6 +42,7 @@ export class MuralStore {
       rights: {},
       saving: 0,
       notice: null,
+      busy: '',
       viewing: null,
       canUndo: false,
       canRedo: false,
@@ -71,8 +72,8 @@ export class MuralStore {
       ...patch,
     })
   }
-  notify(text, tone = 'info') {
-    this.set({notice: {id: uuid(), text, tone}})
+  notify(text, tone = 'info', action) {
+    this.set({notice: {id: uuid(), text, tone, action}})
   }
 
   async rpc(name, args) {

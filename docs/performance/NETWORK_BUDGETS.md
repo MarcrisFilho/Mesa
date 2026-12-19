@@ -134,6 +134,9 @@ Medido na bancada local com 5 pessoas e 100 cartões. Corpos sem compressão, se
 | Reconexão | 1 leitura só da diferença | 1 HTTP, 429 B |
 | Troca de cena no Tabletop | 0 consultas do mural | 0 |
 | Edição no mural | 0 requisições do Tabletop | 0 em 10 edições |
+| Pôr documento do acervo na mesa | 3 HTTP, sem reenviar arquivo | Contado no código |
+| Jogador envia imagem | Só WebP reduzido no navegador, 1 gravação e 1 leitura além do envio | Contado no código |
+| Abrir a gaveta do acervo | 3 leituras e miniaturas; a gaveta não faz consulta periódica | Contado no código |
 
 `node scripts/mural-lab/stress.mjs 100 150` refaz a medição. [Relatório do mural](../MURAL_DE_INVESTIGACAO.md)
 

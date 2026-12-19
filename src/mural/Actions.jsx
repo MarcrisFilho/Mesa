@@ -85,6 +85,7 @@ export function SelectionBar() {
       style={{left: Math.min(window.innerWidth - 230, Math.max(230, a.x)), top: Math.min(window.innerHeight - 70, y)}}
     >
       {can.only?.delivery && button('Abrir no leitor (Enter)', BookOpen, () => ui.openItem(can.only.id))}
+      {can.only?.data.folded && button('Abrir o caderno (Enter)', BookOpen, () => ui.openItem(can.only.id))}
       {can.only && button('Detalhes', Info, () => ui.showDetails())}
       {can.link &&
         (can.count === 1
@@ -174,6 +175,7 @@ export function ItemMenu({menu, onClose}) {
     }
     entries = [
       can.create && ['Nova nota aqui', place('note'), 'N'],
+      can.create && ['Caderno aqui', place('notebook'), 'B'],
       can.create && ['Pergunta aqui', place('question'), 'Q'],
       can.create && ['Hipótese aqui', place('hypothesis'), 'H'],
       can.create && ['Texto aqui', place('text'), 'T'],

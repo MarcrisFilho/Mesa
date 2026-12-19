@@ -50,7 +50,12 @@ function Central() {
       <ArchiveBody />
       {notice && (
         <p className={`mural-toast is-${notice.tone}`} role="status">
-          {notice.text}
+          {notice.text}{' '}
+          {notice.action && (
+            <button className="mural-button" onClick={notice.action.run}>
+              {notice.action.label}
+            </button>
+          )}
         </p>
       )}
       <details>

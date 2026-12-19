@@ -22,7 +22,7 @@ test('cadeia completa de migrações aplica no PostgreSQL local', async t => {
    grant select,insert,update,delete on storage.objects to authenticated,anon;create publication supabase_realtime;`)
     const directory = new URL('../supabase/migrations/', import.meta.url)
     const names = (await readdir(directory)).filter(name => name.endsWith('.sql')).sort()
-    assert.deepEqual(names.slice(-24), [
+    assert.deepEqual(names.slice(-25), [
       '20261209120000_encounter_identity_visibility.sql',
       '20261210120000_equipment_customization.sql',
       '20261210121000_encounter_title_only_update.sql',
@@ -47,6 +47,7 @@ test('cadeia completa de migrações aplica no PostgreSQL local', async t => {
       '20261220120000_npc_folder_kind.sql',
       '20261221120000_campaign_import_rpc.sql',
       '20261222120000_case_mural.sql',
+      '20261223120000_case_mural_uploads.sql',
     ])
     for (const name of names) await db.exec(await readFile(new URL(name, directory), 'utf8'))
     assert.equal(

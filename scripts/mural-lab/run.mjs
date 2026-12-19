@@ -267,22 +267,23 @@ const pdf = () => {
   body += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${at.map(a => String(a).padStart(10, '0') + ' 00000 n \n').join('')}trailer<</Size ${objects.length + 1}/Root 1 0 R>>\nstartxref\n${xref}\n%%EOF`
   return Buffer.from(body, 'latin1')
 }
-const reveal = async (page, names) => {
-  const form = page.getByRole('region', {name: 'Conferir entrega'})
-  if (!names) await form.getByLabel('Todos os jogadores').check()
-  else {
-    await form.getByLabel('Todos os jogadores').uncheck()
-    for (const name of names) await form.getByLabel(name, {exact: true}).check()
-  }
-  return form
+// Um papel da gaveta do acervo, pelo título.
+const filed = (page, title) => page.locator(`.drawer-docs > li:has(b:text-is("${title}"))`)
+const gear = (page, title) => page.getByRole('button', {name: 'Configurações de ' + title}).click()
+const toShelf = async page => {
+  const open = page.getByRole('button', {name: 'Acervo do mestre'})
+  if (!(await page.locator('.mural-drawer').count())) await open.click()
+  const back = page.locator('.mural-drawer').getByRole('button', {name: 'Acervo', exact: true})
+  if (await back.count()) await back.click()
+  await page.locator('.drawer-docs').waitFor()
 }
 await check(9, 'Importar e abrir documentos (PDF e imagem)', async () => {
   const page = P.mestre
-  await page.getByRole('button', {name: 'Acervo do mestre'}).click()
+  await toShelf(page)
   await page.setInputFiles('[data-testid="mural-import"]', [
     {name: 'Relatório da Ordem.pdf', mimeType: 'application/pdf', buffer: pdf()},
     {
-      name: 'foto.png',
+      name: 'retrato_da_vitima.png',
       mimeType: 'image/png',
       buffer: await readFile(
         new URL(
@@ -295,9 +296,15 @@ await check(9, 'Importar e abrir documentos (PDF e imagem)', async () => {
       ),
     },
   ])
-  await page.locator('.mural-file:has(b:text-is("foto"))').waitFor({timeout: 20_000})
-  await page.locator('.mural-docs [role=status]').waitFor({state: 'detached', timeout: 20_000})
-  await page.locator('.mural-file:has-text("Relatório da Ordem")').click()
+  await filed(page, 'Retrato da vitima').waitFor({timeout: 20_000})
+  await filed(page, 'Relatório da Ordem').waitFor()
+  ok(
+    (await state(page, m => m.store.state.deliveries.size)) ===
+      (await state(P.bento, m => m.store.state.deliveries.size)) + 1,
+    'importar publicou sozinho'
+  )
+  await gear(page, 'Relatório da Ordem')
+  await page.locator('.mural-drawer summary', {hasText: 'Páginas'}).click()
   await page.locator('.mural-pages li').nth(1).waitFor()
   await page.waitForTimeout(500)
   await shot(page, '04-acervo')
@@ -519,20 +526,21 @@ await check('14b', 'Presença, seleção, sinal, chamada e acompanhar', async ()
   await P.iara.waitForTimeout(800)
   ok((await P.iara.locator('.react-flow__viewport').getAttribute('style')) === own, 'câmera própria não voltou')
 })
-await check(15, 'Revelação individual e coletiva', async () => {
+await check(15, 'Configurações: entrega só para uma pessoa', async () => {
   const page = P.mestre
-  if (!(await page.locator('.mural-archive').count()))
-    await page.getByRole('button', {name: 'Acervo do mestre'}).click()
-  await page.locator('.mural-file:has-text("Relatório da Ordem")').click()
-  const form = await reveal(page, ['Helena'])
-  await form.getByLabel(/^Página 2/).uncheck()
-  const text = form.getByLabel('Levar também o texto desta página').first()
-  if (!(await text.isChecked())) await text.check()
-  await form.scrollIntoViewIfNeeded()
+  await toShelf(page)
+  await gear(page, 'Relatório da Ordem')
+  const who = page.getByRole('group', {name: 'Quem vê'})
+  ok((await who.getByRole('button', {name: 'Todos'}).getAttribute('aria-pressed')) === 'true', 'não veio para todos')
+  ok(await page.getByLabel('Podem baixar').isChecked(), 'download não veio ligado')
+  await who.getByRole('button', {name: 'Helena'}).click()
+  await page.getByText('Só Helena vê.').waitFor()
+  await page.locator('.mural-drawer summary', {hasText: 'Páginas'}).click()
+  await page.getByLabel(/^Página 2/).uncheck()
   await page.waitForTimeout(500)
-  await shot(page, '11-conferir-entrega')
+  await shot(page, '11-configuracoes')
   L.log.length = 0
-  await form.getByRole('button', {name: 'Revelar para Helena'}).click()
+  await page.getByRole('button', {name: 'Pôr na mesa'}).click()
   await P.helena.locator('.mural-envelope').waitFor({timeout: 5000})
   await P.helena.waitForTimeout(500)
   await shot(P.helena, '12-envelope')
@@ -541,22 +549,188 @@ await check(15, 'Revelação individual e coletiva', async () => {
   for (const key of ['bento', 'iara', 'tomas'])
     ok(!leaks(key, ['Relatório da Ordem', 'ZELADOR']).length, 'vazou para ' + key)
   ok(!leaks('helena', ['ZELADOR']).length, 'a página 2 vazou para Helena')
-  // Agora para todos.
-  await page.locator('.mural-file:has(b:text-is("foto"))').click()
-  await (await reveal(page)).getByRole('button', {name: /Revelar para/}).click()
-  for (const key of ['bento', 'iara', 'tomas']) await P[key].locator('.mural-envelope').waitFor({timeout: 5000})
+})
+await check('15b', 'Arrastar do acervo: uma ação, todos veem e baixam', async () => {
+  const page = P.mestre
+  await toShelf(page)
+  const stage = await page.locator('.mural-surface').boundingBox()
+  const target = {x: Math.round(stage.width * 0.55), y: Math.round(stage.height * 0.5)}
+  const want = await page.evaluate(
+    ([x, y]) => {
+      const [, a, b, z] = document
+        .querySelector('.react-flow__viewport')
+        .style.transform.match(/(-?[\d.]+)px, (-?[\d.]+)px\) scale\(([\d.]+)/)
+        .map(Number)
+      return {x: (x - a) / z, y: (y - b) / z}
+    },
+    [target.x, target.y]
+  )
+  await filed(page, 'Retrato da vitima')
+    .locator('.drawer-paper')
+    .dragTo(page.locator('.mural-surface'), {targetPosition: target, force: true})
+  for (const key of ['helena', 'bento', 'iara', 'tomas'])
+    await until(P[key], m =>
+      [...m.store.state.deliveries.values()].some(d => d.title === 'Retrato da vitima' && d.download)
+    )
+  const at = await state(P.bento, m => {
+    const d = [...m.store.state.deliveries.values()].find(d => d.title === 'Retrato da vitima')
+    const item = [...m.store.state.items.values()].find(i => i.delivery === d.id)
+    return {x: item.x + item.w / 2, y: item.y + item.h / 2}
+  })
+  ok(Math.hypot(at.x - want.x, at.y - want.y) < 4, `caiu fora do lugar: ${JSON.stringify([at, want])}`)
+  await page.waitForTimeout(400)
+  await shot(page, '13-arrastado')
+  // Desfazer pelo aviso e pôr de novo reaproveita a mesma entrega.
+  const id = await state(
+    P.bento,
+    m => [...m.store.state.deliveries.values()].find(d => d.title === 'Retrato da vitima').id
+  )
+  await page.locator('.mural-notices').getByRole('button', {name: 'Desfazer'}).click()
+  await until(P.bento, (m, id) => !m.store.state.deliveries.has(id), id)
+  await filed(page, 'Retrato da vitima').getByRole('button', {name: 'Pôr na mesa'}).click()
+  await until(P.bento, (m, id) => m.store.state.deliveries.has(id), id)
+  await until(P.bento, (m, id) => [...m.store.state.items.values()].filter(i => i.delivery === id).length === 1, id)
+  return 'um gesto, sem formulário'
+})
+await check('15c', 'Jogador põe imagem e PDF na mesa e apaga o que enviou', async () => {
+  const page = P.iara
+  const png = await page.evaluate(async () => {
+    const canvas = new OffscreenCanvas(320, 240)
+    const pen = canvas.getContext('2d')
+    pen.fillStyle = '#446'
+    pen.fillRect(0, 0, 320, 240)
+    return [...new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer())]
+  })
+  // Solta o arquivo no pano, como quem arrasta da pasta do computador.
+  await page.evaluate(bytes => {
+    const data = new DataTransfer()
+    data.items.add(new File([new Uint8Array(bytes)], 'pegadas no barro.png', {type: 'image/png'}))
+    const surface = document.querySelector('.mural-surface'),
+      box = surface.getBoundingClientRect()
+    for (const type of ['dragover', 'drop'])
+      surface.dispatchEvent(
+        new DragEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          dataTransfer: data,
+          clientX: box.x + 500,
+          clientY: box.y + 300,
+        })
+      )
+  }, png)
+  for (const key of ['mestre', 'helena', 'bento'])
+    await until(
+      P[key],
+      m => [...m.store.state.deliveries.values()].some(d => d.title === 'Pegadas no barro'),
+      null,
+      15_000
+    )
+  await page.setInputFiles('[data-testid="mural-upload"]', [
+    {name: 'Mapa do Esgoto.pdf', mimeType: 'application/pdf', buffer: pdf()},
+  ])
+  await until(
+    P.bento,
+    m =>
+      [...m.store.state.deliveries.values()].some(
+        d => d.title === 'Mapa do Esgoto' && d.kind === 'map' && d.pages.length === 2
+      ),
+    null,
+    20_000
+  )
+  // O mestre encontra o arquivo no acervo, separado.
+  await toShelf(P.mestre)
+  await P.mestre.getByRole('button', {name: /^Dos jogadores/}).click()
+  await filed(P.mestre, 'Pegadas no barro').waitFor()
+  await P.mestre.waitForTimeout(500)
+  await shot(P.mestre, '14-dos-jogadores')
+  await P.mestre.getByRole('button', {name: 'Voltar'}).click()
+  // Outro jogador baixa a imagem; depois quem enviou apaga e ela some para todos.
+  const asset = await state(
+    P.bento,
+    m => [...m.store.state.deliveries.values()].find(d => d.title === 'Pegadas no barro').pages[0].asset
+  )
+  await P.bento.evaluate(id => window.__mural.images.hold(id), asset)
+  await until(P.bento, (m, id) => Boolean(m.images.url(id)), asset)
+  const item = await state(page, m => {
+    const d = [...m.store.state.deliveries.values()].find(d => d.title === 'Pegadas no barro')
+    return [...m.store.state.items.values()].find(i => i.delivery === d.id).id
+  })
+  await page.keyboard.press('Escape')
+  await page.locator(card(item)).focus()
+  if (!(await page.locator('.mural-side-panel').count())) await page.getByRole('button', {name: 'Abrir painel'}).click()
+  await page.getByRole('button', {name: 'Apagar o arquivo que enviei'}).click()
+  await page.getByRole('button', {name: 'Apagar de vez'}).click()
+  for (const key of ['mestre', 'bento', 'iara'])
+    await until(P[key], m => ![...m.store.state.deliveries.values()].some(d => d.title === 'Pegadas no barro'))
+})
+await check('15d', 'Caderno: fechado mostra o título, clique abre grande', async () => {
+  const page = P.tomas
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('0')
+  await page.waitForTimeout(700)
+  await page.keyboard.press('b')
+  const box = await page.locator('.mural-surface').boundingBox()
+  await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.9)
+  await page.getByLabel('Título do caderno').fill('Diário do Tomás')
+  await page.getByLabel('Título do caderno').press('Enter')
+  await page.keyboard.type('Segunda noite na torre.')
+  await page.waitForTimeout(900)
+  await shot(page, '15-caderno-aberto')
+  await page.keyboard.press('Escape')
+  await page.locator('.mural-notebook').waitFor({state: 'detached'})
+  await until(P.bento, m =>
+    [...m.store.state.items.values()].some(i => i.data.folded && i.data.text === 'Segunda noite na torre.')
+  )
+  const id = await state(
+    P.bento,
+    m => [...m.store.state.items.values()].find(i => i.data.title === 'Diário do Tomás').id
+  )
+  await P.bento.keyboard.press('Escape')
+  await P.bento.keyboard.press('0')
+  await P.bento.waitForTimeout(800)
+  ok(!(await P.bento.locator(card(id)).innerText()).includes('Segunda'), 'o texto aparece fechado')
+  await P.bento.locator(card(id)).click()
+  const text = P.bento.getByLabel('Texto do caderno')
+  await text.waitFor()
+  ok((await text.inputValue()) === 'Segunda noite na torre.', 'texto não chegou')
+  await P.bento.keyboard.press('Escape')
+  await P.bento.locator('.mural-notebook').waitFor({state: 'detached'})
+})
+await check('15e', 'Área pega o papel só de encostar', async () => {
+  const page = P.tomas
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(300)
+  const picked = () =>
+    page.evaluate(() => [...document.querySelectorAll('.mural-item.is-selected')].map(el => el.dataset.item))
+  const edge = await page.locator(card(1104)).boundingBox()
+  // De fora até 10 px para dentro da ponta de baixo.
+  await page.keyboard.press('s')
+  await drag(page, [edge.x + edge.width / 2, edge.y + edge.height + 12], [14, -24])
+  await page.waitForTimeout(200)
+  const ids = await picked()
+  ok(ids.includes(uid(1104)), 'encostar não selecionou: ' + ids)
+  const regions = await state(
+    page,
+    (m, ids) => ids.filter(id => m.store.state.items.get(id)?.kind === 'region').length,
+    ids
+  )
+  ok(regions === 0, 'levou a região junto')
+  await page.keyboard.press('Escape')
 })
 await check(16, 'Revogação tira da tela, da memória e do servidor', async () => {
-  const id = await state(P.bento, m => [...m.store.state.deliveries.values()].find(d => d.title === 'foto').id)
+  const id = await state(
+    P.bento,
+    m => [...m.store.state.deliveries.values()].find(d => d.title === 'Retrato da vitima').id
+  )
   const asset = await state(P.bento, (m, id) => m.store.state.deliveries.get(id).pages[0].asset, id)
   await P.bento.evaluate(id => window.__mural.images.hold(id), asset)
   await until(P.bento, (m, id) => Boolean(m.images.url(id)), asset)
   const [{object_path: path}] = (
     await L.admin(db => db.query('select object_path from public.media_assets where id=$1', [asset]))
   ).rows
-  await P.mestre.locator('.mural-sent').getByRole('button', {name: 'Revogar'}).click()
-  const sure = P.mestre.getByRole('button', {name: /Confirmar|Revogar mesmo|Sim/})
-  if (await sure.count()) await sure.first().click()
+  await toShelf(P.mestre)
+  await gear(P.mestre, 'Retrato da vitima')
+  await P.mestre.getByRole('button', {name: 'Recolher da mesa'}).click()
   const ms = await until(P.bento, (m, v) => !m.store.state.deliveries.has(v.id) && !m.images.files.has(v.asset), {
     id,
     asset,
@@ -569,8 +743,8 @@ await check(16, 'Revogação tira da tela, da memória e do servidor', async () 
   }, path)
   ok(status >= 400, 'arquivo ainda baixa: ' + status)
   ok(
-    (await L.admin(db => db.query("select count(*)::int n from public.case_documents where title='foto'"))).rows[0]
-      .n === 1,
+    (await L.admin(db => db.query("select count(*)::int n from public.case_documents where title='Retrato da vitima'")))
+      .rows[0].n === 1,
     'documento sumiu do acervo'
   )
   return `sumiu em ${ms} ms; download direto ${status}`
@@ -578,15 +752,16 @@ await check(16, 'Revogação tira da tela, da memória e do servidor', async () 
 await check('16b', 'Apagar o documento limpa o banco e o Storage', async () => {
   const page = P.mestre
   const files = L.files.size
-  await page.locator('.mural-file:has(b:text-is("foto"))').click()
-  await page.getByRole('button', {name: 'Apagar', exact: true}).click()
+  await toShelf(page)
+  await gear(page, 'Retrato da vitima')
+  await page.locator('.mural-drawer').getByRole('button', {name: 'Apagar', exact: true}).click()
   await page.getByRole('button', {name: 'Apagar de vez'}).click()
-  await page.locator('.mural-file:has(b:text-is("foto"))').waitFor({state: 'detached'})
+  await filed(page, 'Retrato da vitima').waitFor({state: 'detached'})
   const start = Date.now()
   while (L.files.size > files - 1 && Date.now() - start < 5000) await page.waitForTimeout(50)
   ok(L.files.size < files, 'arquivos continuam no Storage')
   const {rows} = await L.admin(db =>
-    db.query("select (select count(*) from public.case_deliveries where title='foto')::int d")
+    db.query("select (select count(*) from public.case_deliveries where title='Retrato da vitima')::int d")
   )
   ok(rows[0].d === 0, 'entrega ficou')
   return `${files - L.files.size} arquivos removidos`
@@ -857,10 +1032,12 @@ await check('24a', 'Axe sem falhas graves', async () => {
   await openDoc(P.helena, 1008)
   await scan(P.helena, 'leitor')
   await P.helena.keyboard.press('Escape')
-  await P.mestre.getByRole('button', {name: 'Acervo do mestre'}).click()
-  await P.mestre.locator('.mural-file').first().click()
+  await toShelf(P.mestre)
   await P.mestre.waitForTimeout(400)
   await scan(P.mestre, 'acervo')
+  await P.mestre.locator('.drawer-paper').first().click()
+  await P.mestre.waitForTimeout(400)
+  await scan(P.mestre, 'configurações')
   await P.mestre.keyboard.press('Escape')
   ok(!bad.length, bad.join(' || '))
 })

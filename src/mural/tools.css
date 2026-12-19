@@ -1,0 +1,426 @@
+/* Estojo de ferramentas. A que está em uso fica puxada para fora do estojo. */
+.mural-rail {
+  position: absolute;
+  z-index: 10;
+  left: 0;
+  top: 50%;
+  display: grid;
+  width: 78px;
+  max-height: calc(100% - 24px);
+  padding: 6px 0;
+  background: #1d1815 linear-gradient(90deg, rgb(0 0 0 / 45%), transparent 35%);
+  border: 1px solid #3b3129;
+  border-left: 0;
+  border-radius: 0 10px 10px 0;
+  box-shadow: 4px 8px 22px rgb(0 0 0 / 50%);
+  transform: translateY(-50%);
+}
+.mural-rail > div {
+  display: grid;
+  padding: 4px 0;
+}
+.mural-rail > div + div {
+  border-top: 1px dashed rgb(182 167 139 / 30%);
+}
+.mural .mural-tool {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  width: 100%;
+  padding: 5px 2px 4px;
+  background: none;
+  border: 0;
+  border-radius: 0 7px 7px 0;
+  color: #cbbfa8;
+  font-size: 13px;
+  line-height: 1.2;
+}
+.mural-tool svg {
+  width: 32px;
+  height: 32px;
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 55%));
+  transition: transform 0.16s var(--ease-out);
+}
+.mural .mural-tool:hover {
+  color: #fff;
+}
+.mural-tool:hover svg {
+  transform: translateY(-2px) rotate(-3deg);
+}
+.mural .mural-rail .mural-tool[aria-pressed='true'] {
+  width: calc(100% + 9px);
+  background: #3d3128;
+  box-shadow:
+    inset 4px 0 0 #c8453e,
+    3px 3px 9px rgb(0 0 0 / 45%);
+  color: #fff;
+}
+.mural-tray {
+  position: absolute;
+  z-index: 11;
+  left: 98px;
+  top: var(--at, 12px);
+  display: grid;
+  gap: 10px;
+  width: max-content;
+  max-width: calc(100% - 110px);
+  padding: 8px;
+  background: #1d1815;
+  border: 1px solid #3b3129;
+  border-radius: 10px;
+  box-shadow: 4px 8px 22px rgb(0 0 0 / 50%);
+}
+.mural-tray-tools {
+  display: flex;
+  flex-wrap: wrap;
+}
+.mural .mural-tray .mural-tool {
+  width: 62px;
+  border-radius: 7px;
+}
+.mural .mural-tray .mural-tool[aria-pressed='true'] {
+  background: #3d3128;
+  box-shadow: inset 0 -3px 0 #c8453e;
+  color: #fff;
+}
+.mural-stamps {
+  display: flex;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px dashed rgb(182 167 139 / 30%);
+}
+.mural-stamps button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 36px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 7px;
+  color: #cbbfa8;
+}
+.mural-stamps button:hover,
+.mural-stamps button[aria-pressed='true'] {
+  background: #3d3128;
+  color: #fff;
+}
+.mural-stamps svg {
+  width: 19px;
+  height: 19px;
+}
+.mural-chalkbox {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  padding: 2px 4px;
+}
+.mural .mural-chalkbox label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+.mural .mural-chalkbox input {
+  width: 96px;
+  accent-color: var(--brand-kraft);
+}
+
+/* Janela baixa: o estojo fica só com os objetos, e o nome aparece ao passar o mouse. */
+@media (max-height: 720px) and (min-width: 641px) {
+  .mural-rail {
+    width: 54px;
+  }
+  .mural .mural-rail .mural-tool {
+    padding: 4px 2px;
+  }
+  .mural .mural-rail .mural-tool > span {
+    display: none;
+  }
+  .mural-tray {
+    left: 74px;
+  }
+}
+@media (max-height: 470px) and (min-width: 641px) {
+  .mural-rail {
+    overflow-y: auto;
+  }
+  .mural .mural-rail .mural-tool[aria-pressed='true'] {
+    width: 100%;
+  }
+  .mural .mural-rail .mural-tool svg {
+    width: 26px;
+    height: 26px;
+  }
+}
+@media (max-width: 640px) {
+  .mural-rail {
+    inset: auto 0 0;
+    display: flex;
+    width: auto;
+    max-height: none;
+    padding: 0;
+    overflow-x: auto;
+    border-width: 1px 0 0;
+    border-radius: 0;
+    transform: none;
+  }
+  .mural-rail > div {
+    display: flex;
+    flex: none;
+    padding: 0 2px;
+  }
+  .mural-rail > div + div {
+    border-top: 0;
+    border-left: 1px dashed rgb(182 167 139 / 30%);
+  }
+  .mural .mural-rail .mural-tool {
+    width: 60px;
+  }
+  .mural .mural-rail .mural-tool[aria-pressed='true'] {
+    width: 60px;
+    border-radius: 0;
+    box-shadow: inset 0 3px 0 #c8453e;
+  }
+  .mural-tray {
+    left: 8px;
+    top: auto;
+    bottom: 66px;
+    max-width: calc(100% - 16px);
+  }
+}
+
+/* ------------------------------------------------------------ caderno no mural */
+.mural-book {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 24px 22px 0 28px;
+  background-color: var(--cover, #7a4a2b);
+  background-image: linear-gradient(
+    90deg,
+    rgb(0 0 0 / 38%) 0 13px,
+    rgb(0 0 0 / 60%) 13px 14px,
+    rgb(255 255 255 / 9%) 15px 18px,
+    transparent 24px
+  );
+  border-radius: 3px 7px 7px 3px;
+  box-shadow:
+    3px 3px 0 -1px #d9cfb8,
+    4px 4px 0 -1px #8d8064,
+    6px 13px 18px rgb(0 0 0 / 55%);
+  cursor: pointer;
+}
+.is-kraft {
+  --cover: #7a4a2b;
+}
+.is-rose {
+  --cover: #6d2a2e;
+}
+.is-slate {
+  --cover: #35495a;
+}
+.is-green {
+  --cover: #3f5138;
+}
+.is-black {
+  --cover: #282523;
+}
+/* Elástico */
+.mural-book::after {
+  content: '';
+  position: absolute;
+  inset: 0 11px 0 auto;
+  width: 5px;
+  background: rgb(12 9 7 / 78%);
+}
+.mural-book-label {
+  display: -webkit-box;
+  max-height: 96px;
+  min-height: 48px;
+  padding: 7px 8px 5px;
+  overflow: hidden;
+  background: #e9e2d0;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 45%);
+  color: var(--ink);
+  font: 600 21px/21px var(--hand);
+  text-align: center;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+.mural .mural-book .mural-signature {
+  left: 28px;
+  right: auto;
+  color: #efe6d2;
+}
+.mural-lite.is-folded {
+  background: #7a4a2b;
+  border-color: #7a4a2b;
+}
+.mural-item:hover .mural-book {
+  filter: brightness(1.12);
+}
+
+/* ------------------------------------------------------------ caderno aberto */
+.mural-dialog.mural-notebook {
+  width: min(860px, 100%);
+  height: min(900px, 100%);
+  background: none;
+  border: 0;
+  box-shadow: none;
+  overflow: visible;
+  perspective: 2200px;
+}
+.mural-notebook-book {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: var(--cover);
+  border-radius: 5px 12px 12px 5px;
+  box-shadow: 0 26px 80px #000;
+  transform-origin: 0 0;
+  transform-style: preserve-3d;
+}
+.mural-notebook-page {
+  position: absolute;
+  inset: 9px 11px 9px 6px;
+  display: flex;
+  flex-direction: column;
+  background-color: #ece5d4;
+  background-image: linear-gradient(90deg, rgb(60 40 20 / 34%), transparent 34px), var(--stain), var(--fiber);
+  border-radius: 2px 7px 7px 2px;
+  box-shadow:
+    2px 0 0 #cfc4aa,
+    4px 0 0 #b9ad91;
+  color: var(--ink);
+}
+.mural-notebook-page header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 22px 18px 10px 62px;
+}
+.mural .mural-notebook-page input.mural-notebook-title {
+  flex: 1;
+  min-width: 0;
+  height: auto;
+  padding: 0 4px;
+  background: none !important;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 2px solid rgb(184 53 47 / 60%);
+  font: 600 46px/1.15 var(--hand);
+  color: var(--ink);
+}
+.mural .mural-notebook-page textarea {
+  flex: 1;
+  align-self: stretch;
+  width: auto;
+  max-width: none;
+  min-height: 0;
+  margin: 0 18px 0 62px;
+  padding: 0 14px 38px 4px;
+  background: repeating-linear-gradient(transparent 0 37px, rgb(40 60 90 / 24%) 37px 38px) local;
+  border: 0;
+  resize: none;
+  font: 600 30px/38px var(--hand);
+  color: var(--ink);
+}
+.mural-notebook-page :is(input, textarea):focus-visible {
+  outline: none;
+}
+.mural-notebook-page .mural-notebook-title:focus-visible {
+  border-bottom-color: #b8352f;
+}
+.mural-notebook-page ::placeholder {
+  color: rgb(28 26 24 / 56%);
+}
+.mural-notebook-page footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 18px 12px 66px;
+  color: #51483a;
+  font-size: 13px;
+}
+.mural-notebook-page .mural-icon {
+  color: var(--ink);
+}
+.mural-notebook-page .mural-icon:hover:not(:disabled) {
+  background: rgb(60 40 20 / 18%);
+}
+.mural-notebook-cover {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  padding-top: 15%;
+  visibility: hidden;
+  background: var(--cover) linear-gradient(90deg, rgb(0 0 0 / 40%) 0 5%, transparent 9%);
+  border-radius: 5px 12px 12px 5px;
+  transform-origin: 0 50%;
+  pointer-events: none;
+}
+.mural-notebook-cover::before {
+  content: '';
+  position: absolute;
+  inset: 22px 46px 22px 66px;
+  border: 2px solid rgb(0 0 0 / 22%);
+  border-radius: 4px;
+  box-shadow: 1px 1px 0 rgb(255 255 255 / 10%);
+}
+.mural-notebook-cover::after {
+  content: '';
+  position: absolute;
+  inset: 0 22px 0 auto;
+  width: 12px;
+  background: rgb(12 9 7 / 78%);
+}
+.mural-notebook-cover span {
+  max-width: 70%;
+  padding: 16px 30px;
+  overflow: hidden;
+  background: #e9e2d0;
+  color: var(--ink);
+  font: 600 54px/1.1 var(--hand);
+  text-align: center;
+}
+@media (max-width: 640px) {
+  .mural-notebook-page header {
+    padding: 14px 8px 8px 28px;
+  }
+  .mural .mural-notebook-page input.mural-notebook-title {
+    font-size: 34px;
+  }
+  .mural .mural-notebook-page textarea {
+    margin: 0 8px 0 28px;
+    font-size: 27px;
+  }
+  .mural-notebook-page footer {
+    padding: 8px 12px 10px 32px;
+  }
+}
+
+/* ------------------------------------------------------------ soltar na mesa */
+.mural-surface.is-landing::after {
+  content: 'Solte onde o papel vai ficar';
+  position: absolute;
+  inset: 10px;
+  z-index: 8;
+  display: grid;
+  align-items: end;
+  justify-items: center;
+  padding-bottom: 22px;
+  border: 3px dashed var(--brand-kraft);
+  border-radius: 8px;
+  color: var(--paper);
+  font: 400 20px/1.3 var(--font-title);
+  text-shadow: 0 2px 6px #000;
+  pointer-events: none;
+}

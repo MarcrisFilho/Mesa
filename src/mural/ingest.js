@@ -3,7 +3,7 @@ import {uploadPrivateAsset} from '../lib/image-upload.js'
 import {requestSceneImageCleanup} from '../lib/tabletop-scene-sync.js'
 
 // Entrada de arquivos. Tudo é redesenhado antes de subir: metadados da câmera, camadas e
-// texto escondido do arquivo original ficam no computador do mestre.
+// texto escondido do arquivo original ficam no computador de quem enviou.
 const SIDES = {full: 1600, preview: 800, thumb: 256}
 export const ACCEPT = 'image/png,image/jpeg,image/webp,application/pdf,text/plain,.txt,.md'
 const PDF_LIMIT = 40 * 1024 * 1024
@@ -76,8 +76,18 @@ async function send(client, campaignId, blob, thumbnail, sent) {
   return data.id
 }
 
-// Sobe as páginas e grava tudo de uma vez. Se algo falhar, o que subiu volta para a limpeza.
-export async function savePages(client, campaignId, documentId, pages, {newVersion = false, onProgress} = {}) {
+// O que subiu e ninguém vai usar volta para a fila de limpeza.
+export async function undoUploads(client, campaignId, sent) {
+  if (!sent.length) return
+  const {error} = await client.rpc('case_discard_uploads', {p_campaign: campaignId, p_assets: sent}).then(
+    reply => reply,
+    error => ({error})
+  )
+  if (!error) sweepImages(client)
+}
+
+// Sobe as imagens das páginas. Se uma falhar, as anteriores são devolvidas.
+export async function sendPages(client, campaignId, pages, onProgress) {
   const sent = [],
     rows = []
   try {
@@ -96,21 +106,25 @@ export async function savePages(client, campaignId, documentId, pages, {newVersi
       rows.push(row)
       onProgress?.(n + 1, pages.length)
     }
-    const {data, error} = await client.rpc('case_save_pages', {
-      p_document: documentId,
-      p_pages: rows,
-      p_new_version: newVersion,
-    })
-    if (error) throw error
-    return data
+    return {rows, sent}
   } catch (error) {
-    if (sent.length)
-      await client.rpc('case_discard_uploads', {p_campaign: campaignId, p_assets: sent}).then(
-        () => sweepImages(client),
-        () => {}
-      )
+    await undoUploads(client, campaignId, sent)
     throw error
   }
+}
+
+export async function savePages(client, campaignId, documentId, pages, {newVersion = false, onProgress} = {}) {
+  const {rows, sent} = await sendPages(client, campaignId, pages, onProgress)
+  const {data, error} = await client.rpc('case_save_pages', {
+    p_document: documentId,
+    p_pages: rows,
+    p_new_version: newVersion,
+  })
+  if (error) {
+    await undoUploads(client, campaignId, sent)
+    throw error
+  }
+  return data
 }
 
 const isText = file => file.type.startsWith('text/') || /\.(txt|md)$/i.test(file.name)
