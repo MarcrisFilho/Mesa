@@ -33,6 +33,7 @@ import {
   CircleHelp,
   LayoutDashboard,
 } from 'lucide-react'
+import MuralButton from '../components/MuralButton'
 import Shell from '../components/Shell'
 import {Modal, Spinner} from '../components/UI'
 import {useAuth} from '../context/AuthContext'
@@ -2641,6 +2642,7 @@ export default function TabletopPage() {
               <span>Central do Mestre</span>
             </button>
           )}
+          <MuralButton campaignId={id} />
           {!master && !sidebarOpen && (
             <button
               type="button"

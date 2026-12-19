@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useRef, useState} from 'react'
+import {lazy, Suspense, useCallback, useEffect, useRef, useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
 import {Link, useNavigate, useParams, useSearchParams} from 'react-router-dom'
 import {
@@ -15,6 +15,7 @@ import {
   Swords,
   UserPlus,
   UsersRound,
+  Waypoints,
 } from 'lucide-react'
 import Shell from '../components/Shell'
 import {Spinner, Tag} from '../components/UI'
@@ -53,8 +54,12 @@ import {
 } from '../lib/mesa-queries'
 import {useRollHistory} from '../lib/use-roll-history'
 import {uploadPrivateAsset} from '../lib/image-upload.js'
+import {muralEnabled} from '../lib/mural-window.js'
+import MuralButton from '../components/MuralButton'
 import './campaign-center.css'
 import '../brand/screens/campaign.css'
+
+const CentralArchive = lazy(() => import('../mural/CentralArchive.jsx'))
 
 const masterTabs = [
   ['overview', 'Visão geral', LayoutDashboard],
@@ -63,6 +68,7 @@ const masterTabs = [
   ['characters', 'Personagens', UsersRound],
   ['entities', 'Criaturas', Skull],
   ['creations', 'Homebrew', BookOpen],
+  ...(muralEnabled ? [['mural', 'Mural e pistas', Waypoints]] : []),
   ['history', 'Histórico', History],
   ['settings', 'Configurações', Settings2],
 ]
@@ -79,11 +85,12 @@ const tabSlugs = {
   characters: 'personagens',
   entities: 'criaturas',
   creations: 'homebrew',
+  mural: 'mural',
   history: 'historico',
   settings: 'configuracoes',
 }
 const tabFromSlug = Object.fromEntries(Object.entries(tabSlugs).map(([key, slug]) => [slug, key]))
-const masterOnlyTabs = new Set(['scenes', 'combat', 'entities', 'creations', 'settings'])
+const masterOnlyTabs = new Set(['scenes', 'combat', 'entities', 'creations', 'mural', 'settings'])
 const statusLabel = {
   preparing: 'Em preparação',
   active: 'Em andamento',
@@ -816,6 +823,12 @@ export default function CampaignPage({embedded = false}) {
               archived={campaign.status === 'archived'}
               onNotice={setNotice}
             />
+          )}
+          {tab === 'mural' && isMaster && muralEnabled && (
+            <Suspense fallback={<Spinner text="Abrindo o acervo..." />}>
+              <MuralButton campaignId={id} className="btn btn-accent mural-central-open" />
+              <CentralArchive key={id} client={supabase} campaignId={id} />
+            </Suspense>
           )}
           {tab === 'combat' && isMaster && (
             <EncounterPlanner

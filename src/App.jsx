@@ -5,6 +5,7 @@ import {AuthProvider, useAuth} from './context/AuthContext'
 import {isConfigured} from './lib/supabase'
 import {Brand, Spinner} from './components/UI'
 import {cacheScope} from './lib/cache-identity'
+import {muralEnabled} from './lib/mural-window.js'
 
 const PasswordPage = lazy(() => import('./pages/PasswordPage'))
 const AuthPage = lazy(() => import('./pages/AuthPage'))
@@ -15,6 +16,7 @@ const CampaignDeletionPage = lazy(() => import('./pages/CampaignDeletionPage'))
 const InvitePage = lazy(() => import('./pages/InvitePage'))
 const CreationsPage = lazy(() => import('./pages/CreationsPage'))
 const TabletopPage = lazy(() => import('./pages/TabletopPage'))
+const MuralPage = lazy(() => import('./pages/MuralPage'))
 const PrivateServices = lazy(() => import('./components/PrivateServices'))
 
 // Endereços antigos da tela "Criações" continuam funcionando.
@@ -84,6 +86,16 @@ function RoutedApp() {
             </RequireAuth>
           }
         />
+        {muralEnabled && (
+          <Route
+            path="/campanhas/:id/mural"
+            element={
+              <RequireAuth>
+                <MuralPage />
+              </RequireAuth>
+            }
+          />
+        )}
         <Route
           path="/campanhas/:campaignId/fichas/:id"
           element={

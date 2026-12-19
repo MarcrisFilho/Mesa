@@ -122,6 +122,21 @@ No controle de dois mapas elegíveis e seis perfis, uma primeira visita exige 12
 
 Execute `node scripts/bench-low-egress-phase5.mjs` para regenerar os números. Corpos HTTP, JSON decodificado, recorte gzip e frames têm colunas próprias. Egress faturado e wire integral exigem medição específica. [Relatório final](../arquivo/RELATORIO_FINAL_MESA_LOW_EGRESS.md) · [Linha de base](NETWORK_BASELINE.json)
 
+## Mural de Investigação
+
+Medido na bancada local com 5 pessoas e 100 cartões. Corpos sem compressão, sem cobrança do provedor.
+
+| Ação | Orçamento | Medido |
+| --- | --- | ---: |
+| Primeira abertura | Até 6 HTTP e 1 MB por pessoa | 4 a 5 HTTP, 843 a 861 kB |
+| Mural parado | 0 HTTP | 0 HTTP em 15 s |
+| Uma edição | 1 HTTP e 1 mensagem por pessoa conectada | 1 HTTP, 426 B recebidos, 5 mensagens com 5,1 kB no total |
+| Reconexão | 1 leitura só da diferença | 1 HTTP, 429 B |
+| Troca de cena no Tabletop | 0 consultas do mural | 0 |
+| Edição no mural | 0 requisições do Tabletop | 0 em 10 edições |
+
+`node scripts/mural-lab/stress.mjs 100 150` refaz a medição. [Relatório do mural](../MURAL_DE_INVESTIGACAO.md)
+
 ## Como medir e revisar
 
 Na Fase C2, `node scripts/bench-private-images-c2.mjs` compara seis perfis locais com a mesma navegação. A partir da segunda sessão, o roteiro mediu **6.205.384 B → 1.447.000 B** em imagens e **106 → 106** requisições do adaptador. O fluxo trocou 33 assinaturas por 33 verificações do vínculo sob RLS. Na carga fria, a expansão acrescentou essas 33 verificações sem download extra. Os números excluem tráfego público, WebSocket, headers HTTP e cobrança do Supabase. [Relatório da Fase C2](../arquivo/RELATORIO_FINAL_MESA_LOW_EGRESS.md#35-fase-c2-expansão-controlada)
