@@ -186,6 +186,8 @@ Sessão de 4 horas, 5 pessoas, 100 cartões, 300 edições, uma abertura por pes
 
 Publicado em 18/12/2026: a migração entrou no projeto `vksrkkaeeeadhvikohyl` (o dry run listou só ela) e o site é o deploy `mesa-q9eyzut58`, do commit `78c30ae`. O deploy anterior, para voltar atrás, é `mesa-ernantefo`. Conferido depois: domínio oficial no deploy novo, rota e arquivos do mural respondendo, RLS ligada nas 13 tabelas e acesso anônimo negado. O roteiro abaixo fica como referência.
 
+No mesmo dia, a janela dentro do site foi publicada no deploy `mesa-qlrewepfj`, do commit `26a9b69`, sem mudança no banco. O deploy anterior é `mesa-q9eyzut58`.
+
 **Só com autorização.** Ordem: banco primeiro, site depois. O site atual funciona com o banco novo.
 
 1. Faça backup do banco e anote o deploy que está no ar.
