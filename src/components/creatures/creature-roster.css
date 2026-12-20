@@ -149,7 +149,7 @@
 }
 .cr-card h3 {
   margin: 0;
-  font: 400 21px / 1.15 var(--font-title);
+  font: 600 21px / 1.15 var(--font-title);
   color: var(--brand-papel, #e5dfd0);
   overflow-wrap: anywhere;
 }
@@ -228,7 +228,7 @@
 }
 .cr-empty h3 {
   margin: 0;
-  font: 400 22px var(--font-title);
+  font: 600 22px var(--font-title);
 }
 .cr-empty p {
   max-width: 460px;

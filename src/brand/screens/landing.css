@@ -1,0 +1,247 @@
+/* Entrada pública: texto à esquerda, pasta sob luz de estúdio à direita. */
+.landing {
+  --gutter: clamp(20px, 4.5vw, 64px);
+  overflow-x: clip;
+}
+.landing-top,
+.landing-hero,
+.landing-features,
+.landing-foot {
+  width: 100%;
+  max-width: calc(var(--content-max) + 2 * var(--gutter));
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+.landing-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 16px;
+}
+.landing-top .brand-header img {
+  width: auto;
+  height: 64px;
+  mix-blend-mode: lighten;
+}
+.landing-top nav {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+.landing-top nav > a:not(.btn) {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch);
+  color: var(--brand-papel-sombra);
+  font-size: 15px;
+  text-decoration: none;
+}
+.landing-top nav > a:not(.btn):hover {
+  color: #fff;
+}
+.landing-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.06fr);
+  align-items: center;
+  gap: clamp(16px, 3vw, 48px);
+  min-height: min(760px, calc(100dvh - 96px));
+  padding-bottom: 32px;
+}
+.landing-copy {
+  position: relative;
+  z-index: 1;
+  animation: mesa-page-in var(--t-enter) var(--ease-out) backwards;
+}
+.landing-copy h1:not(#\#) {
+  margin: 0;
+  font: 700 clamp(34px, 5vw, 68px) / 1.06 var(--font-title);
+  letter-spacing: -0.02em;
+  color: #f6f1e5;
+}
+.landing-copy h1 em {
+  display: block;
+  font-weight: 400;
+  color: var(--brand-papel);
+}
+.landing-copy > p {
+  max-width: 34ch;
+  margin: 24px 0 32px;
+  color: var(--brand-papel-sombra);
+  font-size: clamp(17px, 1.4vw, 20px);
+  line-height: 1.5;
+}
+.landing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+}
+.landing-actions .btn:not(#\#) {
+  min-height: 52px;
+  padding-inline: 24px;
+  font-size: 16px;
+  white-space: nowrap;
+}
+.demo-link {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+.demo-link small {
+  color: var(--brand-texto-2);
+  font-size: 13px;
+}
+.landing-object {
+  position: relative;
+  justify-self: center;
+  width: min(100%, 640px);
+  animation: mesa-page-in var(--t-enter) var(--ease-out) 80ms backwards;
+}
+/* Foco de luz quente sobre a mesa, atrás do objeto. */
+.landing-object::before {
+  content: '';
+  position: absolute;
+  inset: -22%;
+  background: radial-gradient(closest-side, rgb(176 132 82 / 26%), rgb(120 84 50 / 10%) 55%, transparent);
+  pointer-events: none;
+}
+.landing-folder-bar {
+  position: absolute;
+  left: 50%;
+  bottom: -4%;
+  transform: translateX(-50%);
+  padding-left: 16px;
+  white-space: nowrap;
+}
+.landing-folder-bar > span {
+  color: var(--brand-papel-sombra);
+  font-size: 14px;
+}
+
+/* Recursos: uma cena grande e duas em conversa, sem grade de cartões. */
+.landing-features {
+  display: grid;
+  gap: clamp(56px, 8vw, 112px);
+  padding-block: clamp(56px, 8vw, 112px);
+  scroll-margin-top: 16px;
+}
+.landing-features h2:not(#\#) {
+  margin: 0 0 calc(-1 * clamp(20px, 4vw, 64px));
+  font: 600 clamp(28px, 3.4vw, 44px) / 1.15 var(--font-title);
+  letter-spacing: -0.01em;
+  color: var(--brand-papel);
+}
+.landing-scene {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(20px, 4vw, 64px);
+}
+.landing-scene.is-flipped > img {
+  order: 2;
+}
+.landing-scene.is-flipped {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr);
+}
+.landing-scene.is-wide {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+.landing-scene.is-wide > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr);
+  gap: 8px 32px;
+  align-items: baseline;
+}
+.landing-scene img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-md);
+  background: var(--brand-carvao);
+  box-shadow: var(--shadow-3);
+}
+.landing-scene h3:not(#\#) {
+  margin: 0;
+  font: 600 clamp(21px, 2vw, 26px) / 1.25 var(--font-title);
+  color: var(--brand-papel);
+}
+.landing-scene p {
+  max-width: 48ch;
+  margin: 8px 0 0;
+  color: var(--brand-papel-sombra);
+  font-size: 17px;
+  line-height: 1.55;
+}
+.landing-scene.is-wide p {
+  margin: 0;
+}
+.landing-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding-block: 32px 104px;
+  color: var(--brand-texto-2);
+  font-size: 14px;
+}
+
+/* Barra flutuante: aparece quando o acesso principal sai da tela. */
+.landing-dock {
+  position: fixed;
+  left: 50%;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 40;
+  opacity: 0;
+  transform: translate(-50%, 12px);
+  visibility: hidden;
+  transition:
+    opacity var(--t-panel) var(--ease-out),
+    transform var(--t-panel) var(--ease-out),
+    visibility 0s var(--t-panel);
+}
+.landing-dock[data-shown='true'] {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+@media (max-width: 899px) {
+  .landing-hero {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+    padding-top: 16px;
+  }
+  .landing-object {
+    width: min(100%, 460px);
+  }
+  .landing-scene:not(#\#),
+  .landing-scene.is-wide > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .landing-scene.is-flipped > img {
+    order: 0;
+  }
+}
+@media (max-width: 480px) {
+  .landing-top .brand-header img {
+    height: 52px;
+  }
+  .landing-top nav {
+    gap: 16px;
+  }
+  .landing-copy > p {
+    margin: 16px 0 24px;
+  }
+  .landing-actions > *,
+  .landing-actions .btn {
+    width: 100%;
+  }
+  .landing-folder-bar > span {
+    display: none;
+  }
+  .landing-folder-bar {
+    padding-left: 5px;
+  }
+}

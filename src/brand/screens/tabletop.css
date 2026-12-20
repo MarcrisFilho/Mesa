@@ -3,7 +3,7 @@
 
 /* Cabeçalho: o símbolo não pode esticar como o logo antigo. */
 .shell-tabletop .topbar {
-  background: var(--brand-ruido), var(--brand-abismo);
+  background: var(--brand-abismo);
   border-bottom-color: var(--brand-linha);
 }
 .shell-tabletop .topbar .brand-header img {
@@ -24,7 +24,7 @@
 }
 .tt-scene-title {
   font-family: var(--font-title);
-  font-weight: 400;
+  font-weight: 600;
   font-size: 20px;
   color: var(--brand-papel);
 }
@@ -39,14 +39,14 @@
 /* Painéis laterais em Carvão com fio Kraft. */
 .shell-tabletop .scene-panel,
 .tt-right-sidebar {
-  background: var(--brand-ruido), var(--brand-carvao);
+  background: var(--brand-carvao);
   border-color: var(--brand-linha);
 }
 .tt-right-heading {
   border-bottom-color: var(--brand-linha-forte);
 }
 .tt-right-heading strong {
-  font: 400 22px/1 var(--font-title);
+  font: 600 22px/1 var(--font-title);
   letter-spacing: 0.01em;
   color: var(--brand-papel);
 }
@@ -84,7 +84,7 @@
 .encounter-planner-heading h2:not(#\#),
 .encounter-window-title h2:not(#\#) {
   font-family: var(--font-title);
-  font-weight: 400;
+  font-weight: 600;
 }
 .encounter-order-list > li:not(#\#) {
   border-color: var(--brand-linha);
@@ -105,30 +105,27 @@
 /* ===== v3: painéis do Tabletop no mesmo idioma da ficha ===== */
 .tt-scene-title:not(#\#) {
   display: inline-block;
-  padding: 2px 24px 2px 12px;
-  background: var(--acc);
-  color: var(--acc-ink, #fff);
-  clip-path: var(--slant);
+  padding: 0;
+  color: var(--brand-papel);
 }
 /* Janela do mestre */
 .tt-master-window:not(#\#) {
   border: 1px solid var(--brand-linha);
-  border-top: 4px solid var(--acc);
   /* O canto inferior direito fica reto para não cortar a alça de redimensionar. */
-  border-radius: 16px 16px 0;
-  background: linear-gradient(180deg, #1c1b19, #141312);
+  border-radius: var(--radius-md) var(--radius-md) 0;
+  background: #171615;
   box-shadow:
     0 26px 60px rgb(0 0 0 / 60%),
     0 0 0 1px rgb(0 0 0 / 40%);
 }
 .tt-master-window:not(#\#) .tt-master-bar {
-  background: linear-gradient(90deg, color-mix(in srgb, var(--acc) 18%, transparent), transparent 60%);
+  background: none;
   border-bottom: 1px solid var(--brand-linha);
 }
 .tt-master-window:not(#\#) .tt-master-bar h2,
 .tt-master-window:not(#\#) .tt-master-bar strong {
   font-family: var(--font-title);
-  font-weight: 400;
+  font-weight: 600;
   letter-spacing: 0.01em;
 }
 .tt-master-window:not(#\#) .tt-master-scene {
@@ -154,11 +151,10 @@
 .tt-right-nav:not(#\#) button,
 .tt-master-detail-nav:not(#\#) button {
   border: 0;
-  border-radius: 0;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--brand-texto-2);
   font-weight: 600;
-  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
   transition:
     background-color 0.16s,
     color 0.16s;
@@ -205,18 +201,13 @@
   border-radius: 10px;
 }
 .tt-master-card:not(#\#) {
-  border: 1px solid var(--brand-linha);
-  border-left: 3px solid var(--acc);
-  border-radius: 10px;
-  background: rgb(11 11 11 / 35%);
-  transition:
-    transform 0.16s var(--ease-out),
-    border-color 0.16s,
-    background-color 0.16s;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: rgb(229 223 208 / 4%);
+  transition: background-color var(--t-hover);
 }
 .tt-master-card:not(#\#):hover {
-  transform: translateX(3px);
-  background: rgb(229 223 208 / 4%);
+  background: rgb(229 223 208 / 8%);
 }
 .tt-master-card:not(#\#)[aria-pressed='true'],
 .tt-master-card:not(#\#):has([aria-pressed='true']) {
@@ -227,30 +218,21 @@
 .tt-master-section-head:not(#\#) h3,
 .tt-master-section-head:not(#\#) strong {
   font-family: var(--font-title);
-  font-weight: 400;
+  font-weight: 600;
 }
 /* Barra lateral: cena atual e equipe como cartões. */
 .tt-scene-active:not(#\#),
 .tt-scene-cover:not(#\#) {
-  border: 1px solid var(--brand-linha);
-  border-top: 3px solid var(--acc);
-  border-radius: 12px;
+  border: 0;
+  border-radius: var(--radius-md);
   overflow: hidden;
 }
 .tt-member:not(#\#) {
-  border: 1px solid var(--brand-linha);
-  border-left: 3px solid var(--acc);
-  border-radius: 12px;
-  background: linear-gradient(180deg, #1b1a18, #141312);
-  transition:
-    transform 0.16s var(--ease-out),
-    border-color 0.16s;
-}
-.tt-member:not(#\#):hover {
-  transform: translateX(2px);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: rgb(229 223 208 / 5%);
 }
 .tt-member.is-down:not(#\#) {
-  border-left-color: #555;
   filter: grayscale(0.7);
 }
 .tt-member:not(#\#) .tt-member-photo {
@@ -258,16 +240,16 @@
   overflow: hidden;
 }
 .tt-member:not(#\#) .tt-member-head strong {
-  font-family: var(--font-title);
-  font-weight: 400;
+  font-family: var(--font-sans);
+  font-weight: 600;
   font-size: 16px;
 }
 .tt-member:not(#\#) .tt-member-head small {
+  border-radius: var(--radius-sm);
   padding: 0 8px;
   background: var(--acc);
   color: var(--acc-ink, #fff);
   font-family: var(--font-mono);
-  clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
 }
 .tt-stat:not(#\#) .tt-stat-track {
   height: 6px;
@@ -277,24 +259,25 @@
 }
 .tt-stat:not(#\#) .tt-stat-track i {
   border-radius: 999px;
-  transition: width 0.4s var(--ease-out);
+  transition: width var(--t-sheet) var(--ease-out);
 }
 .tt-stat-pv:not(#\#) .tt-stat-track i {
-  background: linear-gradient(90deg, #8f1f2a, #d0405a);
+  background: var(--res-pv);
 }
 .tt-stat-pe:not(#\#) .tt-stat-track i {
-  background: linear-gradient(90deg, #a36a12, #e0a43a);
+  background: var(--res-pe);
 }
 .tt-stat-san:not(#\#) .tt-stat-track i {
-  background: linear-gradient(90deg, #4b2c8f, #8a63e0);
+  background: var(--res-san);
 }
 .tt-stat:not(#\#) > span {
-  font-family: var(--font-mono);
-  font-size: 10px;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
 }
 .tt-right-sidebar:not(#\#) {
   border-left: 1px solid var(--brand-linha);
-  background: linear-gradient(180deg, #181716, #121110);
+  background: #141312;
 }
 
 /* Meu personagem: ficha de dossiê com nome datilografado, situação na cena,
@@ -308,29 +291,18 @@
   position: relative;
   display: grid;
   gap: 12px;
-  padding: 14px 14px 14px 17px;
-  border: 1px solid var(--brand-linha);
-  border-radius: 4px;
-  background: var(--brand-ruido), linear-gradient(160deg, var(--brand-carvao-alto), var(--brand-carvao) 70%);
-  box-shadow: 0 10px 22px rgb(0 0 0 / 28%);
-}
-.tt-my-character .tt-my-row::before {
-  content: '';
-  position: absolute;
-  inset: 10px auto 10px 0;
-  width: 3px;
-  border-radius: 0 2px 2px 0;
-  background: var(--brand-kraft);
-}
-.tt-my-character .tt-my-row.is-down::before {
-  background: var(--brand-evidencia-texto);
+  padding: 14px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: rgb(229 223 208 / 5%);
+  box-shadow: none;
 }
 .tt-my-character .tt-my-identity {
   align-items: flex-start;
 }
 .tt-my-character .tt-my-identity strong {
   color: var(--brand-papel);
-  font: 400 18px/1.2 var(--font-title);
+  font: 600 18px/1.2 var(--font-title);
   letter-spacing: 0.01em;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -467,7 +439,7 @@
 }
 .tt-player-tools:not(#\#) .tt-right-heading strong {
   font-family: var(--font-title);
-  font-weight: 400;
+  font-weight: 600;
   font-size: 19px;
   letter-spacing: 0.01em;
 }
@@ -633,13 +605,12 @@
 .tt-player-tools:not(#\#) .tt-roll-button {
   min-height: 46px;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--radius-sm);
   background: var(--acc);
   color: var(--acc-ink, #17130e);
   font-size: 15px;
   font-weight: 700;
   letter-spacing: 0.04em;
-  clip-path: var(--slant-both);
   transition: background-color 0.16s;
 }
 .tt-player-tools:not(#\#) .tt-roll-button:hover:not(:disabled) {
@@ -693,7 +664,7 @@
   background: var(--acc);
   color: var(--acc-ink, #17130e);
   font-family: var(--font-title);
-  font-weight: 400;
+  font-weight: 600;
   font-size: 18px;
   text-align: center;
 }
@@ -721,6 +692,37 @@
 .tt-player-tools:not(#\#) .tt-dice-panel > h3 {
   margin: 0;
   font-family: var(--font-title);
-  font-weight: 400;
+  font-weight: 600;
   font-size: 19px;
+}
+
+/* Botões da barra da cena: neutros, com a cor reservada para o que está aberto. */
+.tt-master-launch:not(#\#),
+.tt-master-accent:not(#\#) {
+  border: 1px solid var(--brand-linha);
+  border-radius: var(--radius-sm);
+  background: rgb(229 223 208 / 6%);
+  color: var(--brand-papel);
+  font-weight: 600;
+  font-size: 13px;
+}
+.tt-master-launch:not(#\#):hover,
+.tt-master-accent:not(#\#):hover {
+  background: rgb(229 223 208 / 14%);
+}
+.tt-master-launch:not(#\#)[aria-expanded='true'] {
+  border-color: var(--brand-papel);
+  background: var(--brand-papel);
+  color: var(--brand-tinta);
+}
+@media (max-width: 600px) {
+  /* Os dois atalhos e o mural cabem em 360 px sem cortar o último. */
+  .tt-header:not(#\#) .tt-campaign-name,
+  .tt-header:not(#\#) .tt-header-divider {
+    display: none;
+  }
+  .tt-header:not(#\#) .tt-master-launch {
+    min-height: 40px;
+    padding-inline: 9px;
+  }
 }

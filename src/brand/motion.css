@@ -5,7 +5,7 @@
 @keyframes mesa-page-in {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(12px);
   }
   to {
     opacity: 1;
@@ -15,11 +15,7 @@
 @keyframes mesa-sheet-open {
   0% {
     opacity: 0;
-    transform: translateY(28px) rotate(-0.6deg) scale(0.985);
-  }
-  70% {
-    opacity: 1;
-    transform: translateY(-3px) rotate(0.15deg);
+    transform: translateY(16px);
   }
   100% {
     opacity: 1;
@@ -31,27 +27,6 @@
     opacity: 0;
   }
   to {
-    opacity: 1;
-  }
-}
-/* Tarja de censura que se apaga revelando o título. */
-@keyframes mesa-censor-out {
-  0% {
-    transform: scaleX(1);
-  }
-  35% {
-    transform: scaleX(1);
-  }
-  100% {
-    transform: scaleX(0);
-  }
-}
-@keyframes mesa-text-in {
-  0%,
-  35% {
-    opacity: 0;
-  }
-  100% {
     opacity: 1;
   }
 }
@@ -75,24 +50,10 @@
 .auth-right,
 .setup-panel,
 .invite-wrap {
-  animation: mesa-page-in 0.34s var(--ease-out) backwards;
+  animation: mesa-page-in var(--t-enter) var(--ease-out) backwards;
 }
 .shell-tabletop .workspace-main > * {
   animation: none;
-}
-
-/* Título principal de cada tela revelado da tarja. */
-.section-head h1 {
-  position: relative;
-}
-.section-head h1::after {
-  content: '';
-  position: absolute;
-  inset: 4px -6px;
-  background: var(--brand-tinta);
-  transform-origin: right center;
-  animation: mesa-censor-out 0.7s var(--ease-out) 0.08s both;
-  pointer-events: none;
 }
 
 /* Diálogos */
@@ -100,7 +61,7 @@
   animation: mesa-backdrop-in 0.2s ease-out both;
 }
 .modal-overlay[open] > * {
-  animation: mesa-sheet-open 0.38s var(--ease-settle) backwards;
+  animation: mesa-sheet-open 0.28s var(--ease-settle) backwards;
 }
 
 .stamp-in {

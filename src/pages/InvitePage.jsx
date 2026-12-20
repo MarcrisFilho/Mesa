@@ -18,7 +18,6 @@ export default function InvitePage() {
         <div className="invite-seal">
           <ScrollText size={37} />
         </div>
-        <div className="eyebrow">CONVITE DE CAMPANHA</div>
         <h1>Convite de campanha</h1>
         <CampaignInviteAcceptance code={code} onJoined={id => navigate(`/campanhas/${id}`, {replace: true})} />
         <div className="hero-note">MESA · acesso privado</div>

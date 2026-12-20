@@ -27,11 +27,9 @@
 .cw-header h2 {
   display: inline-block;
   margin: 8px 0 4px;
-  padding: 4px 26px 4px 14px;
-  background: var(--acc);
-  color: var(--acc-ink, #17130e);
-  font: 400 clamp(22px, 2.4vw, 30px) var(--font-title);
-  clip-path: var(--slant);
+  padding: 0;
+  color: var(--brand-papel);
+  font: 600 clamp(22px, 2.4vw, 30px) var(--font-title);
   outline: none;
 }
 .cw-header p {
@@ -202,7 +200,7 @@
 .cw-block h3,
 .cw-card h4 {
   margin: 0;
-  font: 400 18px var(--font-title);
+  font: 600 18px var(--font-title);
 }
 .cw-card h4 {
   font-size: 15px;
@@ -283,7 +281,7 @@
   color: var(--acc-hi);
 }
 .cw-attr strong {
-  font: 400 14px var(--font-title);
+  font: 600 14px var(--font-sans);
 }
 .cw-stepper {
   display: inline-flex;
@@ -308,7 +306,7 @@
 .cw-stepper output {
   min-width: 34px;
   text-align: center;
-  font: 400 30px / 1 var(--font-title);
+  font: 600 30px / 1 var(--font-title);
 }
 .cw-try {
   display: inline-flex;
@@ -392,7 +390,7 @@
   justify-self: start;
   align-items: center;
   gap: 10px;
-  font: 400 18px var(--font-title);
+  font: 600 18px var(--font-title);
   cursor: pointer;
 }
 .cw .cw-switch input {
@@ -446,7 +444,7 @@
 }
 .cw-skill > strong {
   align-self: center;
-  font: 400 16px var(--font-title);
+  font: 600 16px var(--font-sans);
 }
 .cw-test {
   display: grid;
@@ -485,7 +483,7 @@
   gap: 10px;
 }
 .cw-card-head > strong {
-  font: 400 19px var(--font-title);
+  font: 600 19px var(--font-title);
 }
 .cw-card-head .cw-field {
   flex: 1;
@@ -520,7 +518,7 @@
   border-radius: 4px;
   background: transparent;
   color: var(--brand-papel, #e5dfd0);
-  font: 400 16px var(--font-title);
+  font: 600 16px var(--font-sans);
   cursor: pointer;
   transition:
     border-color 0.15s,
@@ -585,7 +583,7 @@
   color: var(--brand-texto-2, #b3aa98);
 }
 .cw-toast strong {
-  font: 400 34px / 1.1 var(--font-title);
+  font: 600 34px / 1.1 var(--font-title);
   color: var(--acc-hi);
 }
 .cw-toast span {

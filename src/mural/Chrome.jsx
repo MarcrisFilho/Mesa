@@ -80,7 +80,7 @@ export function TopBar({panel, setPanel, archive, toggleArchive, openFiles, list
           <FolderOpen aria-hidden="true" /> <span>Acervo do mestre</span>
         </button>
       )}
-      <button className="mural-button" onClick={openFiles}>
+      <button className="mural-button" aria-label="Arquivo de pistas" onClick={openFiles}>
         <Search aria-hidden="true" /> <span>Arquivo de pistas</span>
       </button>
       <span className="mural-sync" role="status">
@@ -121,6 +121,7 @@ export function TopBar({panel, setPanel, archive, toggleArchive, openFiles, list
       {!s.viewing && (
         <button
           className="mural-button"
+          aria-label="Chamar atenção"
           onClick={ui.callOut}
           title="Avisa quem está no mural e mostra o caminho até aqui"
         >

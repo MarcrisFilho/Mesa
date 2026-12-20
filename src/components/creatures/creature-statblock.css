@@ -49,7 +49,7 @@
 }
 .csb-head h3 {
   margin: 6px 90px 2px 0;
-  font: 400 clamp(24px, 2.6vw, 34px) / 1.1 var(--font-title);
+  font: 600 clamp(24px, 2.6vw, 34px) / 1.1 var(--font-title);
   overflow-wrap: anywhere;
 }
 .csb-sub {
@@ -126,7 +126,7 @@
 }
 .csb-vitals strong {
   grid-column: 1 / -1;
-  font: 400 20px var(--font-title);
+  font: 600 20px var(--font-title);
   overflow-wrap: anywhere;
 }
 .csb-presence {
@@ -143,7 +143,7 @@
   display: grid;
 }
 .csb-presence strong {
-  font: 400 15px var(--font-title);
+  font: 600 15px var(--font-sans);
 }
 .csb-presence span {
   font: 12px var(--font-mono);
@@ -219,14 +219,14 @@ button.csb-roll:disabled {
   color: var(--brand-texto-2, #b3aa98);
 }
 .csb-attr b {
-  font: 400 26px / 1 var(--font-title);
+  font: 600 26px / 1 var(--font-title);
 }
 .csb-section h4 {
   display: flex;
   align-items: center;
   gap: 6px;
   margin: 0 0 8px;
-  font: 400 17px var(--font-title);
+  font: 600 17px var(--font-title);
   color: var(--brand-papel, #e5dfd0);
 }
 .csb-skills {
@@ -297,7 +297,7 @@ button.csb-roll:disabled {
   gap: 8px;
 }
 .csb-card-head strong {
-  font: 400 17px var(--font-title);
+  font: 600 17px var(--font-title);
   overflow-wrap: anywhere;
 }
 .csb-card-meta {
@@ -406,7 +406,7 @@ button.csb-roll:disabled {
   color: var(--brand-texto-2, #b3aa98);
 }
 .cs-hp-head strong {
-  font: 400 26px var(--font-title);
+  font: 600 26px var(--font-title);
 }
 .cs-hp-head small {
   font-size: 15px;
@@ -449,7 +449,7 @@ button.csb-roll:disabled {
 }
 .cs-note h2 {
   margin: 0 0 4px;
-  font: 400 16px var(--font-title);
+  font: 600 16px var(--font-sans);
 }
 .cs-note p {
   margin: 0;

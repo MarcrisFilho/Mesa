@@ -1,26 +1,15 @@
 /* Identidade MESA — peças comuns compartilhadas por todas as telas. */
 
-/* Fundo: mesa escura com vinheta e grão leve (substitui o mural da Ordem). */
+/* Fundo: tampo escuro com um foco de luz quente vindo de cima. Textura só nos objetos. */
 body,
 body:has(#root > :is(.shell:not(.shell-plain), .auth-page, .setup-screen, .invite-screen)),
 body:has(.shell-plain) {
   background-color: var(--brand-abismo);
-  background-image:
-    radial-gradient(ellipse 120% 70% at 50% -10%, rgb(182 167 139 / 10%), transparent 60%),
-    radial-gradient(ellipse 140% 90% at 50% 120%, rgb(0 0 0 / 70%), transparent 70%),
-    url('/assets/backgrounds/mesa-pattern-v1.svg'), var(--brand-ruido);
-  background-size:
-    auto,
-    auto,
-    480px 480px,
-    160px 160px;
-  background-repeat: no-repeat, no-repeat, repeat, repeat;
-  background-attachment: fixed, fixed, fixed, fixed;
-  background-position:
-    center,
-    center,
-    0 0,
-    0 0;
+  background-image: radial-gradient(ellipse 90% 620px at 62% -140px, rgb(196 172 128 / 13%), transparent 72%);
+  background-size: auto;
+  background-repeat: no-repeat;
+  background-attachment: scroll;
+  background-position: center top;
 }
 body {
   font-family: var(--font-sans);
@@ -32,11 +21,11 @@ body {
   color: var(--brand-papel);
 }
 
-/* Títulos: Special Elite só em tamanho grande. */
+/* Títulos: Lora só em tamanho grande. */
 h1:not(#\#),
 h2 {
   font-family: var(--font-title);
-  font-weight: 400;
+  font-weight: 600;
   letter-spacing: 0.01em;
 }
 h3,
@@ -57,12 +46,14 @@ h4 {
 }
 .section-head h1 {
   font-family: var(--font-title);
-  font-weight: 400;
-  background: linear-gradient(100deg, #cdc2a8, var(--brand-papel) 22%, #ddd5c1 78%, #c6b99c);
-  color: var(--brand-tinta);
+  font-weight: 600;
+  padding: 0;
+  background: none;
+  color: var(--brand-papel);
   box-shadow: none;
   text-transform: none;
-  letter-spacing: 0.02em;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
 }
 .section-head p {
   font-family: var(--font-sans);
@@ -79,18 +70,22 @@ label {
 
 /* Foco visível em tudo. */
 :focus-visible {
-  outline: 2px solid var(--brand-papel);
+  outline: var(--focus);
   outline-offset: 3px;
 }
 
 /* Botões */
+.btn:focus-visible {
+  outline: var(--focus);
+  outline-offset: 3px;
+}
 .btn {
   position: relative;
   border-radius: var(--radius-sm);
   font-family: var(--font-sans);
   font-weight: 600;
   letter-spacing: 0.01em;
-  min-height: 42px;
+  min-height: var(--touch);
   transition:
     background-color 0.16s var(--ease-out),
     border-color 0.16s var(--ease-out),
@@ -146,7 +141,7 @@ label {
   transform: scale(0.94);
 }
 
-/* Campos: linha de formulário datilografado. */
+/* Campos */
 .form-control,
 .form-select {
   background-color: #121212 !important;
@@ -159,6 +154,14 @@ label {
     border-color 0.16s,
     box-shadow 0.16s,
     background-color 0.16s;
+}
+/* Seta visível sobre fundo escuro. */
+.form-select {
+  background-repeat: no-repeat !important;
+  background-position: right 12px center !important;
+  background-size: 14px !important;
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23cfc6b2' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e") !important;
+  padding-right: 36px;
 }
 .form-control:hover,
 .form-select:hover {
@@ -206,10 +209,8 @@ input[type='number'].form-control,
 .empty {
   border: 1px solid var(--brand-linha);
   border-radius: var(--radius-sm);
-  background: linear-gradient(180deg, rgb(35 33 32 / 96%), rgb(22 21 20 / 97%)), var(--brand-ruido);
-  box-shadow:
-    inset 0 1px 0 rgb(229 223 208 / 5%),
-    0 18px 40px rgb(0 0 0 / 38%);
+  background: var(--brand-carvao);
+  box-shadow: none;
 }
 .panel-section h2,
 .creation-head h2,
@@ -260,7 +261,7 @@ input[type='number'].form-control,
   border: 2px solid currentColor;
   border-radius: var(--radius-sm);
   color: var(--brand-evidencia-texto);
-  font-family: var(--font-title);
+  font-family: var(--font-stamp);
   font-size: 20px;
   line-height: 1.2;
   letter-spacing: 0.08em;

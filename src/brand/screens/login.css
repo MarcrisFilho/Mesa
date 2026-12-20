@@ -1,0 +1,74 @@
+/* Acesso: formulário curto, sem rolagem no celular. */
+.login-screen {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 100dvh;
+  padding: 0 clamp(16px, 4vw, 48px) 48px;
+}
+.login-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: 16px 0;
+}
+.login-top .brand-header img {
+  width: auto;
+  height: 56px;
+  mix-blend-mode: lighten;
+}
+.login-back:not(#\#) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--touch);
+  color: var(--brand-papel-sombra);
+  font-size: 14px;
+  text-decoration: none;
+}
+.login-back:not(#\#):hover {
+  color: #fff;
+}
+.login-panel {
+  align-self: center;
+  justify-self: center;
+  width: min(400px, 100%);
+  padding-bottom: 8vh;
+  animation: mesa-page-in var(--t-enter) var(--ease-out) backwards;
+}
+.login-panel h1:not(#\#) {
+  margin: 0 0 8px;
+  font: 600 clamp(32px, 5vw, 40px) / 1.1 var(--font-title);
+  letter-spacing: -0.01em;
+  color: var(--brand-papel);
+}
+.login-panel .muted {
+  margin: 0 0 24px;
+}
+.login-panel .auth-form {
+  display: grid;
+  gap: 16px;
+}
+.login-panel .form-control {
+  min-height: 48px;
+  font-size: 16px;
+}
+.login-panel .btn-accent {
+  margin-top: 8px;
+}
+.login-panel .notice {
+  margin-top: 16px;
+}
+.login-note {
+  margin: 24px 0 0;
+  color: var(--brand-texto-2);
+  font-size: 14px;
+}
+@media (max-width: 600px) {
+  .login-panel {
+    align-self: start;
+    padding-top: 24px;
+  }
+}

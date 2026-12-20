@@ -17,10 +17,7 @@
   overflow: visible;
   border: 0;
   border-radius: 2px 8px 8px 8px;
-  background:
-    radial-gradient(ellipse 70% 50% at 0% 0%, rgb(255 255 255 / 9%), transparent 70%),
-    radial-gradient(ellipse 80% 70% at 100% 100%, rgb(50 32 14 / 30%), transparent 70%), var(--brand-ruido),
-    var(--nd-kraft);
+  background: var(--nd-kraft);
   box-shadow:
     0 2px 0 #9c8f74,
     0 4px 0 #857a63,
@@ -68,7 +65,7 @@
   background: none;
   clip-path: none;
   color: var(--nd-ink);
-  font: 400 clamp(26px, 3.2vw, 34px) / 1.05 var(--font-title);
+  font: 600 clamp(26px, 3.2vw, 34px) / 1.05 var(--font-title);
   animation: none;
 }
 .nex-modal.nex-dossier > header .icon-action:not(#\#) {
@@ -91,9 +88,7 @@
   counter-reset: nex-step;
   border: 1px solid rgb(0 0 0 / 55%);
   border-top: 3px solid var(--acc);
-  background:
-    radial-gradient(ellipse 60% 40% at 100% 0%, color-mix(in srgb, var(--acc) 14%, transparent), transparent 70%),
-    #121110 url('/assets/sheet/dossier-marks.svg') right bottom / 120% auto no-repeat;
+  background: #121110;
   box-shadow:
     0 1px 0 rgb(255 255 255 / 5%) inset,
     0 10px 24px rgb(0 0 0 / 40%);
@@ -132,7 +127,7 @@
   padding: 10px 14px;
   border-left: 3px solid var(--brand-kraft);
   background: rgb(182 167 139 / 8%);
-  font: 400 14.5px/1.45 var(--font-title);
+  font: 500 14.5px/1.45 var(--font-sans);
   color: var(--brand-papel);
 }
 .nex-memo > span {
@@ -247,7 +242,7 @@
   border: 1px solid var(--brand-linha);
   border-left: 3px solid transparent;
   border-radius: 2px;
-  background: linear-gradient(180deg, rgb(182 167 139 / 6%), transparent 60%), #171614;
+  background: #171614;
   color: var(--brand-papel);
   text-align: left;
   cursor: pointer;
@@ -265,16 +260,14 @@
 .nex-pick-list button[aria-pressed='true'] {
   border-color: var(--acc);
   border-left-color: var(--acc);
-  background:
-    radial-gradient(ellipse 90% 120% at 100% 0%, color-mix(in srgb, var(--acc) 26%, transparent), transparent 75%),
-    #1b1917;
+  background: color-mix(in srgb, var(--acc) 16%, #171614);
 }
 .nex-pick-list button:disabled {
   opacity: 0.45;
   cursor: default;
 }
 .nex-pick-list button strong {
-  font: 400 15.5px/1.2 var(--font-title);
+  font: 600 15.5px/1.2 var(--font-sans);
 }
 .nex-pick-list button small {
   font: 500 10px var(--font-mono);
@@ -327,7 +320,7 @@
   max-width: 260px;
   margin: 0;
   text-align: center;
-  font: 400 14px/1.5 var(--font-title);
+  font: 500 14px/1.5 var(--font-sans);
 }
 .nex-pick-clip {
   position: absolute;
@@ -364,7 +357,7 @@
   margin: 4px 0 0;
   text-align: left;
   padding-right: 96px;
-  font: 400 25px/1.1 var(--font-title);
+  font: 600 25px/1.1 var(--font-title);
   color: var(--nd-ink);
 }
 .nex-pick-text {
@@ -401,14 +394,14 @@
 }
 .nex-pick-facts dd {
   margin: 0;
-  font: 400 13px var(--font-title);
+  font: 600 13px var(--font-sans);
 }
 .nex-pick-stamp {
   position: absolute;
   top: 26px;
   right: 18px;
   padding: 4px 10px 2px;
-  font: 400 16px var(--font-title);
+  font: 600 16px var(--font-sans);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--nd-red);
@@ -427,12 +420,12 @@
 }
 .nex-pick-choose,
 .nex-pick-undo {
+  border-radius: var(--radius-sm);
   min-height: 36px;
   padding: 7px 18px;
   border: 1px solid var(--nd-ink);
   font: 600 12px var(--font-sans);
   cursor: pointer;
-  clip-path: var(--slant-both);
 }
 .nex-pick-choose {
   background: var(--nd-ink);
@@ -519,7 +512,7 @@
   border-color: var(--brand-linha-forte);
 }
 .nex-chips button strong {
-  font: 400 15px var(--font-title);
+  font: 600 15px var(--font-sans);
 }
 .nex-chips button small {
   font: 500 9.5px var(--font-mono);
@@ -529,7 +522,7 @@
 }
 .nex-chips button[aria-pressed='true'] {
   border-color: var(--acc);
-  background: linear-gradient(180deg, var(--acc-hi), var(--acc));
+  background: var(--acc);
   color: var(--acc-ink);
 }
 .nex-chips button[aria-pressed='true'] small {
@@ -580,7 +573,7 @@
   padding: 14px 16px;
   border: 1px solid var(--brand-linha);
   border-top: 3px solid var(--acc);
-  background: linear-gradient(180deg, rgb(182 167 139 / 7%), transparent 45%), #171614;
+  background: #171614;
 }
 .nex-auto-card small {
   font: 600 10px var(--font-mono);
@@ -590,7 +583,7 @@
 }
 .nex-auto-card h4 {
   margin: 4px 0 8px;
-  font: 400 20px var(--font-title);
+  font: 600 20px var(--font-title);
   color: var(--brand-papel);
 }
 .nex-auto-card p {

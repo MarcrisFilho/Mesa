@@ -5,11 +5,11 @@
 .creature-sheet h1,
 .creature-sheet h2 {
   font-family: var(--font-title);
-  font-weight: 400;
+  font-weight: 600;
 }
 .creature-heading h1 {
   font-family: var(--font-title);
-  font-weight: 400;
+  font-weight: 600;
 }
 .creature-overview {
   position: relative;
@@ -46,13 +46,13 @@
   border-bottom: 2px solid var(--brand-kraft);
 }
 .creature-tabs button {
+  border-radius: var(--radius-sm);
   border: 1px solid var(--brand-linha);
   border-bottom: 0;
   background: linear-gradient(180deg, #2c2a27, #1e1d1b);
   color: var(--brand-texto-2);
   font-family: var(--font-sans);
   font-weight: 600;
-  clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 100%, 0 100%);
 }
 .creature-tabs button.active {
   background: linear-gradient(180deg, #c3b597, var(--brand-kraft));

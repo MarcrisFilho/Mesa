@@ -18,6 +18,7 @@ const CreationsPage = lazy(() => import('./pages/CreationsPage'))
 const TabletopPage = lazy(() => import('./pages/TabletopPage'))
 const MuralPage = lazy(() => import('./pages/MuralPage'))
 const PrivateServices = lazy(() => import('./components/PrivateServices'))
+const DemoApp = lazy(() => import('./demo/DemoApp.jsx'))
 
 // Endereços antigos da tela "Criações" continuam funcionando.
 function LegacyHomebrewRedirect() {
@@ -173,13 +174,26 @@ function SetupScreen() {
     </div>
   )
 }
+// A demonstração é pública e fica fora da sessão: não monta login nem serviços privados.
 export default function App() {
-  if (!isConfigured)
-    return (
-      <BrowserRouter>
-        <SetupScreen />
-      </BrowserRouter>
-    )
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route
+          path="/demo/*"
+          element={
+            <Suspense fallback={<Spinner text="Abrindo demonstração..." />}>
+              <DemoApp />
+            </Suspense>
+          }
+        />
+        <Route path="*" element={<PrivateApp />} />
+      </Routes>
+    </BrowserRouter>
+  )
+}
+function PrivateApp() {
+  if (!isConfigured) return <SetupScreen />
   return (
     <AuthProvider>
       <AppBody />
@@ -189,17 +203,12 @@ export default function App() {
 function AppBody() {
   const {user, account, loading} = useAuth()
   const authorized = !loading && user && account?.active && !account.must_change_password
+  if (!authorized) return <RoutedApp />
   return (
-    <BrowserRouter>
-      {authorized ? (
-        <Suspense fallback={<Spinner text="Carregando sessão..." />}>
-          <PrivateServices key={cacheScope(user, account)} scope={cacheScope(user, account)}>
-            <RoutedApp />
-          </PrivateServices>
-        </Suspense>
-      ) : (
+    <Suspense fallback={<Spinner text="Carregando sessão..." />}>
+      <PrivateServices key={cacheScope(user, account)} scope={cacheScope(user, account)}>
         <RoutedApp />
-      )}
-    </BrowserRouter>
+      </PrivateServices>
+    </Suspense>
   )
 }

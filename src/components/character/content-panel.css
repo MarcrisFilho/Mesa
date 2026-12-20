@@ -147,7 +147,7 @@
   font-size: 11px;
 }
 .sheet-section.kit-panel .kit-load-value {
-  font: 400 22px/1 var(--font-title);
+  font: 600 22px/1 var(--font-title);
   color: var(--kit-ink);
   font-variant-numeric: tabular-nums;
 }
@@ -297,7 +297,7 @@
   border: 0;
   background: transparent;
   color: var(--kit-ink);
-  font: 400 20px/1 var(--font-title);
+  font: 600 20px/1 var(--font-title);
   font-variant-numeric: tabular-nums;
   text-align: end;
   transition: color 0.3s;
@@ -425,11 +425,11 @@
   display: none;
 }
 .sheet-section.kit-panel .kit-row-glyph {
+  border-radius: var(--radius-sm);
   display: grid;
   place-items: center;
   width: 38px;
   height: 38px;
-  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
   background: color-mix(in srgb, var(--kit-acc) 15%, #1a1612);
   color: var(--kit-acc);
   transition:
@@ -650,11 +650,11 @@
   line-height: 1.5;
 }
 .sheet-section.kit-panel .kit-empty-glyph {
+  border-radius: var(--radius-sm);
   display: grid;
   place-items: center;
   width: 54px;
   height: 54px;
-  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
   background: color-mix(in srgb, var(--kit-acc) 14%, #1a1612);
   color: var(--kit-acc);
 }
@@ -935,11 +935,11 @@
   padding-right: 52px;
 }
 .sheet-section.kit-panel .archive-card-glyph {
+  border-radius: var(--radius-sm);
   display: grid;
   place-items: center;
   width: 46px;
   height: 46px;
-  clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
   background: color-mix(in srgb, var(--kit-acc) 16%, #1d1915);
   color: var(--kit-acc);
   transition:
@@ -966,7 +966,7 @@
   overflow-wrap: anywhere;
 }
 .sheet-section.kit-panel .archive-card.is-open .archive-card-text strong {
-  font: 400 20px/1.1 var(--font-title);
+  font: 600 20px/1.1 var(--font-title);
 }
 .sheet-section.kit-panel .archive-card-text small {
   color: var(--kit-muted);
@@ -1199,7 +1199,7 @@
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--kit-acc) 18%, transparent);
 }
 .sheet-section.kit-panel .kit-create-form > input {
-  font: 400 18px/1.2 var(--font-title);
+  font: 600 18px/1.2 var(--font-title);
 }
 .sheet-section.kit-panel .kit-create-pair {
   display: grid;

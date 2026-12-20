@@ -12,14 +12,6 @@
     transform: none;
   }
 }
-@keyframes modal-v3-banner {
-  from {
-    clip-path: polygon(0 0, 0 0, 0 100%, 0 100%);
-  }
-  to {
-    clip-path: var(--slant);
-  }
-}
 
 :is(
   .edit-dialog,
@@ -33,19 +25,14 @@
 ):not(#\#) {
   position: relative;
   border: 1px solid var(--brand-linha);
-  border-top: 4px solid var(--acc);
   border-radius: var(--radius-md);
-  background:
-    radial-gradient(ellipse 70% 45% at 0% 0%, var(--acc-soft), transparent 70%),
-    linear-gradient(180deg, #1b1a19, #121111 70%), var(--brand-ruido);
+  background: #181716;
   color: var(--brand-papel);
-  box-shadow:
-    0 30px 90px rgb(0 0 0 / 75%),
-    0 0 0 1px rgb(0 0 0 / 60%);
-  animation: modal-v3-in 0.32s var(--ease-settle) both;
+  box-shadow: var(--shadow-3);
+  animation: modal-v3-in var(--t-panel) var(--ease-out) both;
 }
 
-/* Título: faixa inclinada na cor de destaque. */
+/* Título do modal. */
 :is(
   .edit-dialog > h2,
   .edit-dialog > header h2,
@@ -61,16 +48,12 @@
   align-self: flex-start;
   width: auto;
   margin: 0;
-  padding: 4px 28px 3px 12px;
-  background: linear-gradient(180deg, var(--acc-hi), var(--acc) 60%);
-  color: var(--acc-ink);
+  padding: 0;
+  color: var(--brand-papel);
   font-family: var(--font-title);
-  font-weight: 400;
+  font-weight: 600;
   font-size: 22px;
-  letter-spacing: 0.03em;
   line-height: 1.15;
-  clip-path: var(--slant);
-  animation: modal-v3-banner 0.45s var(--ease-out) 0.12s backwards;
 }
 
 /* Linha de apoio acima do título. */
@@ -120,8 +103,7 @@
     .token-preview-dialog
   )
   .btn:not(#\#) {
-  border-radius: 0;
-  clip-path: var(--slant-both);
+  border-radius: var(--radius-sm);
   padding-inline: 20px;
 }
 :is(
@@ -181,9 +163,8 @@
   justify-content: space-between;
   padding: 12px 16px;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--radius-sm);
   color: #fff;
-  clip-path: var(--slant-both);
   animation: modal-v3-in 0.4s var(--ease-settle) backwards;
 }
 .nex-gains > div:nth-child(2):not(#\#) {
@@ -193,13 +174,13 @@
   animation-delay: 0.16s;
 }
 .nex-gains > .nex-gain-pv:not(#\#) {
-  background: linear-gradient(180deg, #d5505b, #a3303b);
+  background: var(--res-pv-fill);
 }
 .nex-gains > .nex-gain-pe:not(#\#) {
-  background: linear-gradient(180deg, #e3a543, #b47a1d);
+  background: var(--res-pe-fill);
 }
 .nex-gains > .nex-gain-sanidade:not(#\#) {
-  background: linear-gradient(180deg, #a77ae6, #6e43b5);
+  background: var(--res-san-fill);
 }
 .nex-gains > div span:not(#\#) {
   font: 700 14px var(--font-sans);
@@ -207,7 +188,7 @@
 }
 .nex-gains > div strong:not(#\#) {
   color: #fff;
-  font: 400 30px/1 var(--font-title);
+  font: 600 30px/1 var(--font-title);
   text-shadow: 0 2px 4px rgb(0 0 0 / 40%);
 }
 

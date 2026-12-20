@@ -38,7 +38,7 @@
 }
 .sd-head h2 {
   margin: 6px 0 4px;
-  font: 400 clamp(24px, 3vw, 32px) / 1.05 var(--font-title);
+  font: 600 clamp(24px, 3vw, 32px) / 1.05 var(--font-title);
   color: var(--sd-paper);
 }
 .sd-head p {
@@ -103,10 +103,10 @@
   transform: translateY(1px);
 }
 .sd-btn-accent {
+  border-radius: var(--radius-sm);
   background: linear-gradient(180deg, var(--acc-hi), var(--acc));
   border-color: var(--acc);
   color: var(--acc-ink);
-  clip-path: var(--slant);
   padding-right: 22px;
 }
 .sd-btn-accent:hover {
@@ -374,7 +374,7 @@
 }
 .sd-board-head h3 {
   margin: 0;
-  font: 400 20px/1.1 var(--font-title);
+  font: 600 20px/1.1 var(--font-title);
   color: var(--sd-paper);
 }
 .sd-board-head small {
@@ -509,7 +509,7 @@
 }
 .sd-card-caption strong {
   overflow: hidden;
-  font: 400 15px/1.15 var(--font-title);
+  font: 600 15px/1.15 var(--font-sans);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -563,7 +563,7 @@
   outline-offset: -8px;
 }
 .sd-folder-tile strong {
-  font: 400 17px/1.1 var(--font-title);
+  font: 600 17px/1.1 var(--font-title);
 }
 .sd-folder-tile small {
   font: 600 11px/1 var(--font-mono);
@@ -633,7 +633,7 @@
   align-items: center;
   gap: 6px;
   margin: 0;
-  font: 400 22px/1.1 var(--font-title);
+  font: 600 22px/1.1 var(--font-title);
   color: var(--sd-paper);
 }
 .sd-meta {
@@ -684,7 +684,7 @@
 }
 .sd-dossier-empty h3 {
   margin: 0;
-  font: 400 20px/1 var(--font-title);
+  font: 600 20px/1 var(--font-title);
   color: var(--sd-paper);
 }
 .sd-dossier-empty p {

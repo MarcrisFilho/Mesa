@@ -247,7 +247,7 @@
 }
 .cs-token-head h2 {
   margin: 0 0 4px;
-  font: 400 16px var(--font-title);
+  font: 600 16px var(--font-sans);
 }
 .cs-token-preview {
   flex: none;

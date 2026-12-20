@@ -185,12 +185,8 @@
 .creations .creation-header h1 {
   display: table;
   margin: 6px 0 0;
-  padding: 6px 22px;
-  background: linear-gradient(110deg, #bba88b, #e6d7bc 30%, #c3ac8a);
-  color: #16120e;
-  font-size: clamp(27px, 2.3vw, 37px);
-  text-transform: uppercase;
-  clip-path: polygon(3% 0, 95% 2%, 100% 13%, 97% 77%, 100% 95%, 4% 100%, 0 85%, 2% 39%);
+  padding: 0;
+  font-size: clamp(28px, 2.4vw, 42px);
 }
 .creations .creation-header .eyebrow {
   font: 700 12px var(--mesa-serif);

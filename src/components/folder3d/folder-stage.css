@@ -1,0 +1,48 @@
+/* Palco da pasta: imagens do kit embaixo, 3D por cima quando pronto. */
+.folder-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+}
+/* Sombra de contato na mesa, igual para imagem e 3D. */
+.folder-stage::before {
+  content: '';
+  position: absolute;
+  inset: 22% 4% 2% 8%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(0 0 0 / 62%), transparent);
+  transform: translateY(6%);
+  pointer-events: none;
+}
+.folder-stage-poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+}
+.folder-stage[data-open='true'] .is-closed,
+.folder-stage[data-open='false'] .is-open,
+.folder-stage[data-status='live'] .folder-stage-poster {
+  visibility: hidden;
+}
+.folder-stage-live {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+}
+.folder-stage[data-status='live'] .folder-stage-live {
+  visibility: visible;
+}
+.folder-stage-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.folder-thumb {
+  display: block;
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+}

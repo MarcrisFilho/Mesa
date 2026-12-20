@@ -18,37 +18,33 @@
   }
 }
 .shell .topbar {
-  border-bottom: 1px solid var(--brand-linha-forte);
-  background: linear-gradient(180deg, rgb(11 11 11 / 94%), rgb(11 11 11 / 98%)), var(--brand-ruido);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 55%);
-  backdrop-filter: blur(6px);
+  border-bottom: 1px solid var(--brand-linha);
+  background: var(--brand-abismo);
+  box-shadow: none;
 }
 .brand-header {
   display: inline-flex;
   align-items: center;
 }
-/* Logo completa da capa: papel rasgado sobre a pasta. Fundo preto some com
-   lighten; tremula de leve ao passar o mouse. */
+/* Logo oficial: o fundo preto do arquivo some com lighten. */
 .shell .topbar .brand-header img {
   width: auto;
   height: 52px;
   max-height: none;
   mix-blend-mode: lighten;
-  transition:
-    transform 0.35s var(--ease-settle),
-    filter 0.35s;
+  transition: filter var(--t-hover);
 }
 .brand-header:hover img,
 .brand-header:focus-visible img {
-  transform: rotate(-1.5deg) scale(1.04);
-  filter: brightness(1.12) drop-shadow(0 0 10px rgb(143 41 41 / 45%));
+  filter: brightness(1.15);
 }
 .top-nav .side-link {
   position: relative;
   font-family: var(--font-sans);
   font-weight: 600;
-  font-size: 14px;
-  letter-spacing: 0.02em;
+  font-size: 15px;
+  letter-spacing: 0;
+  min-height: var(--touch);
   text-transform: none;
   color: var(--brand-papel-sombra);
   border: 0;
@@ -72,11 +68,12 @@
   position: absolute;
   left: 12px;
   right: 12px;
-  bottom: 2px;
+  bottom: 0;
   height: 3px;
+  border-radius: 2px;
   background: var(--brand-evidencia);
   transform-origin: center;
-  animation: mesa-mark-in 0.32s var(--ease-settle) both;
+  animation: mesa-mark-in var(--t-panel) var(--ease-out) both;
 }
 .top-nav .side-link svg {
   color: var(--brand-kraft);
@@ -94,7 +91,7 @@
   color: var(--brand-papel);
 }
 .account-menu[open] .account-menu-content {
-  animation: mesa-drawer-in 0.22s var(--ease-out) both;
+  animation: mesa-drawer-in 0.15s var(--ease-out) both;
 }
 .account-menu-content {
   background: var(--brand-carvao);
@@ -107,13 +104,13 @@
 .shell .workspace-footer {
   border-top-color: var(--brand-linha);
   background: transparent;
-  color: #8c8475;
-  font-family: var(--font-mono);
-  font-size: 11px;
+  color: var(--brand-texto-2);
+  font-family: var(--font-sans);
+  font-size: 13px;
 }
 @media (max-width: 760px) {
   .top-nav.is-open {
-    animation: mesa-drawer-in 0.24s var(--ease-out) both;
+    animation: mesa-drawer-in 0.15s var(--ease-out) both;
     background: var(--brand-carvao);
     border-bottom-color: var(--brand-linha-forte);
   }
@@ -126,4 +123,32 @@
     height: auto;
     transform-origin: top;
   }
+}
+
+/* Aviso de rede: só ocupa espaço quando há algo a dizer. */
+.connection-notice p {
+  margin: 0;
+  padding: 10px 16px;
+  background: var(--brand-evidencia);
+  color: #fff;
+  font: 500 14px/1.4 var(--font-sans);
+  text-align: center;
+}
+.connection-notice p.is-restored {
+  background: #2f5d3a;
+}
+.shell-tabletop .connection-notice {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 60;
+}
+
+/* Título e ação de uma página simples (excluir campanha). */
+.page-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 24px;
 }

@@ -97,7 +97,7 @@
 .dc-cover-label strong {
   display: block;
   margin: 6px 0 12px;
-  font: 400 30px/1.05 var(--font-title);
+  font: 600 30px/1.05 var(--font-title);
   color: var(--dc-ink);
 }
 .dc-cover-label dl {
@@ -120,7 +120,7 @@
 }
 .dc-cover-label dd {
   margin: 0;
-  font: 400 14px var(--font-title);
+  font: 600 14px var(--font-sans);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -131,7 +131,7 @@
   top: 54px;
   right: 92px;
   padding: 6px 14px 4px;
-  font: 400 26px var(--font-title);
+  font: 600 26px var(--font-title);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--dc-red);
@@ -146,7 +146,7 @@
   position: relative;
   max-width: 420px;
   margin: 30px 0 22px;
-  font: 400 15px/1.5 var(--font-title);
+  font: 600 15px/1.5 var(--font-sans);
   color: rgb(23 19 14 / 82%);
 }
 .dc-cover-actions {
@@ -216,7 +216,7 @@
 }
 .dc-step-note {
   margin: 0;
-  font: 400 14px var(--font-title);
+  font: 600 14px var(--font-sans);
   color: var(--brand-texto-2) !important;
 }
 
@@ -333,7 +333,7 @@
   transition: border-color 0.4s;
 }
 .dossier-creator .dc-sheet > fieldset > .dc-page > p:first-child {
-  font: 400 15px/1.5 var(--font-title);
+  font: 600 15px/1.5 var(--font-sans);
   color: var(--brand-papel-sombra);
 }
 
@@ -356,7 +356,7 @@
   border-radius: 0;
 }
 .dossier-creator .dc-typed-fields .form-control {
-  font-family: var(--font-title);
+  font-family: var(--font-sans);
   font-size: 16px;
   letter-spacing: 0.01em;
   color: var(--brand-papel);
@@ -391,7 +391,7 @@
   text-transform: uppercase;
 }
 .dossier-creator .point-counter strong {
-  font: 400 44px/1 var(--font-title);
+  font: 600 44px/1 var(--font-title);
   color: var(--brand-papel);
 }
 .dc-tokens {
@@ -438,7 +438,7 @@
 }
 .dossier-creator .creator-attributes > div > strong {
   margin: 4px 0 0;
-  font: 400 54px/1 var(--font-title);
+  font: 600 54px/1 var(--font-title);
   color: var(--brand-papel);
 }
 .dossier-creator .creator-attributes > div[data-value='0'] > strong {
@@ -504,7 +504,7 @@
   margin-bottom: 2px;
 }
 .dossier-creator .class-card > strong {
-  font: 400 24px var(--font-title);
+  font: 600 24px var(--font-title);
 }
 .dossier-creator .class-card > span {
   font: 500 10.5px var(--font-mono);
@@ -538,7 +538,7 @@
   animation: dc-fade 0.3s ease-out;
 }
 .dossier-creator .class-resources b {
-  font: 400 24px var(--font-title);
+  font: 600 24px var(--font-title);
 }
 .dossier-creator .survivor-specializations {
   background: #141311;
@@ -566,7 +566,7 @@
   background: rgb(229 223 208 / 9%);
 }
 .dossier-creator .official-origin-item strong {
-  font: 400 16px var(--font-title);
+  font: 600 16px var(--font-sans);
 }
 .dossier-creator .official-origin-detail {
   border-radius: 2px;
@@ -605,7 +605,7 @@
 /* Revisão */
 .dossier-creator .creation-summary h3 {
   margin: 0 0 4px;
-  font: 400 34px var(--font-title);
+  font: 600 34px var(--font-title);
 }
 .dossier-creator .summary-resources > div {
   border-radius: 2px;
@@ -613,7 +613,7 @@
   background: #161513;
 }
 .dossier-creator .summary-resources strong {
-  font: 400 34px var(--font-title);
+  font: 600 34px var(--font-title);
 }
 
 .dossier-creator .creator-footer {
@@ -696,7 +696,7 @@
   transform: rotate(-2deg);
 }
 .dc-photo span {
-  font: 400 30px var(--font-title);
+  font: 600 30px var(--font-title);
   color: rgb(23 19 14 / 55%);
   animation: dc-fade 0.35s ease-out;
 }
@@ -716,7 +716,7 @@
   min-height: 19px;
   padding-bottom: 2px;
   border-bottom: 1px solid rgb(23 19 14 / 25%);
-  font: 400 15px/1.2 var(--font-title);
+  font: 600 15px/1.2 var(--font-sans);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -735,7 +735,7 @@
 }
 .dc-record-concept {
   margin: 12px 0 0;
-  font: 400 13px/1.4 var(--font-title);
+  font: 500 13px/1.4 var(--font-sans);
   color: var(--dc-ink-soft) !important;
 }
 .dc-record-concept .dc-ink {
@@ -759,7 +759,7 @@
 .dc-wheel-value {
   position: absolute;
   transform: translate(-50%, -50%);
-  font: 400 clamp(18px, 13cqw, 30px) / 1 var(--font-title);
+  font: 600 clamp(18px, 13cqw, 30px) / 1 var(--font-title);
   color: var(--dc-ink);
 }
 .dc-wheel-value b {
@@ -801,7 +801,7 @@
   border-left: 1px solid rgb(23 19 14 / 40%);
 }
 .dc-record-resources strong {
-  font: 400 22px/1 var(--font-title);
+  font: 600 22px/1 var(--font-title);
   animation: dc-fade 0.4s ease-out;
 }
 .dc-record-resources span {
@@ -827,7 +827,7 @@
   list-style: none;
 }
 .dc-record-skills li {
-  font: 400 13px var(--font-title);
+  font: 600 13px var(--font-sans);
   animation: dc-type 0.45s steps(10, end) backwards;
 }
 .dc-record-skills li::before {
@@ -836,14 +836,14 @@
 }
 .dc-record-skills p {
   margin: 4px 0 0;
-  font: 400 12px var(--font-title);
+  font: 600 12px var(--font-sans);
   color: rgb(23 19 14 / 40%) !important;
 }
 .dc-stamp {
   position: absolute;
   pointer-events: none;
   padding: 4px 12px 2px;
-  font: 400 20px var(--font-title);
+  font: 600 20px var(--font-title);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   border: 3px double currentColor;

@@ -1,19 +1,21 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import {Link, useSearchParams, useNavigate} from 'react-router-dom'
-import {ArrowUpRight, BookOpen, CalendarDays, Plus, Shield, Swords} from 'lucide-react'
+import {BookOpen, Plus, Swords} from 'lucide-react'
 import {useAuth} from '../context/AuthContext'
-import {Empty, SectionHeading, Spinner, Tag} from '../components/UI'
+import {Empty, LoadError, SectionHeading, Spinner} from '../components/UI'
 import Shell from '../components/Shell'
 import CharacterCreator from '../components/character/CharacterCreator'
 import {supabase} from '../lib/supabase'
 import {accountMode} from '../../supabase/functions/_shared/account'
-import {errorMessage, shortDate} from '../lib/utils'
+import {errorMessage} from '../lib/utils'
 import {persistCharacterCreation} from '../lib/character-repository'
 import {cacheKey, cacheScope, cacheTime, fetchCached, queryClient} from '../lib/query-cache'
 import {campaignCard, characterCard, libraryQuery, pendingCampaignDeletionsQuery} from '../lib/mesa-queries'
 import {uploadPrivateAsset} from '../lib/image-upload.js'
 import ImageUploadEditor from '../components/ImageUploadEditor'
-import PrivateImage from '../components/PrivateImage'
+import CharacterShelf from '../components/library/CharacterShelf'
+import {CampaignFeature, CampaignRows} from '../components/library/CampaignShelf'
+import {matches} from '../components/library/shelf-state.js'
 import JoinCampaignModal from '../components/JoinCampaignModal'
 import {
   assetsById,
@@ -22,18 +24,6 @@ import {
   peekAssetById,
   peekLatestAsset,
 } from '../lib/private-image-cache'
-
-const classNames = {
-  combatente: 'Combatente',
-  especialista: 'Especialista',
-  ocultista: 'Ocultista',
-  sobrevivente: 'Sobrevivente',
-}
-const cardClassName = c => {
-  const id = typeof c.class_id === 'string' ? c.class_id.toLocaleLowerCase('pt-BR') : ''
-  return classNames[id] ?? 'Sem classe'
-}
-const cardNex = c => (c.nex != null && Number.isFinite(Number(c.nex)) ? `${Number(c.nex)}%` : '—')
 
 export default function Dashboard() {
   const [params] = useSearchParams()
@@ -258,31 +248,24 @@ export default function Dashboard() {
     navigate(`/personagens/${id}`)
   }
   const isMaster = mode === 'mestre'
-  const matching = value => value.toLocaleLowerCase('pt-BR').includes(search.trim().toLocaleLowerCase('pt-BR'))
-  const visibleCampaigns = campaigns.filter(c => matching(c.name))
-  const visibleCharacters = characters.filter(c => matching(c.name))
+  const visibleCampaigns = campaigns.filter(c => matches(c.name, search))
+  const tables = joined.map(row => row.campaigns).filter(Boolean)
+  const empty = isMaster ? !campaigns.length : !characters.length
+  const startCreating = () => setCreating(true)
   return (
     <Shell mode={mode}>
       <div className={`dashboard-page dashboard-${mode}`}>
         <SectionHeading
-          eyebrow="BIBLIOTECA"
           title={isMaster ? 'Campanhas' : 'Personagens'}
-          description={
-            isMaster
-              ? 'Campanhas que você administra.'
-              : 'Seu acervo pessoal. As campanhas novas usam estas fichas originais.'
-          }
           action={
-            <button className="btn btn-accent" disabled={creating} onClick={() => setCreating(true)}>
-              <Plus size={17} /> {isMaster ? 'Nova campanha' : 'Novo personagem'}
-            </button>
+            !empty && (
+              <button className="btn btn-accent" disabled={creating} onClick={startCreating}>
+                <Plus size={17} /> {isMaster ? 'Nova campanha' : 'Novo personagem'}
+              </button>
+            )
           }
         />
-        {error && (
-          <div className="notice notice-error" role="alert">
-            {error}
-          </div>
-        )}
+        {error && <LoadError message={error} onRetry={() => load(true)} />}
         {isMaster &&
           pendingDeletions.map(job => (
             <div className="notice" role="status" key={job.campaign_id}>
@@ -300,10 +283,7 @@ export default function Dashboard() {
         {creating && isMaster && (
           <form onSubmit={create} className="creation-card">
             <div className="creation-head">
-              <div>
-                <div className="eyebrow">NOVA CAMPANHA</div>
-                <h2>Criar campanha</h2>
-              </div>
+              <h2>Criar campanha</h2>
               <button
                 type="button"
                 className="btn btn-outline"
@@ -368,153 +348,61 @@ export default function Dashboard() {
           <Spinner />
         ) : (
           <>
-            <div className="library-toolbar">
-              <label className="search-label">
-                Buscar por nome
-                <input
-                  type="search"
-                  className="form-control"
-                  value={search}
-                  onChange={e => setSearch(e.target.value)}
-                  placeholder={isMaster ? 'Buscar campanha' : 'Buscar personagem'}
-                />
-              </label>
-              <span className="result-count">
-                {isMaster ? visibleCampaigns.length : visibleCharacters.length}{' '}
-                {isMaster
-                  ? visibleCampaigns.length === 1
-                    ? 'campanha'
-                    : 'campanhas'
-                  : visibleCharacters.length === 1
-                    ? 'personagem'
-                    : 'personagens'}
-              </span>
-            </div>
-            {search && !(isMaster ? visibleCampaigns.length : visibleCharacters.length) && (
-              <p className="panel-placeholder" role="status">
-                Nenhum resultado para esta busca.
-              </p>
-            )}
-            {isMaster ? (
-              campaigns.length ? (
-                <div className="card-grid campaign-cards">
-                  {visibleCampaigns.map((c, index) => (
-                    <CampaignLibraryCard
-                      key={c.id}
-                      campaign={c}
-                      asset={coverAssets[c.id]}
-                      eager={index < 4}
-                      master={account?.display_name}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <Empty
-                  icon={Swords}
-                  title="Nenhuma campanha"
-                  description="Crie uma campanha para convidar jogadores e começar a organizar sua história."
-                  action={
-                    <button className="btn btn-accent" onClick={() => setCreating(true)}>
-                      <Plus size={17} /> Criar campanha
+            {!isMaster && (
+              <section className="active-tables" aria-labelledby="mesas-titulo">
+                <div className="active-tables-head">
+                  <h2 id="mesas-titulo">Campanhas em que você joga</h2>
+                  {account?.role === 'player' && (
+                    <button type="button" className="btn btn-outline" onClick={() => setJoiningCampaign(true)}>
+                      <Plus size={17} /> Entrar em campanha
                     </button>
-                  }
-                />
-              )
-            ) : characters.length ? (
-              <div className="card-grid">
-                {visibleCharacters.map((c, index) => (
-                  <Link
-                    to={`/personagens/${c.id}`}
-                    key={c.id}
-                    className="item-card character-library-card folder-card"
-                    style={{'--deal-i': index}}
-                    title={c.concept || undefined}
-                    aria-label={`Abrir ficha de ${c.name}`}
-                  >
-                    <div className="item-art portrait-placeholder">
-                      {portraitAssets[c.portrait_asset_id] ? (
-                        <PrivateImage
-                          asset={portraitAssets[c.portrait_asset_id]}
-                          compact
-                          mediaScope="personal"
-                          variant="portrait"
-                          className="library-portrait-image"
-                          alt={'Retrato de ' + c.name}
-                          loading={index < 4 ? 'eager' : 'lazy'}
-                          fetchPriority={index < 2 ? 'high' : undefined}
-                          fallback={
-                            <span aria-label="Carregando retrato">{c.name.slice(0, 1).toLocaleUpperCase('pt-BR')}</span>
-                          }
-                        />
-                      ) : (
-                        <span aria-label="Sem retrato">{c.name.slice(0, 1).toLocaleUpperCase('pt-BR')}</span>
-                      )}
-                    </div>
-                    <div className="item-body">
-                      <span className="folder-label">Agente</span>
-                      <h2>{c.name}</h2>
-                      <span className="folder-field">NEX: {cardNex(c)}</span>
-                      <span className="folder-field">
-                        Classe: <b>{cardClassName(c)}</b>
-                      </span>
-                      <span className="item-meta" title={`Criado em ${shortDate(c.created_at)}`}>
-                        <Tag>{c.ruleset === 'base_survival' ? 'BASE + SUPLEMENTO' : 'LIVRO BÁSICO'}</Tag>
-                        <CalendarDays size={12} />
-                        {shortDate(c.created_at)}
-                      </span>
-                      <span className="item-cta" aria-hidden="true">
-                        <ArrowUpRight size={16} />
-                      </span>
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            ) : (
+                  )}
+                </div>
+                {tables.length ? (
+                  <CampaignRows campaigns={tables} assets={coverAssets} player />
+                ) : (
+                  <p className="shelf-none">Você ainda não participa de campanhas. Peça o link de convite ao mestre.</p>
+                )}
+              </section>
+            )}
+            {empty && !creating && !error && (
               <Empty
-                icon={BookOpen}
-                title="Nenhum personagem"
-                description="Crie quantos personagens quiser. Os originais ficam sempre na sua biblioteca."
+                icon={isMaster ? Swords : BookOpen}
+                title={isMaster ? 'Nenhuma campanha' : 'Nenhum personagem'}
+                description={
+                  isMaster
+                    ? 'Crie uma campanha para convidar jogadores e organizar a história.'
+                    : 'Crie quantos quiser. Os originais ficam sempre na sua coleção.'
+                }
                 action={
-                  <button className="btn btn-accent" onClick={() => setCreating(true)}>
-                    <Plus size={17} /> Criar personagem
+                  <button className="btn btn-accent" onClick={startCreating}>
+                    <Plus size={17} /> {isMaster ? 'Criar campanha' : 'Criar personagem'}
                   </button>
                 }
               />
             )}
-            {!isMaster && (
+            {!isMaster && characters.length > 0 && (
+              <CharacterShelf characters={characters} portraits={portraitAssets} visitKey={scope} />
+            )}
+            {isMaster && campaigns.length > 0 && (
               <>
-                <div className="subsection-title margin-top">
-                  <div>
-                    <span className="eyebrow">MESAS ATIVAS</span>
-                    <h2>Campanhas em que você joga</h2>
-                  </div>
-                </div>
-                {joined.length ? (
-                  <div className="card-grid campaign-cards">
-                    {joined.map(
-                      (j, index) =>
-                        j.campaigns && (
-                          <CampaignLibraryCard
-                            key={j.campaign_id}
-                            campaign={j.campaigns}
-                            asset={coverAssets[j.campaign_id]}
-                            eager={index < 4}
-                            player
-                          />
-                        )
-                    )}
-                  </div>
-                ) : (
-                  <div className="hint-box">
-                    <Shield size={19} /> Ainda não participa de campanhas. O mestre poderá te enviar um link de convite.
-                  </div>
+                {campaigns.length > 3 && (
+                  <label className="campaign-search">
+                    <span>Buscar por nome</span>
+                    <input
+                      type="search"
+                      className="form-control"
+                      value={search}
+                      onChange={e => setSearch(e.target.value)}
+                    />
+                  </label>
                 )}
-                {account?.role === 'player' && (
-                  <div className="join-campaign-action">
-                    <button type="button" className="btn btn-accent" onClick={() => setJoiningCampaign(true)}>
-                      <Plus size={17} /> Entrar em campanha
-                    </button>
-                  </div>
+                {!search && <CampaignFeature campaign={campaigns[0]} asset={coverAssets[campaigns[0].id]} />}
+                <CampaignRows campaigns={search ? visibleCampaigns : campaigns.slice(1)} assets={coverAssets} />
+                {search && !visibleCampaigns.length && (
+                  <p className="shelf-none" role="status">
+                    Nenhuma campanha com este nome.
+                  </p>
                 )}
               </>
             )}
@@ -528,58 +416,5 @@ export default function Dashboard() {
         )}
       </div>
     </Shell>
-  )
-}
-
-function CampaignThumb({asset, eager, campaignId}) {
-  return (
-    <div className="item-art campaign-cover" aria-hidden="true">
-      <PrivateImage
-        asset={asset}
-        compact
-        mediaScope={'campaign:' + campaignId}
-        variant="cover"
-        className="campaign-thumb-image"
-        alt=""
-        loading={eager ? 'eager' : 'lazy'}
-        fetchPriority={eager ? 'high' : undefined}
-        fallback={<span>SEM CAPA</span>}
-      />
-    </div>
-  )
-}
-
-function CampaignLibraryCard({campaign, asset, eager, player = false, master}) {
-  return (
-    <article className="item-card campaign-library-card folder-card" data-status={campaign.status}>
-      <Link className="campaign-card-main" to={`/campanhas/${campaign.id}`}>
-        <CampaignThumb asset={asset} eager={eager} campaignId={campaign.id} />
-        <div className="item-body">
-          <span className="folder-label">Campanha</span>
-          <h2>{campaign.name}</h2>
-          {campaign.description && <p className="folder-synopsis">{campaign.description}</p>}
-          {master && (
-            <span className="folder-field">
-              Mestre: <b>{master}</b>
-            </span>
-          )}
-          <span className="folder-field">
-            Regras: <b>{campaign.rule_pack === 'base_survival' ? 'Base + Sobrevivendo ao Horror' : 'Livro básico'}</b>
-          </span>
-          <span className="item-meta">
-            <BookOpen size={12} />
-            Criada em {shortDate(campaign.created_at)}
-          </span>
-          <span className="item-cta">
-            {player ? 'Abrir campanha' : 'Abrir Central do Mestre'} <ArrowUpRight size={15} />
-          </span>
-        </div>
-      </Link>
-      {player && (
-        <Link className="campaign-tabletop-link" to={`/campanhas/${campaign.id}/tabletop`}>
-          Abrir Tabletop <ArrowUpRight size={15} />
-        </Link>
-      )}
-    </article>
   )
 }

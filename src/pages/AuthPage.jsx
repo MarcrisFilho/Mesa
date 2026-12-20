@@ -1,62 +1,16 @@
 import {useState} from 'react'
-import {Navigate, useSearchParams} from 'react-router-dom'
-import {ArrowRight, Compass, Eye, EyeOff, Flame, Shield, ShieldCheck, Swords} from 'lucide-react'
+import {Link, Navigate, useLocation, useSearchParams} from 'react-router-dom'
+import {ArrowLeft, Eye, EyeOff} from 'lucide-react'
 import {useAuth} from '../context/AuthContext'
 import {Brand} from '../components/UI'
 import {supabase} from '../lib/supabase'
 import {accountMode, safeNext} from '../../supabase/functions/_shared/account'
-import '../brand/screens/auth-hero.css'
-
-// Ficha de agente de cada classe no quadro de investigação da entrada.
-const AGENTS = [
-  ['combatente', 'Combatente', 'Linha de frente', Swords],
-  ['especialista', 'Especialista', 'Perícia e método', Compass],
-  ['ocultista', 'Ocultista', 'Rituais e o outro lado', Flame],
-  ['sobrevivente', 'Sobrevivente', 'Resistir ao horror', Shield],
-]
-
-function AuthHero() {
-  return (
-    <header className="auth-left auth-hero">
-      <p className="auth-hero-file">
-        <span>Arquivo nº 0001</span>
-        <span aria-hidden="true">·</span>
-        <span>Acesso restrito</span>
-      </p>
-      <div className="auth-hero-brand">
-        <Brand />
-        <span className="auth-hero-stamp" aria-hidden="true">
-          Confidencial
-        </span>
-      </div>
-      <h2 className="auth-hero-title">
-        Toda investigação começa <span className="auth-hero-redact">na mesa</span>
-      </h2>
-      <p className="auth-hero-lead">
-        Fichas, rituais, combates e mapas do grupo reunidos num só dossiê. Plataforma privada de RPG.
-      </p>
-      <div className="auth-hero-board">
-        <svg className="auth-hero-string" viewBox="0 0 400 40" preserveAspectRatio="none" aria-hidden="true">
-          <path d="M20 22 C 80 36, 120 4, 150 18 S 240 36, 260 16 S 350 4, 380 24" />
-        </svg>
-        <ol aria-label="Classes de agente">
-          {AGENTS.map(([tint, name, role, Icon], index) => (
-            <li key={tint} data-tint={tint} style={{'--i': index}}>
-              <span className="auth-hero-pin" aria-hidden="true" />
-              <Icon size={20} strokeWidth={1.6} aria-hidden="true" />
-              <small>Agente · 0{index + 1}</small>
-              <strong>{name}</strong>
-              <span>{role}</span>
-            </li>
-          ))}
-        </ol>
-      </div>
-    </header>
-  )
-}
+import LandingPage from './LandingPage'
+import '../brand/screens/login.css'
 
 export default function AuthPage() {
   const [params] = useSearchParams()
+  const {pathname, search} = useLocation()
   const {user, account, accountError, reloadAccount} = useAuth()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -71,6 +25,8 @@ export default function AuthPage() {
         replace
       />
     )
+  // Conta bloqueada ou sem perfil precisa ver o aviso, mesmo entrando pela raiz.
+  if (pathname === '/' && !user) return <LandingPage signIn={`/auth${search}`} />
   async function submit(e) {
     e.preventDefault()
     setBusy(true)
@@ -91,13 +47,21 @@ export default function AuthPage() {
     }
   }
   return (
-    <div className="auth-page auth-page-hero">
-      <AuthHero />
-      <main className="auth-right">
-        <div className="auth-form-wrap">
-          <div className="eyebrow">ACESSO À MESA</div>
-          <h1>Entrar</h1>
-          <p className="muted">Use o nome de usuário e a senha da sua conta.</p>
+    <div className="login-screen">
+      <header className="login-top">
+        <Brand variant="header" />
+        <Link className="login-back" to="/">
+          <ArrowLeft size={18} aria-hidden="true" /> Página inicial
+        </Link>
+      </header>
+      <main className="login-panel">
+        <div>
+          <h1>Entrar no MESA</h1>
+          <p className="muted">
+            {params.get('next') && !user
+              ? 'Você precisa estar conectado. Depois de entrar, voltamos para a página que você abriu.'
+              : 'Use o nome de usuário e a senha da sua conta.'}
+          </p>
           {user ? (
             <>
               <div role="alert" className="notice notice-error">
@@ -125,6 +89,7 @@ export default function AuthPage() {
                 <input
                   className="form-control"
                   required
+                  autoFocus
                   maxLength={70}
                   autoComplete="username"
                   autoCapitalize="none"
@@ -158,7 +123,7 @@ export default function AuthPage() {
                 </div>
               </label>
               <button className="btn btn-accent btn-lg w-100" disabled={busy}>
-                {busy ? 'Entrando...' : 'Entrar na MESA'} <ArrowRight size={17} />
+                {busy ? 'Entrando...' : 'Entrar'}
               </button>
             </form>
           )}
@@ -167,9 +132,7 @@ export default function AuthPage() {
               {error}
             </div>
           )}
-          <p className="secure-note auth-secure">
-            <ShieldCheck size={15} /> Grupo privado · contas administradas pelo proprietário.
-          </p>
+          <p className="login-note">Sem conta ou senha perdida? Fale com o administrador do grupo.</p>
         </div>
       </main>
     </div>

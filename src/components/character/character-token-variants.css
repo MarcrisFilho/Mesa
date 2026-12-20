@@ -6,10 +6,10 @@
 .character-token-variants input:not([type='checkbox']) {
   width: 100%;
   min-width: 0;
-  background: #181b21;
-  color: #eee;
-  border: 1px solid #555b66;
-  border-radius: 4px;
+  background: #121212;
+  color: var(--brand-papel);
+  border: 1px solid var(--brand-linha-forte);
+  border-radius: var(--radius-sm);
   padding: 0.45rem;
 }
 .character-token-text-list {

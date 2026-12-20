@@ -77,6 +77,19 @@ export function Empty({icon: Icon = DiceGlyph, title, description, action}) {
     </div>
   )
 }
+/* Falha de carga: o que houve e como tentar de novo, sem perder a tela. */
+export function LoadError({message, onRetry}) {
+  return (
+    <div className="notice notice-error load-error" role="alert">
+      <span>{message}</span>
+      {onRetry && (
+        <button type="button" className="btn btn-outline" onClick={onRetry}>
+          Tentar novamente
+        </button>
+      )}
+    </div>
+  )
+}
 export function Tag({children, accent = false}) {
   return <span className={`tag ${accent ? 'tag-accent' : ''}`}>{children}</span>
 }
@@ -84,7 +97,7 @@ export function SectionHeading({eyebrow, title, description, action}) {
   return (
     <div className="section-head">
       <div>
-        <div className="eyebrow">{eyebrow}</div>
+        {eyebrow && <div className="eyebrow">{eyebrow}</div>}
         <h1>{title}</h1>
         {description && <p>{description}</p>}
       </div>

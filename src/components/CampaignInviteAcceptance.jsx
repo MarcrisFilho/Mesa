@@ -24,6 +24,8 @@ export default function CampaignInviteAcceptance({code, onJoined, joinedCampaign
     setCharacters([])
     try {
       const p = await supabase.rpc('preview_campaign_invite', {p_code: code})
+      // Link digitado errado: o banco recusa o formato do código antes de procurar o convite.
+      if (p.error?.code === '22P02') throw new Error('Convite inválido. Confira o link com o mestre.')
       if (p.error) throw p.error
       if (!p.data?.length) throw new Error('Convite inválido, expirado ou esgotado.')
       setPreview(p.data[0])

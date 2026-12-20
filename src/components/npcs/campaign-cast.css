@@ -41,13 +41,11 @@
   align-items: center;
   gap: 8px;
   margin: 0;
-  padding: 3px 22px 3px 12px;
-  background: var(--acc);
-  color: var(--acc-ink);
+  padding: 0;
+  color: var(--brand-papel);
   font-family: var(--font-title);
-  font-weight: 400;
+  font-weight: 600;
   font-size: 18px;
-  clip-path: var(--slant);
 }
 .cast-npc-split .cast-head h2 {
   background: transparent;
@@ -93,7 +91,7 @@
   gap: 8px;
   margin: 0;
   font-family: var(--font-title);
-  font-weight: 400;
+  font-weight: 600;
   font-size: 24px;
   color: var(--brand-papel);
 }
@@ -134,20 +132,14 @@
   grid-template-columns: 76px minmax(0, 1fr);
   gap: 12px;
   padding: 10px;
-  border: 1px solid var(--brand-linha);
-  border-left: 3px solid var(--tone);
-  border-radius: 10px;
+  border: 0;
+  border-radius: var(--radius-md);
   min-width: 0;
-  background: rgb(11 11 11 / 35%);
-  transition:
-    transform 0.16s var(--ease-out),
-    border-color 0.16s,
-    background-color 0.16s;
+  background: rgb(229 223 208 / 5%);
+  transition: background-color var(--t-hover);
 }
 .cast-card:hover {
-  transform: translateY(-2px);
-  border-color: color-mix(in srgb, var(--tone) 55%, var(--brand-linha));
-  background: rgb(229 223 208 / 4%);
+  background: rgb(229 223 208 / 9%);
 }
 .cast-card-full {
   --tone: #b25050;
@@ -232,8 +224,8 @@
   flex-wrap: wrap;
   gap: 2px 10px;
   color: var(--brand-texto-2);
-  font-family: var(--font-mono);
-  font-size: 11px;
+  font-family: var(--font-sans);
+  font-size: 13px;
 }
 .cast-card-meta > span + span::before {
   content: '·';
@@ -263,19 +255,20 @@
   gap: 4px;
 }
 .cast-resource {
-  --bar: #b25050;
+  --bar: var(--res-pv);
   display: grid;
   grid-template-columns: 30px minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
-  font-family: var(--font-mono);
-  font-size: 10px;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
 }
 .cast-resource-pe {
-  --bar: #4f82b5;
+  --bar: var(--res-pe);
 }
 .cast-resource-sanidade {
-  --bar: #8468ad;
+  --bar: var(--res-san);
 }
 .cast-resource-label {
   color: var(--brand-texto-2);
@@ -291,8 +284,8 @@
   width: calc(var(--fill, 0) * 100%);
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--bar) 70%, #000), var(--bar));
-  transition: width 0.3s var(--ease-out);
+  background: var(--bar);
+  transition: width var(--t-sheet) var(--ease-out);
 }
 .cast-resource-value {
   min-width: 40px;
@@ -472,7 +465,7 @@
 }
 .cast-choice strong {
   font-family: var(--font-title);
-  font-weight: 400;
+  font-weight: 600;
   font-size: 22px;
 }
 .cast-choice span {

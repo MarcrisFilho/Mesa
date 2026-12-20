@@ -33,7 +33,7 @@
   background: var(--brand-ruido), var(--brand-papel);
   color: var(--brand-tinta);
   border: 1px solid var(--brand-kraft-escuro);
-  font: 400 18px/1.1 var(--font-title);
+  font: 600 18px/1.1 var(--font-title);
   pointer-events: none;
   box-shadow: 0 18px 40px #000a;
 }
@@ -76,7 +76,7 @@
 }
 .tt-ready-card h2 {
   margin: 0;
-  font: 400 28px/1 var(--font-title);
+  font: 600 28px/1 var(--font-title);
   color: var(--brand-tinta);
 }
 .tt-ready-card p {
@@ -248,7 +248,7 @@
   gap: 8px;
 }
 .tt-tip b {
-  font: 400 15px/1.1 var(--font-title);
+  font: 600 15px/1.1 var(--font-sans);
 }
 .tt-tip kbd {
   padding: 1px 6px;
@@ -559,7 +559,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: 400 15px/1.1 var(--font-title);
+  font: 600 15px/1.1 var(--font-sans);
 }
 .tt-folder-count {
   margin-left: auto;
@@ -705,7 +705,7 @@
   align-items: center;
   gap: 6px;
   margin: 0;
-  font: 400 16px/1.1 var(--font-title);
+  font: 600 16px/1.1 var(--font-sans);
   color: var(--brand-tinta);
 }
 .tt-scene-notes-status {
@@ -1022,7 +1022,7 @@
 }
 .tt-tour-card h2 {
   margin: 0;
-  font: 400 20px/1.1 var(--font-title);
+  font: 600 20px/1.1 var(--font-title);
 }
 .tt-tour-card p {
   margin: 0;

@@ -22,7 +22,7 @@
       ]
     },
     {
-      "source": "/assets/(backgrounds|sheet|branding)/(.*)",
+      "source": "/assets/(backgrounds|sheet|branding|pasta)/(.*)",
       "headers": [
         {
           "key": "Cache-Control",

@@ -1,11 +1,12 @@
 /*
- * Identidade MESA — tokens (manual V2).
+ * Identidade MESA — tokens (Design V3).
  * Carregado depois de styles.css e theme.css: remapeia as variáveis antigas
  * para a paleta institucional e cria os tokens novos usados pelas telas.
  */
 :root {
   /* Paleta institucional */
   --brand-abismo: #0b0b0b;
+  --brand-mesa: #100e0c;
   --brand-carvao: #1a1a1a;
   --brand-carvao-alto: #232120;
   --brand-kraft: #b6a78b;
@@ -28,8 +29,24 @@
   --el-medo: #dadde5;
   --el-evidencia: #8f2929;
 
-  /* Tipografia */
-  --font-title: 'Special Elite', 'Courier New', monospace;
+  /* Vidro fumê (components/glass): base sólida; o desfoque entra só onde há suporte. */
+  --glass-solid: #191715;
+  --glass-tint: rgb(22 20 18 / 72%);
+  --glass-edge: rgb(229 223 208 / 18%);
+  --glass-shine: rgb(255 250 238 / 14%);
+  --glass-blur: 10px;
+
+  /* Recursos de jogo: a mesma cor em ficha, tabletop e resumos. */
+  --res-pv: #c8434f;
+  --res-pe: #c98a2b;
+  --res-san: #8a5fd0;
+  --res-pv-fill: #a3323d;
+  --res-pe-fill: #8f5f14;
+  --res-san-fill: #6c45b0;
+
+  /* Tipografia: Lora nos títulos, Plex na interface, máquina de escrever só em carimbo curto. */
+  --font-title: 'Lora', Georgia, 'Times New Roman', serif;
+  --font-stamp: 'Special Elite', 'Courier New', monospace;
   --font-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', monospace;
   --font-sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
 
@@ -40,13 +57,32 @@
   --space-4: 16px;
   --space-5: 24px;
   --space-6: 32px;
-  --radius-sm: 2px;
-  --radius-md: 6px;
-  --ease-settle: cubic-bezier(0.2, 1.25, 0.4, 1);
+  --space-7: 48px;
+  --radius-sm: 6px;
+  --radius-md: 12px;
+  --content-max: 1280px;
+  --touch: 44px;
+
+  /* Elevação */
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 35%);
+  --shadow-2: 0 10px 24px rgb(0 0 0 / 32%);
+  --shadow-3: 0 28px 70px rgb(0 0 0 / 55%);
+
+  /* Foco */
+  --focus: 2px solid #f3eee2;
+
+  /* Tempos (coreografia do Design V3) */
+  --t-press: 100ms;
+  --t-hover: 160ms;
+  --t-panel: 150ms;
+  --t-list: 180ms;
+  --t-sheet: 200ms;
+  --t-enter: 380ms;
+  --ease-settle: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-out: cubic-bezier(0.2, 0.7, 0.3, 1);
 
   /* Textura de papel em SVG embutido: nenhuma requisição extra. */
-  --brand-ruido: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  --brand-ruido: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .1 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
 
   /* Remapeamento das variáveis antigas */
   --mesa-bg: var(--brand-abismo);
@@ -60,7 +96,7 @@
   --mesa-paper: var(--brand-papel);
   --mesa-paper-ink: var(--brand-tinta);
   --mesa-line: #5f5748;
-  --mesa-radius: 3px;
+  --mesa-radius: 6px;
   --mesa-font: var(--font-sans);
   --mesa-serif: var(--font-sans);
   --font-heading: var(--font-title);
@@ -76,8 +112,6 @@
   --acc-hi: #ece0c4;
   --acc-ink: #17130e;
   --acc-soft: rgb(214 198 163 / 16%);
-  --slant: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
-  --slant-both: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
 }
 
 /* Cor de destaque por elemento (NEX 50%+) ou classe, para cartões fora da ficha. */
@@ -107,12 +141,12 @@
   --acc-ink: #121316;
 }
 [data-tint='combatente'] {
-  --acc: #c2581f;
+  --acc: #b04c17;
   --acc-hi: #e7783a;
   --acc-ink: #fff;
 }
 [data-tint='especialista'] {
-  --acc: #1f8a7a;
+  --acc: #1a7566;
   --acc-hi: #2fb7a2;
   --acc-ink: #fff;
 }
@@ -122,7 +156,7 @@
   --acc-ink: #fff;
 }
 [data-tint='sobrevivente'] {
-  --acc: #7d8f3a;
+  --acc: #64732e;
   --acc-hi: #a3b851;
   --acc-ink: #fff;
 }

@@ -5,6 +5,7 @@ import {supabase} from '../lib/supabase'
 import {useAuth} from '../context/AuthContext'
 import {Brand} from './UI'
 import LocalImageStorage from './LocalImageStorage'
+import ConnectionNotice from './ConnectionNotice'
 import {errorMessage} from '../lib/utils'
 
 export default function Shell({children, mode = 'jogador', sceneSidebar = null, tabletop = false}) {
@@ -101,6 +102,7 @@ export default function Shell({children, mode = 'jogador', sceneSidebar = null, 
             </div>
           </details>
         </header>
+        <ConnectionNotice />
         {sceneSidebar && <aside className="scene-panel">{sceneSidebar}</aside>}
         <main id="conteudo" className="workspace-main">
           {error && (

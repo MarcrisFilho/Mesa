@@ -202,7 +202,7 @@
   background: #e5dfd0;
   box-shadow: 0 4px 10px rgb(0 0 0 / 70%);
   color: var(--ink);
-  font: 400 12px/1.35 var(--font-title);
+  font: 400 12px/1.35 var(--font-stamp);
   text-align: left;
   overflow-wrap: anywhere;
   transition: transform 0.16s var(--ease-out);

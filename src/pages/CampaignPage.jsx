@@ -231,6 +231,13 @@ function Cover({campaignId, campaign, master}) {
 
 // `embedded`: a Central aberta numa janela do Tabletop. A aba fica só na memória,
 // sem mexer no endereço do Tabletop, e a moldura da página (Shell, voltar) some.
+// No celular a barra de abas rola na horizontal: a ativa precisa ficar à vista.
+function showActiveTab(button) {
+  const bar = button?.parentElement
+  if (bar && bar.scrollWidth > bar.clientWidth)
+    bar.scrollLeft = button.offsetLeft - (bar.clientWidth - button.offsetWidth) / 2
+}
+
 export default function CampaignPage({embedded = false}) {
   const {id} = useParams(),
     navigate = useNavigate(),
@@ -807,6 +814,7 @@ export default function CampaignPage({embedded = false}) {
               <button
                 className={tab === key ? 'active' : ''}
                 key={key}
+                ref={tab === key ? showActiveTab : undefined}
                 type="button"
                 aria-current={tab === key ? 'page' : undefined}
                 aria-keyshortcuts={'Alt+' + (index + 1)}

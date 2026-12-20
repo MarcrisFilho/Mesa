@@ -57,7 +57,7 @@ html.is-mural #root {
 }
 .mural :is(h2, h3, legend),
 .mural-central :is(h2, h3, legend) {
-  font: 400 15px/1.3 var(--font-title);
+  font: 400 15px/1.3 var(--font-stamp);
   color: var(--brand-kraft);
 }
 .mural :is(button, select, input, textarea),
@@ -284,7 +284,7 @@ html.is-mural #root {
 }
 .mural-brand strong {
   overflow: hidden;
-  font: 400 18px/1.2 var(--font-title);
+  font: 600 18px/1.2 var(--font-title);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -447,7 +447,7 @@ html.is-mural #root {
 .mural-empty h2,
 .mural-waiting h1 {
   color: var(--paper);
-  font: 400 26px/1.2 var(--font-title);
+  font: 600 26px/1.2 var(--font-title);
 }
 
 /* ------------------------------------------------------------ papéis */
@@ -633,7 +633,7 @@ html.is-mural #root {
   height: 26px;
   padding: 0 8px;
   overflow: hidden;
-  font: 400 12px/26px var(--font-title);
+  font: 400 12px/26px var(--font-stamp);
   -webkit-line-clamp: 1;
 }
 .mural-evidence.is-clipping {
@@ -670,7 +670,7 @@ html.is-mural #root {
   max-width: 80%;
   padding: 3px 9px;
   background: #e5dfd0;
-  font: 400 13px/1.3 var(--font-title);
+  font: 400 13px/1.3 var(--font-stamp);
   box-shadow: 0 1px 2px rgb(0 0 0 / 45%);
 }
 /* Folhas por baixo quando há mais páginas */
@@ -707,7 +707,7 @@ html.is-mural #root {
   overflow: hidden;
   background: #e2dac8;
   background-image: var(--stain), var(--fiber);
-  font: 400 12.5px/1.55 var(--font-title);
+  font: 400 12.5px/1.55 var(--font-stamp);
 }
 .mural-typed b {
   display: block;
@@ -803,7 +803,7 @@ html.is-mural #root {
   height: 100%;
   padding: 10px !important;
   background: #f0eadb;
-  font: 400 13px/1.45 var(--font-title);
+  font: 400 13px/1.45 var(--font-stamp);
 }
 /* Notas */
 .mural-note {
@@ -833,7 +833,7 @@ html.is-mural #root {
   overflow-wrap: anywhere;
 }
 .mural-text.is-typed {
-  font: 400 14px/26px var(--font-title);
+  font: 400 14px/26px var(--font-stamp);
 }
 .mural-text em {
   opacity: 0.72;
@@ -870,7 +870,7 @@ html.is-mural #root {
 }
 .mural-question > span:first-child {
   color: #7c2020;
-  font: 400 50px/44px var(--font-title);
+  font: 600 50px/44px var(--font-title);
 }
 .mural-hypothesis {
   display: grid;
@@ -886,7 +886,7 @@ html.is-mural #root {
   justify-content: space-between;
   gap: 8px;
   color: #7c2020;
-  font: 400 14px/1.3 var(--font-title);
+  font: 400 14px/1.3 var(--font-stamp);
 }
 .mural-hypothesis header b {
   font-weight: 400;
@@ -930,7 +930,7 @@ html.is-mural #root {
 }
 .mural-region-title .mural-text {
   overflow: hidden;
-  font: 400 17px/24px var(--font-title);
+  font: 600 17px/24px var(--font-title);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -941,7 +941,7 @@ html.is-mural #root {
   overflow: hidden;
 }
 .mural-timeline > b {
-  font: 400 17px/1.2 var(--font-title);
+  font: 600 17px/1.2 var(--font-title);
 }
 .mural-timeline ol {
   display: flex;
@@ -965,7 +965,7 @@ html.is-mural #root {
   border-radius: 50%;
 }
 .mural-timeline li span {
-  font: 400 14px/1.2 var(--font-title);
+  font: 400 14px/1.2 var(--font-stamp);
 }
 .mural-timeline li p {
   font: 600 18px/1.05 var(--hand);
@@ -1064,7 +1064,7 @@ html.is-mural #root {
   background: #171312;
   border: 1px solid;
   color: var(--paper);
-  font: 400 13px/18px var(--font-title);
+  font: 400 13px/18px var(--font-stamp);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1386,7 +1386,7 @@ html.is-mural #root {
 }
 .mural-envelope b {
   display: block;
-  font: 400 18px/1.25 var(--font-title);
+  font: 600 18px/1.25 var(--font-title);
 }
 @keyframes mural-arrive {
   from {
@@ -1727,7 +1727,7 @@ html.is-mural #root {
   padding: 3px;
   background: #d9d1be;
   color: var(--ink);
-  font: 400 7px/1.3 var(--font-title);
+  font: 400 7px/1.3 var(--font-stamp);
   overflow: hidden;
 }
 .mural-none {
@@ -1888,7 +1888,7 @@ html.is-mural #root {
 }
 .reader-typed {
   padding: 84px 92px 96px;
-  font: 400 18px/1.7 var(--font-title);
+  font: 600 18px/1.7 var(--font-title);
 }
 .mural .reader-typed h3 {
   margin-bottom: 30px;
@@ -2022,7 +2022,7 @@ html.is-mural #root {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  font: 400 16px/1.3 var(--font-title);
+  font: 400 16px/1.3 var(--font-stamp);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2072,7 +2072,7 @@ html.is-mural #root {
   text-align: left;
 }
 .mural-list li b {
-  font: 400 17px/1.3 var(--font-title);
+  font: 600 17px/1.3 var(--font-title);
 }
 .mural-list li span {
   color: var(--brand-texto-2);
