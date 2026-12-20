@@ -82,7 +82,8 @@ export default function VisionEditor({
     [revisions, setRevisions] = useState(null),
     [warning, setWarning] = useState(0),
     [busy, setBusy] = useState(false)
-  const press = useRef(null)
+  const press = useRef(null),
+    surface = useRef(null)
   const drawn = history.present
   const walls = drag?.walls ?? drawn
   const dirty = useMemo(
@@ -257,7 +258,9 @@ export default function VisionEditor({
   useEffect(() => {
     if (hidden) return
     const onKey = event => {
-      if (typing(event.target) || document.querySelector('dialog[open]')) return
+      if (typing(event.target)) return
+      // Outro diálogo por cima do editor tem o teclado. A janela que contém o editor, não.
+      if ([...document.querySelectorAll('dialog[open]')].some(dialog => !dialog.contains(surface.current))) return
       // Com uma parede em andamento, Enter termina o traço em vez de acionar o botão que ficou com o foco.
       if (event.key === 'Enter' && event.target.closest?.('.tt-vision-editor-bar')) return
       if (!keys.current(event)) return
@@ -545,6 +548,7 @@ export default function VisionEditor({
   return (
     <>
       <svg
+        ref={surface}
         className={'tt-vision-editor is-' + tool}
         viewBox={'0 0 ' + scene.width + ' ' + scene.height}
         preserveAspectRatio="none"

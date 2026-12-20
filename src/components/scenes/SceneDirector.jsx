@@ -1,12 +1,8 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
-import {Link} from 'react-router-dom'
 import {
-  ArrowDown,
-  ArrowUp,
   Clapperboard,
   Folder,
-  FolderInput,
   FolderOpen,
   FolderPlus,
   GripVertical,
@@ -23,11 +19,12 @@ import {
 } from 'lucide-react'
 import PrivateImage from '../PrivateImage'
 import ImageUploadEditor from '../ImageUploadEditor'
+import SceneWindow from './SceneWindow'
 import {useAuth} from '../../context/AuthContext'
 import {errorMessage} from '../../lib/utils'
 import {assetsById, campaignMediaScope, peekAssetById} from '../../lib/private-image-cache'
 import {campaignRosterSummaryQuery, narrativeNpcsQuery} from '../../lib/mesa-queries'
-import {MAX_FOLDER_DEPTH, cleanFolderName, folderDepth, folderOptions, folderTree} from '../../lib/tabletop-folders'
+import {MAX_FOLDER_DEPTH, cleanFolderName, folderDepth, folderTree} from '../../lib/tabletop-folders'
 import {requestSceneImageCleanup, saveTabletopRow} from '../../lib/tabletop-scene-sync'
 import {uploadPrivateAsset} from '../../lib/image-upload.js'
 import {prepareTabletopMap} from '../../lib/tabletop-map'
@@ -53,7 +50,8 @@ const result = async promise => {
   if (error) throw error
   return data
 }
-const sceneFields = 'id,campaign_id,name,status,folder_id,sort_order,cover_asset_id,map_asset_id,revision,created_at'
+const sceneFields =
+  'id,campaign_id,name,status,folder_id,sort_order,cover_asset_id,map_asset_id,width,height,revision,created_at'
 const CAST_TOKEN_COLUMNS = 'id,campaign_character_id,narrative_npc_id,revision,x,y'
 const kindLabel = {player: 'Jogadores', npc: 'NPCs', creature: 'Criaturas'}
 const hasType = (event, type) => Array.from(event.dataTransfer?.types ?? []).includes(type)
@@ -77,7 +75,11 @@ function InlineName({initial = '', placeholder, label, onSubmit, onCancel, busy}
         value={value}
         onChange={event => setValue(event.target.value)}
         onKeyDown={event => {
-          if (event.key === 'Escape') onCancel()
+          if (event.key === 'Escape') {
+            // Dentro da janela da cena, Esc cancela só o campo, sem fechar a janela.
+            event.preventDefault()
+            onCancel()
+          }
         }}
       />
       <button type="submit" disabled={busy || !clean}>
@@ -663,6 +665,58 @@ export default function SceneDirector({client, scope, campaignId, archived = fal
   )
 
   const selectedIndex = selected ? shownIds.indexOf(selected.id) : -1
+  const castSection = (
+    <section className="sd-cast">
+      <header>
+        <h4>
+          <UsersRound size={15} aria-hidden="true" /> Personagens na cena
+        </h4>
+        <small>{castMembers.length}</small>
+      </header>
+      <p className="sd-hint">
+        É a mesma lista do painel do mestre no Tabletop: colocar aqui cria o token no mapa, tirar remove o token.
+      </p>
+      <>
+        <ul
+          className={'sd-cast-zone' + (hover?.cast === 'cast' ? ' is-target' : '')}
+          aria-label="Na cena"
+          {...castDropProps('cast')}
+        >
+          {cast === null ? (
+            <li className="sd-cast-empty">Carregando…</li>
+          ) : castMembers.length ? (
+            castMembers.map(({who}) => chip(who, true))
+          ) : (
+            <li className="sd-cast-empty">Nenhum personagem no mapa. Arraste para cá.</li>
+          )}
+        </ul>
+        <div className="sd-cast-quick">
+          <button
+            type="button"
+            className="sd-link"
+            disabled={busy || !available.some(item => item.kind === 'player')}
+            onClick={() => addCast(available.filter(item => item.kind === 'player').map(i => i.key))}
+          >
+            <UserPlus size={13} /> Todos os jogadores
+          </button>
+        </div>
+        <div className={'sd-cast-pool' + (hover?.cast === 'pool' ? ' is-target' : '')} {...castDropProps('pool')}>
+          {['player', 'npc', 'creature'].map(kind => {
+            const group = available.filter(item => item.kind === kind)
+            return (
+              group.length > 0 && (
+                <div key={kind}>
+                  <h5>{kindLabel[kind]}</h5>
+                  <ul>{group.map(who => chip(who, false))}</ul>
+                </div>
+              )
+            )
+          })}
+          {!available.length && <p className="sd-hint">Todos os personagens já estão na cena.</p>}
+        </div>
+      </>
+    </section>
+  )
   return (
     <section className="sd" aria-label="Cenas do Tabletop">
       <header className="sd-head">
@@ -914,8 +968,9 @@ export default function SceneDirector({client, scope, campaignId, archived = fal
                       type="button"
                       className="sd-card-hit"
                       onClick={() => setSelectedId(scene.id)}
+                      aria-haspopup="dialog"
                       aria-pressed={scene.id === selectedId}
-                      aria-label={'Selecionar ' + scene.name}
+                      aria-label={'Abrir a cena ' + scene.name}
                     >
                       <span className="sd-card-photo">
                         <PrivateImage
@@ -964,194 +1019,51 @@ export default function SceneDirector({client, scope, campaignId, archived = fal
               )}
             </div>
           </div>
-
-          <aside className={'sd-dossier' + (selected ? ' is-open' : '')} aria-label="Cena selecionada">
-            {selected ? (
-              <>
-                <div className="sd-dossier-cover">
-                  <PrivateImage
-                    asset={covers[selected.cover_asset_id]}
-                    pendingBlob={localCovers[selected.cover_asset_id] ?? null}
-                    compact
-                    mediaScope={campaignMediaScope(campaignId, 'scene:' + selected.id)}
-                    variant="cover"
-                    alt=""
-                    draggable={false}
-                    fallback={
-                      <span className="sd-card-empty">
-                        <ImageIcon size={28} strokeWidth={1.2} aria-hidden="true" />
-                      </span>
-                    }
-                  />
-                  <button
-                    type="button"
-                    className="sd-dossier-close"
-                    aria-label="Fechar cena"
-                    onClick={() => setSelectedId('')}
-                  >
-                    <X size={15} />
-                  </button>
-                  {selected.status === 'active' && <span className="sd-stamp">Em cena</span>}
-                </div>
-                <div className="sd-dossier-body">
-                  {editing?.kind === 'rename-scene' && editing.id === selected.id ? (
-                    <InlineName
-                      initial={selected.name}
-                      label="Nome da cena"
-                      busy={busy}
-                      onCancel={() => setEditing(null)}
-                      onSubmit={name => renameScene(selected, name)}
-                    />
-                  ) : (
-                    <h3>
-                      {selected.name}
-                      <button
-                        type="button"
-                        className="sd-ghost"
-                        aria-label="Renomear cena"
-                        title="Renomear"
-                        onClick={() => setEditing({kind: 'rename-scene', id: selected.id})}
-                      >
-                        <PenLine size={13} />
-                      </button>
-                    </h3>
-                  )}
-                  <p className="sd-meta">
-                    {selected.status === 'active' ? 'Cena atual da mesa' : 'Preparada'}
-                    {selected.folder_id && folders ? ' · ' + folderPath(folderList, selected.folder_id) : ''}
-                    {!selected.map_asset_id ? ' · sem mapa' : ''}
-                  </p>
-                  <div className="sd-actions">
-                    {selected.status !== 'active' && (
-                      <button
-                        type="button"
-                        className="sd-btn sd-btn-accent"
-                        disabled={busy || archived}
-                        onClick={() => activate(selected)}
-                      >
-                        <Clapperboard size={15} /> Colocar em cena
-                      </button>
-                    )}
-                    <Link className="sd-btn" to={`/campanhas/${campaignId}/tabletop?cena=${selected.id}`}>
-                      <MapIcon size={15} /> Abrir no Tabletop
-                    </Link>
-                  </div>
-                  <div className="sd-row-tools">
-                    {folders && (
-                      <label className="sd-select">
-                        <FolderInput size={14} aria-hidden="true" />
-                        <select
-                          aria-label="Mover para a pasta"
-                          value={
-                            selected.folder_id && folderList.some(f => f.id === selected.folder_id)
-                              ? selected.folder_id
-                              : ''
-                          }
-                          disabled={busy}
-                          onChange={event => moveScene(selected.id, event.target.value || null)}
-                        >
-                          <option value="">Soltas</option>
-                          {folderOptions(folderList).map(option => (
-                            <option key={option.id} value={option.id}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    )}
-                    <button
-                      type="button"
-                      className="sd-ghost"
-                      title="Mover para antes"
-                      aria-label="Mover cena para antes"
-                      disabled={busy || selectedIndex <= 0}
-                      onClick={() => {
-                        const next = dropOrder(shownIds, selected.id, shownIds[selectedIndex - 1])
-                        if (next) void reorderScenes(next)
-                      }}
-                    >
-                      <ArrowUp size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      className="sd-ghost"
-                      title="Mover para depois"
-                      aria-label="Mover cena para depois"
-                      disabled={busy || selectedIndex < 0 || selectedIndex >= shownIds.length - 1}
-                      onClick={() => {
-                        const next = dropOrder(shownIds, selected.id, shownIds[selectedIndex + 1], true)
-                        if (next) void reorderScenes(next)
-                      }}
-                    >
-                      <ArrowDown size={14} />
-                    </button>
-                  </div>
-
-                  <section className="sd-cast">
-                    <header>
-                      <h4>
-                        <UsersRound size={15} aria-hidden="true" /> Personagens na cena
-                      </h4>
-                      <small>{castMembers.length}</small>
-                    </header>
-                    <p className="sd-hint">
-                      É a mesma lista do painel do mestre no Tabletop: colocar aqui cria o token no mapa, tirar remove o
-                      token.
-                    </p>
-                    <>
-                      <ul
-                        className={'sd-cast-zone' + (hover?.cast === 'cast' ? ' is-target' : '')}
-                        aria-label="Na cena"
-                        {...castDropProps('cast')}
-                      >
-                        {cast === null ? (
-                          <li className="sd-cast-empty">Carregando…</li>
-                        ) : castMembers.length ? (
-                          castMembers.map(({who}) => chip(who, true))
-                        ) : (
-                          <li className="sd-cast-empty">Nenhum personagem no mapa. Arraste para cá.</li>
-                        )}
-                      </ul>
-                      <div className="sd-cast-quick">
-                        <button
-                          type="button"
-                          className="sd-link"
-                          disabled={busy || !available.some(item => item.kind === 'player')}
-                          onClick={() => addCast(available.filter(item => item.kind === 'player').map(i => i.key))}
-                        >
-                          <UserPlus size={13} /> Todos os jogadores
-                        </button>
-                      </div>
-                      <div
-                        className={'sd-cast-pool' + (hover?.cast === 'pool' ? ' is-target' : '')}
-                        {...castDropProps('pool')}
-                      >
-                        {['player', 'npc', 'creature'].map(kind => {
-                          const group = available.filter(item => item.kind === kind)
-                          return (
-                            group.length > 0 && (
-                              <div key={kind}>
-                                <h5>{kindLabel[kind]}</h5>
-                                <ul>{group.map(who => chip(who, false))}</ul>
-                              </div>
-                            )
-                          )
-                        })}
-                        {!available.length && <p className="sd-hint">Todos os personagens já estão na cena.</p>}
-                      </div>
-                    </>
-                  </section>
-                </div>
-              </>
-            ) : (
-              <div className="sd-dossier-empty">
-                <Clapperboard size={30} strokeWidth={1.2} aria-hidden="true" />
-                <h3>Escolha uma cena</h3>
-                <p>Clique num mapa para ver as ações, colocar em cena e escolher quem está nela.</p>
-              </div>
-            )}
-          </aside>
         </div>
+      )}
+      {selected && (
+        <SceneWindow
+          key={selected.id}
+          client={client}
+          userId={user.id}
+          campaignId={campaignId}
+          scene={selected}
+          folders={folders ? folderList : null}
+          covers={covers}
+          localCovers={localCovers}
+          busy={busy}
+          error={error}
+          archived={archived}
+          renaming={editing?.kind === 'rename-scene' && editing.id === selected.id}
+          renameField={
+            <InlineName
+              initial={selected.name}
+              label="Nome da cena"
+              busy={busy}
+              onCancel={() => setEditing(null)}
+              onSubmit={name => renameScene(selected, name)}
+            />
+          }
+          castCount={cast === null ? null : castMembers.length}
+          castSection={castSection}
+          canMoveBack={selectedIndex > 0}
+          canMoveForward={selectedIndex >= 0 && selectedIndex < shownIds.length - 1}
+          onRename={() => setEditing({kind: 'rename-scene', id: selected.id})}
+          onActivate={() => void activate(selected)}
+          onMoveFolder={folderId => void moveScene(selected.id, folderId)}
+          onMoveBack={() => {
+            const next = dropOrder(shownIds, selected.id, shownIds[selectedIndex - 1])
+            if (next) void reorderScenes(next)
+          }}
+          onMoveForward={() => {
+            const next = dropOrder(shownIds, selected.id, shownIds[selectedIndex + 1], true)
+            if (next) void reorderScenes(next)
+          }}
+          onClose={() => {
+            setSelectedId('')
+            if (editing?.kind === 'rename-scene') setEditing(null)
+          }}
+        />
       )}
     </section>
   )

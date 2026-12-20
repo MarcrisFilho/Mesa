@@ -1,4 +1,4 @@
-/* Arquivo de cenas do mestre: gaveteiro de pastas, quadro de fotos e dossiê da cena.
+/* Arquivo de cenas do mestre: gaveteiro de pastas e quadro de fotos. A cena abre em SceneWindow.
    Usa os tokens da identidade (src/brand/tokens.css). Nada de animação contínua. */
 
 .sd {
@@ -159,10 +159,10 @@
   text-align: center;
 }
 
-/* Três colunas: gaveteiro, quadro e dossiê. */
+/* Duas colunas: gaveteiro e quadro. A cena abre numa janela própria (SceneWindow). */
 .sd-layout {
   display: grid;
-  grid-template-columns: 264px minmax(0, 1fr) 330px;
+  grid-template-columns: 264px minmax(0, 1fr);
   gap: var(--space-4);
   align-items: start;
 }
@@ -588,64 +588,7 @@
   font: 500 13px/1.5 var(--font-mono);
 }
 
-/* Dossiê da cena */
-.sd-dossier {
-  position: sticky;
-  top: 84px;
-  max-height: calc(100vh - 110px);
-  overflow: auto;
-  border: 1px solid var(--sd-line);
-  background: var(--sd-panel);
-  scrollbar-width: thin;
-}
-.sd-dossier-cover {
-  position: relative;
-  aspect-ratio: 16 / 9;
-  overflow: hidden;
-  background: #1a1918;
-  border-bottom: 3px solid var(--sd-kraft);
-}
-.sd-dossier-cover img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.sd-dossier-close {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border: 0;
-  background: rgb(11 11 11 / 70%);
-  color: var(--sd-paper);
-  cursor: pointer;
-}
-.sd-dossier-body {
-  display: grid;
-  gap: 12px;
-  padding: 14px;
-}
-.sd-dossier-body h3 {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  font: 600 22px/1.1 var(--font-title);
-  color: var(--sd-paper);
-}
-.sd-meta {
-  margin: -6px 0 0;
-  color: var(--brand-texto-2);
-  font: 500 11px/1.4 var(--font-mono);
-}
-.sd-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
+/* Organizar (usado também na janela da cena) */
 .sd-row-tools {
   display: flex;
   align-items: center;
@@ -657,7 +600,7 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  height: 32px;
+  height: 34px;
   padding: 0 8px;
   border: 1px solid var(--sd-line);
   color: var(--brand-texto-2);
@@ -673,23 +616,6 @@
 }
 .sd-select option {
   background: #1a1918;
-}
-.sd-dossier-empty {
-  display: grid;
-  justify-items: center;
-  gap: 8px;
-  padding: 48px 22px;
-  color: var(--brand-texto-2);
-  text-align: center;
-}
-.sd-dossier-empty h3 {
-  margin: 0;
-  font: 600 20px/1 var(--font-title);
-  color: var(--sd-paper);
-}
-.sd-dossier-empty p {
-  margin: 0;
-  font-size: 13px;
 }
 
 /* Elenco */
@@ -834,21 +760,6 @@
   .sd-layout {
     grid-template-columns: 248px minmax(0, 1fr);
   }
-  .sd-dossier {
-    grid-column: 1 / -1;
-    position: static;
-    max-height: none;
-  }
-  .sd-dossier.is-open {
-    display: grid;
-    grid-template-columns: minmax(220px, 340px) 1fr;
-  }
-  .sd-dossier.is-open .sd-dossier-cover {
-    aspect-ratio: auto;
-    min-height: 100%;
-    border-bottom: 0;
-    border-right: 3px solid var(--sd-kraft);
-  }
 }
 @media (max-width: 760px) {
   .sd-layout {
@@ -857,9 +768,6 @@
   .sd-drawers {
     position: static;
     max-height: none;
-  }
-  .sd-dossier.is-open {
-    display: block;
   }
   .sd-search input {
     width: 120px;
