@@ -1,0 +1,633 @@
+/* Visão e iluminação do Tabletop. Ordem dentro do mapa, quando a cena é restrita:
+   tokens e marcações 2, máscara 3, ocultação manual 4, marcador próprio 5, portas e sinais 6,
+   mira e editor 7. Em Livre nada disso muda. */
+.tt-vision-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  background: #000;
+  pointer-events: none;
+}
+.tt-vision-mask[data-ready] {
+  background: none;
+}
+.tt-world.is-restricted .tt-marks-layer {
+  z-index: 2;
+}
+.tt-world.is-restricted .tt-token.is-own {
+  z-index: 5;
+}
+.tt-world.is-restricted .tt-tool-layer {
+  z-index: 6;
+}
+.tt-world.is-restricted .tt-fog-mask.is-player-view {
+  z-index: 4;
+}
+.tt-ping.is-signal,
+.tt-ping.is-signal i {
+  animation-duration: 3s;
+}
+
+.tt-vision-doors,
+.tt-vision-doors svg,
+.tt-vision-aim,
+.tt-vision-aim svg,
+.tt-vision-editor {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.tt-vision-doors {
+  z-index: 6;
+  pointer-events: none;
+}
+.tt-vision-doors line {
+  stroke: var(--brand-kraft);
+  stroke-width: 5;
+}
+.tt-vision-doors line.is-open {
+  stroke-dasharray: 3 7;
+  stroke-width: 2;
+}
+.tt-page .tt-vision-door {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--brand-kraft-escuro);
+  border-radius: 3px;
+  background: var(--brand-papel);
+  color: var(--brand-tinta);
+  box-shadow: 0 3px 10px #000a;
+  transform: translate(-50%, -50%) scale(var(--tt-inverse-zoom));
+  pointer-events: auto;
+  cursor: pointer;
+}
+.tt-page .tt-vision-door:hover:not(:disabled) {
+  background: #fff;
+}
+.tt-page .tt-vision-door:disabled {
+  opacity: 0.75;
+  cursor: default;
+}
+.tt-page .tt-vision-door.is-asked {
+  background: var(--brand-kraft);
+}
+.tt-page .tt-vision-door.is-secret {
+  border: 2px dashed var(--brand-evidencia);
+}
+.tt-page .tt-vision-door:focus-visible,
+.tt-lantern :focus-visible,
+.tt-vision-editor-bar :focus-visible,
+.tt-vision-panel :focus-visible,
+.tt-door-requests :focus-visible {
+  outline: 2px solid var(--brand-kraft);
+  outline-offset: 2px;
+}
+@media (pointer: coarse) {
+  .tt-page .tt-vision-door {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+.tt-vision-aim {
+  z-index: 7;
+  cursor: crosshair;
+  touch-action: none;
+}
+.tt-vision-aim svg {
+  pointer-events: none;
+}
+.tt-vision-aim line {
+  stroke: var(--brand-papel);
+  stroke-width: 1.5;
+  stroke-dasharray: 2 5;
+}
+
+/* Mesma área do mapa, sem invadir o painel lateral do jogador. */
+.tt-vision-overlay {
+  position: relative;
+  z-index: 7;
+  grid-area: 1/1/2/2;
+  min-width: 0;
+  min-height: 0;
+  pointer-events: none;
+}
+.tt-vision-overlay > :is(.tt-lantern, .tt-door-requests) {
+  pointer-events: auto;
+}
+
+/* Tira de controles de quem joga: fica fora do feixe, presa embaixo da mesa. */
+.tt-lantern {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  z-index: 7;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 7px 9px;
+  border: 1px solid var(--brand-linha);
+  border-bottom: 3px solid var(--brand-kraft);
+  border-radius: 3px;
+  background: var(--brand-ruido), var(--brand-carvao);
+  box-shadow: 0 10px 28px #0009;
+  transform: translateX(-50%);
+}
+.tt-lantern-who {
+  display: grid;
+  max-width: 150px;
+  padding: 0 8px 0 4px;
+}
+.tt-lantern-who small {
+  color: var(--brand-texto-2);
+  font: 500 9px var(--font-mono);
+  letter-spacing: 0.12em;
+}
+.tt-lantern-who strong {
+  overflow: hidden;
+  color: var(--brand-papel);
+  font: 400 16px/1.15 var(--font-title);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tt-page .tt-lantern button,
+.tt-page .tt-vision-editor-bar button,
+.tt-page .tt-vision-panel button:not(.btn),
+.tt-page .tt-door-requests button,
+.tt-page .tt-vision-cover button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--brand-linha);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--brand-papel);
+  font: 500 13px var(--font-sans);
+  cursor: pointer;
+}
+.tt-page .tt-lantern button:hover:not(:disabled),
+.tt-page .tt-vision-editor-bar button:hover:not(:disabled),
+.tt-page .tt-vision-panel button:not(.btn):hover:not(:disabled),
+.tt-page .tt-door-requests button:hover:not(:disabled) {
+  border-color: var(--brand-linha-forte);
+  background: var(--brand-carvao-alto);
+}
+.tt-page .tt-lantern button[aria-pressed='true'],
+.tt-page .tt-vision-editor-bar button[aria-pressed='true'],
+.tt-page .tt-vision-panel button:not(.btn)[aria-pressed='true'],
+.tt-page .tt-lantern button.is-strong,
+.tt-page .tt-door-requests button.is-strong,
+.tt-page .tt-vision-panel button.is-strong,
+.tt-page .tt-vision-editor-bar button.tt-vision-publish:not(:disabled) {
+  border-color: var(--brand-kraft);
+  background: var(--brand-kraft);
+  color: var(--brand-tinta);
+}
+.tt-page .tt-vision-editor-bar button:disabled,
+.tt-page .tt-vision-panel button:disabled,
+.tt-page .tt-door-requests button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.tt-lantern-dial {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--brand-linha-forte);
+  border-radius: 50%;
+}
+.tt-lantern-dial i {
+  position: absolute;
+  inset: 0;
+}
+.tt-lantern-dial i::after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 1.5px);
+  right: 4px;
+  width: 45%;
+  height: 3px;
+  background: var(--brand-papel);
+}
+.tt-lantern-angle {
+  min-width: 11ch;
+  color: var(--brand-texto-2);
+  font: 500 11px var(--font-mono);
+}
+@media (pointer: coarse) {
+  .tt-page .tt-lantern button,
+  .tt-lantern-dial {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+@media (max-width: 700px) {
+  .tt-lantern {
+    gap: 4px;
+    top: 8px;
+    bottom: auto;
+    width: max-content;
+    max-width: calc(100% - 16px);
+  }
+  .tt-lantern-angle {
+    display: none;
+  }
+}
+
+.tt-vision-cover {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 6;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  width: min(340px, calc(100% - 130px));
+  padding: 18px 20px;
+  border: 1px solid var(--brand-linha);
+  border-radius: 3px;
+  background: var(--brand-carvao);
+  color: var(--brand-papel);
+  text-align: center;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.tt-vision-cover strong {
+  font: 400 19px/1.2 var(--font-title);
+}
+.tt-vision-cover span {
+  color: var(--brand-texto-2);
+  font: 400 13px/1.4 var(--font-sans);
+}
+.tt-vision-cover button {
+  pointer-events: auto;
+}
+/* Na parede o marcador continua à vista: o aviso sai de cima dele. */
+.tt-vision-cover.is-on-wall {
+  top: 90px;
+}
+/* Conferência rápida não pisca aviso na tela. */
+.tt-vision-cover.is-loading {
+  animation: tt-vision-late 0s linear 0.6s both;
+}
+@keyframes tt-vision-late {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
+  }
+}
+
+/* Ruído: papel preso na borda de onde o som vem. Só oito posições. */
+.tt-noise {
+  position: absolute;
+  top: 18%;
+  left: 50%;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(300px, calc(100% - 130px));
+  padding: 10px 14px;
+  border: 1px solid var(--brand-kraft-escuro);
+  border-radius: 2px;
+  background: var(--brand-ruido), var(--brand-papel);
+  color: var(--brand-tinta);
+  box-shadow: 0 12px 28px #000a;
+  font: 400 15px/1.3 var(--font-title);
+  transform: translateX(-50%);
+  pointer-events: none;
+  animation: tt-noise-in 0.25s var(--ease-out);
+}
+.tt-noise svg {
+  flex: none;
+}
+.tt-noise small {
+  display: block;
+  margin-top: 2px;
+  color: #4c4538;
+  font: 500 11px var(--font-mono);
+}
+.tt-noise:is(.is-at-0, .is-at-1, .is-at-7) {
+  right: 66px;
+  left: auto;
+  transform: none;
+}
+.tt-noise:is(.is-at-3, .is-at-4, .is-at-5) {
+  left: 66px;
+  transform: none;
+}
+.tt-noise:is(.is-at-0, .is-at-4) {
+  top: 44%;
+}
+.tt-noise:is(.is-at-5, .is-at-6, .is-at-7) {
+  top: 20px;
+}
+.tt-noise:is(.is-at-1, .is-at-2, .is-at-3) {
+  top: auto;
+  bottom: 92px;
+}
+@keyframes tt-noise-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.tt-door-requests {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  z-index: 8;
+  display: grid;
+  gap: 6px;
+  max-width: calc(100% - 120px);
+  transform: translateX(-50%);
+}
+.tt-door-requests article {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 8px;
+  border: 1px solid var(--brand-linha-forte);
+  border-left: 3px solid var(--brand-kraft);
+  border-radius: 3px;
+  background: var(--brand-carvao);
+  box-shadow: 0 10px 28px #0009;
+}
+.tt-page .tt-door-requests .tt-door-where {
+  border-color: transparent;
+  text-align: left;
+}
+
+/* Painel do mestre */
+.tt-vision-panel {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--brand-linha);
+}
+.tt-vision-panel p,
+.tt-vision-panel h3,
+.tt-vision-editor-bar p {
+  margin: 0;
+}
+.tt-vision-modes,
+.tt-vision-tools {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 4px;
+}
+.tt-vision-warning {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--brand-evidencia);
+  border-radius: 3px;
+  color: var(--brand-papel);
+  font: 400 13px/1.4 var(--font-sans);
+}
+.tt-vision-warning p {
+  flex-basis: 100%;
+}
+.tt-vision-field {
+  display: grid;
+  gap: 4px;
+}
+.tt-vision-field > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tt-vision-list {
+  display: grid;
+  gap: 4px;
+}
+.tt-vision-list > div {
+  display: flex;
+  gap: 4px;
+}
+.tt-page .tt-vision-panel .tt-vision-list button.tt-vision-name {
+  flex: 1;
+  justify-content: space-between;
+  border-color: transparent;
+}
+.tt-vision-name small {
+  color: var(--brand-texto-2);
+}
+.tt-vision-noise {
+  display: grid;
+  gap: 8px;
+}
+
+.tt-vision-noise input,
+.tt-vision-settings :is(input, select) {
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 1px solid var(--brand-linha);
+  border-radius: 3px;
+  background: #0e0e0e;
+  color: var(--brand-papel);
+  font: 400 14px var(--font-sans);
+}
+
+/* Editor */
+.tt-stage:has(> .tt-vision-editor-slot) > .tt-rail-right {
+  display: none;
+}
+:is(.tt-vision-panel, .tt-vision-editor-bar) .tt-check {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font: 400 13px/1.35 var(--font-sans);
+}
+:is(.tt-vision-panel, .tt-vision-editor-bar) .tt-check input {
+  flex: none;
+  width: 18px;
+  min-height: 0;
+  height: 18px;
+  margin: 0;
+}
+.tt-vision-editor {
+  z-index: 7;
+  overflow: visible;
+  touch-action: none;
+}
+.tt-vision-editor:is(.is-wall, .is-door) {
+  cursor: crosshair;
+}
+.tt-vision-editor line {
+  stroke: #f3c14b;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.tt-vision-editor line.is-door {
+  stroke: #6fc3df;
+  stroke-width: 6;
+}
+.tt-vision-editor line.is-secret {
+  stroke-dasharray: 5 7;
+}
+.tt-vision-editor line.is-selected {
+  stroke: #fff;
+}
+.tt-vision-editor line.is-drawing {
+  stroke: #fff;
+  stroke-width: 1.5;
+  stroke-dasharray: 4 5;
+}
+.tt-vision-editor circle {
+  fill: #17130e;
+  stroke: #f3c14b;
+  stroke-width: 1.5;
+}
+.tt-vision-editor circle.is-warning {
+  fill: none;
+  stroke: #ff6a5f;
+  stroke-width: 2;
+}
+.tt-vision-editor circle.is-selected {
+  fill: #fff;
+}
+.tt-vision-editor circle.is-snap {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2;
+}
+/* O editor ganha uma coluna própria: nenhum canto do mapa fica embaixo dele. */
+.tt-stage.is-collapsed:has(> .tt-vision-editor-slot) {
+  grid-template-columns: minmax(0, 1fr) 320px;
+}
+.tt-vision-editor-slot {
+  grid-area: 1/2/2/3;
+  min-height: 0;
+  padding: 10px 10px 10px 0;
+}
+.tt-vision-editor-bar {
+  display: grid;
+  gap: 10px;
+  max-height: 100%;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--brand-linha);
+  border-right: 3px solid var(--brand-kraft);
+  border-radius: 3px;
+  background: var(--brand-carvao);
+  color: var(--brand-papel);
+  box-shadow: 0 10px 28px #0009;
+  pointer-events: auto;
+}
+.tt-vision-editor-bar header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.tt-vision-editor-bar header strong {
+  font: 400 20px/1 var(--font-title);
+}
+.tt-vision-editor-bar header small {
+  flex: 1;
+  color: var(--brand-texto-2);
+  font: 500 11px var(--font-mono);
+}
+.tt-page .tt-vision-tools button {
+  display: grid;
+  justify-items: center;
+  padding: 7px 4px;
+  font-size: 12px;
+}
+.tt-vision-row,
+.tt-vision-selected {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.tt-vision-row button {
+  flex: 1;
+}
+.tt-vision-selected {
+  padding: 8px 0;
+  border-block: 1px solid var(--brand-linha);
+}
+.tt-vision-selected strong,
+.tt-vision-selected .tt-check {
+  flex-basis: 100%;
+}
+.tt-page .tt-vision-editor-bar .tt-vision-alert {
+  border-color: var(--brand-evidencia-texto);
+}
+.tt-vision-range,
+.tt-vision-settings,
+.tt-vision-settings label {
+  display: grid;
+  gap: 6px;
+  font: 400 13px var(--font-sans);
+}
+.tt-vision-settings {
+  padding-top: 8px;
+}
+.tt-vision-settings input {
+  width: 100px;
+  margin-right: 6px;
+}
+.tt-vision-editor-bar summary {
+  cursor: pointer;
+  font: 500 13px var(--font-sans);
+}
+.tt-vision-history {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font: 400 13px var(--font-sans);
+}
+.tt-vision-history li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tt-vision-history small {
+  display: block;
+  color: var(--brand-texto-2);
+}
+@media (max-width: 700px) {
+  .tt-stage.is-collapsed:has(> .tt-vision-editor-slot) {
+    grid-template-rows: minmax(0, 1fr) 46%;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tt-vision-editor-slot {
+    grid-area: 2/1/3/2;
+    padding: 0 8px 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tt-noise,
+  .tt-ping.is-signal i {
+    animation: none;
+  }
+}
+.tt-stage:has(.tt-lantern) .tt-toast {
+  bottom: 92px;
+}

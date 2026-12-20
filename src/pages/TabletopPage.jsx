@@ -40,6 +40,18 @@ import Shell from '../components/Shell'
 import {Modal, Spinner} from '../components/UI'
 import {useAuth} from '../context/AuthContext'
 import {supabase} from '../lib/supabase'
+import useSceneVision, {useSeen} from '../components/tabletop/useSceneVision.js'
+import {
+  AimLayer,
+  DoorRequests,
+  LanternPanel,
+  NoiseCue,
+  PointPicker,
+  VisionCover,
+  VisionDoors,
+  VisionMask,
+} from '../components/tabletop/TabletopVision.jsx'
+import {doorCenter, doorLabel} from '../lib/tabletop-vision.js'
 import {prepareTabletopMap} from '../lib/tabletop-map'
 import ImageUploadEditor from '../components/ImageUploadEditor'
 import PrivateImage from '../components/PrivateImage'
@@ -137,6 +149,13 @@ import '../components/tabletop/tabletop-tools.css'
 const EncounterPlanner = lazy(() => import('../components/encounters/EncounterPlanner.jsx'))
 // A Central do Mestre só é baixada quando o mestre abre a janela dela.
 const CampaignCenter = lazy(() => import('./CampaignPage.jsx'))
+const VisionMasterPanel = lazy(() => import('../components/tabletop/VisionMasterPanel.jsx'))
+const VisionEditor = lazy(() => import('../components/tabletop/VisionEditor.jsx'))
+const noItems = Object.freeze([])
+const noLasers = Object.freeze({})
+const seesToken = (view, token) => view.sees(Number(token.x), Number(token.y))
+const seesPing = (view, ping) => ping.mine || view.sees(ping.x, ping.y)
+const seesDoor = (view, door) => view.seesDoor(door)
 
 const result = async query => {
   const {data, error} = await query
@@ -425,16 +444,70 @@ export default function TabletopPage() {
   const fogMode = master && fogEditor.sceneId === sceneId && masterTab === 'scenes' && masterOpen ? fogEditor.mode : ''
   const fogAreas = fog?.scene_id === sceneId ? fog.areas : emptyFog
   const fogRevision = fog?.scene_id === sceneId ? fog.revision : 0
+  const myTokens = tokens.filter(token => myTeam.some(item => item.link_id === token.campaign_character_id))
+  const [visionPreview, setVisionPreview] = useState({sceneId: '', tokenId: '', record: null}),
+    [visionEditing, setVisionEditing] = useState(''),
+    [editorSlot, setEditorSlot] = useState(null),
+    [noiseText, setNoiseText] = useState(''),
+    [showDoors, setShowDoors] = useState(true),
+    [doorBusy, setDoorBusy] = useState(false)
+  const aimButton = useRef(null)
   const canMove = useCallback(
     token =>
       !fogMode &&
+      !(master && visionPreview.sceneId === sceneId && visionPreview.tokenId) &&
       (master ||
         (scene?.status === 'active' &&
           token.visibility === 'campaign' &&
           visualTeam.get(token.campaign_character_id)?.owner_id === user.id)),
-    [master, scene?.status, visualTeam, user.id, fogMode]
+    [master, scene?.status, visualTeam, user.id, fogMode, visionPreview, sceneId]
   )
-  const myTokens = tokens.filter(token => myTeam.some(item => item.link_id === token.campaign_character_id))
+  const visiblePlayers = useMemo(
+    () =>
+      tokens.filter(token => token.visibility === 'campaign' && visualTeam.get(token.campaign_character_id)?.owner_id),
+    [tokens, visualTeam]
+  )
+  const previewToken =
+    master && visionPreview.sceneId === sceneId
+      ? visiblePlayers.find(token => token.id === visionPreview.tokenId)
+      : undefined
+  // Um observador por vez: o token escolhido, ou o primeiro da pessoa nesta cena.
+  const ownVisible = myTokens.filter(token => token.visibility === 'campaign')
+  const ownToken = master
+    ? undefined
+    : (ownVisible.find(token => token.id === selected) ?? [...ownVisible].sort((a, b) => (a.id < b.id ? -1 : 1))[0])
+  const vision = useSceneVision({
+    client: supabase,
+    sceneId,
+    scene,
+    userId: user.id,
+    master,
+    ownToken,
+    preview: previewToken ? {token: previewToken, record: visionPreview.record} : null,
+    onMessage: showToast,
+  })
+  const {view: sight, restricted: visionRestricted} = vision
+  const visionEditorOpen = master && visionEditing !== '' && visionEditing === sceneId && Boolean(vision.record)
+  const seenTokens = useSeen(sight, vision.lights, tokens, seesToken)
+  const seenPings = useSeen(sight, vision.lights, vision.pings, seesPing)
+  const seenDoors = useSeen(sight, vision.lights, vision.doors, seesDoor)
+  const observer = sight?.observer
+  const darkLight = Boolean(observer && !sight.covered && vision.mode === 'dark')
+  // Na prévia o mestre gira uma cópia local: a lanterna do jogador não muda.
+  const commitLight = useCallback(
+    (tokenId, soon = false) => {
+      if (master) return
+      if (soon) vision.lights.commitSoon(tokenId)
+      else void vision.lights.commit(tokenId)
+    },
+    [master, vision.lights]
+  )
+  const startPreview = (tokenId, record = null) => {
+    if (previewToken) vision.lights.cancel(previewToken.id)
+    setSelected('')
+    setToolMode('select')
+    setVisionPreview({sceneId, tokenId, record})
+  }
   const teamRequest = useRef(0)
   const loadTeam = useCallback(
     async (fresh = false) => {
@@ -1128,6 +1201,8 @@ export default function TabletopPage() {
   useEffect(() => {
     setSquareSize(sceneId ? readSquareSize(sceneId) : 70)
     setToolMode('select')
+    setVisionEditing('')
+    setVisionPreview({sceneId: '', tokenId: '', record: null})
   }, [sceneId])
   const bringHere = useCallback(
     payload => {
@@ -1169,7 +1244,61 @@ export default function TabletopPage() {
   useEffect(() => {
     const tool = TOOL_OF_MODE[toolMode]
     if (tool && !toolbar.includes(tool)) setToolMode('select')
-  }, [toolbar, toolMode])
+    if (toolMode === 'laser' && visionRestricted) setToolMode('select')
+    if (toolMode === 'aim' && !darkLight) setToolMode('select')
+  }, [toolbar, toolMode, visionRestricted, darkLight])
+  const leaveAim = () => {
+    setToolMode('select')
+    aimButton.current?.focus()
+  }
+  const toggleLight = () => {
+    vision.lights.aim(observer.id, {enabled: !vision.lights.get(observer.id).enabled})
+    commitLight(observer.id)
+  }
+  const sendPing = visionRestricted ? (x, y) => void vision.signal(x, y) : signals.sendPing
+  const pings = useMemo(
+    () =>
+      visionRestricted
+        ? vision.pings.filter(ping => !sight || seenPings.has(ping.id)).map(ping => ({...ping, signal: true}))
+        : signals.pings,
+    [visionRestricted, vision.pings, sight, seenPings, signals.pings]
+  )
+  const toggleDoor = async door => {
+    try {
+      await vision.rpc('set_tabletop_door', {p_scene: sceneId, p_door: door.id, p_open: !door.open})
+      showToast(doorLabel(vision.doors, door.id) + (door.open ? ' fechada.' : ' aberta.'))
+    } catch {
+      showToast('A porta não mudou. Tente de novo.')
+    }
+    vision.refresh()
+  }
+  const decideDoor = async (request, accept) => {
+    setDoorBusy(true)
+    try {
+      const reply = await vision.rpc('decide_tabletop_door', {p_request: request.id, p_accept: accept})
+      if (reply.repeated) showToast('Esse pedido já tinha sido respondido.')
+    } catch {
+      showToast('A resposta não foi enviada. Tente de novo.')
+    } finally {
+      setDoorBusy(false)
+      vision.refresh()
+    }
+  }
+  const sendNoise = async (x, y) => {
+    setToolMode('select')
+    try {
+      await vision.rpc('send_tabletop_noise', {
+        p_scene: sceneId,
+        p_x: x,
+        p_y: y,
+        p_text: noiseText.trim(),
+        p_action: crypto.randomUUID(),
+      })
+      showToast('Ruído enviado aos jogadores.')
+    } catch {
+      showToast('O ruído não foi enviado. Tente de novo.')
+    }
+  }
   const undoMark = () => {
     if (!signals.undoMark()) showToast('Nada seu para desfazer nesta cena.')
   }
@@ -1182,21 +1311,26 @@ export default function TabletopPage() {
     f: () => hasTool('zoom') && fitMap(),
     Escape: () => {
       setCustomOpen(false)
-      setToolMode('select')
+      if (toolMode === 'aim') leaveAim()
+      else setToolMode('select')
     },
+  }
+  if (darkLight) {
+    shortcutMap.g = () => chooseTool('aim')
+    shortcutMap.t = toggleLight
   }
   if (hasTool('measure')) shortcutMap.m = () => chooseTool('measure')
   if (hasTool('ping')) shortcutMap.p = () => chooseTool('ping')
-  if (hasTool('laser')) shortcutMap.l = () => chooseTool('laser')
+  if (hasTool('laser') && !visionRestricted) shortcutMap.l = () => chooseTool('laser')
   if (hasTool('area')) shortcutMap.a = () => chooseTool('area')
   if (hasTool('draw')) {
     shortcutMap.d = () => chooseTool('draw')
     shortcutMap.e = () => chooseTool('erase')
   }
-  useToolShortcuts(shortcutMap, Boolean(scene) && tourIndex < 0)
+  useToolShortcuts(shortcutMap, Boolean(scene) && tourIndex < 0 && (!visionEditorOpen || Boolean(previewToken)))
   const undoRef = useRef(undoMark)
   undoRef.current = undoMark
-  const canUndo = Boolean(scene) && (toolbar.includes('draw') || toolbar.includes('area'))
+  const canUndo = Boolean(scene) && !visionEditorOpen && (toolbar.includes('draw') || toolbar.includes('area'))
   useEffect(() => {
     if (!canUndo) return
     const onKey = event => {
@@ -1768,24 +1902,52 @@ export default function TabletopPage() {
       setDraft(null)
     }
   }
+  const sightId = observer?.id
+  const sighted = Boolean(sight)
   const tokenItems = useMemo(
     () =>
-      byLayer(tokens).map(token => {
-        const {state} = tabletopTokenAppearance(token, visualTeam.get(token.campaign_character_id))
-        const assetId = tokenAssetId(token, visualTeam)
-        return {
-          token,
-          visualState: state,
-          ...tokenTransform(token),
-          ...gestures.pending[token.id],
-          asset: tokenImages[assetId],
-          selected: selected === token.id,
-          canMove: canMove(token),
-          tokenBase,
-          pendingBlob: tokenPreview && tokenPreview.assetId === assetId ? tokenPreview.blob : null,
-        }
-      }),
-    [tokens, gestures.pending, visualTeam, tokenImages, selected, canMove, tokenBase, tokenPreview]
+      byLayer(tokens)
+        // Fora da visão o token nem é montado: sem clique, foco, nome ou imagem dele na tela.
+        .filter(
+          token =>
+            !sighted ||
+            token.id === sightId ||
+            (token.visibility === 'campaign' && seenTokens.has(token.id)) ||
+            (!master && visualTeam.get(token.campaign_character_id)?.owner_id === user.id)
+        )
+        .map(token => {
+          const {state} = tabletopTokenAppearance(token, visualTeam.get(token.campaign_character_id))
+          const assetId = tokenAssetId(token, visualTeam)
+          return {
+            token,
+            visualState: state,
+            ...tokenTransform(token),
+            ...gestures.pending[token.id],
+            asset: tokenImages[assetId],
+            selected: selected === token.id,
+            own:
+              sighted &&
+              (token.id === sightId || (!master && visualTeam.get(token.campaign_character_id)?.owner_id === user.id)),
+            canMove: canMove(token),
+            tokenBase,
+            pendingBlob: tokenPreview && tokenPreview.assetId === assetId ? tokenPreview.blob : null,
+          }
+        }),
+    [
+      tokens,
+      gestures.pending,
+      visualTeam,
+      tokenImages,
+      selected,
+      canMove,
+      tokenBase,
+      tokenPreview,
+      sighted,
+      sightId,
+      seenTokens,
+      master,
+      user.id,
+    ]
   )
   renderHandlers.current = {...gestures, selectToken, clearMapPreview, clearTokenPreview}
   const memberStatus = member => {
@@ -1981,7 +2143,11 @@ export default function TabletopPage() {
           <button
             type="button"
             aria-pressed={Boolean(fogMode)}
-            onClick={() => setFogEditor({sceneId, mode: fogMode ? '' : 'draw'})}
+            onClick={() => {
+              setVisionEditing('')
+              if (previewToken) startPreview('')
+              setFogEditor({sceneId, mode: fogMode ? '' : 'draw'})
+            }}
           >
             <Scan size={16} /> Ocultação de áreas
           </button>
@@ -2135,7 +2301,7 @@ export default function TabletopPage() {
   )
   // Durante a ocultação de áreas o mapa inteiro fica livre para o editor (ele tem zoom próprio).
   const leftRail =
-    (scene && !fogMode) || teamView === 'hidden' ? (
+    (scene && !fogMode && !visionEditorOpen) || teamView === 'hidden' ? (
       <nav className="tt-rail tt-rail-left" aria-label="Ferramentas da mesa" data-tour="rail-left">
         {teamView === 'hidden' && (
           <RailButton
@@ -2145,7 +2311,7 @@ export default function TabletopPage() {
             onClick={() => setTeamView('full')}
           />
         )}
-        {scene && !fogMode && (
+        {scene && !fogMode && !visionEditorOpen && (
           <>
             <RailButton
               icon={Hand}
@@ -2176,7 +2342,11 @@ export default function TabletopPage() {
                 icon={Radar}
                 label="Ping"
                 shortcut="P"
-                description="Faz um ponto piscar no mapa para todos da mesa."
+                description={
+                  visionRestricted
+                    ? 'Marca por 3 segundos um ponto que você vê. Só aparece para quem também vê.'
+                    : 'Faz um ponto piscar no mapa para todos da mesa.'
+                }
                 how="Clique no lugar que quer mostrar."
                 active={toolMode === 'ping'}
                 pressable
@@ -2184,7 +2354,7 @@ export default function TabletopPage() {
                 onClick={() => chooseTool('ping')}
               />
             )}
-            {hasTool('laser') && (
+            {hasTool('laser') && !visionRestricted && (
               <RailButton
                 icon={MousePointer2}
                 label="Laser"
@@ -2407,6 +2577,107 @@ export default function TabletopPage() {
       y: (0.5 - origin.y) * scene.height * fit * current.zoom,
     }))
   }
+  const centerOn = (x, y) => {
+    if (!scene || !fit || drag.current || pan.current) return
+    setCamera(current => ({
+      ...current,
+      x: (0.5 - x) * scene.width * fit * current.zoom,
+      y: (0.5 - y) * scene.height * fit * current.zoom,
+    }))
+  }
+  const locateDoor = doorId => {
+    const door = vision.doors.find(item => item.id === doorId)
+    if (!door) return
+    const [x, y] = doorCenter(door.line)
+    centerOn(x / scene.width, y / scene.height)
+  }
+  const layerMode = fogMode || (visionEditorOpen && !previewToken) ? 'select' : toolMode
+  const observerToken = observer && tokens.find(token => token.id === observer.id)
+  const visionDoors = sight
+    ? vision.doors.filter(door => !door.open && seenDoors.has(door.id))
+    : master && vision.restricted && showDoors && !visionEditorOpen
+      ? vision.doors
+      : noItems
+  const visionLayers = scene && vision.available && (
+    <>
+      {sight && <VisionMask view={sight} lights={vision.lights} scene={scene} />}
+      {!fogMode && visionDoors.length > 0 && (
+        <VisionDoors
+          scene={scene}
+          doors={visionDoors}
+          waiting={master ? (vision.record?.requests ?? noItems).map(item => item.door) : vision.asked}
+          label={(door, asked) => {
+            if (master && !sight)
+              return (
+                (door.open ? 'Fechar ' : 'Abrir ') +
+                doorLabel(vision.doors, door.id) +
+                (door.secret ? ' (secreta)' : '')
+              )
+            return asked ? 'Porta fechada, pedido enviado' : 'Porta fechada. Pedir para abrir'
+          }}
+          disabled={(door, asked) => Boolean(sight) && (master || asked)}
+          onPress={door => {
+            if (master) void toggleDoor(door)
+            else if (sight.doorDistance(door) > vision.reach) showToast('Chegue mais perto da porta.')
+            else void vision.askDoor(door)
+          }}
+        />
+      )}
+      {toolMode === 'aim' && darkLight && (
+        <AimLayer view={sight} lights={vision.lights} scene={scene} onCommit={commitLight} />
+      )}
+      {master && toolMode === 'noise' && !sight && <PointPicker onPick={sendNoise} />}
+      {visionEditorOpen && (
+        <Suspense fallback={null}>
+          <VisionEditor
+            key={scene.id}
+            scene={scene}
+            record={vision.record}
+            userId={user.id}
+            players={visiblePlayers}
+            slot={editorSlot}
+            hidden={Boolean(previewToken)}
+            pixel={fit ? 1 / (fit * camera.zoom) : 1}
+            rpc={vision.rpc}
+            onRefresh={vision.refresh}
+            onPreview={startPreview}
+            onLocate={centerOn}
+            onMessage={showToast}
+            onClose={() => setVisionEditing('')}
+          />
+        </Suspense>
+      )}
+    </>
+  )
+  const visionOverlay = scene && vision.available && (
+    <div className="tt-vision-overlay">
+      {sight?.covered && <VisionCover reason={sight.covered} onRetry={vision.refresh} />}
+      {observerToken && !vision.paused && (!sight.covered || previewToken) && (
+        <LanternPanel
+          name={observerToken.display_name}
+          dark={darkLight}
+          lights={vision.lights}
+          tokenId={observerToken.id}
+          aiming={toolMode === 'aim'}
+          aimButton={aimButton}
+          onAim={() => chooseTool('aim')}
+          onCommit={commitLight}
+          onCenter={() => centerOn(observer.x, observer.y)}
+          onExit={previewToken ? () => startPreview('') : undefined}
+        />
+      )}
+      {vision.noise && <NoiseCue key={vision.noise.id} noise={vision.noise} />}
+      {master && !sight && vision.record?.requests?.length > 0 && (
+        <DoorRequests
+          requests={vision.record.requests}
+          doors={vision.doors}
+          busy={doorBusy}
+          onDecide={(request, accept) => void decideDoor(request, accept)}
+          onLocate={locateDoor}
+        />
+      )}
+    </div>
+  )
   function tokenSettings(token) {
     const source = entities.find(item => item.id === token.campaign_character_id),
       npc = npcs.find(item => item.id === token.narrative_npc_id)
@@ -2744,6 +3015,8 @@ export default function TabletopPage() {
                       world={world}
                       variantClient={supabase}
                       viewer={user.id}
+                      restricted={visionRestricted}
+                      asPlayer={Boolean(previewToken && sight)}
                       fog={{
                         areas: fogAreas,
                         loaded: fog?.scene_id === scene.id,
@@ -2756,17 +3029,17 @@ export default function TabletopPage() {
                       }}
                     >
                       <MapToolLayer
-                        mode={fogMode ? 'select' : toolMode}
+                        mode={layerMode}
                         scene={scene}
-                        pings={signals.pings}
-                        onPing={signals.sendPing}
+                        pings={pings}
+                        onPing={sendPing}
                         squareSize={squareSize}
                       />
                       <MarksLayer
-                        mode={fogMode ? 'select' : toolMode}
+                        mode={layerMode}
                         scene={scene}
                         marks={signals.marks}
-                        lasers={signals.lasers}
+                        lasers={visionRestricted ? noLasers : signals.lasers}
                         squareSize={squareSize}
                         color={markColor}
                         shape={areaShape}
@@ -2776,6 +3049,7 @@ export default function TabletopPage() {
                         onErase={signals.eraseMark}
                         onLaser={signals.sendLaser}
                       />
+                      {visionLayers}
                     </TabletopWorld>
                   ) : (
                     <div className="tt-empty tt-ready-card" role="status">
@@ -2823,6 +3097,8 @@ export default function TabletopPage() {
                 </div>
                 {leftRail}
                 {rightRail}
+                {visionOverlay}
+                {visionEditorOpen && !previewToken && <div className="tt-vision-editor-slot" ref={setEditorSlot} />}
                 {scene && tourIndex >= 0 && (
                   <TabletopTour
                     steps={steps}
@@ -2898,6 +3174,39 @@ export default function TabletopPage() {
                         <section className="tt-master-scene-tools">
                           <h3>Mapa da cena</h3>
                           {mapTools}
+                          {scene && vision.available && !fogMode && (
+                            <Suspense fallback={null}>
+                              <VisionMasterPanel
+                                key={scene.id}
+                                vision={vision}
+                                scene={scene}
+                                players={visiblePlayers}
+                                previewId={previewToken?.id ?? ''}
+                                onPreview={tokenId => {
+                                  startPreview(tokenId)
+                                  if (tokenId) setMasterOpen(false)
+                                }}
+                                onEdit={() => {
+                                  startPreview('')
+                                  setVisionEditing(sceneId)
+                                  setMasterOpen(false)
+                                }}
+                                onLocateDoor={locateDoor}
+                                picking={toolMode === 'noise'}
+                                onPickNoise={() => {
+                                  if (previewToken) startPreview('')
+                                  chooseTool('noise')
+                                  setMasterOpen(false)
+                                  showToast('Clique no mapa onde o ruído nasce. Esc cancela.')
+                                }}
+                                noiseText={noiseText}
+                                onNoiseText={setNoiseText}
+                                showDoors={showDoors}
+                                onShowDoors={setShowDoors}
+                                onMessage={showToast}
+                              />
+                            </Suspense>
+                          )}
                           {sceneTools}
                           {scene && <SceneNotes client={supabase} sceneId={scene.id} sceneName={scene.name} />}
                         </section>

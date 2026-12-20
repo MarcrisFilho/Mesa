@@ -30,6 +30,7 @@ export const TabletopToken = memo(function TabletopToken({
   handlers,
   variantClient,
   viewer,
+  own = false,
 }) {
   const fallback = token.narrative_npc_id ? (
     <UserRound aria-hidden="true" />
@@ -45,7 +46,7 @@ export const TabletopToken = memo(function TabletopToken({
   }
   return (
     <div
-      className={'tt-token' + (selected ? ' selected' : '')}
+      className={'tt-token' + (selected ? ' selected' : '') + (own ? ' is-own' : '')}
       style={{
         '--tt-x': percent(x),
         '--tt-y': percent(y),
@@ -199,11 +200,13 @@ export const TabletopWorld = memo(function TabletopWorld({
   fog,
   variantClient,
   viewer,
+  restricted = false,
+  asPlayer = false,
   children,
 }) {
   return (
     <div
-      className="tt-world"
+      className={'tt-world' + (restricted ? ' is-restricted' : '')}
       ref={world}
       style={{
         width: fit ? scene.width * fit : 0,
@@ -220,10 +223,10 @@ export const TabletopWorld = memo(function TabletopWorld({
         pendingBlob={mapPreview && mapPreview.assetId === scene.map_asset_id ? mapPreview.blob : null}
         onPreviewLoaded={handlers.current.clearMapPreview}
       />
-      {fog && <TabletopFog key={scene.id + ':' + fog.mode} master={master} {...fog} />}
+      {fog && <TabletopFog key={scene.id + ':' + fog.mode} master={master && !asPlayer} {...fog} />}
       {tokenItems.map(
         item =>
-          (master || !fog || (fog.loaded && !fogCovers(fog.areas, item))) && (
+          ((master && !asPlayer) || !fog || (fog.loaded && !fogCovers(fog.areas, item))) && (
             <TabletopToken
               key={item.token.id}
               {...item}

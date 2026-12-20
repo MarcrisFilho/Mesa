@@ -342,7 +342,7 @@ export function MapToolLayer({mode, scene, pings, onPing, squareSize}) {
       {pings.map(ping => (
         <span
           key={ping.id}
-          className={'tt-ping' + (ping.mine ? ' is-mine' : '')}
+          className={'tt-ping' + (ping.mine ? ' is-mine' : '') + (ping.signal ? ' is-signal' : '')}
           style={{left: ping.x * 100 + '%', top: ping.y * 100 + '%'}}
           aria-hidden="true"
         >

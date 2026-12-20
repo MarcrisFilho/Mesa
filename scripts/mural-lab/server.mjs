@@ -424,7 +424,17 @@ export async function startLab({port = 0, dist, delay = 0} = {}) {
         return finish(data === null ? 204 : request.method === 'POST' ? 201 : 200, data, headers)
       }
       // ---------------------------------------------------------- Storage
-      const at = parts[1] === 'authenticated' ? 3 : 2
+      const at = ['authenticated', 'info', 'sign'].includes(parts[1]) ? 3 : 2
+      const allowed = path =>
+        asUser(user, tx => tx.query("select 1 from storage.objects where bucket_id='mesa-images' and name=$1", [path]))
+      if (parts[1] === 'sign') {
+        const path = decodeURIComponent(parts.slice(at).join('/'))
+        // O endereço assinado vale por si; pedir a assinatura é que passa pela RLS.
+        if (request.method === 'GET') return finish(200, files.get(path), {'content-type': 'image/webp', 'x-file': '1'})
+        if (!(await allowed(path)).rows.length)
+          return finish(400, {statusCode: '404', error: 'not_found', message: 'Object not found'})
+        return finish(200, {signedURL: '/object/sign/mesa-images/' + path + '?token=lab'})
+      }
       if (request.method === 'POST' || request.method === 'PUT') {
         const path = decodeURIComponent(parts.slice(2).join('/'))
         let bytes = body
@@ -444,11 +454,18 @@ export async function startLab({port = 0, dist, delay = 0} = {}) {
       }
       if (request.method === 'GET') {
         const path = decodeURIComponent(parts.slice(at).join('/'))
-        const seen = await asUser(user, tx =>
-          tx.query("select 1 from storage.objects where bucket_id='mesa-images' and name=$1", [path])
-        )
+        const seen = await allowed(path)
         if (!seen.rows.length || !files.has(path))
           return finish(400, {statusCode: '404', error: 'not_found', message: 'Object not found'})
+        if (parts[1] === 'info')
+          return finish(200, {
+            id: path,
+            version: '1',
+            name: path,
+            size: files.get(path).length,
+            content_type: 'image/webp',
+            etag: path,
+          })
         return finish(200, files.get(path), {'content-type': 'image/webp', 'x-file': '1'})
       }
       if (request.method === 'DELETE') {

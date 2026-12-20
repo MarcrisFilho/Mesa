@@ -1,0 +1,351 @@
+import {useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react'
+import {
+  NOISE_LIFETIME,
+  SIGNAL_LIFETIME,
+  blockersOf,
+  compileWalls,
+  createLightStore,
+  createView,
+  doorsOf,
+  visionEnabled,
+  visionPaused,
+} from '../../lib/tabletop-vision.js'
+
+// Visão da cena: estado publicado, lanternas, portas, sinais e ruídos.
+//
+// Canal próprio, separado do de tokens: uma falha aqui cobre o mapa, mas não derruba o resto da
+// Mesa. O Realtime só toca a campainha; o estado completo vem sempre de read_tabletop_vision.
+
+const inUse = visionEnabled || visionPaused
+const RETRY = [800, 2500, 6000, 15_000]
+// O banco ainda não tem a migração: a Mesa segue como antes.
+const missing = cause => ['PGRST202', '42883'].includes(cause?.code)
+const EMPTY = []
+
+function useVisionRecord({client, sceneId, userId, master, onNotice}) {
+  const [state, setState] = useState({sceneId: '', status: 'loading', record: null})
+  const reader = useRef(null),
+    notice = useRef(onNotice)
+  useEffect(() => {
+    notice.current = onNotice
+  }, [onNotice])
+  useEffect(() => {
+    if (!inUse || !sceneId) return
+    let alive = true,
+      started = false,
+      running = false,
+      again = false,
+      joined = null,
+      online = navigator.onLine !== false,
+      attempts = 0,
+      timer = 0,
+      behind = false,
+      latest = null
+    const put = status => {
+      if (alive) setState({sceneId, status, record: latest})
+    }
+    // Uma leitura por vez. Aviso que chega no meio pede outra no fim: a última sempre vence.
+    const read = async () => {
+      clearTimeout(timer)
+      started = true
+      if (running) {
+        again = true
+        return
+      }
+      running = true
+      try {
+        const {data, error} = await client
+          .rpc('read_tabletop_vision', {p_scene: sceneId, p_known: master && latest ? latest.revision : null})
+          .abortSignal(AbortSignal.timeout(8000))
+        if (error) throw error
+        if (!alive) return
+        attempts = 0
+        if (!again) behind = false
+        latest = master && !data.walls ? {...data, walls: latest?.walls ?? EMPTY} : data
+        put(joined === false || !online ? 'offline' : 'ready')
+      } catch (cause) {
+        if (!alive) return
+        if (missing(cause)) {
+          put('absent')
+          return
+        }
+        // Sem aviso pendente, o último estado lido ainda vale como "sem conexão".
+        put(cause.code === '42501' ? 'denied' : latest && !behind ? 'offline' : 'failed')
+        if (attempts < RETRY.length) timer = setTimeout(read, RETRY[attempts++])
+      } finally {
+        running = false
+        if (again && alive) {
+          again = false
+          void read()
+        }
+      }
+    }
+    reader.current = () => {
+      attempts = 0
+      void read()
+    }
+    put('loading')
+    const fallback = setTimeout(() => {
+      if (alive && !started) void read()
+    }, 180)
+    const channel = client.channel('mesa-visao-' + sceneId + '-' + userId + '-' + crypto.randomUUID(), {
+      config: {postgres_changes_options: {wait: true}},
+    })
+    for (const event of ['INSERT', 'UPDATE'])
+      channel.on(
+        'postgres_changes',
+        {event, schema: 'public', table: 'tabletop_vision_signals', filter: 'scene_id=eq.' + sceneId},
+        ({new: row}) => {
+          if (!alive || row?.master !== master || (latest && Number(row.revision) <= latest.signal)) return
+          behind = true
+          reader.current()
+        }
+      )
+    channel.on(
+      'postgres_changes',
+      {event: 'INSERT', schema: 'public', table: 'tabletop_vision_notices', filter: 'recipient_id=eq.' + userId},
+      ({new: row}) => {
+        if (alive && row?.scene_id === sceneId && row.payload) notice.current?.(row)
+      }
+    )
+    channel.subscribe(status => {
+      if (!alive) return
+      joined = status === 'SUBSCRIBED'
+      clearTimeout(fallback)
+      if (joined) reader.current()
+      else {
+        put(latest ? 'offline' : 'loading')
+        if (!started) void read()
+      }
+    })
+    const lost = () => {
+      online = false
+      put(latest ? 'offline' : 'loading')
+    }
+    const back = () => {
+      online = true
+      reader.current()
+    }
+    window.addEventListener('offline', lost)
+    window.addEventListener('online', back)
+    return () => {
+      alive = false
+      reader.current = null
+      clearTimeout(fallback)
+      clearTimeout(timer)
+      window.removeEventListener('offline', lost)
+      window.removeEventListener('online', back)
+      void client.removeChannel(channel)
+    }
+  }, [client, sceneId, userId, master])
+  const refresh = useCallback(() => reader.current?.(), [])
+  // Estado de outra cena nunca vale para esta, nem por um quadro.
+  return state.sceneId === sceneId ? {...state, refresh} : {sceneId, status: 'loading', record: null, refresh}
+}
+
+// Motivo para esconder tudo do jogador, ou '' quando o estado é confiável.
+function coverReason(status, record, scene) {
+  if (status === 'absent') return ''
+  if (!record || status === 'failed' || status === 'denied') return status === 'ready' ? 'loading' : status
+  if (record.mode === 'free') return ''
+  if (visionPaused) return 'paused'
+  if (status !== 'ready') return status
+  if (!record.aligned || record.width !== scene?.width || record.height !== scene?.height) return 'map'
+  return ''
+}
+
+// preview: {token, record?} quando o mestre olha pela visão de um jogador. record traz o rascunho.
+export default function useSceneVision({client, sceneId, scene, userId, master, ownToken, preview, onMessage}) {
+  const [pings, setPings] = useState(EMPTY),
+    [noise, setNoise] = useState(null)
+  const timers = useRef(new Set()),
+    message = useRef(onMessage)
+  useEffect(() => {
+    message.current = onMessage
+  }, [onMessage])
+  const later = useCallback((action, delay) => {
+    const timer = setTimeout(() => {
+      timers.current.delete(timer)
+      action()
+    }, delay)
+    timers.current.add(timer)
+  }, [])
+  const showPing = useCallback(
+    (payload, mine) => {
+      const ping = {id: crypto.randomUUID(), x: Number(payload.x), y: Number(payload.y), name: payload.name ?? '', mine}
+      setPings(current => [...current.slice(-11), ping])
+      later(() => setPings(current => current.filter(item => item.id !== ping.id)), SIGNAL_LIFETIME)
+    },
+    [later]
+  )
+  const onNotice = useCallback(
+    ({id, kind, payload}) => {
+      if (kind === 'signal') showPing(payload, false)
+      else if (kind === 'door')
+        message.current(payload.accepted ? 'O mestre abriu a porta.' : 'O mestre não abriu a porta.')
+      else if (kind === 'noise') {
+        setNoise({id, text: payload.text, sector: payload.sector})
+        later(() => setNoise(current => (current?.id === id ? null : current)), NOISE_LIFETIME)
+      }
+    },
+    [later, showPing]
+  )
+  useEffect(() => {
+    const pending = timers.current
+    return () => {
+      for (const timer of pending) clearTimeout(timer)
+      pending.clear()
+      setPings(EMPTY)
+      setNoise(null)
+    }
+  }, [sceneId])
+
+  const {status, record, refresh} = useVisionRecord({client, sceneId, userId, master, onNotice})
+  const rpc = useCallback(
+    async (name, args) => {
+      const {data, error} = await client.rpc(name, args)
+      if (error) throw error
+      return data
+    },
+    [client]
+  )
+  const lights = useMemo(
+    () =>
+      createLightStore(
+        (id, light) => rpc('set_tabletop_light', {p_token: id, p_enabled: light.enabled, p_direction: light.direction}),
+        {onError: () => message.current('Não deu para salvar a lanterna. Tente de novo.')}
+      ),
+    // Uma guarda por cena: nada de outra cena vaza para esta.
+    [rpc, sceneId] // eslint-disable-line react-hooks/exhaustive-deps
+  )
+  useEffect(() => () => lights.flush(), [lights])
+  useEffect(() => {
+    if (record?.lights) lights.load(record.lights)
+  }, [lights, record])
+
+  const viewer = master ? preview?.token : ownToken
+  const source = preview?.record ?? record
+  const width = scene?.width,
+    height = scene?.height
+  // Paredes iguais, polígono igual: uma lanterna girada por outra pessoa não refaz a conta.
+  const shape = useMemo(() => (source && source.mode !== 'free' ? JSON.stringify(blockersOf(source)) : ''), [source])
+  const geo = useMemo(
+    () => (shape && width && height ? compileWalls(JSON.parse(shape), width, height) : null),
+    [shape, width, height]
+  )
+  const covered = !inUse ? '' : master ? '' : coverReason(status, record, scene)
+  const mode = source?.mode ?? 'free'
+  const restricted = inUse && (covered ? true : mode !== 'free' && status !== 'absent')
+  const masked = restricted && (!master || Boolean(preview))
+  const observerId = viewer?.id ?? '',
+    x = Number(viewer?.x),
+    y = Number(viewer?.y)
+  const range = source?.range,
+    aperture = source?.aperture
+  const stats = useRef({polygons: 0})
+  const view = useMemo(
+    () =>
+      masked
+        ? createView({
+            sceneId,
+            mode,
+            geo,
+            observer: observerId ? {id: observerId, x, y} : null,
+            covered: covered || (geo ? '' : 'loading'),
+            range,
+            aperture,
+            light: () => lights.get(observerId),
+            stats: stats.current,
+          })
+        : null,
+    [masked, sceneId, mode, geo, observerId, x, y, covered, range, aperture, lights]
+  )
+  const doors = useMemo(() => (source && restricted ? doorsOf(source) : EMPTY), [source, restricted])
+
+  const signal = useCallback(
+    async (px, py) => {
+      if (!master) {
+        if (record?.signals === false) return message.current('O mestre desligou os sinais nesta cena.')
+        if (!view?.sees(px, py)) return message.current('Esse ponto está fora da sua visão.')
+      }
+      try {
+        await rpc('send_tabletop_signal', {
+          p_scene: sceneId,
+          p_token: master ? null : observerId,
+          p_x: px,
+          p_y: py,
+          p_action: crypto.randomUUID(),
+        })
+        showPing({x: px, y: py}, true)
+        message.current('Sinal enviado a quem vê este ponto.')
+      } catch (cause) {
+        message.current(
+          cause.code === '54000' ? 'Espere um instante antes de sinalizar de novo.' : 'Sinal não enviado.'
+        )
+      }
+    },
+    [master, record?.signals, view, rpc, sceneId, observerId, showPing]
+  )
+  const asked = useRef(new Map())
+  const askDoor = useCallback(
+    async door => {
+      // O reenvio do mesmo pedido leva o mesmo número, então não vira um segundo pedido.
+      const key = sceneId + door.id
+      if (!asked.current.has(key)) asked.current.set(key, crypto.randomUUID())
+      try {
+        const reply = await rpc('request_tabletop_door', {
+          p_token: observerId,
+          p_door: door.id,
+          p_action: asked.current.get(key),
+        })
+        asked.current.delete(key)
+        message.current(reply.state === 'pending' ? 'Pedido enviado ao mestre.' : 'Essa porta já está resolvida.')
+        refresh()
+      } catch (cause) {
+        if (cause.code) asked.current.delete(key)
+        message.current(
+          cause.code === '42501'
+            ? 'Não dá para abrir essa porta daqui.'
+            : cause.code === '54000'
+              ? 'Espere um instante antes de pedir de novo.'
+              : 'Pedido não enviado. Tente de novo.'
+        )
+      }
+    },
+    [rpc, observerId, sceneId, refresh]
+  )
+  return {
+    available: inUse && status !== 'absent',
+    paused: visionPaused,
+    status,
+    record,
+    mode,
+    restricted,
+    view,
+    lights,
+    doors,
+    pings,
+    noise,
+    refresh,
+    rpc,
+    signal,
+    askDoor,
+    reach: source?.reach ?? 0,
+    asked: record?.asked ?? EMPTY,
+    stats: stats.current,
+  }
+}
+
+// Ids visíveis agora. Só causa render quando o conjunto muda, não a cada grau girado.
+export function useSeen(view, lights, items, test) {
+  const key = useSyncExternalStore(lights.subscribe, () =>
+    view
+      ? items
+          .filter(item => test(view, item))
+          .map(item => item.id)
+          .join(' ')
+      : ''
+  )
+  return useMemo(() => new Set(key ? key.split(' ') : []), [key])
+}
+export const useLight = (lights, id) => useSyncExternalStore(lights.subscribe, () => lights.get(id))

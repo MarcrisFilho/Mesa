@@ -18,6 +18,8 @@ Metas de desenvolvimento iniciais, registradas em 02/12/2026. Aplicam-se a cada 
 | Voltar a mapa já carregado | Mesma versão autorizada, bytes disponíveis | Zero novos corpos integrais de mídia | Mudança de versão, ausência de bytes após F5/evicção ou perda de acesso |
 | Abrir card compacto | Variante adequada ou bytes autorizados disponíveis | Evitar corpo integral. Agrupar metadados de listas | Resolução necessária à ação, documentada com o perfil e os bytes |
 | Renderizar novamente com dependências equivalentes | Mesmo estado relevante de rede | Zero novas operações atribuíveis ao render | Mudança real de dependência ou revalidação explícita |
+| Girar a lanterna ou testar a visão no Tabletop | Mira por 10 segundos, com soltura ao final | Zero operações durante o giro. Uma gravação na soltura | Conflito ou nova tentativa |
+| Publicar paredes, trocar modo de visão ou abrir porta | Cena ativa | Uma gravação, um aviso e uma leitura por pessoa conectada. Zero imagens | Reconexão e conflito entre mestres |
 
 Uma operação principal descreve o comando do cliente no caminho do usuário. Leituras, escritas, invocações, SQL e distribuição de eventos continuam sendo contabilizados em suas próprias camadas. A forma de implementar e o orçamento dependem do domínio.
 
