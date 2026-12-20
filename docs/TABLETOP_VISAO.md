@@ -1,6 +1,6 @@
 # Visão, paredes e lanternas do Tabletop
 
-Estado: pronto em desenvolvimento, **não publicado**. Nada foi aplicado no banco de produção nem na campanha real.
+Estado: **publicado em 20/12/2026**, com autorização do Marcris: migração `20261224120000` aplicada, `VITE_TABLETOP_VISAO=true` em Production e deploy `mesa-feje4jql9`. Toda cena começa em Livre. Falta homologar com login real e em celular físico.
 
 ## Como usar
 

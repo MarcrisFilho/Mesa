@@ -1,6 +1,6 @@
 # MESA: demonstração pública interativa
 
-Registro local para retomada. Atualizado em 2026-12-20. Nada foi publicado, enviado ao GitHub nem gravado em commit.
+Registro local para retomada. Publicado em 2026-12-20, a pedido do Marcris: commit `279b097`, deploy `mesa-feje4jql9`.
 
 ## O que existe
 
@@ -71,7 +71,7 @@ A demo não usa banco, Auth, Realtime, Storage nem Edge Functions. Há só arqui
 
 ## Pendências
 
-- Revisão visual do Marcris e autorização para commit e publicação.
+- Revisão visual do Marcris.
 - Teste em celular físico.
 - Contraste do selo "Treinado" (4,32:1) e do botão "Voltar" da ficha (4,01:1) abaixo de 4,5:1. São estilos do produto, deixados para a tarefa do redesign.
 - Os três arquivos de teste antigos descritos acima.

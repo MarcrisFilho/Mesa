@@ -203,6 +203,8 @@ Publicado em 18/12/2026: a migração entrou no projeto `vksrkkaeeeadhvikohyl` (
 
 No mesmo dia, a janela dentro do site foi publicada no deploy `mesa-qlrewepfj`, do commit `26a9b69`, sem mudança no banco. O deploy anterior é `mesa-q9eyzut58`.
 
+Em 20/12/2026, o acervo por arrasto, o envio dos jogadores e o caderno foram publicados: migração `20261223120000` aplicada e deploy `mesa-feje4jql9`, do commit `279b097`. O deploy anterior é `mesa-qlrewepfj`.
+
 **Só com autorização.** Ordem: banco primeiro, site depois. O site atual funciona com o banco novo.
 
 1. Faça backup do banco e anote o deploy que está no ar.

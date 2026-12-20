@@ -1,9 +1,9 @@
 # Redesign do MESA: estado
 
-Atualizado em 2026-12-20. Nada foi publicado, enviado ao GitHub ou gravado em commit.
+Publicado em 2026-12-20, a pedido do Marcris: commit `279b097`, deploy `mesa-feje4jql9`. O deploy anterior é `mesa-qlrewepfj`.
 
-**Etapa:** concluída localmente, aguardando revisão do Marcris.
-**Próximo passo:** revisar no navegador, aprovar e só então decidir commit e publicação.
+**Etapa:** no ar, com revisão visual do Marcris pendente.
+**Próximo passo:** conferir no site real com login e em celular físico.
 
 Relatório completo: [docs/redesign/RELATORIO.md](docs/redesign/RELATORIO.md).
 
