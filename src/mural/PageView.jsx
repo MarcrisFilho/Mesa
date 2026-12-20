@@ -145,6 +145,8 @@ export function PageView({
   body,
   zoom,
   turn = 0,
+  onZoom,
+  onScale,
   marks = [],
   picked,
   onPick = () => {},
@@ -176,11 +178,37 @@ export function PageView({
     if (typed && paper.current) setTextHeight(paper.current.offsetHeight)
   }, [typed, body])
   const base = typed ? {w: TEXT_WIDTH, h: textHeight} : {w: page.w || 1200, h: page.h || 1600}
-  const flat = turn % 180 === 0
-  const across = flat ? base.w : base.h,
-    tall = flat ? base.h : base.w
+  // Giro livre no plano da página (0° a 360°): a caixa girada define o enquadramento.
+  const angle = ((Number(turn) % 360) + 360) % 360,
+    rad = (angle * Math.PI) / 180,
+    cos = Math.abs(Math.cos(rad)),
+    sin = Math.abs(Math.sin(rad))
+  const across = base.w * cos + base.h * sin,
+    tall = base.h * cos + base.w * sin
   const fit = Math.min(space.w / across, typed ? Math.min(1.15, space.w / across) : space.h / tall) || 0.1
   const scale = Math.max(0.05, zoom === 'fit' ? fit : zoom === 'width' ? space.w / across : zoom)
+  useEffect(() => {
+    onScale?.(scale)
+  }, [scale, onScale])
+  // Ao ampliar ou girar, o ponto central da vista continua no centro.
+  const center = useRef(null)
+  useLayoutEffect(() => {
+    const el = holder.current
+    if (!el) return
+    const keep = center.current
+    if (keep) {
+      el.scrollLeft = keep.x * el.scrollWidth - el.clientWidth / 2
+      el.scrollTop = keep.y * el.scrollHeight - el.clientHeight / 2
+    }
+  }, [scale, angle])
+  const remember = () => {
+    const el = holder.current
+    if (el?.scrollWidth)
+      center.current = {
+        x: (el.scrollLeft + el.clientWidth / 2) / el.scrollWidth,
+        y: (el.scrollTop + el.clientHeight / 2) / el.scrollHeight,
+      }
+  }
   const src = usePageImage(
     images,
     typed ? null : page,
@@ -191,15 +219,73 @@ export function PageView({
     paper.current?.querySelector('mark.is-now')?.scrollIntoView({block: 'center'})
   }, [hit, search, page.id, hits])
 
-  // Ponteiro -> fração da página, desfazendo a rotação.
+  // Ponteiro -> fração da página, desfazendo o giro em qualquer ângulo.
   const at = event => {
     const box = paper.current.parentElement.getBoundingClientRect()
-    const x = (event.clientX - box.left) / box.width,
-      y = (event.clientY - box.top) / box.height
-    const unit = v => Math.min(1, Math.max(0, v))
-    const [u, v] = {0: [x, y], 90: [y, 1 - x], 180: [1 - x, 1 - y], 270: [1 - y, x]}[turn]
-    return {x: unit(u), y: unit(v)}
+    const dx = (event.clientX - (box.left + box.width / 2)) / scale,
+      dy = (event.clientY - (box.top + box.height / 2)) / scale
+    const r = (angle * Math.PI) / 180
+    const u = dx * Math.cos(r) + dy * Math.sin(r),
+      v = -dx * Math.sin(r) + dy * Math.cos(r)
+    const unit = value => Math.min(1, Math.max(0, value))
+    return {x: unit(u / base.w + 0.5), y: unit(v / base.h + 0.5)}
   }
+  // Arrastar desloca a vista; dois dedos ampliam. Nada disso altera o documento.
+  const gesture = useRef({pointers: new Map(), pinch: 0})
+  const panDown = event => {
+    if (tool || typed || (event.pointerType === 'mouse' && event.button !== 0)) return
+    const el = holder.current,
+      g = gesture.current
+    g.pointers.set(event.pointerId, {x: event.clientX, y: event.clientY})
+    g.start = {x: event.clientX, y: event.clientY, left: el.scrollLeft, top: el.scrollTop}
+    if (g.pointers.size === 2) {
+      const [a, b] = [...g.pointers.values()]
+      g.pinch = Math.hypot(a.x - b.x, a.y - b.y)
+      g.zoom = scale
+    }
+  }
+  const panMove = event => {
+    const g = gesture.current,
+      el = holder.current
+    if (!g.pointers.has(event.pointerId)) return
+    g.pointers.set(event.pointerId, {x: event.clientX, y: event.clientY})
+    if (g.pointers.size >= 2 && g.pinch && onZoom) {
+      const [a, b] = [...g.pointers.values()]
+      remember()
+      onZoom(Math.min(6, Math.max(0.1, (g.zoom * Math.hypot(a.x - b.x, a.y - b.y)) / g.pinch)))
+      return
+    }
+    // Um toque curto continua sendo clique (abre a marca); só o arraste desloca.
+    if (!el.classList.contains('is-panning')) {
+      if (Math.hypot(event.clientX - g.start.x, event.clientY - g.start.y) < 5) return
+      el.classList.add('is-panning')
+      el.setPointerCapture?.(event.pointerId)
+    }
+    el.scrollLeft = g.start.left - (event.clientX - g.start.x)
+    el.scrollTop = g.start.top - (event.clientY - g.start.y)
+  }
+  const panUp = event => {
+    const g = gesture.current
+    g.pointers.delete(event.pointerId)
+    if (g.pointers.size < 2) g.pinch = 0
+    const [rest] = g.pointers.values()
+    const el = holder.current
+    if (rest && el) g.start = {x: rest.x, y: rest.y, left: el.scrollLeft, top: el.scrollTop}
+    if (!g.pointers.size) el?.classList.remove('is-panning')
+  }
+  useEffect(() => {
+    const el = holder.current
+    if (!el || !onZoom) return
+    // Roda amplia na imagem; no texto só com Ctrl, para a rolagem continuar lendo.
+    const wheel = event => {
+      if (typed && !event.ctrlKey) return
+      event.preventDefault()
+      remember()
+      onZoom(Math.min(6, Math.max(0.1, scale * (event.deltaY < 0 ? 1.12 : 1 / 1.12))))
+    }
+    el.addEventListener('wheel', wheel, {passive: false})
+    return () => el.removeEventListener('wheel', wheel)
+  })
   const shapeOf = points => {
     const a = points[0],
       b = points[points.length - 1]
@@ -269,7 +355,19 @@ export function PageView({
     ...(draft ? [draft] : []),
   ]
   return (
-    <div className="reader-holder" ref={holder} onMouseUp={selectText} tabIndex={0} aria-label={label} role="region">
+    <div
+      className={'reader-holder' + (typed ? '' : ' is-image')}
+      ref={holder}
+      onMouseUp={selectText}
+      onPointerDown={panDown}
+      onPointerMove={panMove}
+      onPointerUp={panUp}
+      onPointerCancel={panUp}
+      onScroll={remember}
+      tabIndex={0}
+      aria-label={label}
+      role="region"
+    >
       <div className="reader-page" style={{width: across * scale, height: tall * scale}}>
         <div
           ref={paper}
@@ -277,7 +375,10 @@ export function PageView({
           style={{
             width: base.w,
             height: typed ? undefined : base.h,
-            transform: `scale(${scale}) rotate(${turn}deg) ${{0: '', 90: `translateY(-${base.h}px)`, 180: `translate(-${base.w}px, -${base.h}px)`, 270: `translateX(-${base.w}px)`}[turn]}`,
+            left: '50%',
+            top: '50%',
+            transformOrigin: '50% 50%',
+            transform: `translate(-50%, -50%) scale(${scale}) rotate(${angle}deg)`,
           }}
         >
           {typed ? (

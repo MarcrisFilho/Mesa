@@ -48,6 +48,7 @@
   --font-title: 'Lora', Georgia, 'Times New Roman', serif;
   --font-stamp: 'Special Elite', 'Courier New', monospace;
   --font-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', monospace;
+  --font-cond: 'Barlow Condensed', 'Arial Narrow', 'IBM Plex Sans', sans-serif;
   --font-sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
 
   /* Ritmo */

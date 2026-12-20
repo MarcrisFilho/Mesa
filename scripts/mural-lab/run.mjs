@@ -269,7 +269,7 @@ const pdf = () => {
 }
 // Um papel da gaveta do acervo, pelo título.
 const filed = (page, title) => page.locator(`.drawer-docs > li:has(b:text-is("${title}"))`)
-const gear = (page, title) => page.getByRole('button', {name: 'Configurações de ' + title}).click()
+const gear = (page, title) => page.getByRole('button', {name: 'Editar e gerenciar acesso de ' + title}).click()
 const toShelf = async page => {
   const open = page.getByRole('button', {name: 'Acervo do mestre'})
   if (!(await page.locator('.mural-drawer').count())) await open.click()
@@ -440,10 +440,23 @@ await check(13, 'Recorte vira evidência ligada à origem', async () => {
   await page.getByRole('button', {name: 'Realçar'}).click()
   await drag(page, [box.x + box.width * 0.08, box.y + box.height * 0.24], [box.width * 0.75, box.height * 0.04])
   await until(P.bento, m => m.store.state.marks.size === 1)
-  await page.getByRole('button', {name: 'Girar (R)'}).click()
+  await page.getByRole('button', {name: 'Girar +90° (R)'}).click()
   await page.getByRole('button', {name: 'Largura'}).click()
   await page.waitForTimeout(400)
   await shot(page, '08-leitor-girado')
+  // Giro livre de 1 em 1 grau, zoom e restauração (V4).
+  const dial = page.getByRole('slider')
+  await dial.fill('37')
+  await page.getByText('37°').waitFor()
+  await page.getByRole('button', {name: 'Aproximar (+)'}).click()
+  await page.waitForTimeout(300)
+  ok((await page.locator('.reader-paper').getAttribute('style')).includes('rotate(37deg)'), 'giro livre ausente')
+  await shot(page, '08b-leitor-37graus')
+  await page.locator('.mural-reader').getByRole('button', {name: 'Ajustar', exact: true}).click()
+  await page.waitForTimeout(300)
+  ok(await page.getByText('37°').isVisible(), 'Ajustar perdeu o ângulo')
+  await page.getByRole('button', {name: 'Restaurar'}).click()
+  await page.getByText('0°', {exact: true}).waitFor()
   await page.getByRole('button', {name: 'Voltar ao mural'}).click()
   // Busca dentro do texto do depoimento.
   await openDoc(page, 1011)

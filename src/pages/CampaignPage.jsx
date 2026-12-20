@@ -30,7 +30,14 @@ import SceneDirector from '../components/scenes/SceneDirector'
 import CreatureRoster from '../components/creatures/CreatureRoster'
 import {HomebrewImportLinks} from '../components/creations/HomebrewImport'
 import {TYPES as CREATION_TYPES} from '../domain/creations'
-import {assetsById, invalidatePrivateAsset, latestAsset, peekLatestAsset} from '../lib/private-image-cache'
+import {
+  assetsById,
+  campaignMediaScope,
+  invalidatePrivateAsset,
+  latestAsset,
+  peekLatestAsset,
+} from '../lib/private-image-cache'
+import {usePrivateAssets} from '../components/usePrivateAssets.js'
 import {calculateResource} from '../domain/rules/character-calculations'
 import {patchCampaignTeamVitals} from '../lib/campaign-character-links'
 import {
@@ -72,6 +79,12 @@ const masterTabs = [
   ...(muralEnabled ? [['mural', 'Mural e pistas', Waypoints]] : []),
   ['history', 'Histórico', History],
   ['settings', 'Configurações', Settings2],
+]
+// Central do mestre (V4): as mesmas áreas, agrupadas por tarefa.
+const masterGroups = [
+  ['Sessão', ['overview', 'scenes', 'combat']],
+  ['Acervo', ['characters', 'entities', 'creations', 'mural']],
+  ['Campanha', ['history', 'settings']],
 ]
 const playerTabs = [
   ['overview', 'Visão geral', LayoutDashboard],
@@ -332,7 +345,11 @@ export default function CampaignPage({embedded = false}) {
     id,
     'scene-summary',
     () =>
-      supabase.from('tabletop_scenes').select('id,name,status,map_asset_id').eq('campaign_id', id).order('sort_order'),
+      supabase
+        .from('tabletop_scenes')
+        .select('id,name,status,map_asset_id,cover_asset_id,visibility')
+        .eq('campaign_id', id)
+        .order('sort_order'),
     campaignReady && isMaster && tab === 'overview'
   )
   const models = useCampaignPart(
@@ -754,14 +771,14 @@ export default function CampaignPage({embedded = false}) {
         </div>
       ) : (
         <>
-          {tab !== 'overview' ? (
+          {tab !== 'overview' || (isMaster && !embedded) ? (
             <div className="center-slim-hero">
               <div className="center-slim-title">
                 <span className="eyebrow">{isMaster ? 'Central do mestre' : 'Campanha'}</span>
                 <h1>{campaign.name}</h1>
               </div>
               <Tag>{statusLabel[campaign.status] ?? campaign.status}</Tag>
-              {!embedded && (
+              {!embedded && !(isMaster && tab === 'overview') && (
                 <Link
                   className="btn btn-accent center-slim-open"
                   to={`/campanhas/${id}/tabletop${tab === 'combat' ? '?aba=combate' : ''}`}
@@ -809,541 +826,583 @@ export default function CampaignPage({embedded = false}) {
               {notice}
             </p>
           )}
-          <nav className="center-tabs center-tabs-dock" aria-label="Áreas da campanha">
-            {tabs.map(([key, label, Icon], index) => (
-              <button
-                className={tab === key ? 'active' : ''}
-                key={key}
-                ref={tab === key ? showActiveTab : undefined}
-                type="button"
-                aria-current={tab === key ? 'page' : undefined}
-                aria-keyshortcuts={'Alt+' + (index + 1)}
-                title={label + ' (Alt + ' + (index + 1) + ')'}
-                onClick={() => setTab(key)}
-              >
-                <Icon size={15} aria-hidden="true" />
-                <span>{label}</span>
-              </button>
-            ))}
-          </nav>
-          {tab === 'scenes' && isMaster && (
-            <SceneDirector
-              key={id}
-              client={supabase}
-              scope={scope}
-              campaignId={id}
-              archived={campaign.status === 'archived'}
-              onNotice={setNotice}
-            />
-          )}
-          {tab === 'mural' && isMaster && muralEnabled && (
-            <Suspense fallback={<Spinner text="Abrindo o acervo..." />}>
-              <MuralButton
-                className="btn btn-accent mural-central-open"
-                buttonRef={muralOpener}
-                open={muralOpen}
-                onClick={() => (embedded ? window.dispatchEvent(new Event(OPEN_MURAL)) : setMuralOpen(v => !v))}
-              />
-              {!embedded && (
-                <MuralWindow
-                  key={'mural-' + id}
-                  className="is-over-page"
+          <div className={isMaster && !embedded ? 'center-layout' : 'center-layout is-player'}>
+            {isMaster && !embedded ? (
+              <CenterNav tabs={tabs} active={tab} onChange={setTab} />
+            ) : (
+              <nav className="center-tabs center-tabs-dock" aria-label="Áreas da campanha">
+                {tabs.map(([key, label, Icon], index) => (
+                  <button
+                    className={tab === key ? 'active' : ''}
+                    key={key}
+                    ref={tab === key ? showActiveTab : undefined}
+                    type="button"
+                    aria-current={tab === key ? 'page' : undefined}
+                    aria-keyshortcuts={'Alt+' + (index + 1)}
+                    title={label + ' (Alt + ' + (index + 1) + ')'}
+                    onClick={() => setTab(key)}
+                  >
+                    <Icon size={15} aria-hidden="true" />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </nav>
+            )}
+            <div className="center-content">
+              {tab === 'scenes' && isMaster && (
+                <SceneDirector
+                  key={id}
+                  client={supabase}
+                  scope={scope}
                   campaignId={id}
-                  viewer={user.id}
-                  opener={muralOpener}
-                  open={muralOpen}
-                  onClose={closeMural}
+                  archived={campaign.status === 'archived'}
+                  onNotice={setNotice}
                 />
               )}
-              <CentralArchive key={id} client={supabase} campaignId={id} />
-            </Suspense>
-          )}
-          {tab === 'combat' && isMaster && (
-            <EncounterPlanner
-              key={id}
-              client={supabase}
-              scope={scope}
-              campaignId={id}
-              userId={user.id}
-              archived={campaign.status === 'archived'}
-            />
-          )}
-          {tab === 'overview' && isMaster && (
-            <MasterDashboard
-              campaignId={id}
-              scenes={sceneSummary.data}
-              members={members.length}
-              sheets={playerEntities.length}
-              creatures={otherEntities.filter(e => e.kind === 'creature').length}
-              busy={busy}
-              archived={campaign.status === 'archived'}
-              embedded={embedded}
-              onTab={setTab}
-              onInvite={invite}
-              onNpc={() => {
-                setTab('characters')
-                setCreateNpcRequest(value => value + 1)
-              }}
-            />
-          )}
-          {tab === 'overview' && (
-            <div className={isMaster ? 'center-overview-grid' : undefined}>
-              {section(
-                'Participantes',
-                members.length ? (
-                  <div className="entity-list">
-                    {members.map(m => (
-                      <div className="entity-row" key={m.user_id}>
-                        <div className="entity-info">
-                          <strong>{m.display_name}</strong>
-                          <div className="entity-sub">Desde {shortDate(m.joined_at)}</div>
-                        </div>
-                        {isMaster && (
-                          <button
-                            className="btn btn-outline"
-                            disabled={busy}
-                            onClick={() => {
-                              if (
-                                window.confirm(
-                                  `Remover a conta de ${m.display_name} da campanha? Esta ação é separada da remoção da ficha.`
-                                )
-                              )
-                                run(
-                                  () =>
-                                    result(
-                                      supabase.rpc('remove_campaign_member', {
-                                        p_campaign: id,
-                                        p_member: m.user_id,
-                                        p_command: crypto.randomUUID(),
-                                      })
-                                    ),
-                                  'Participante removido. A ficha pessoal foi preservada.'
-                                )
-                            }}
-                          >
-                            Remover participante
-                          </button>
-                        )}
-                      </div>
-                    ))}
+              {tab === 'mural' && isMaster && muralEnabled && (
+                <Suspense fallback={<Spinner text="Abrindo o acervo..." />}>
+                  <div className="center-mural-head">
+                    <div>
+                      <h2>Mural de investigação</h2>
+                      <p>
+                        O mural é a mesa compartilhada: lá mestre e jogadores abrem as pistas publicadas no leitor (zoom
+                        e giro só na sua tela). Abaixo fica o acervo privado; “Pôr na mesa” publica e “Recolher” tira da
+                        mesa na hora.
+                      </p>
+                    </div>
+                    <MuralButton
+                      className="btn btn-accent mural-central-open"
+                      buttonRef={muralOpener}
+                      open={muralOpen}
+                      onClick={() => (embedded ? window.dispatchEvent(new Event(OPEN_MURAL)) : setMuralOpen(v => !v))}
+                    />
                   </div>
-                ) : (
-                  <p className="panel-placeholder">Nenhum participante.</p>
-                ),
-                null,
-                'center-participants'
+                  {!embedded && (
+                    <MuralWindow
+                      key={'mural-' + id}
+                      className="is-over-page"
+                      campaignId={id}
+                      viewer={user.id}
+                      opener={muralOpener}
+                      open={muralOpen}
+                      onClose={closeMural}
+                    />
+                  )}
+                  <h3 className="center-archive-title">Acervo privado</h3>
+                  <CentralArchive key={id} client={supabase} campaignId={id} />
+                </Suspense>
               )}
-              {isMaster &&
-                section(
-                  'Convites',
-                  <>
-                    <div className="form-grid">
-                      {field('Buscar conta existente', search, setSearch, {
-                        minLength: 2,
-                        placeholder: 'Nome ou usuário',
-                      })}
-                      <label>
-                        Destinatário
-                        <select className="form-select" value={recipient} onChange={e => setRecipient(e.target.value)}>
-                          <option value="">Link geral</option>
-                          {matches.map(m => (
-                            <option key={m.user_id} value={m.user_id}>
-                              {m.display_name} ({m.username})
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    </div>
-                    <button
-                      className="btn btn-outline"
-                      disabled={search.trim().length < 2 || busy}
-                      onClick={() =>
-                        run(
-                          async () =>
-                            setMatches(
-                              await result(
-                                supabase.rpc('search_invitable_accounts', {p_campaign: id, p_prefix: search.trim()})
-                              )
-                            ),
-                          'Busca concluída.',
-                          'none'
-                        )
-                      }
-                    >
-                      Buscar conta
-                    </button>
-                    <div className="invites-list">
-                      {(invites.data ?? []).map(v => (
-                        <div className="invite-line" key={v.id}>
-                          <div className="invite-line-body">
-                            <input
-                              className="form-control"
-                              aria-label="Link do convite"
-                              readOnly
-                              onFocus={e => e.target.select()}
-                              value={inviteUrl(v.invite_code)}
-                            />
-                            <small>
-                              {v.recipient_id ? 'Direcionado' : 'Geral'} · {v.is_active ? 'Ativo' : 'Revogado'} ·{' '}
-                              {v.uses}/{v.max_uses} usos · até {shortDate(v.expires_at)}
-                            </small>
-                          </div>
-                          <div className="btn-row">
-                            <button
-                              className="btn btn-outline"
-                              onClick={() =>
-                                navigator.clipboard
-                                  .writeText(inviteUrl(v.invite_code))
-                                  .then(() => setNotice('Link copiado.'))
-                                  .catch(() => setError('Selecione e copie o link manualmente.'))
-                              }
-                            >
-                              <ClipboardCopy size={15} /> Copiar
-                            </button>
-                            <button
-                              className="btn btn-outline"
-                              disabled={busy}
-                              onClick={() =>
-                                run(
-                                  () =>
-                                    result(
-                                      supabase
-                                        .from('campaign_invites')
-                                        .update({is_active: !v.is_active})
-                                        .eq('id', v.id)
-                                        .select('id')
-                                        .single()
-                                    ),
-                                  v.is_active ? 'Convite revogado.' : 'Convite reativado.',
-                                  'invites'
-                                )
-                              }
-                            >
-                              {v.is_active ? 'Revogar' : 'Reativar'}
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </>,
-                  <button className="btn btn-accent" disabled={busy || campaign.status === 'archived'} onClick={invite}>
-                    <Plus size={15} /> Gerar convite
-                  </button>
-                )}
-            </div>
-          )}
-          {tab === 'characters' && (
-            <>
-              {isMaster && (
-                <CampaignCast
-                  campaignId={id}
+              {tab === 'combat' && isMaster && (
+                <p className="center-guide">
+                  Próximo passo: monte o encontro e os participantes aqui. Nada começa sozinho; o combate só inicia
+                  quando você usar “Iniciar combate” dentro do Tabletop.
+                </p>
+              )}
+              {tab === 'combat' && isMaster && (
+                <EncounterPlanner
+                  key={id}
+                  client={supabase}
                   scope={scope}
-                  players={playerEntities}
-                  npcs={entities.filter(e => e.kind === 'npc')}
-                  members={members}
+                  campaignId={id}
+                  userId={user.id}
+                  archived={campaign.status === 'archived'}
+                />
+              )}
+              {tab === 'overview' && isMaster && (
+                <MasterDashboard
+                  campaignId={id}
+                  scenes={sceneSummary.data}
+                  members={members.length}
+                  sheets={playerEntities.length}
+                  creatures={otherEntities.filter(e => e.kind === 'creature').length}
                   busy={busy}
-                  createRequest={createNpcRequest}
-                  resourceMax={resourceMax}
-                  manualResource={manualResource}
-                  onChanged={() => load(true)}
-                  onRemovePlayer={e => {
-                    if (
-                      window.confirm(
-                        `Remover ${e.name} desta campanha? A ficha pessoal e as imagens serão preservadas.`
-                      )
-                    )
-                      run(
-                        () => result(supabase.rpc('unlink_campaign_character', {p_link: e.id})),
-                        'Ficha desvinculada da campanha.'
-                      )
+                  archived={campaign.status === 'archived'}
+                  embedded={embedded}
+                  onTab={setTab}
+                  onInvite={invite}
+                  onNpc={() => {
+                    setTab('characters')
+                    setCreateNpcRequest(value => value + 1)
+                  }}
+                  onMural={() => {
+                    if (embedded) window.dispatchEvent(new Event(OPEN_MURAL))
+                    else {
+                      setTab('mural')
+                      setMuralOpen(true)
+                    }
                   }}
                 />
               )}
-              {!isMaster &&
-                section(
-                  isMaster ? 'Personagens dos jogadores' : 'Minha ficha',
-                  playerEntities.length ? (
-                    <div className="entity-list">
-                      {playerEntities.map(e => (
-                        <div className="entity-row" key={e.id}>
-                          <div className="entity-info">
-                            <strong>{e.name}</strong>
-                            <div className="entity-sub">
-                              {e.link_error ?? members.find(m => m.user_id === e.owner_id)?.display_name} ·{' '}
-                              {e.link_state === 'legacy'
-                                ? 'Cópia antiga · reconciliação pendente'
-                                : (e.sheet_data?.identity?.class?.label ?? 'Classe não informada')}{' '}
-                              · NEX {e.sheet_data?.identity?.nex ?? '—'}
+              {tab === 'overview' && (
+                <div className={isMaster ? 'center-overview-grid' : undefined}>
+                  {section(
+                    'Participantes',
+                    members.length ? (
+                      <div className="entity-list">
+                        {members.map(m => (
+                          <div className="entity-row" key={m.user_id}>
+                            <div className="entity-info">
+                              <strong>{m.display_name}</strong>
+                              <div className="entity-sub">Desde {shortDate(m.joined_at)}</div>
                             </div>
-                            <div className="center-resources">
-                              {[
-                                ['pv', 'PV'],
-                                ['pe', 'PE'],
-                                ['sanidade', 'SAN'],
-                              ].map(([k, label]) => (
-                                <span key={k} className={`resource-${k}`}>
-                                  {label} {manualResource(e.sheet_data?.resources?.[k]?.current) ?? '—'}/
-                                  {manualResource(resourceMax(e.sheet_data, k)) ?? '—'}
-                                </span>
-                              ))}
-                            </div>
+                            {isMaster && (
+                              <button
+                                className="btn btn-outline"
+                                disabled={busy}
+                                onClick={() => {
+                                  if (
+                                    window.confirm(
+                                      `Remover a conta de ${m.display_name} da campanha? Esta ação é separada da remoção da ficha.`
+                                    )
+                                  )
+                                    run(
+                                      () =>
+                                        result(
+                                          supabase.rpc('remove_campaign_member', {
+                                            p_campaign: id,
+                                            p_member: m.user_id,
+                                            p_command: crypto.randomUUID(),
+                                          })
+                                        ),
+                                      'Participante removido. A ficha pessoal foi preservada.'
+                                    )
+                                }}
+                              >
+                                Remover participante
+                              </button>
+                            )}
                           </div>
-                          <Link className="btn btn-outline" to={`/campanhas/${id}/fichas/${e.id}`}>
-                            Abrir ficha
-                          </Link>
-                          {isMaster && (
-                            <button
-                              className="btn btn-outline"
-                              disabled={busy || e.link_state !== 'live'}
-                              title={e.link_state !== 'live' ? 'Reconcilie a cópia antes de remover' : ''}
-                              onClick={() => {
-                                if (
-                                  window.confirm(
-                                    `Remover ${e.name} desta campanha? A ficha pessoal e as imagens serão preservadas.`
-                                  )
-                                )
-                                  run(
-                                    () => result(supabase.rpc('unlink_campaign_character', {p_link: e.id})),
-                                    'Ficha desvinculada da campanha.'
-                                  )
-                              }}
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="panel-placeholder">Nenhum participante.</p>
+                    ),
+                    null,
+                    'center-participants'
+                  )}
+                  {isMaster &&
+                    section(
+                      'Convites',
+                      <>
+                        <div className="form-grid">
+                          {field('Buscar conta existente', search, setSearch, {
+                            minLength: 2,
+                            placeholder: 'Nome ou usuário',
+                          })}
+                          <label>
+                            Destinatário
+                            <select
+                              className="form-select"
+                              value={recipient}
+                              onChange={e => setRecipient(e.target.value)}
                             >
-                              Remover da campanha
-                            </button>
-                          )}
+                              <option value="">Link geral</option>
+                              {matches.map(m => (
+                                <option key={m.user_id} value={m.user_id}>
+                                  {m.display_name} ({m.username})
+                                </option>
+                              ))}
+                            </select>
+                          </label>
                         </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="panel-placeholder">
-                      Nenhuma ficha vinculada. O jogador escolhe uma ficha pessoal ao aceitar o convite.
-                    </p>
-                  )
-                )}
-              {isMaster &&
-                orphanEntities.length > 0 &&
-                section(
-                  'Cópias preservadas para revisão',
-                  <div className="entity-list">
-                    {orphanEntities.map(e => (
-                      <div className="entity-row" key={e.id}>
-                        <div className="entity-info">
-                          <strong>{e.name}</strong>
-                          <div className="entity-sub">
-                            Participante removido ou vínculo inconsistente · dados preservados
-                          </div>
-                        </div>
-                        <div className="btn-row">
-                          <Link className="btn btn-outline" to={`/campanhas/${id}/fichas/${e.id}`}>
-                            Analisar cópia
-                          </Link>
-                          <button
-                            type="button"
-                            className="btn btn-danger-outline"
-                            disabled={busy}
-                            onClick={() => {
-                              if (
-                                window.confirm(
-                                  `Excluir “${e.name}” permanentemente? A cópia desta campanha, os itens, rituais e imagens dela serão apagados e isso não pode ser desfeito. A ficha pessoal do jogador, se ainda existir, não é afetada.`
-                                )
-                              )
-                                run(async () => {
-                                  const deleted = await result(
-                                    supabase
-                                      .from('campaign_characters')
-                                      .delete()
-                                      .eq('id', e.id)
-                                      .eq('campaign_id', id)
-                                      .eq('kind', 'player_character')
-                                      .select('id')
+                        <button
+                          className="btn btn-outline"
+                          disabled={search.trim().length < 2 || busy}
+                          onClick={() =>
+                            run(
+                              async () =>
+                                setMatches(
+                                  await result(
+                                    supabase.rpc('search_invitable_accounts', {p_campaign: id, p_prefix: search.trim()})
                                   )
-                                  if (!deleted?.length)
-                                    throw new Error('A cópia não foi excluída. Recarregue e tente de novo.')
-                                }, 'Cópia excluída permanentemente.')
-                            }}
-                          >
-                            Excluir permanentemente
-                          </button>
+                                ),
+                              'Busca concluída.',
+                              'none'
+                            )
+                          }
+                        >
+                          Buscar conta
+                        </button>
+                        <div className="invites-list">
+                          {(invites.data ?? []).map(v => (
+                            <div className="invite-line" key={v.id}>
+                              <div className="invite-line-body">
+                                <input
+                                  className="form-control"
+                                  aria-label="Link do convite"
+                                  readOnly
+                                  onFocus={e => e.target.select()}
+                                  value={inviteUrl(v.invite_code)}
+                                />
+                                <small>
+                                  {v.recipient_id ? 'Direcionado' : 'Geral'} · {v.is_active ? 'Ativo' : 'Revogado'} ·{' '}
+                                  {v.uses}/{v.max_uses} usos · até {shortDate(v.expires_at)}
+                                </small>
+                              </div>
+                              <div className="btn-row">
+                                <button
+                                  className="btn btn-outline"
+                                  onClick={() =>
+                                    navigator.clipboard
+                                      .writeText(inviteUrl(v.invite_code))
+                                      .then(() => setNotice('Link copiado.'))
+                                      .catch(() => setError('Selecione e copie o link manualmente.'))
+                                  }
+                                >
+                                  <ClipboardCopy size={15} /> Copiar
+                                </button>
+                                <button
+                                  className="btn btn-outline"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    run(
+                                      () =>
+                                        result(
+                                          supabase
+                                            .from('campaign_invites')
+                                            .update({is_active: !v.is_active})
+                                            .eq('id', v.id)
+                                            .select('id')
+                                            .single()
+                                        ),
+                                      v.is_active ? 'Convite revogado.' : 'Convite reativado.',
+                                      'invites'
+                                    )
+                                  }
+                                >
+                                  {v.is_active ? 'Revogar' : 'Reativar'}
+                                </button>
+                              </div>
+                            </div>
+                          ))}
                         </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-            </>
-          )}
-          {tab === 'entities' && isMaster && (
-            <CreatureRoster
-              campaignId={id}
-              scope={scope}
-              onImported={() => load(true)}
-              rows={otherEntities}
-              models={models.data}
-              busy={busy}
-              run={run}
-              insert={async row =>
-                (await result(supabase.from('campaign_characters').insert(row).select('id').single())).id
-              }
-              onDuplicate={duplicateEntity}
-              onDelete={deleteEntity}
-              renderSecret={e => (
-                <EntitySecret key={scope + ':' + e.id} scope={scope} campaignId={id} entityId={e.id} />
-              )}
-            />
-          )}
-          {tab === 'creations' &&
-            isMaster &&
-            section(
-              'Homebrew da campanha',
-              <>
-                <p className="hint">
-                  Modelos, pedidos de compartilhamento e conteúdo autorizado são administrados no Homebrew.
-                </p>
-                <div className="campaign-homebrew-actions">
-                  <Link className="btn btn-accent" to="/homebrew">
-                    Abrir Homebrew
-                  </Link>
-                  <Link className="btn btn-outline" to={`/homebrew?importar=${id}`}>
-                    Importar JSON
-                  </Link>
-                  <HomebrewImportLinks />
+                      </>,
+                      <button
+                        className="btn btn-accent"
+                        disabled={busy || campaign.status === 'archived'}
+                        onClick={invite}
+                      >
+                        <Plus size={15} /> Gerar convite
+                      </button>
+                    )}
                 </div>
-                {models.data?.length ? (
-                  <div className="entity-list">
-                    {models.data.map(c => (
-                      <div className="entity-row" key={c.id}>
-                        <div className="entity-info">
-                          <strong>{c.name ?? c.document?.name ?? 'Criação'}</strong>
-                          <div className="entity-sub">{CREATION_TYPES[c.type] ?? c.type ?? 'Criação'}</div>
-                        </div>
-                        <Link className="btn btn-outline" to={`/homebrew/${c.id}`}>
-                          Abrir
-                        </Link>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="panel-placeholder">Nada no Homebrew desta campanha.</p>
-                )}
-              </>
-            )}
-          {tab === 'history' &&
-            section(
-              'Histórico da campanha',
-              <CampaignHistory
-                events={events.data ?? []}
-                actions={actions.data ?? []}
-                rolls={rolls}
-                entities={entities}
-              />
-            )}
-          {tab === 'settings' && isMaster && (
-            <div className="center-settings-grid">
-              {section(
-                'Dados da campanha',
-                edit && (
-                  <form
-                    className="center-form"
-                    onSubmit={e => {
-                      e.preventDefault()
-                      run(async () => {
-                        const saved = await result(
-                          supabase
-                            .from('campaigns')
-                            .update({
-                              name: edit.name.trim(),
-                              description: edit.description,
-                              rule_pack: edit.rule_pack,
-                              status: edit.status,
-                            })
-                            .eq('id', id)
-                            .eq('revision', edit.revision)
-                            .select('id')
-                            .maybeSingle()
+              )}
+              {tab === 'characters' && (
+                <>
+                  {isMaster && (
+                    <CampaignCast
+                      campaignId={id}
+                      scope={scope}
+                      players={playerEntities}
+                      npcs={entities.filter(e => e.kind === 'npc')}
+                      members={members}
+                      busy={busy}
+                      createRequest={createNpcRequest}
+                      resourceMax={resourceMax}
+                      manualResource={manualResource}
+                      onChanged={() => load(true)}
+                      onRemovePlayer={e => {
+                        if (
+                          window.confirm(
+                            `Remover ${e.name} desta campanha? A ficha pessoal e as imagens serão preservadas.`
+                          )
                         )
-                        if (!saved) throw new Error('Campanha alterada por outra sessão. Recarregue antes de salvar.')
-                      }, 'Campanha salva.').then(ok => {
-                        if (ok) setEdit(d => ({...d, revision: d.revision + 1}))
-                      })
-                    }}
-                  >
-                    {field('Nome', edit.name, v => setEdit({...edit, name: v}), {required: true, maxLength: 90})}
-                    {textArea('Descrição', edit.description, v => setEdit({...edit, description: v}), {
-                      rows: 3,
-                      maxLength: 1000,
-                    })}
-                    <div className="form-grid">
-                      <label>
-                        Regras
-                        <select
-                          className="form-select"
-                          value={edit.rule_pack}
-                          onChange={e => setEdit({...edit, rule_pack: e.target.value})}
-                        >
-                          <option value="base">Ordem Paranormal (base)</option>
-                          <option value="base_survival">Base + Sobrevivendo ao Horror</option>
-                        </select>
-                      </label>
-                      <label>
-                        Estado
-                        <select
-                          className="form-select"
-                          value={edit.status}
-                          onChange={e => setEdit({...edit, status: e.target.value})}
-                        >
-                          <option value="preparing">Em preparação</option>
-                          <option value="active">Em andamento</option>
-                          <option value="archived">Arquivada</option>
-                        </select>
-                      </label>
+                          run(
+                            () => result(supabase.rpc('unlink_campaign_character', {p_link: e.id})),
+                            'Ficha desvinculada da campanha.'
+                          )
+                      }}
+                    />
+                  )}
+                  {!isMaster &&
+                    section(
+                      isMaster ? 'Personagens dos jogadores' : 'Minha ficha',
+                      playerEntities.length ? (
+                        <div className="entity-list">
+                          {playerEntities.map(e => (
+                            <div className="entity-row" key={e.id}>
+                              <div className="entity-info">
+                                <strong>{e.name}</strong>
+                                <div className="entity-sub">
+                                  {e.link_error ?? members.find(m => m.user_id === e.owner_id)?.display_name} ·{' '}
+                                  {e.link_state === 'legacy'
+                                    ? 'Cópia antiga · reconciliação pendente'
+                                    : (e.sheet_data?.identity?.class?.label ?? 'Classe não informada')}{' '}
+                                  · NEX {e.sheet_data?.identity?.nex ?? '—'}
+                                </div>
+                                <div className="center-resources">
+                                  {[
+                                    ['pv', 'PV'],
+                                    ['pe', 'PE'],
+                                    ['sanidade', 'SAN'],
+                                  ].map(([k, label]) => (
+                                    <span key={k} className={`resource-${k}`}>
+                                      {label} {manualResource(e.sheet_data?.resources?.[k]?.current) ?? '—'}/
+                                      {manualResource(resourceMax(e.sheet_data, k)) ?? '—'}
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
+                              <Link className="btn btn-outline" to={`/campanhas/${id}/fichas/${e.id}`}>
+                                Abrir ficha
+                              </Link>
+                              {isMaster && (
+                                <button
+                                  className="btn btn-outline"
+                                  disabled={busy || e.link_state !== 'live'}
+                                  title={e.link_state !== 'live' ? 'Reconcilie a cópia antes de remover' : ''}
+                                  onClick={() => {
+                                    if (
+                                      window.confirm(
+                                        `Remover ${e.name} desta campanha? A ficha pessoal e as imagens serão preservadas.`
+                                      )
+                                    )
+                                      run(
+                                        () => result(supabase.rpc('unlink_campaign_character', {p_link: e.id})),
+                                        'Ficha desvinculada da campanha.'
+                                      )
+                                  }}
+                                >
+                                  Remover da campanha
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="panel-placeholder">
+                          Nenhuma ficha vinculada. O jogador escolhe uma ficha pessoal ao aceitar o convite.
+                        </p>
+                      )
+                    )}
+                  {isMaster &&
+                    orphanEntities.length > 0 &&
+                    section(
+                      'Cópias preservadas para revisão',
+                      <div className="entity-list">
+                        {orphanEntities.map(e => (
+                          <div className="entity-row" key={e.id}>
+                            <div className="entity-info">
+                              <strong>{e.name}</strong>
+                              <div className="entity-sub">
+                                Participante removido ou vínculo inconsistente · dados preservados
+                              </div>
+                            </div>
+                            <div className="btn-row">
+                              <Link className="btn btn-outline" to={`/campanhas/${id}/fichas/${e.id}`}>
+                                Analisar cópia
+                              </Link>
+                              <button
+                                type="button"
+                                className="btn btn-danger-outline"
+                                disabled={busy}
+                                onClick={() => {
+                                  if (
+                                    window.confirm(
+                                      `Excluir “${e.name}” permanentemente? A cópia desta campanha, os itens, rituais e imagens dela serão apagados e isso não pode ser desfeito. A ficha pessoal do jogador, se ainda existir, não é afetada.`
+                                    )
+                                  )
+                                    run(async () => {
+                                      const deleted = await result(
+                                        supabase
+                                          .from('campaign_characters')
+                                          .delete()
+                                          .eq('id', e.id)
+                                          .eq('campaign_id', id)
+                                          .eq('kind', 'player_character')
+                                          .select('id')
+                                      )
+                                      if (!deleted?.length)
+                                        throw new Error('A cópia não foi excluída. Recarregue e tente de novo.')
+                                    }, 'Cópia excluída permanentemente.')
+                                }}
+                              >
+                                Excluir permanentemente
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                </>
+              )}
+              {tab === 'entities' && isMaster && (
+                <CreatureRoster
+                  campaignId={id}
+                  scope={scope}
+                  onImported={() => load(true)}
+                  rows={otherEntities}
+                  models={models.data}
+                  busy={busy}
+                  run={run}
+                  insert={async row =>
+                    (await result(supabase.from('campaign_characters').insert(row).select('id').single())).id
+                  }
+                  onDuplicate={duplicateEntity}
+                  onDelete={deleteEntity}
+                  renderSecret={e => (
+                    <EntitySecret key={scope + ':' + e.id} scope={scope} campaignId={id} entityId={e.id} />
+                  )}
+                />
+              )}
+              {tab === 'creations' &&
+                isMaster &&
+                section(
+                  'Homebrew da campanha',
+                  <>
+                    <p className="hint">
+                      Modelos, pedidos de compartilhamento e conteúdo autorizado são administrados no Homebrew.
+                    </p>
+                    <div className="campaign-homebrew-actions">
+                      <Link className="btn btn-accent" to="/homebrew">
+                        Abrir Homebrew
+                      </Link>
+                      <Link className="btn btn-outline" to={`/homebrew?importar=${id}`}>
+                        Importar JSON
+                      </Link>
+                      <HomebrewImportLinks />
                     </div>
-                    <button className="btn btn-accent" disabled={busy}>
-                      Salvar
-                    </button>
-                  </form>
-                )
-              )}
-              {section(
-                'Anotações privadas',
-                <>
-                  <textarea
-                    className="form-control"
-                    rows={8}
-                    maxLength={20000}
-                    value={note}
-                    onChange={e => setNote(e.target.value)}
-                    aria-label="Anotações privadas"
+                    {models.data?.length ? (
+                      <div className="entity-list">
+                        {models.data.map(c => (
+                          <div className="entity-row" key={c.id}>
+                            <div className="entity-info">
+                              <strong>{c.name ?? c.document?.name ?? 'Criação'}</strong>
+                              <div className="entity-sub">{CREATION_TYPES[c.type] ?? c.type ?? 'Criação'}</div>
+                            </div>
+                            <Link className="btn btn-outline" to={`/homebrew/${c.id}`}>
+                              Abrir
+                            </Link>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="panel-placeholder">Nada no Homebrew desta campanha.</p>
+                    )}
+                  </>
+                )}
+              {tab === 'history' &&
+                section(
+                  'Histórico da campanha',
+                  <CampaignHistory
+                    events={events.data ?? []}
+                    actions={actions.data ?? []}
+                    rolls={rolls}
+                    entities={entities}
                   />
-                  <button
-                    className="btn btn-outline"
-                    disabled={busy || !secret.isSuccess}
-                    onClick={() =>
-                      run(
-                        () => saveSecret({key: 'campaign_id', id}, note, noteRevision),
-                        'Anotações salvas.',
-                        'note'
-                      ).then(ok => {
-                        if (ok) setNoteRevision(r => (r == null ? 1 : r + 1))
-                      })
-                    }
-                  >
-                    Salvar anotações
-                  </button>
-                </>
-              )}
-              {section(
-                'Exclusão',
-                <>
-                  <p className="hint">
-                    Os personagens dos jogadores serão preservados como novas fichas pessoais no estado atual. Todos os
-                    dados exclusivos da campanha serão removidos.
-                  </p>
-                  <Link className="btn btn-danger-outline" to={`/campanhas/${id}/excluir`}>
-                    Excluir campanha definitivamente
-                  </Link>
-                </>
+                )}
+              {tab === 'settings' && isMaster && (
+                <div className="center-settings-grid">
+                  {section('Capa da campanha', <Cover key={id} campaignId={id} campaign={campaign} master />)}
+                  {section(
+                    'Dados da campanha',
+                    edit && (
+                      <form
+                        className="center-form"
+                        onSubmit={e => {
+                          e.preventDefault()
+                          run(async () => {
+                            const saved = await result(
+                              supabase
+                                .from('campaigns')
+                                .update({
+                                  name: edit.name.trim(),
+                                  description: edit.description,
+                                  rule_pack: edit.rule_pack,
+                                  status: edit.status,
+                                })
+                                .eq('id', id)
+                                .eq('revision', edit.revision)
+                                .select('id')
+                                .maybeSingle()
+                            )
+                            if (!saved)
+                              throw new Error('Campanha alterada por outra sessão. Recarregue antes de salvar.')
+                          }, 'Campanha salva.').then(ok => {
+                            if (ok) setEdit(d => ({...d, revision: d.revision + 1}))
+                          })
+                        }}
+                      >
+                        {field('Nome', edit.name, v => setEdit({...edit, name: v}), {required: true, maxLength: 90})}
+                        {textArea('Descrição', edit.description, v => setEdit({...edit, description: v}), {
+                          rows: 3,
+                          maxLength: 1000,
+                        })}
+                        <div className="form-grid">
+                          <label>
+                            Regras
+                            <select
+                              className="form-select"
+                              value={edit.rule_pack}
+                              onChange={e => setEdit({...edit, rule_pack: e.target.value})}
+                            >
+                              <option value="base">Ordem Paranormal (base)</option>
+                              <option value="base_survival">Base + Sobrevivendo ao Horror</option>
+                            </select>
+                          </label>
+                          <label>
+                            Estado
+                            <select
+                              className="form-select"
+                              value={edit.status}
+                              onChange={e => setEdit({...edit, status: e.target.value})}
+                            >
+                              <option value="preparing">Em preparação</option>
+                              <option value="active">Em andamento</option>
+                              <option value="archived">Arquivada</option>
+                            </select>
+                          </label>
+                        </div>
+                        <button className="btn btn-accent" disabled={busy}>
+                          Salvar
+                        </button>
+                      </form>
+                    )
+                  )}
+                  {section(
+                    'Anotações privadas',
+                    <>
+                      <textarea
+                        className="form-control"
+                        rows={8}
+                        maxLength={20000}
+                        value={note}
+                        onChange={e => setNote(e.target.value)}
+                        aria-label="Anotações privadas"
+                      />
+                      <button
+                        className="btn btn-outline"
+                        disabled={busy || !secret.isSuccess}
+                        onClick={() =>
+                          run(
+                            () => saveSecret({key: 'campaign_id', id}, note, noteRevision),
+                            'Anotações salvas.',
+                            'note'
+                          ).then(ok => {
+                            if (ok) setNoteRevision(r => (r == null ? 1 : r + 1))
+                          })
+                        }
+                      >
+                        Salvar anotações
+                      </button>
+                    </>
+                  )}
+                  {section(
+                    'Exclusão',
+                    <>
+                      <p className="hint">
+                        Os personagens dos jogadores serão preservados como novas fichas pessoais no estado atual. Todos
+                        os dados exclusivos da campanha serão removidos.
+                      </p>
+                      <Link className="btn btn-danger-outline" to={`/campanhas/${id}/excluir`}>
+                        Excluir campanha definitivamente
+                      </Link>
+                    </>
+                  )}
+                </div>
               )}
             </div>
-          )}
+          </div>
         </>
       )}
     </Frame>
@@ -1352,6 +1411,57 @@ export default function CampaignPage({embedded = false}) {
 
 function EmbeddedFrame({children}) {
   return <div className="center-embedded">{children}</div>
+}
+
+/* Menu da Central: lateral agrupado no computador, seletor de seção no celular. */
+function CenterNav({tabs, active, onChange}) {
+  const byKey = Object.fromEntries(tabs.map(entry => [entry[0], entry]))
+  const groups = masterGroups
+    .map(([label, keys]) => [label, keys.filter(key => byKey[key])])
+    .filter(([, keys]) => keys.length)
+  return (
+    <>
+      <nav className="center-rail" aria-label="Seções da Central">
+        {groups.map(([label, keys]) => (
+          <div className="center-rail-group" key={label}>
+            <span className="center-rail-label">{label}</span>
+            {keys.map(key => {
+              const [, name, Icon] = byKey[key],
+                index = tabs.indexOf(byKey[key])
+              return (
+                <button
+                  type="button"
+                  key={key}
+                  className={active === key ? 'active' : ''}
+                  aria-current={active === key ? 'page' : undefined}
+                  aria-keyshortcuts={'Alt+' + (index + 1)}
+                  title={name + ' (Alt + ' + (index + 1) + ')'}
+                  onClick={() => onChange(key)}
+                >
+                  <Icon size={16} aria-hidden="true" />
+                  <span>{name}</span>
+                </button>
+              )
+            })}
+          </div>
+        ))}
+      </nav>
+      <label className="center-section-picker">
+        <span>Seção</span>
+        <select className="form-select" value={active} onChange={event => onChange(event.target.value)}>
+          {groups.map(([label, keys]) => (
+            <optgroup label={label} key={label}>
+              {keys.map(key => (
+                <option value={key} key={key}>
+                  {byKey[key][1]}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      </label>
+    </>
+  )
 }
 
 function MasterDashboard({
@@ -1366,72 +1476,118 @@ function MasterDashboard({
   onTab,
   onInvite,
   onNpc,
+  onMural,
 }) {
+  const {user} = useAuth()
   const active = scenes?.find(scene => scene.status === 'active')
-  const tiles = [
-    ['scenes', 'Cenas', scenes ? scenes.length : '…', Clapperboard],
-    ['characters', 'Fichas', sheets, UsersRound],
-    ['entities', 'Criaturas', creatures, Skull],
-    ['overview-members', 'Participantes', members, UserPlus],
-  ]
+  const covers = usePrivateAssets(supabase, user?.id, [active?.cover_asset_id].filter(Boolean))
+  const link = (key, label, Icon, value) => (
+    <button type="button" className="center-dash-link" onClick={() => onTab(key)}>
+      <Icon size={16} aria-hidden="true" />
+      <span>{label}</span>
+      {value != null && <b>{value}</b>}
+      <span aria-hidden="true" className="center-dash-chevron">
+        ›
+      </span>
+    </button>
+  )
   return (
-    <section className="center-dash" aria-label="Painel rápido do mestre">
-      <article className="center-dash-scene">
-        <span className="center-dash-label">Na mesa agora</span>
-        <h2>{active ? active.name : scenes ? 'Nenhuma cena ativa' : 'Carregando…'}</h2>
-        <p>
-          {active
-            ? active.map_asset_id
-              ? 'Os jogadores estão vendo esta cena.'
-              : 'Cena ativa ainda sem mapa.'
-            : 'Escolha uma cena em “Cenas” para os jogadores verem o mapa.'}
-        </p>
-        <div className="center-dash-actions">
-          {!embedded && (
-            <Link className="btn btn-accent" to={`/campanhas/${campaignId}/tabletop`}>
-              <MapIcon size={15} /> Abrir Tabletop
-            </Link>
-          )}
-          <button type="button" className="btn btn-outline" onClick={() => onTab('scenes')}>
-            <Clapperboard size={15} /> Trocar cena
-          </button>
+    <section className="center-dash" aria-label="Visão geral da sessão">
+      <article className="center-dash-scene" data-empty={!active}>
+        {active?.cover_asset_id && (
+          <PrivateImage
+            asset={covers[active.cover_asset_id]}
+            mediaScope={campaignMediaScope(campaignId, 'scene:' + active.id)}
+            variant="cover"
+            className="center-dash-scene-art"
+            alt=""
+          />
+        )}
+        <div className="center-dash-scene-text">
+          <span className="center-dash-label">{active ? 'Cena ativa' : 'Sem cena ativa'}</span>
+          <h2>{active ? active.name : scenes ? 'Nenhuma cena na mesa' : 'Carregando…'}</h2>
+          <p>
+            {active
+              ? active.map_asset_id
+                ? 'Os jogadores estão vendo esta cena no Tabletop.'
+                : 'Os jogadores veem esta cena, ainda sem mapa.'
+              : 'Os jogadores não veem mapa agora. Prepare e ative uma cena em Cenas.'}
+          </p>
+          <div className="center-dash-actions">
+            {active && !embedded && (
+              <Link className="btn btn-accent" to={`/campanhas/${campaignId}/tabletop`}>
+                <MapIcon size={15} /> Abrir tabletop
+              </Link>
+            )}
+            <button
+              type="button"
+              className={active ? 'btn btn-outline' : 'btn btn-accent'}
+              onClick={() => onTab('scenes')}
+            >
+              <Clapperboard size={15} /> {active ? 'Trocar cena' : 'Escolher cena'}
+            </button>
+            {!active && !embedded && (
+              <Link className="btn btn-outline" to={`/campanhas/${campaignId}/tabletop`}>
+                <MapIcon size={15} /> Abrir tabletop
+              </Link>
+            )}
+          </div>
+          <small className="center-dash-note">
+            Preparar uma cena não muda o que os jogadores veem. Só “Ativar” na seção Cenas publica a troca.
+          </small>
         </div>
       </article>
-      <div className="center-dash-tiles">
-        {tiles.map(([key, label, value, Icon]) => (
+      <div className="center-dash-groups">
+        <div className="center-dash-group">
+          <span className="center-dash-label">Preparar sessão</span>
+          {link('scenes', 'Organizar cenas', Clapperboard, scenes ? scenes.length : '…')}
+          {link('combat', 'Planejar combate', Swords)}
+          {link('characters', 'Revisar fichas', UsersRound, sheets)}
+          {link('entities', 'Criaturas', Skull, creatures)}
+        </div>
+        {muralEnabled && (
+          <div className="center-dash-group">
+            <span className="center-dash-label">Investigação</span>
+            <button type="button" className="center-dash-link" onClick={onMural}>
+              <Waypoints size={16} aria-hidden="true" />
+              <span>Abrir mural</span>
+              <span aria-hidden="true" className="center-dash-chevron">
+                ›
+              </span>
+            </button>
+            {link('mural', 'Analisar documentos', BookOpen)}
+            {link('mural', 'Gerenciar visibilidade', Settings2)}
+          </div>
+        )}
+        <div className="center-dash-group">
+          <span className="center-dash-label">Mesa e jogadores</span>
           <button
             type="button"
-            key={key}
-            className="center-dash-tile"
-            onClick={() =>
-              key === 'overview-members'
-                ? document.getElementById('center-participants')?.scrollIntoView({behavior: 'smooth'})
-                : onTab(key)
-            }
+            className="center-dash-link"
+            onClick={() => document.getElementById('center-participants')?.scrollIntoView({behavior: 'smooth'})}
           >
-            <Icon size={17} aria-hidden="true" />
-            <b>{value}</b>
-            <span>{label}</span>
+            <UserPlus size={16} aria-hidden="true" />
+            <span>Participantes</span>
+            <b>{members}</b>
+            <span aria-hidden="true" className="center-dash-chevron">
+              ›
+            </span>
           </button>
-        ))}
-      </div>
-      <div className="center-dash-quick" aria-label="Atalhos">
-        <span className="center-dash-label">Atalhos</span>
-        <button type="button" disabled={busy || archived} onClick={onInvite}>
-          <Plus size={14} /> Gerar convite
-        </button>
-        <button type="button" onClick={onNpc}>
-          <UsersRound size={14} /> Criar NPC
-        </button>
-        <button type="button" onClick={() => onTab('entities')}>
-          <Skull size={14} /> Nova criatura
-        </button>
-        <button type="button" onClick={() => onTab('combat')}>
-          <Swords size={14} /> Planejar combate
-        </button>
-        <button type="button" onClick={() => onTab('settings')}>
-          <Settings2 size={14} /> Anotações privadas
-        </button>
+          <div className="center-dash-quick" aria-label="Atalhos">
+            <button type="button" disabled={busy || archived} onClick={onInvite}>
+              <Plus size={14} /> Gerar convite
+            </button>
+            <button type="button" onClick={onNpc}>
+              <UsersRound size={14} /> Criar NPC
+            </button>
+            <button type="button" onClick={() => onTab('entities')}>
+              <Skull size={14} /> Nova criatura
+            </button>
+            <button type="button" onClick={() => onTab('settings')}>
+              <Settings2 size={14} /> Anotações privadas
+            </button>
+          </div>
+        </div>
       </div>
     </section>
   )

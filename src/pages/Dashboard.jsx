@@ -14,7 +14,7 @@ import {campaignCard, characterCard, libraryQuery, pendingCampaignDeletionsQuery
 import {uploadPrivateAsset} from '../lib/image-upload.js'
 import ImageUploadEditor from '../components/ImageUploadEditor'
 import CharacterShelf from '../components/library/CharacterShelf'
-import {CampaignFeature, CampaignRows} from '../components/library/CampaignShelf'
+import {CampaignCollection, CampaignShelf} from '../components/library/CampaignShelf'
 import {matches} from '../components/library/shelf-state.js'
 import JoinCampaignModal from '../components/JoinCampaignModal'
 import {
@@ -173,7 +173,8 @@ export default function Dashboard() {
   }, [coverIds, user.id])
   useEffect(() => {
     let active = true
-    setPortraitAssets(Object.fromEntries(portraitIds.map(id => [id, peekAssetById(user.id, id) ?? null])))
+    // undefined = ainda carregando (esqueleto); null = retrato não encontrado (iniciais).
+    setPortraitAssets(Object.fromEntries(portraitIds.map(id => [id, peekAssetById(user.id, id)])))
     if (mode === 'jogador' && portraitIds.length)
       void assetsById(supabase, user.id, portraitIds)
         .then(rows => {
@@ -348,23 +349,6 @@ export default function Dashboard() {
           <Spinner />
         ) : (
           <>
-            {!isMaster && (
-              <section className="active-tables" aria-labelledby="mesas-titulo">
-                <div className="active-tables-head">
-                  <h2 id="mesas-titulo">Campanhas em que você joga</h2>
-                  {account?.role === 'player' && (
-                    <button type="button" className="btn btn-outline" onClick={() => setJoiningCampaign(true)}>
-                      <Plus size={17} /> Entrar em campanha
-                    </button>
-                  )}
-                </div>
-                {tables.length ? (
-                  <CampaignRows campaigns={tables} assets={coverAssets} player />
-                ) : (
-                  <p className="shelf-none">Você ainda não participa de campanhas. Peça o link de convite ao mestre.</p>
-                )}
-              </section>
-            )}
             {empty && !creating && !error && (
               <Empty
                 icon={isMaster ? Swords : BookOpen}
@@ -384,6 +368,23 @@ export default function Dashboard() {
             {!isMaster && characters.length > 0 && (
               <CharacterShelf characters={characters} portraits={portraitAssets} visitKey={scope} />
             )}
+            {!isMaster && (
+              <section className="active-tables" aria-labelledby="mesas-titulo">
+                <div className="active-tables-head">
+                  <h2 id="mesas-titulo">{tables.length ? 'Campanhas em que você joga' : 'Campanhas'}</h2>
+                  {account?.role === 'player' && (
+                    <button type="button" className="btn btn-outline" onClick={() => setJoiningCampaign(true)}>
+                      <Plus size={17} /> Entrar em campanha
+                    </button>
+                  )}
+                </div>
+                {tables.length ? (
+                  <CampaignShelf campaigns={tables} assets={coverAssets} player />
+                ) : (
+                  <p className="shelf-none is-quiet">Sem campanhas por enquanto. Use o link de convite do mestre.</p>
+                )}
+              </section>
+            )}
             {isMaster && campaigns.length > 0 && (
               <>
                 {campaigns.length > 3 && (
@@ -397,8 +398,11 @@ export default function Dashboard() {
                     />
                   </label>
                 )}
-                {!search && <CampaignFeature campaign={campaigns[0]} asset={coverAssets[campaigns[0].id]} />}
-                <CampaignRows campaigns={search ? visibleCampaigns : campaigns.slice(1)} assets={coverAssets} />
+                {search ? (
+                  <CampaignCollection campaigns={visibleCampaigns} assets={coverAssets} />
+                ) : (
+                  <CampaignShelf campaigns={campaigns} assets={coverAssets} />
+                )}
                 {search && !visibleCampaigns.length && (
                   <p className="shelf-none" role="status">
                     Nenhuma campanha com este nome.

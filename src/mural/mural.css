@@ -2236,3 +2236,45 @@ html.is-mural #root {
     flex: 1 1 130px;
   }
 }
+
+/* Leitor V4: giro livre, arraste para deslocar e leitura do zoom e do ângulo. */
+.reader-holder.is-image {
+  cursor: grab;
+  touch-action: none;
+}
+.reader-holder.is-panning {
+  cursor: grabbing;
+  user-select: none;
+}
+.reader-holder:focus-visible {
+  outline: 2px solid #ffbd6e;
+  outline-offset: -2px;
+}
+.reader-readout {
+  min-width: 46px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+.reader-dial {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.reader-dial input {
+  width: 150px;
+  accent-color: #dc8358;
+}
+@media (max-width: 700px) {
+  .reader-dial input {
+    width: 110px;
+  }
+  .reader-dial > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+}

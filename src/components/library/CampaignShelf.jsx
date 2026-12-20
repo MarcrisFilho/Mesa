@@ -1,74 +1,134 @@
+import {useState} from 'react'
 import {Link} from 'react-router-dom'
 import PrivateImage from '../PrivateImage'
-import {shortDate} from '../../lib/utils'
 
-const rules = campaign => (campaign.rule_pack === 'base_survival' ? 'Base + Sobrevivendo ao Horror' : 'Livro básico')
+const rules = campaign =>
+  campaign.rule_pack === 'base_survival' ? 'Base + Sobrevivendo ao Horror' : 'Ordem Paranormal'
+const status = campaign => (campaign.status === 'archived' ? 'Arquivada' : 'Em andamento')
 
-function Cover({campaign, asset, eager}) {
+/*
+ * Capa editorial: aparece enquanto a arte chega e fica no lugar dela se não houver capa.
+ * Nunca uma letra solta e nunca a arte de outra campanha.
+ */
+function EditorialCover({campaign}) {
   return (
-    <div className="campaign-art" aria-hidden="true">
-      <PrivateImage
-        asset={asset}
-        compact
-        mediaScope={'campaign:' + campaign.id}
-        variant="cover"
-        alt=""
-        loading={eager ? 'eager' : 'lazy'}
-        fetchPriority={eager ? 'high' : undefined}
-        fallback={<span>{campaign.name.slice(0, 1).toLocaleUpperCase('pt-BR')}</span>}
-      />
-    </div>
+    <span className="campaign-editorial" aria-hidden="true">
+      <span className="campaign-editorial-kicker">{rules(campaign)}</span>
+      <span className="campaign-editorial-title">{campaign.name}</span>
+      <span className="campaign-editorial-tape" />
+    </span>
   )
 }
-const Archived = ({campaign}) => (campaign.status === 'archived' ? <span className="tag">Arquivada</span> : null)
 
-/* Uma campanha em destaque e as outras em linhas: sem grade de cartões iguais. */
-export function CampaignFeature({campaign, asset}) {
+/* Pôster inteiro (contain) sobre um fundo desfocado da mesma arte: sem cortar rostos nem o título. */
+function Poster({campaign, asset, eager, variant = 'cover'}) {
+  const [ready, setReady] = useState(false)
   return (
-    <article className="campaign-feature">
-      <Cover campaign={campaign} asset={asset} eager />
-      <div>
-        <h2>
-          <Link to={`/campanhas/${campaign.id}`}>{campaign.name}</Link>
-        </h2>
-        {campaign.description && <p>{campaign.description}</p>}
-        <p className="campaign-meta">
-          {rules(campaign)} <i aria-hidden="true">/</i> Criada em {shortDate(campaign.created_at)}{' '}
-          <Archived campaign={campaign} />
-        </p>
-        <div className="btn-row">
+    <span className="campaign-poster" data-ready={ready} aria-hidden="true">
+      <EditorialCover campaign={campaign} />
+      {asset && (
+        <>
+          <PrivateImage
+            asset={asset}
+            mediaScope={'campaign:' + campaign.id}
+            variant="cover"
+            className="campaign-poster-backdrop"
+            alt=""
+            loading={eager ? 'eager' : 'lazy'}
+          />
+          <PrivateImage
+            asset={asset}
+            mediaScope={'campaign:' + campaign.id}
+            variant={variant}
+            className="campaign-poster-art"
+            alt=""
+            loading={eager ? 'eager' : 'lazy'}
+            fetchPriority={eager ? 'high' : undefined}
+            onLoad={() => setReady(true)}
+          />
+        </>
+      )}
+    </span>
+  )
+}
+
+function Actions({campaign, player}) {
+  return (
+    <div className="btn-row">
+      {player ? (
+        <>
+          <Link className="btn btn-accent" to={`/campanhas/${campaign.id}/tabletop`}>
+            Entrar na mesa
+          </Link>
+          <Link className="btn btn-outline" to={`/campanhas/${campaign.id}`}>
+            Ver campanha
+          </Link>
+        </>
+      ) : (
+        <>
           <Link className="btn btn-accent" to={`/campanhas/${campaign.id}`}>
             Abrir Central do Mestre
           </Link>
           <Link className="btn btn-outline" to={`/campanhas/${campaign.id}/tabletop`}>
-            Abrir Tabletop
+            Abrir tabletop
           </Link>
-        </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+/* Uma campanha: abertura de aventura. Título e sinopse ficam no HTML, fora do pôster. */
+export function CampaignOpening({campaign, asset, player = false}) {
+  return (
+    <article className="campaign-opening">
+      <div className="campaign-opening-text">
+        <p className="campaign-kicker">
+          {rules(campaign)} <i aria-hidden="true">/</i> {player ? 'Jogador' : 'Mestre'}
+        </p>
+        <h2>
+          <Link to={`/campanhas/${campaign.id}`}>{campaign.name}</Link>
+        </h2>
+        {campaign.description && <p className="campaign-synopsis">{campaign.description}</p>}
+        <p className="campaign-status">
+          <span className={campaign.status === 'archived' ? 'tag' : 'campaign-live'}>{status(campaign)}</span>
+        </p>
+        <Actions campaign={campaign} player={player} />
       </div>
+      <Poster campaign={campaign} asset={asset} eager variant="full" />
     </article>
   )
 }
 
-export function CampaignRows({campaigns, assets, player = false}) {
+/* Várias campanhas: coleção com o mesmo tratamento, cada capa leva à campanha. */
+export function CampaignCollection({campaigns, assets, player = false}) {
   if (!campaigns.length) return null
   return (
-    <ul className="campaign-rows">
+    <ul className="campaign-collection">
       {campaigns.map((campaign, index) => (
-        <li key={campaign.id} className="campaign-row">
-          <Link className="campaign-row-main" to={`/campanhas/${campaign.id}`}>
-            <Cover campaign={campaign} asset={assets[campaign.id]} eager={index < 4} />
-            <span className="campaign-row-text">
-              <strong>{campaign.name}</strong>
-              <span>
-                {rules(campaign)} <Archived campaign={campaign} />
-              </span>
-            </span>
+        <li key={campaign.id} className="campaign-card">
+          <Link className="campaign-card-cover" to={`/campanhas/${campaign.id}`} aria-label={campaign.name}>
+            <Poster campaign={campaign} asset={assets[campaign.id]} eager={index < 4} />
           </Link>
-          <Link className={`btn ${player ? 'btn-accent' : 'btn-outline'}`} to={`/campanhas/${campaign.id}/tabletop`}>
-            Abrir Tabletop
-          </Link>
+          <div className="campaign-card-text">
+            <p className="campaign-kicker">
+              {rules(campaign)} <i aria-hidden="true">/</i> {status(campaign)}
+            </p>
+            <h3>
+              <Link to={`/campanhas/${campaign.id}`}>{campaign.name}</Link>
+            </h3>
+            {campaign.description && <p className="campaign-synopsis">{campaign.description}</p>}
+            <Actions campaign={campaign} player={player} />
+          </div>
         </li>
       ))}
     </ul>
   )
+}
+
+export function CampaignShelf({campaigns, assets, player = false}) {
+  if (!campaigns.length) return null
+  if (campaigns.length === 1)
+    return <CampaignOpening campaign={campaigns[0]} asset={assets[campaigns[0].id]} player={player} />
+  return <CampaignCollection campaigns={campaigns} assets={assets} player={player} />
 }

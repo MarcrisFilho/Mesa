@@ -220,6 +220,7 @@
   font-style: normal;
 }
 .drawer-doc-actions {
+  flex-wrap: wrap;
   display: flex;
   gap: 2px;
   margin-top: 3px;
@@ -338,7 +339,9 @@
 .mural-central section.mural-archive .drawer-body > * {
   max-width: 620px;
 }
-.mural-central .drawer-docs,
+.mural-central .drawer-docs {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+}
 .mural-central .drawer-folders {
   grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
 }

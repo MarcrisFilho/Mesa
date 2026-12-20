@@ -63,6 +63,17 @@ const TABS = [
 ]
 
 function SheetTabs({id, active, onChange}) {
+  const strip = useRef(null)
+  // Faixa com rolagem local: a aba ativa sempre fica visível, sem mexer na rolagem da página.
+  useEffect(() => {
+    const row = strip.current,
+      button = row?.querySelector('[aria-selected="true"]')
+    if (!row || !button || row.scrollWidth <= row.clientWidth) return
+    const box = row.getBoundingClientRect(),
+      tab = button.getBoundingClientRect()
+    if (tab.left < box.left) row.scrollLeft -= box.left - tab.left + 16
+    else if (tab.right > box.right) row.scrollLeft += tab.right - box.right + 16
+  }, [active])
   function navigate(event, index) {
     const last = TABS.length - 1
     const moves = {ArrowRight: (index + 1) % TABS.length, ArrowLeft: (index + last) % TABS.length, Home: 0, End: last}
@@ -73,7 +84,7 @@ function SheetTabs({id, active, onChange}) {
     event.currentTarget.parentElement.children[next].focus()
   }
   return (
-    <div className="sheet-tabs" role="tablist" aria-label="Conteúdo da ficha">
+    <div className="sheet-tabs" role="tablist" ref={strip} aria-label="Conteúdo da ficha">
       {TABS.map(([key, label, Icon], index) => (
         <button
           type="button"

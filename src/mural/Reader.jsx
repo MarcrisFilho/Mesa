@@ -13,6 +13,7 @@ import {
   PenLine,
   Pin,
   Plus,
+  RotateCcw,
   RotateCw,
   Search,
   Spline,
@@ -88,7 +89,11 @@ export default function Reader({delivery: id, page: first, mark, onClose}) {
   const can = key => !s.viewing && (s.master || Boolean(s.rights[key]))
   const [index, setIndex] = useState(() => Math.max(0, delivery?.pages.findIndex(p => p.id === first) ?? 0))
   const [zoom, setZoom] = useState('fit')
-  const [turn, setTurn] = useState(0)
+  // Vista local de quem lê: começa reta, ajustada e centralizada. Nada disso vai ao banco ou ao Realtime.
+  const [angle, setAngle] = useState(0)
+  const [scale, setScale] = useState(1)
+  const [view, setView] = useState(0)
+  const turnBy = by => setAngle(old => (((old + by) % 360) + 360) % 360)
   const [tool, setTool] = useState(null)
   const [color, setColor] = useState('amber')
   const [region, setRegion] = useState(mark?.rect ? {rect: mark.rect} : null)
@@ -129,6 +134,8 @@ export default function Reader({delivery: id, page: first, mark, onClose}) {
   useEffect(() => {
     const key = event => {
       if (event.target.closest('input,textarea,select')) return
+      // Dentro da página, as setas deslocam a vista (rolagem nativa).
+      if (event.key.startsWith('Arrow') && event.target.closest('.reader-holder')) return
       const run = {
         ArrowRight: () => go(index + 1),
         PageDown: () => go(index + 1),
@@ -138,7 +145,10 @@ export default function Reader({delivery: id, page: first, mark, onClose}) {
         '=': () => step(1.2),
         '-': () => step(1 / 1.2),
         0: () => setZoom('fit'),
-        r: () => setTurn(old => (old + 90) % 360),
+        r: () => turnBy(90),
+        R: () => turnBy(-90),
+        ']': () => turnBy(1),
+        '[': () => turnBy(-1),
       }[event.key]
       if (!run || event.ctrlKey || event.metaKey) return
       event.preventDefault()
@@ -150,10 +160,13 @@ export default function Reader({delivery: id, page: first, mark, onClose}) {
   if (!delivery || !page) return null
 
   function step(by) {
-    const paper = frame.current?.querySelector('.reader-page'),
-      wide = turn % 180 === 0 ? page.w || 800 : page.h || 800
-    const now = typeof zoom === 'number' ? zoom : (paper?.offsetWidth ?? wide) / (page.asset ? wide : 800)
-    setZoom(Math.min(6, Math.max(0.1, now * by)))
+    setZoom(Math.min(6, Math.max(0.1, (typeof zoom === 'number' ? zoom : scale) * by)))
+  }
+  // Ajustar reenquadra a caixa girada sem mudar o ângulo; Restaurar volta a 0°, inteira e centralizada.
+  const restore = () => {
+    setAngle(0)
+    setZoom('fit')
+    setView(v => v + 1)
   }
   const addMark = v => {
     const markId = crypto.randomUUID()
@@ -251,16 +264,40 @@ export default function Reader({delivery: id, page: first, mark, onClose}) {
         <div className="reader-group">
           {button(Minus, 'Afastar (−)', () => step(1 / 1.2))}
           {button(Plus, 'Aproximar (+)', () => step(1.2))}
+          <output className="reader-readout" aria-label="Zoom">
+            {Math.round(scale * 100)}%
+          </output>
           <button className="mural-button" aria-pressed={zoom === 'fit'} onClick={() => setZoom('fit')}>
-            Inteira
+            Ajustar
           </button>
           <button className="mural-button" aria-pressed={zoom === 'width'} onClick={() => setZoom('width')}>
             Largura
           </button>
-          {button(RotateCw, 'Girar (R)', () => setTurn((turn + 90) % 360))}
           {button(Maximize, 'Tela cheia', () =>
             document.fullscreenElement ? document.exitFullscreen() : frame.current?.requestFullscreen?.()
           )}
+        </div>
+        <div className="reader-group reader-turn" role="group" aria-label="Girar a página">
+          {button(RotateCcw, 'Girar −90° (Shift + R)', () => turnBy(-90))}
+          {button(RotateCw, 'Girar +90° (R)', () => turnBy(90))}
+          <label className="reader-dial">
+            <span>Girar</span>
+            <input
+              type="range"
+              min="0"
+              max="360"
+              step="1"
+              value={angle}
+              aria-valuetext={`${angle} graus`}
+              onChange={event => setAngle(Number(event.target.value))}
+            />
+          </label>
+          <output className="reader-readout" aria-live="polite">
+            {angle}°
+          </output>
+          <button className="mural-button" onClick={restore}>
+            Restaurar
+          </button>
         </div>
         {searchable && (
           <label className="mural-search">
@@ -300,13 +337,15 @@ export default function Reader({delivery: id, page: first, mark, onClose}) {
           </nav>
         )}
         <PageView
-          key={page.id}
+          key={page.id + ':' + view}
           page={page}
           title={index === 0 ? delivery.title : ''}
           body={bodies[page.id]}
           label={`${delivery.title}, ${pageName(page, index)}`}
           zoom={zoom}
-          turn={turn}
+          turn={angle}
+          onZoom={setZoom}
+          onScale={setScale}
           marks={here}
           picked={picked}
           onPick={markId => {

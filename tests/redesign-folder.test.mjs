@@ -12,7 +12,14 @@ import {
   stepFolder,
   stepTilt,
 } from '../src/components/folder3d/folder-motion.js'
-import {groupsOf, recallVisit, rememberVisit, shelve} from '../src/components/library/shelf-state.js'
+import {
+  affinityLabel,
+  groupsOf,
+  initialsOf,
+  recallVisit,
+  rememberVisit,
+  shelve,
+} from '../src/components/library/shelf-state.js'
 
 const file = path => new URL('../' + path, import.meta.url)
 const run = (state, frames, ms = 16) => {
@@ -118,10 +125,21 @@ test('arquivos da pasta cabem no orçamento', async () => {
     'pasta-fechada-v1.webp': 90_000,
     'pasta-aberta-v1.webp': 90_000,
     'pasta-mini-v1.webp': 8_000,
+    'pasta-capa-v4.webp': 60_000,
     'cena-tabletop-v1.webp': 100_000,
     'cena-ficha-v1.webp': 100_000,
     'cena-mural-v1.webp': 100_000,
   }
   for (const [name, limit] of Object.entries(limits))
     assert.ok((await stat(file('public/assets/pasta/' + name))).size <= limit, name)
+})
+
+test('capa da pasta: iniciais e afinidade só quando registrada', () => {
+  assert.equal(initialsOf('Helena Veríssimo'), 'HV')
+  assert.equal(initialsOf('Sr. Veríssimo'), 'SV')
+  assert.equal(initialsOf('Agente 05'), 'A')
+  assert.equal(initialsOf('  '), '?')
+  assert.equal(affinityLabel({affinity: 'energia'}).label, 'Energia')
+  assert.equal(affinityLabel({affinity: null}), null)
+  assert.equal(affinityLabel({}), null)
 })

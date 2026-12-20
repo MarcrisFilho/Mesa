@@ -542,3 +542,286 @@
   color: var(--brand-papel);
   font: 600 24px/1.2 var(--font-title);
 }
+
+/* ---------------------------------------------------------------- *
+ * Central do mestre V4: menu lateral agrupado (Sessão, Acervo,
+ * Campanha) no computador e seletor de seção no celular.
+ * ---------------------------------------------------------------- */
+.center-layout:not(.is-player) {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  align-items: start;
+  gap: 28px;
+  margin-top: 8px;
+}
+.center-content {
+  min-width: 0;
+}
+.center-rail {
+  position: sticky;
+  top: 70px;
+  display: grid;
+  gap: 18px;
+  padding-right: 18px;
+  border-right: 1px solid var(--brand-linha);
+}
+.center-rail-group {
+  display: grid;
+  gap: 2px;
+}
+.center-rail-label {
+  margin: 0 10px 4px;
+  color: var(--brand-kraft);
+  font: 600 11px/1.3 var(--font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.center-rail button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 0;
+  border-left: 3px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--brand-papel-sombra);
+  font: 500 15px/1.2 var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--t-hover),
+    color var(--t-hover);
+}
+.center-rail button svg {
+  flex: none;
+  color: var(--brand-kraft);
+}
+.center-rail button:hover {
+  background: rgb(229 223 208 / 6%);
+  color: var(--brand-papel);
+}
+.center-rail button.active {
+  border-left-color: #c9503a;
+  background: rgb(143 41 41 / 22%);
+  color: var(--brand-papel);
+  font-weight: 600;
+}
+.center-rail button:focus-visible {
+  outline: 2px solid #ffbd6e;
+  outline-offset: -2px;
+}
+.center-section-picker {
+  display: none;
+}
+.center-guide {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border-left: 3px solid var(--brand-kraft);
+  background: rgb(229 223 208 / 5%);
+  color: var(--brand-papel-sombra);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* Visão geral: a cena ativa primeiro, com imagem e o que os jogadores veem. */
+.center-dash:not(#\#) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  margin-bottom: 22px;
+}
+.center-dash-scene:not(#\#) {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: flex-end;
+  min-height: 280px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #6e5440;
+  border-radius: 0;
+  background: #120f0d;
+  color: var(--brand-papel);
+}
+.center-dash-scene-art {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 45%;
+}
+.center-dash-scene:not(#\#)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(180deg, rgb(10 8 6 / 10%) 20%, rgb(10 8 6 / 92%) 78%);
+}
+.center-dash-scene[data-empty='true']:not(#\#) {
+  min-height: 0;
+  background: repeating-linear-gradient(135deg, #15120f 0 14px, #18140f 14px 28px);
+}
+.center-dash-scene-text {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding: 22px 24px 20px;
+}
+.center-dash-scene:not(#\#) .center-dash-label {
+  color: #e7a27f;
+  font: 600 12px/1.3 var(--font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.center-dash-scene:not(#\#) h2 {
+  color: var(--brand-papel);
+  font: 700 clamp(26px, 3vw, 38px) / 1.08 var(--font-title);
+}
+.center-dash-scene:not(#\#) p {
+  color: var(--brand-papel-sombra);
+  font-size: 15px;
+}
+.center-dash-scene:not(#\#) .btn-accent {
+  background: #a63921;
+  border-color: #df7555;
+  color: #fff4de;
+}
+.center-dash-scene:not(#\#) .btn-outline {
+  border-color: rgb(229 223 208 / 55%);
+  color: var(--brand-papel);
+  background: rgb(10 8 6 / 40%);
+}
+.center-dash-scene:not(#\#) .btn-outline:hover {
+  background: rgb(229 223 208 / 12%);
+}
+.center-dash-note {
+  color: var(--brand-texto-2);
+  font-size: 13px;
+}
+.center-dash-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: 14px;
+}
+.center-dash-group {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: 16px;
+  border: 1px solid var(--brand-linha);
+  background: #151210;
+}
+.center-dash-group > .center-dash-label {
+  margin-bottom: 6px;
+  color: var(--brand-kraft);
+  font: 600 11px/1.3 var(--font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.center-dash-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 4px;
+  border: 0;
+  border-bottom: 1px solid rgb(182 167 139 / 18%);
+  background: none;
+  color: var(--brand-papel);
+  font: 500 15px/1.2 var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+.center-dash-link svg {
+  flex: none;
+  color: var(--brand-kraft);
+}
+.center-dash-link b {
+  margin-left: auto;
+  color: var(--brand-papel-sombra);
+  font-variant-numeric: tabular-nums;
+}
+.center-dash-chevron {
+  color: var(--brand-kraft);
+}
+.center-dash-link > span:not(.center-dash-chevron) {
+  flex: 1;
+}
+.center-dash-link b + .center-dash-chevron {
+  margin-left: 6px;
+}
+.center-dash-link:hover {
+  background: rgb(229 223 208 / 5%);
+}
+.center-dash-link:focus-visible {
+  outline: 2px solid #ffbd6e;
+  outline-offset: -2px;
+}
+.center-dash-group .center-dash-quick {
+  padding-top: 12px;
+}
+
+@media (max-width: 900px) {
+  .center-layout:not(.is-player) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .center-rail {
+    display: none;
+  }
+  .center-section-picker {
+    position: sticky;
+    top: 52px;
+    z-index: 20;
+    display: grid;
+    gap: 4px;
+    padding: 8px 0;
+    background: var(--brand-mesa, #100e0c);
+  }
+  .center-section-picker > span {
+    color: var(--brand-kraft);
+    font: 600 11px/1.3 var(--font-mono);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .center-section-picker .form-select {
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .center-rail button {
+    transition: none;
+  }
+}
+.center-mural-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px 24px;
+  margin-bottom: 18px;
+  padding: 18px 20px;
+  border: 1px solid var(--brand-linha);
+  background: #151210;
+}
+.center-mural-head h2:not(#\#) {
+  margin: 0 0 6px;
+  font: 700 24px/1.2 var(--font-title);
+}
+.center-mural-head p {
+  max-width: 68ch;
+  margin: 0;
+  color: var(--brand-papel-sombra);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.center-archive-title:not(#\#) {
+  margin: 0 0 10px;
+  color: var(--brand-kraft);
+  font: 600 12px/1.3 var(--font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}

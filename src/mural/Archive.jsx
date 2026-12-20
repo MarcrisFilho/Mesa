@@ -410,7 +410,7 @@ export function ArchiveBody({first = null, onClose}) {
                   onClick={() => setSelected(row.id)}
                   {...holdDocument(row)}
                 >
-                  {cover?.asset_id ? <Picture page={asPage(cover)} width={150} alt="" /> : <i>{row.title}</i>}
+                  {cover?.asset_id ? <Picture page={asPage(cover)} width={240} alt="" /> : <i>{row.title}</i>}
                   {open && <em>Na mesa</em>}
                 </button>
                 <b title={row.title}>{row.title}</b>
@@ -419,7 +419,7 @@ export function ArchiveBody({first = null, onClose}) {
                 <div className="drawer-doc-actions">
                   {open && ui.locate ? (
                     <button className="mural-button" onClick={() => locate(row)}>
-                      <MapPin aria-hidden="true" /> Ver
+                      <MapPin aria-hidden="true" /> Ver no mural
                     </button>
                   ) : (
                     <button
@@ -431,12 +431,12 @@ export function ArchiveBody({first = null, onClose}) {
                     </button>
                   )}
                   <button
-                    className="mural-icon"
-                    aria-label={`Configurações de ${row.title}`}
-                    title="Configurações"
+                    className="mural-button"
+                    aria-label={`Editar e gerenciar acesso de ${row.title}`}
+                    title="Editar e gerenciar acesso"
                     onClick={() => setSelected(row.id)}
                   >
-                    <Settings aria-hidden="true" />
+                    <Settings aria-hidden="true" /> Editar
                   </button>
                 </div>
               </li>

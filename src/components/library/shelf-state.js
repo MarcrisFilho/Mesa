@@ -13,12 +13,39 @@ export const className = row => CLASS_NAMES[classId(row)] ?? 'Sem classe'
 export const nexLabel = row =>
   row.nex != null && Number.isFinite(Number(row.nex)) ? `NEX ${Number(row.nex)}%` : 'Sem NEX'
 
-const fold = value =>
-  String(value ?? '')
+const ELEMENTS = {
+  sangue: 'Sangue',
+  morte: 'Morte',
+  conhecimento: 'Conhecimento',
+  energia: 'Energia',
+  medo: 'Medo',
+  realidade: 'Realidade',
+}
+/* Só a afinidade registrada na ficha; nunca deduzida do tema ou da classe. */
+export function affinityLabel(row) {
+  const raw = typeof row.affinity === 'string' ? row.affinity : ''
+  const id = fold(raw)
+  if (!id) return null
+  return {id: ELEMENTS[id] ? id : 'outra', label: ELEMENTS[id] ?? raw.trim()}
+}
+export function initialsOf(name) {
+  const words = String(name ?? '')
+    .trim()
+    .split(/\s+/)
+    .filter(word => /\p{L}/u.test(word))
+  if (!words.length) return '?'
+  const first = [...words[0]].find(ch => /\p{L}/u.test(ch)) ?? ''
+  const last = words.length > 1 ? ([...words.at(-1)].find(ch => /\p{L}/u.test(ch)) ?? '') : ''
+  return (first + last).toLocaleUpperCase('pt-BR')
+}
+
+function fold(value) {
+  return String(value ?? '')
     .normalize('NFD')
     .replace(/\p{M}/gu, '')
     .toLocaleLowerCase('pt-BR')
     .trim()
+}
 
 export const matches = (name, search) => fold(name).includes(fold(search))
 

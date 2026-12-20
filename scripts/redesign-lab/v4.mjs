@@ -1,0 +1,48 @@
+// Verificações da revisão V4 com dados inventados: node scripts/redesign-lab/v4.mjs [--sem-build]
+import {openLab} from './lab.mjs'
+
+const lab = await openLab({rebuild: !process.argv.includes('--sem-build')})
+const ok = (cond, text) => {
+  if (!cond) throw new Error(text)
+  console.log('ok -', text)
+}
+try {
+  const page = await lab.enter('ana', '/app?modo=jogador')
+  await page.locator('.dossier-cover').first().waitFor()
+  ok((await page.locator('.dossier-cover').count()) === 22, '22 pastas visíveis sem clique')
+  const first = await page.locator('.dossier-cover').first().innerText()
+  ok(/DANTE VILAR/i.test(first) && /Combatente/.test(first) && /NEX 25%/.test(first), 'nome, classe e NEX na capa')
+  await page.getByLabel('Classe').selectOption('ocultista')
+  ok((await page.locator('.dossier-cover').count()) === 5, 'filtro por classe')
+  await page.mouse.wheel(0, 600)
+  await page.locator('.dossier-cover').nth(2).focus()
+  await page.keyboard.press('Enter')
+  await page.waitForURL(/\/personagens\//)
+  ok(true, 'Enter na pasta abre a ficha')
+  const tabs = page.locator('.sheet-tabs [role=tab]')
+  await tabs.first().waitFor()
+  ok((await tabs.count()) === 8, 'oito abas na ficha')
+  const h = await tabs.first().evaluate(el => el.getBoundingClientRect().height)
+  ok(h >= 44, `abas com ${h}px de altura`)
+  await page.goBack()
+  await page.locator('.dossier-cover').first().waitFor()
+  ok((await page.getByLabel('Classe').inputValue()) === 'ocultista', 'filtro preservado ao voltar')
+  const focused = await page.evaluate(() => document.activeElement?.classList.contains('dossier-cover'))
+  ok(focused, 'foco volta à pasta aberta')
+  await page.setViewportSize({width: 360, height: 780})
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+  ok(wide <= 0, 'sem rolagem lateral em 360 px')
+  await page.context().close()
+  const master = await lab.enter('mestre', '/app?modo=mestre')
+  await master.locator('.campaign-card, .campaign-opening').first().waitFor()
+  ok((await master.locator('.campaign-editorial-title').count()) >= 1, 'capa editorial com nome, sem inicial solta')
+  await master.goto(lab.url + '/campanhas/00000000-0000-4000-8000-000000000100')
+  await master.locator('.center-rail').waitFor()
+  await master.getByRole('button', {name: 'Cenas'}).first().click()
+  ok(/aba=cenas/.test(master.url()), 'menu lateral mantém a rota direta')
+  await master.setViewportSize({width: 360, height: 780})
+  ok(await master.locator('.center-section-picker select').isVisible(), 'seletor de seção no celular')
+  console.log(lab.errors.length ? [...new Set(lab.errors)].join('\n') : 'console limpo')
+} finally {
+  await lab.stop()
+}
