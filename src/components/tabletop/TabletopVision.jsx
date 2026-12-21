@@ -234,7 +234,7 @@ export function LanternPanel({name, dark, lights, tokenId, aiming, aimButton, on
             type="button"
             ref={aimButton}
             aria-pressed={aiming}
-            title="Mirar (G). Clique ou arraste no mapa; Esc sai."
+            title="Mirar (G). Clique ou arraste no mapa; Esc sai. Também dá para segurar a roda do mouse no mapa."
             onClick={onAim}
           >
             <Crosshair size={17} aria-hidden="true" /> Mirar

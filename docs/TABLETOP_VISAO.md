@@ -18,13 +18,13 @@ Estado: **publicado em 20/12/2026**, com autorização do Marcris: migração `2
 | Claro | 360° em volta do próprio marcador, até a primeira parede |
 | Escuro | Só a parte da visão que cai dentro do feixe da lanterna |
 
-**Jogador.** A faixa *Minha visão* liga e desliga a luz (`T`), mira (`G`, depois clique ou arraste), gira de 5 em 5° pelos botões ou pelas setas (1° com `Shift`) e centraliza a câmera. O marcador e a arte não se movem nem giram. Clicar numa porta fechada envia um pedido ao mestre. *Apontar* marca por 3 segundos um ponto que a pessoa vê, e só aparece para quem também vê.
+**Jogador.** A faixa *Minha visão* liga e desliga a luz (`T`), mira (`G`, depois clique ou arraste; ou segurando a roda do mouse no mapa), gira de 5 em 5° pelos botões ou pelas setas (1° com `Shift`) e centraliza a câmera. O marcador e a arte não se movem nem giram. Clicar numa porta fechada envia um pedido ao mestre. *Apontar* marca por 3 segundos um ponto que a pessoa vê, e só aparece para quem também vê.
 
 ## Opções dos jogadores (parte 2, 21/12/2026)
 
 Estado: **publicado em 21/12/2026** com a migração `20261225120000_tabletop_vision_allies.sql` e o deploy `mesa-cwqwaa04f`.
 
-- **Andar (Q)**, na barra da esquerda, só para jogador com token na cena. `W`, `A`, `S` e `D` movem o próprio token (Shift anda devagar). Paredes e portas fechadas conhecidas barram o passo, com deslize ao longo delas. A tela e a própria visão acompanham cada passo; um único movimento é gravado quando a pessoa solta as teclas. No Escuro, a lanterna aponta para o mouse e grava a direção quando o mouse para (350 ms).
+- **Mirar com a roda do mouse**: no Escuro, segurar o botão do meio no mapa aponta a lanterna para o cursor; soltar grava a direção (1 gravação). O modo Andar com WASD foi publicado e retirado no mesmo dia, a pedido do Marcris.
 - **Círculo pequeno**: no Escuro cada um enxerga em volta de si, com ou sem lanterna, até `0,1 × menor lado do mapa` (cerca de um token de raio), sempre respeitando as paredes.
 - **Luz dos aliados**: o que a lanterna de outro jogador ilumina aparece para quem tem linha de visão até o trecho. A direção nova chega por um aviso de Realtime (`mesa-visao-luz-<cena>`) quando a pessoa solta a mira, sem nova leitura da cena. A leitura inicial traz a lanterna de todos os tokens de jogador visíveis.
 - **Borda gradual**: o feixe é uma imagem de 384 px feita uma vez por abertura, com o brilho caindo nos 12° de cada lado e a partir de 55% do alcance. Nunca clareia além do cone e do alcance que valem para a regra.
@@ -34,8 +34,7 @@ O servidor faz a mesma conta em `private.vision_sees` (sinais e pedidos de porta
 | Medida (bancada local, Chrome sem janela) | Resultado |
 | --- | --- |
 | Quadro com a lanterna seguindo o mouse, duas lanternas e o círculo | P95 de 7,1 ms (com camadas de gradiente eram 21 a 28 ms) |
-| Rede ao andar | 0 pedidos durante a caminhada, 1 movimento ao soltar as teclas |
-| Rede ao mirar com o mouse | 1 gravação quando o mouse para e 1 aviso de cerca de 100 B por pessoa conectada |
+| Rede ao mirar | 1 gravação ao soltar e 1 aviso de cerca de 100 B por pessoa conectada |
 
 Reversão: `supabase/rollbacks/20261225120000_tabletop_vision_allies.sql` devolve as duas funções à versão anterior. O site novo continua funcionando com o banco antigo, só sem o círculo e a luz dos aliados nas contas do servidor.
 

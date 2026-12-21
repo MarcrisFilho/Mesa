@@ -543,39 +543,3 @@ export function createLightStore(send, {onError = () => {}, wait = 350} = {}) {
   }
   return store
 }
-
-// ---------------------------------------------------------------- andar pelo teclado
-// O passo de (ox,oy) até (x,y) atravessa uma barreira ou encosta demais nela? Pixels do mapa.
-// Quem já está colado numa parede pode se afastar dela.
-export function stepBlocked(geo, ox, oy, x, y, margin = 4) {
-  if (!inMap(geo, x, y)) return true
-  const {segs} = geo
-  for (let i = 0; i < geo.inner; i += 4) {
-    const ax = segs[i],
-      ay = segs[i + 1],
-      bx = segs[i + 2],
-      by = segs[i + 3]
-    // Lados opostos da parede e o caminho cruza o trecho dela: atravessou.
-    const side = (px, py) => (bx - ax) * (py - ay) - (by - ay) * (px - ax)
-    const along = (px, py) => (x - ox) * (py - oy) - (y - oy) * (px - ox)
-    const from = side(ox, oy),
-      to = side(x, y)
-    if ((from < 0 && to >= 0) || (from > 0 && to <= 0) || (from === 0 && to !== 0)) {
-      const ea = along(ax, ay),
-        eb = along(bx, by)
-      if ((ea <= 0 && eb >= 0) || (ea >= 0 && eb <= 0)) return true
-    }
-    const after = segmentDistance(x, y, ax, ay, bx, by)
-    if (after < margin && after < segmentDistance(ox, oy, ax, ay, bx, by)) return true
-  }
-  return false
-}
-
-// Um passo com deslize: se a diagonal bate, tenta só na horizontal e depois só na vertical.
-export function walkStep(geo, ox, oy, dx, dy, margin, blocked = () => false) {
-  const free = (x, y) => !(geo && stepBlocked(geo, ox, oy, x, y, margin)) && !blocked(ox, oy, x, y)
-  if (free(ox + dx, oy + dy)) return [ox + dx, oy + dy]
-  if (dx && free(ox + dx, oy)) return [ox + dx, oy]
-  if (dy && free(ox, oy + dy)) return [ox, oy + dy]
-  return [ox, oy]
-}

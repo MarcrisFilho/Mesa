@@ -16,8 +16,6 @@ import {
   sectorOf,
   sightBlocked,
   visibilityPolygon,
-  stepBlocked,
-  walkStep,
   nearRadius,
 } from '../src/lib/tabletop-vision.js'
 import {
@@ -501,17 +499,6 @@ test('lanterna grava só no fim do gesto, uma por vez, e desfaz quando falha', a
   assert.equal(sent.length, 4)
   assert.equal(sent.at(-1).direction, 215)
   release()
-})
-
-test('andar: parede barra o passo, desliza ao longo dela e deixa se afastar', () => {
-  const geo = compileWalls([[100, 0, 100, 200]], 300, 200)
-  assert.equal(stepBlocked(geo, 90, 50, 110, 50, 4), true, 'atravessar')
-  assert.equal(stepBlocked(geo, 90, 50, 97, 50, 4), true, 'encostar demais')
-  assert.equal(stepBlocked(geo, 97, 50, 90, 50, 4), false, 'afastar')
-  assert.equal(stepBlocked(geo, 90, 50, 90, 80, 4), false, 'ao longo')
-  assert.equal(stepBlocked(geo, 10, 10, -1, 10, 4), true, 'fora do mapa')
-  assert.deepEqual(walkStep(geo, 90, 50, 20, 20, 4), [90, 70], 'desliza na vertical')
-  assert.deepEqual(walkStep(null, 1, 2, 3, 4, 4), [4, 6], 'sem paredes')
 })
 
 test('escuro: círculo pequeno e lanterna de aliado com linha de visão', () => {
