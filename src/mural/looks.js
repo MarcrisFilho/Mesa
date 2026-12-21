@@ -55,4 +55,27 @@ export function evidenceSize(kind, page) {
   return {w, h: Math.round(look === 'photo' ? (w - 24) * ratio + 70 : w * ratio + (look === 'map' ? 0 : 26))}
 }
 
+// Formatação do que se escreve: alinhamento, tamanho, cor, negrito, itálico e sublinhado.
+// Vale para o texto inteiro do papel. No texto livre e no giz a cor é `color`; nos papéis é
+// `ink`, porque ali `color` já é a cor do papel.
+export const FORMATTED = new Set(['note', 'question', 'hypothesis', 'text'])
+export const TEXT_SIZES = [10, 12, 14, 16, 18, 20, 22, 26, 30, 36, 42, 48, 56, 64, 80, 96]
+export const defaultSize = item => (item.kind === 'text' ? 30 : item.data?.folded ? 30 : item.data?.typed ? 14 : 22)
+export const inkKey = item => (item.kind === 'text' ? 'color' : 'ink')
+export function textLook(data = {}, kind) {
+  const style = {}
+  if (data.align) style.textAlign = data.align
+  if (data.bold) style.fontWeight = 700
+  if (data.italic) style.fontStyle = 'italic'
+  if (data.underline) style.textDecoration = 'underline'
+  if (kind !== 'text') {
+    if (data.size) {
+      style.fontSize = data.size
+      style.lineHeight = 1.2
+    }
+    if (data.ink && INK[data.ink]) style.color = INK[data.ink]
+  }
+  return style
+}
+
 export const HYPOTHESIS_STATES = {open: 'Em aberto', strong: 'Ganhando força', dropped: 'Descartada'}

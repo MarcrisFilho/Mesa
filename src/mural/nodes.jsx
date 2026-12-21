@@ -2,7 +2,7 @@ import {memo, useEffect, useRef, useState, useSyncExternalStore} from 'react'
 import {AudioLines, Lock, MessageSquare, Video} from 'lucide-react'
 import {KIND_LABEL, itemTitle} from '../domain/mural-state.js'
 import {strokePath} from '../domain/mural-geometry.js'
-import {HYPOTHESIS_STATES, INK, SYMBOLS, evidenceLook} from './looks.js'
+import {HYPOTHESIS_STATES, INK, SYMBOLS, evidenceLook, textLook} from './looks.js'
 import {memberColor, memberName, useMural, useMuralContext} from './context.js'
 import {usePageImage} from './images.js'
 
@@ -109,6 +109,7 @@ function EditableText({item, placeholder, className = '', limit = 6000}) {
   const field = useRef(null),
     open = useRef(false)
   const text = item.data.text ?? ''
+  const style = textLook(item.data, item.kind)
   useEffect(() => {
     if (editing && !open.current) {
       open.current = true
@@ -120,7 +121,12 @@ function EditableText({item, placeholder, className = '', limit = 6000}) {
     }
     if (!editing) open.current = false
   }, [editing, text])
-  if (!editing) return <p className={'mural-text ' + className}>{text || <em>{placeholder}</em>}</p>
+  if (!editing)
+    return (
+      <p className={'mural-text ' + className} style={style}>
+        {text || <em>{placeholder}</em>}
+      </p>
+    )
   const finish = save => {
     if (!open.current) return
     open.current = false
@@ -131,6 +137,7 @@ function EditableText({item, placeholder, className = '', limit = 6000}) {
     <textarea
       ref={field}
       className={'mural-text nodrag nowheel nopan ' + className}
+      style={style}
       value={draft}
       maxLength={limit}
       placeholder={placeholder}
@@ -260,8 +267,11 @@ function Body({item}) {
       )
     case 'text':
       return (
-        <div className="mural-free" style={{color: INK[item.data.color] ?? INK.paper, fontSize: item.data.size ?? 30}}>
-          <EditableText item={item} placeholder="Texto" limit={600} />
+        <div
+          className={'mural-free' + (item.data.chalk ? ' is-chalk' : '')}
+          style={{color: INK[item.data.color] ?? INK.paper, fontSize: item.data.size ?? 30}}
+        >
+          <EditableText item={item} placeholder={item.data.chalk ? 'Escreva com giz' : 'Texto'} limit={600} />
         </div>
       )
     case 'region':

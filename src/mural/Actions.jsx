@@ -22,6 +22,8 @@ import {
 import {bounds} from '../domain/mural-geometry.js'
 import {canEdit} from '../domain/mural-state.js'
 import {useMural, useMuralContext} from './context.js'
+import {FORMATTED} from './looks.js'
+import {TextFormat} from './TextFormat.jsx'
 
 const ARRANGE = [
   ['left', AlignStartVertical, 'Alinhar à esquerda'],
@@ -45,6 +47,7 @@ function useSelectionActions() {
       only: items.length === 1 ? items[0] : null,
       move: items.some(item => canEdit(s, item, 'move')),
       remove: items.some(item => canEdit(s, item, 'delete')),
+      edit: items.length === 1 && canEdit(s, items[0], 'edit'),
       lock: all('lock'),
       locked: items.length > 0 && items.every(item => item.lock),
       grouped: items.some(item => item.group),
@@ -64,26 +67,32 @@ export function SelectionBar() {
   const items = useMural(s => s.items)
   const [arrange, setArrange] = useState(false)
   useViewportStore(s => s.transform.join())
-  if (!can.count || ui.editing || ui.tool.name !== 'select') return null
+  const words = can.only && can.edit && FORMATTED.has(can.only.kind) && !can.only.data.folded
+  // Escrevendo: só a formatação fica à vista, para não cobrir o texto com o resto.
+  const typing = Boolean(ui.editing)
+  if (!can.count || ui.tool.name !== 'select' || (typing && !(words && ui.editing === can.only.id))) return null
   const box = bounds([...ui.selection].map(id => items.get(id)).filter(Boolean))
   if (!box) return null
   const a = flow.flowToScreenPosition({x: box.x + box.w / 2, y: box.y}),
     b = flow.flowToScreenPosition({x: box.x, y: box.y + box.h})
   // Acima da seleção; sem espaço, embaixo; fora da tela, some.
-  const y = a.y - 78 > 64 ? a.y - 78 : b.y + 18
+  const above = a.y - 78 > 64,
+    y = above ? a.y - 78 : b.y + 18
   if (b.y < 56 || a.y > window.innerHeight || a.x < 0 || a.x > window.innerWidth) return null
   const button = (label, Icon, onClick, props = {}) => (
     <button key={label} aria-label={label} title={label} onClick={onClick} {...props}>
       <Icon aria-hidden="true" />
     </button>
   )
+  const place = {left: Math.min(window.innerWidth - 230, Math.max(230, a.x)), top: Math.min(window.innerHeight - 70, y)}
+  if (typing)
+    return (
+      <div className="mural-bar is-format" role="toolbar" aria-label="Formatar texto" style={place}>
+        <TextFormat item={can.only} />
+      </div>
+    )
   return (
-    <div
-      className="mural-bar"
-      role="toolbar"
-      aria-label="Ações da seleção"
-      style={{left: Math.min(window.innerWidth - 230, Math.max(230, a.x)), top: Math.min(window.innerHeight - 70, y)}}
-    >
+    <div className="mural-bar" role="toolbar" aria-label="Ações da seleção" style={place}>
       {can.only?.delivery && button('Abrir no leitor (Enter)', BookOpen, () => ui.openItem(can.only.id))}
       {can.only?.data.folded && button('Abrir o caderno (Enter)', BookOpen, () => ui.openItem(can.only.id))}
       {can.only && button('Detalhes', Info, () => ui.showDetails())}
@@ -103,6 +112,7 @@ export function SelectionBar() {
       {can.lock && button(can.locked ? 'Destravar' : 'Travar', can.locked ? Unlock : Lock, () => toggleLock(ui, can))}
       {can.remove &&
         button('Retirar do mural (Delete)', Trash2, () => ui.remove(ui.selection), {className: 'is-danger'})}
+      {words && <TextFormat item={can.only} className={'mural-bar-more mural-format' + (above ? ' is-up' : '')} />}
       {arrange && can.count > 1 && (
         <div className="mural-bar-more">
           {ARRANGE.filter(([mode]) => can.count > 2 || (mode !== 'x' && mode !== 'y')).map(([mode, Icon, label]) =>

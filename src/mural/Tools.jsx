@@ -90,6 +90,19 @@ const art = {
       <path d="m14 22 6 5-7.5 2z" fill="#f0eadb" />
     </>
   ),
+  write: (
+    <>
+      <path d="M5 30h30" stroke="#e5dfd0" strokeWidth="1.6" opacity=".45" />
+      <path
+        d="M7 26 12 11l5 15M9 21h6M21 26V12h4.500c3 0 4.500 1.700 4.500 3.600S28.500 19 26 19h-5m4.500 0c3 0 5 1.600 5 3.600S28.700 26 25.500 26H21"
+        fill="none"
+        stroke="#e5dfd0"
+        strokeWidth="2.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
+  ),
   ping: (
     <>
       <circle cx="20" cy="20" r="14" fill="none" stroke="#b6a78b" strokeWidth="1.5" opacity=".6" />
@@ -155,6 +168,7 @@ const PAPERS = [
 ]
 const CHALKS = [
   ['stroke', 'Livre', 'Desenho livre (D)', 'chalk'],
+  ['chalktext', 'Escrever', 'Escrever com giz pelo teclado (G)', 'write'],
   ['marker', 'Realce', 'Marca-texto (M)'],
   ['arrow', 'Seta', 'Seta'],
   ['circle', 'Círculo', 'Círculo'],
@@ -324,16 +338,18 @@ export function ToolRail() {
                       />
                     ))}
                   </div>
-                  <label>
-                    Espessura
-                    <input
-                      type="range"
-                      min="2"
-                      max="14"
-                      value={tool.width ?? 4}
-                      onChange={event => ink({width: Number(event.target.value)})}
-                    />
-                  </label>
+                  {tool.name !== 'chalktext' && (
+                    <label>
+                      Espessura
+                      <input
+                        type="range"
+                        min="2"
+                        max="14"
+                        value={tool.width ?? 4}
+                        onChange={event => ink({width: Number(event.target.value)})}
+                      />
+                    </label>
+                  )}
                 </div>
               )}
             </>

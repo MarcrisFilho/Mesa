@@ -23,7 +23,7 @@ export function bakeTextures(element) {
 async function apply(element) {
   const style = getComputedStyle(element)
   await Promise.all(
-    ['--cloth', '--fiber'].map(async name => {
+    ['--cloth', '--fiber', '--dust'].map(async name => {
       if (!baked.has(name)) {
         const source = /^url\("(data:.*)"\)$/s.exec(style.getPropertyValue(name).trim())?.[1]
         if (!source) return

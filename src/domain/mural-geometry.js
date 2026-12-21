@@ -90,10 +90,13 @@ export function resizeBox(box, corner, point, {ratio = false, min = 40, max = 40
   return {x: round(nextCenter.x - w / 2), y: round(nextCenter.y - h / 2), w: round(w), h: round(h), rot: box.rot ?? 0}
 }
 
-export function angleTo(box, point, snap = false) {
+// Giro relativo: o papel gira o quanto o ponteiro girou em volta do centro desde que foi pego.
+// Assim a alça pode ficar em qualquer lado sem o papel saltar no primeiro clique.
+export function angleTo(box, point, snap = false, from = null) {
   const c = center(box)
-  let degrees = (Math.atan2(point.y - c.y, point.x - c.x) * 180) / Math.PI + 90
-  if (degrees > 180) degrees -= 360
+  const at = p => (Math.atan2(p.y - c.y, p.x - c.x) * 180) / Math.PI
+  let degrees = from ? (box.rot ?? 0) + at(point) - at(from) : at(point) + 90
+  degrees = ((((degrees + 180) % 360) + 360) % 360) - 180
   if (snap) degrees = Math.round(degrees / 15) * 15
   else if (Math.abs(degrees) < 1.5) degrees = 0
   return round(degrees)

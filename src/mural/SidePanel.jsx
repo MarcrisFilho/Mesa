@@ -4,7 +4,8 @@ import {KIND_LABEL, LINK_KIND, canEdit, itemTitle} from '../domain/mural-state.j
 import {Comments} from './Comments.jsx'
 import {Check, Choice, Field, Inks} from './Fields.jsx'
 import {Timeline} from './Timeline.jsx'
-import {COVER, HYPOTHESIS_STATES, INK, PAPER} from './looks.js'
+import {COVER, FORMATTED, HYPOTHESIS_STATES, INK, PAPER} from './looks.js'
+import {TextFormat} from './TextFormat.jsx'
 import {memberColor, memberName, useChannel, useMural, useMuralContext, when} from './context.js'
 
 const TABS = [
@@ -200,16 +201,21 @@ function ItemDetails({item}) {
           onChange={state => save({state})}
         />
       )}
+      {FORMATTED.has(item.kind) && !item.data.folded && !disabled && (
+        <div className="mural-field">
+          <span>Texto</span>
+          <TextFormat item={item} className="mural-format is-panel" />
+        </div>
+      )}
       {item.kind === 'text' && (
-        <Choice
-          label="Tamanho"
-          value={String(item.data.size ?? 30)}
-          options={{18: 'Pequeno', 30: 'Médio', 48: 'Grande', 80: 'Enorme'}}
+        <Check
+          label="Com cara de giz"
+          checked={Boolean(item.data.chalk)}
           disabled={disabled}
-          onChange={size => save({size: Number(size)})}
+          onChange={chalk => save({chalk: chalk || null})}
         />
       )}
-      {['text', 'shape', 'stroke', 'region'].includes(item.kind) && (
+      {['shape', 'stroke', 'region'].includes(item.kind) && (
         <Inks
           value={item.data.color ?? {text: 'paper', region: 'kraft'}[item.kind] ?? 'red'}
           disabled={disabled}
