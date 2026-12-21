@@ -552,6 +552,8 @@ test(
         const station = await master.until('atalho da Estação', () => {
           const node = document.querySelector('[title="Visualizar Estação"]')
           if (!node) return null
+          // A capa pode estar fora da área rolável do painel: traz para a vista antes de clicar.
+          node.scrollIntoView({block: 'nearest'})
           const {x, y, width, height} = node.getBoundingClientRect()
           return [x + width / 2, y + height / 2]
         })

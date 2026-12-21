@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  castByFolder,
   canNestFolder,
   castCandidates,
   dropOrder,
@@ -109,4 +110,36 @@ test('castSlots spreads new tokens near the center without overlapping', async (
   assert.ok(slots.every(slot => !(slot.x === 0.5 && slot.y === 0.5)))
   assert.equal(new Set(slots.map(slot => slot.x + ':' + slot.y)).size, 3)
   assert.ok(slots.every(slot => slot.x >= 0.05 && slot.x <= 0.95 && slot.y >= 0.05 && slot.y <= 0.95))
+})
+
+test('elenco: NPCs agrupados pelas pastas do mestre, sem pasta no fim', () => {
+  const folders = [
+    {id: 'f2', parent_id: null, name: 'Gangue', sort_order: 2},
+    {id: 'f1', parent_id: null, name: 'Hospital', sort_order: 1},
+    {id: 'f3', parent_id: 'f2', name: 'Chefes', sort_order: 1},
+  ]
+  const items = [
+    {folder_id: 'f2', narrative_npc_id: 'a'},
+    {folder_id: 'f3', campaign_character_id: 'b'},
+    {folder_id: 'f1', narrative_npc_id: 'c'},
+    {folder_id: 'sumiu', narrative_npc_id: 'e'},
+  ]
+  const who = [
+    {key: 'npc:a', name: 'Bala'},
+    {key: 'character:b', name: 'Bruto'},
+    {key: 'npc:c', name: 'Enfermeira'},
+    {key: 'npc:d', name: 'Kiko'},
+    {key: 'npc:e', name: 'Nega'},
+  ]
+  const groups = castByFolder(who, folders, items)
+  assert.deepEqual(
+    groups.map(group => [group.label, group.members.map(item => item.name)]),
+    [
+      ['Hospital', ['Enfermeira']],
+      ['Gangue', ['Bala']],
+      ['Gangue › Chefes', ['Bruto']],
+      ['Sem pasta', ['Kiko', 'Nega']],
+    ]
+  )
+  assert.deepEqual(castByFolder(who.slice(3), [], []), [{key: '', label: '', members: who.slice(3)}])
 })

@@ -368,7 +368,7 @@
 
 .sw-tabs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   border-bottom: 1px solid var(--brand-linha);
 }
 .sw-tabs button {
@@ -698,6 +698,73 @@ button.sw-list-name {
   height: 18px;
   min-height: 0;
   margin: 0;
+}
+
+/* Notas do mestre: a mesma folha de papel do Tabletop, mais alta. Não depende do CSS do Tabletop. */
+.sw-notes .tt-scene-notes {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 14px 10px;
+  border: 1px solid var(--brand-papel-sombra);
+  border-top: 3px solid var(--brand-kraft);
+  background: var(--brand-ruido), var(--brand-papel);
+  color: var(--brand-tinta);
+  box-shadow: 0 10px 24px rgb(0 0 0 / 45%);
+  transform: rotate(-0.4deg);
+}
+.sw-notes .tt-scene-notes-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sw-notes .tt-scene-notes h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--brand-tinta);
+  font: 600 17px/1.15 var(--font-title);
+}
+.sw-notes .tt-scene-notes-status {
+  color: #5b554b;
+  font: 600 10px/1 var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.sw-notes .tt-scene-notes-status:is(.is-error, .is-unavailable) {
+  color: #7a2a24;
+}
+.sw-notes .tt-scene-notes-hint {
+  margin: 0;
+  color: #4b463e;
+  font-size: 12px;
+}
+.sw-notes .tt-scene-notes textarea {
+  width: 100%;
+  min-height: min(50dvh, 440px);
+  margin: 0;
+  padding: 2px 10px;
+  border: 1px solid var(--brand-papel-sombra);
+  border-radius: 2px;
+  background: #f4f0e6 linear-gradient(transparent 25px, rgb(125 113 92 / 24%) 26px) 0 0 / 100% 26px local;
+  color: var(--brand-tinta);
+  font: 400 15px/26px var(--font-title);
+  resize: vertical;
+}
+.sw-notes .tt-scene-notes textarea:focus {
+  outline: 2px solid var(--brand-kraft-escuro);
+  outline-offset: 1px;
+}
+.sw-notes .tt-scene-notes-foot {
+  display: flex;
+  justify-content: flex-end;
+  color: #5b554b;
+  font: 500 10px var(--font-mono);
+}
+.sw-notes .tt-scene-notes-foot [role='alert'] {
+  color: #7a2a24;
 }
 
 /* Editor de paredes: a barra do Tabletop entra na prancheta. */

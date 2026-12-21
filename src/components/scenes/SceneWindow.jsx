@@ -12,6 +12,7 @@ import {
   Image as ImageIcon,
   Map as MapIcon,
   MousePointer2,
+  NotebookPen,
   PenLine,
   Radar,
   SquareDashed,
@@ -22,6 +23,7 @@ import {
 import {Modal} from '../UI'
 import PrivateImage from '../PrivateImage'
 import TabletopFog from '../tabletop/TabletopFog'
+import SceneNotes from '../tabletop/SceneNotes'
 import {assetsById, campaignMediaScope, peekAssetById} from '../../lib/private-image-cache'
 import {mergeFog} from '../../lib/tabletop-fog.js'
 import {VISION_MODES, doorLabel, doorsOf, visionEnabled, visionPaused} from '../../lib/tabletop-vision.js'
@@ -43,6 +45,7 @@ const TABS = [
   ['cast', 'Personagens', UsersRound],
   ['fog', 'Áreas ocultas', SquareDashed],
   ['walls', 'Paredes e luz', BrickWall],
+  ['notes', 'Notas', NotebookPen],
 ]
 
 export default function SceneWindow({
@@ -721,6 +724,11 @@ export default function SceneWindow({
             {tab === 'cast' && <div className="sw-section">{castSection}</div>}
             {tab === 'fog' && fogTab}
             {tab === 'walls' && wallsTab}
+            {tab === 'notes' && (
+              <div className="sw-section sw-notes">
+                <SceneNotes client={client} sceneId={sceneId} sceneName={scene.name} />
+              </div>
+            )}
           </div>
           {message && (
             <p className={'sw-toast is-' + message.tone} role="status">

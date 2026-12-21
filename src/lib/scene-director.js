@@ -124,3 +124,39 @@ export function initials(name = '') {
   const parts = String(name).trim().split(/\s+/).filter(Boolean)
   return ((parts[0]?.[0] ?? '?') + (parts.length > 1 ? parts.at(-1)[0] : '')).toUpperCase()
 }
+
+/** Agrupa candidatos pelas pastas de NPCs, na ordem da árvore do mestre. Quem não tem pasta fica em "Sem pasta", no fim. */
+export function castByFolder(candidates = [], folders = [], items = []) {
+  const folderOf = new Map(
+    items.map(item => [
+      item.campaign_character_id ? 'character:' + item.campaign_character_id : 'npc:' + item.narrative_npc_id,
+      item.folder_id,
+    ])
+  )
+  const known = new Map(folders.map(folder => [folder.id, folder]))
+  const byFolder = new Map()
+  for (const who of candidates) {
+    const folderId = folderOf.get(who.key)
+    const key = folderId && known.has(folderId) ? folderId : ''
+    if (!byFolder.has(key)) byFolder.set(key, [])
+    byFolder.get(key).push(who)
+  }
+  const groups = []
+  const walk = (parentId, seen) => {
+    const children = folders
+      .filter(folder => (folder.parent_id ?? null) === parentId && !seen.has(folder.id))
+      .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.name.localeCompare(b.name, 'pt-BR'))
+    for (const folder of children) {
+      seen.add(folder.id)
+      if (byFolder.has(folder.id))
+        groups.push({key: folder.id, label: folderPath(folders, folder.id), members: byFolder.get(folder.id)})
+      walk(folder.id, seen)
+    }
+  }
+  walk(null, new Set())
+  // Pastas órfãs (pai apagado) ainda aparecem.
+  for (const [key, members] of byFolder)
+    if (key && !groups.some(group => group.key === key)) groups.push({key, label: folderPath(folders, key), members})
+  if (byFolder.has('')) groups.push({key: '', label: groups.length ? 'Sem pasta' : '', members: byFolder.get('')})
+  return groups
+}

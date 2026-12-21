@@ -56,7 +56,7 @@
 
 .cr-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
   gap: 12px;
   margin: 0;
   padding: 0;
@@ -65,7 +65,7 @@
 .cr-card {
   position: relative;
   display: grid;
-  grid-template-columns: 132px minmax(0, 1fr);
+  grid-template-columns: 140px minmax(0, 1fr);
   grid-template-rows: 1fr auto auto;
   gap: 12px 16px;
   min-width: 0;
@@ -183,13 +183,23 @@
   text-transform: uppercase;
 }
 .cr-card-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr auto;
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
+  min-width: 0;
 }
 .cr-card-actions .btn {
+  flex: 1 1 auto;
+  min-width: 0;
   padding: 6px 10px;
   font-size: 13px;
+  white-space: nowrap;
+}
+/* Excluir: quadrado fixo, nunca cortado pela borda do cartão. */
+.cr-card-actions .cr-card-delete {
+  flex: 0 0 36px;
+  width: 36px;
+  padding: 6px 0;
 }
 .cr-card-secret {
   grid-column: 1 / -1;

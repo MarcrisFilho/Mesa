@@ -23,7 +23,7 @@ import SceneWindow from './SceneWindow'
 import {useAuth} from '../../context/AuthContext'
 import {errorMessage} from '../../lib/utils'
 import {assetsById, campaignMediaScope, peekAssetById} from '../../lib/private-image-cache'
-import {campaignRosterSummaryQuery, narrativeNpcsQuery} from '../../lib/mesa-queries'
+import {campaignNpcFoldersQuery, campaignRosterSummaryQuery, narrativeNpcsQuery} from '../../lib/mesa-queries'
 import {MAX_FOLDER_DEPTH, cleanFolderName, folderDepth, folderTree} from '../../lib/tabletop-folders'
 import {requestSceneImageCleanup, saveTabletopRow} from '../../lib/tabletop-scene-sync'
 import {uploadPrivateAsset} from '../../lib/image-upload.js'
@@ -34,6 +34,7 @@ import {
   FOLDER_DRAG,
   SCENE_DRAG,
   canNestFolder,
+  castByFolder,
   castCandidates,
   castEntryKey,
   castSlots,
@@ -118,6 +119,8 @@ export default function SceneDirector({client, scope, campaignId, archived = fal
 
   const roster = useQuery({...campaignRosterSummaryQuery(client, scope, campaignId)})
   const narrative = useQuery({...narrativeNpcsQuery(client, scope, campaignId)})
+  // As mesmas pastas de NPCs da aba Personagens (leitura em cache, só do mestre).
+  const npcFolders = useQuery({...campaignNpcFoldersQuery(client, scope, campaignId)})
 
   const load = useCallback(async () => {
     try {
@@ -703,13 +706,29 @@ export default function SceneDirector({client, scope, campaignId, archived = fal
         <div className={'sd-cast-pool' + (hover?.cast === 'pool' ? ' is-target' : '')} {...castDropProps('pool')}>
           {['player', 'npc', 'creature'].map(kind => {
             const group = available.filter(item => item.kind === kind)
+            if (!group.length) return null
+            const shelves =
+              kind === 'player'
+                ? [{key: '', label: '', members: group}]
+                : castByFolder(group, npcFolders.data?.folders, npcFolders.data?.items)
             return (
-              group.length > 0 && (
-                <div key={kind}>
-                  <h5>{kindLabel[kind]}</h5>
-                  <ul>{group.map(who => chip(who, false))}</ul>
-                </div>
-              )
+              <div key={kind}>
+                <h5>{kindLabel[kind]}</h5>
+                {shelves.map(shelf =>
+                  shelf.label ? (
+                    <details key={shelf.key || 'loose'} className="sd-cast-folder" open>
+                      <summary>
+                        {shelf.key ? <Folder size={13} aria-hidden="true" /> : <Layers3 size={13} aria-hidden="true" />}
+                        <span>{shelf.label}</span>
+                        <small>{shelf.members.length}</small>
+                      </summary>
+                      <ul>{shelf.members.map(who => chip(who, false))}</ul>
+                    </details>
+                  ) : (
+                    <ul key="all">{shelf.members.map(who => chip(who, false))}</ul>
+                  )
+                )}
+              </div>
             )
           })}
           {!available.length && <p className="sd-hint">Todos os personagens já estão na cena.</p>}
