@@ -20,6 +20,23 @@ Estado: **publicado em 20/12/2026**, com autorização do Marcris: migração `2
 
 **Jogador.** A faixa *Minha visão* liga e desliga a luz (`T`), mira (`G`, depois clique ou arraste), gira de 5 em 5° pelos botões ou pelas setas (1° com `Shift`) e centraliza a câmera. O marcador e a arte não se movem nem giram. Clicar numa porta fechada envia um pedido ao mestre. *Apontar* marca por 3 segundos um ponto que a pessoa vê, e só aparece para quem também vê.
 
+## Salas
+
+Estado: **pronto na branch `claude/project-thread-oe9qmb`, ainda não publicado.** Precisa da migração `20261226120000_tabletop_rooms.sql`.
+
+- **Desenhar.** No editor de paredes, ferramenta *Sala*: clique num canto e depois no canto oposto. Saem quatro paredes ligadas, que encaixam nas pontas e paredes que já existem. Paredes comuns também encaixam na sala.
+- **Porta obrigatória.** Logo depois o editor troca para *Porta* e avisa. Enquanto alguma sala estiver sem porta, o aviso fica na barra e *Publicar* fica travado. O servidor também recusa.
+- **Oculta e inacessível.** Enquanto todas as portas da sala estão fechadas, quem não tem token lá dentro vê um bloco escuro com as paredes e as portas desenhadas, e os tokens de dentro nem são montados. Nenhum jogador entra nem sai: o arraste volta com aviso e o servidor recusa o movimento (gatilho em `tabletop_tokens`). O mestre move à vontade, e quem foi colocado lá dentro pelo mestre enxerga a sala. Vale em Livre, Claro e Escuro.
+- **Sala dentro de sala.** Um hospital fechado esconde também os quartos. Com o hospital aberto, cada quarto fechado continua oculto. Um quarto oculto dentro de outra sala oculta não é desenhado, para não entregar a planta.
+- **Mestre.** Contorno tracejado com etiqueta *Sala N, oculta/aberta*. As portas aparecem no mapa e no painel também em Livre quando a cena tem sala, e *Ver como* funciona em Livre.
+- Selecionar uma parede da sala mostra *Apagar a sala inteira*. Arrastar um canto deforma a sala: o retângulo passa a ser a caixa que envolve as paredes dela.
+
+Limites: como o resto da visão, a cobertura protege a tela. A posição dos tokens dentro da sala ainda chega ao navegador. A conta usa o centro do token.
+
+Impacto de recursos: o jogador faz 1 leitura pequena a mais (`read_tabletop_rooms`) junto de cada leitura da visão, que já acontece só quando o mestre publica ou mexe numa porta. Cerca de 100 bytes por sala. O mestre não faz leitura nova. Mover token ganha uma consulta à linha da visão da cena, no próprio banco. Nenhuma imagem, canal ou serviço novo.
+
+Publicação: aplicar `20261226120000` depois de `20261224120000` e antes do site. Sem o site novo, as salas viram paredes comuns e o bloqueio de movimento já vale. Reversão: `supabase/rollbacks/20261226120000_tabletop_rooms.sql`. Testes: `node --test tests/tabletop-rooms.test.mjs tests/tabletop-rooms-db.test.mjs` e `node scripts/vision-lab/rooms-run.mjs pasta`.
+
 ## Auditoria inicial
 
 | Parte | O que já existia | Decisão |

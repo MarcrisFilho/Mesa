@@ -10,6 +10,7 @@ import {
   visionEnabled,
   visionPaused,
 } from '../../lib/tabletop-vision.js'
+import {publishedRooms} from '../../lib/tabletop-rooms.js'
 
 // Visão da cena: estado publicado, lanternas, portas, sinais e ruídos.
 //
@@ -54,14 +55,20 @@ function useVisionRecord({client, sceneId, userId, master, onNotice}) {
       }
       running = true
       try {
-        const {data, error} = await client
-          .rpc('read_tabletop_vision', {p_scene: sceneId, p_known: master && latest ? latest.revision : null})
-          .abortSignal(AbortSignal.timeout(8000))
+        // O jogador lê as salas à parte, em todos os modos. O mestre as monta das paredes.
+        const [{data, error}, rooms] = await Promise.all([
+          client
+            .rpc('read_tabletop_vision', {p_scene: sceneId, p_known: master && latest ? latest.revision : null})
+            .abortSignal(AbortSignal.timeout(8000)),
+          master ? null : client.rpc('read_tabletop_rooms', {p_scene: sceneId}).abortSignal(AbortSignal.timeout(8000)),
+        ])
         if (error) throw error
+        if (rooms?.error && !missing(rooms.error)) throw rooms.error
         if (!alive) return
         attempts = 0
         if (!again) behind = false
         latest = master && !data.walls ? {...data, walls: latest?.walls ?? EMPTY} : data
+        if (!master) latest = {...latest, rooms: rooms.data ?? EMPTY}
         put(joined === false || !online ? 'offline' : 'ready')
       } catch (cause) {
         if (!alive) return
@@ -260,7 +267,15 @@ export default function useSceneVision({client, sceneId, scene, userId, master, 
         : null,
     [masked, sceneId, mode, geo, observerId, x, y, covered, range, aperture, lights]
   )
-  const doors = useMemo(() => (source && restricted ? doorsOf(source) : EMPTY), [source, restricted])
+  // Salas valem em todos os modos, inclusive Livre.
+  const rooms = useMemo(
+    () => (!inUse || !source ? EMPTY : master ? publishedRooms(source) : (source.rooms ?? EMPTY)),
+    [source, master]
+  )
+  const doors = useMemo(
+    () => (source && (restricted || (master && rooms.length)) ? doorsOf(source) : EMPTY),
+    [source, restricted, master, rooms.length]
+  )
 
   const signal = useCallback(
     async (px, py) => {
@@ -324,6 +339,7 @@ export default function useSceneVision({client, sceneId, scene, userId, master, 
     view,
     lights,
     doors,
+    rooms,
     pings,
     noise,
     refresh,

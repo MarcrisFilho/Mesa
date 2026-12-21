@@ -52,6 +52,8 @@ import {
   VisionMask,
 } from '../components/tabletop/TabletopVision.jsx'
 import {doorCenter, doorLabel} from '../lib/tabletop-vision.js'
+import {hiddenRooms, roomBlocks, roomInside} from '../lib/tabletop-rooms.js'
+import {RoomCovers, RoomOutlines} from '../components/tabletop/TabletopRooms.jsx'
 import {prepareTabletopMap} from '../lib/tabletop-map'
 import ImageUploadEditor from '../components/ImageUploadEditor'
 import PrivateImage from '../components/PrivateImage'
@@ -489,6 +491,28 @@ export default function TabletopPage() {
   const {view: sight, restricted: visionRestricted} = vision
   const visionEditorOpen = master && visionEditing !== '' && visionEditing === sceneId && Boolean(vision.record)
   const seenTokens = useSeen(sight, vision.lights, tokens, seesToken)
+  // Salas fechadas onde quem olha não está: cobertas e com os tokens de dentro fora da tela.
+  const roomViewers = master ? (previewToken ? [previewToken] : []) : ownVisible
+  const roomPoints = scene
+    ? roomViewers.map(token => Number(token.x) * scene.width + ',' + Number(token.y) * scene.height).join(' ')
+    : ''
+  const roomsHidden = useMemo(
+    () =>
+      !scene || (master && !previewToken)
+        ? noItems
+        : hiddenRooms(vision.rooms, roomPoints ? roomPoints.split(' ').map(point => point.split(',').map(Number)) : []),
+    [scene, master, previewToken, vision.rooms, roomPoints]
+  )
+  const blockMove = (token, origin, patch) =>
+    !master &&
+    scene &&
+    roomBlocks(
+      vision.rooms,
+      [origin.x * scene.width, origin.y * scene.height],
+      [patch.x * scene.width, patch.y * scene.height]
+    )
+      ? 'Essa sala está fechada. Peça ao mestre para abrir a porta.'
+      : ''
   const seenPings = useSeen(sight, vision.lights, vision.pings, seesPing)
   const seenDoors = useSeen(sight, vision.lights, vision.doors, seesDoor)
   const observer = sight?.observer
@@ -1417,6 +1441,7 @@ export default function TabletopPage() {
     pan,
     camera: cameraRef,
     canMove,
+    blockMove,
     busy,
     onSelect: selectToken,
     onClear: clearSelection,
@@ -1915,6 +1940,14 @@ export default function TabletopPage() {
             (token.visibility === 'campaign' && seenTokens.has(token.id)) ||
             (!master && visualTeam.get(token.campaign_character_id)?.owner_id === user.id)
         )
+        .filter(
+          token =>
+            !roomsHidden.length ||
+            (!master && visualTeam.get(token.campaign_character_id)?.owner_id === user.id) ||
+            !roomsHidden.some(room =>
+              roomInside(room, Number(token.x) * (scene?.width ?? 0), Number(token.y) * (scene?.height ?? 0))
+            )
+        )
         .map(token => {
           const {state} = tabletopTokenAppearance(token, visualTeam.get(token.campaign_character_id))
           const assetId = tokenAssetId(token, visualTeam)
@@ -1947,6 +1980,9 @@ export default function TabletopPage() {
       seenTokens,
       master,
       user.id,
+      roomsHidden,
+      scene?.width,
+      scene?.height,
     ]
   )
   renderHandlers.current = {...gestures, selectToken, clearMapPreview, clearTokenPreview}
@@ -2595,11 +2631,13 @@ export default function TabletopPage() {
   const observerToken = observer && tokens.find(token => token.id === observer.id)
   const visionDoors = sight
     ? vision.doors.filter(door => !door.open && seenDoors.has(door.id))
-    : master && vision.restricted && showDoors && !visionEditorOpen
+    : master && (vision.restricted || vision.rooms.length > 0) && showDoors && !visionEditorOpen
       ? vision.doors
       : noItems
   const visionLayers = scene && vision.available && (
     <>
+      {roomsHidden.length > 0 && <RoomCovers rooms={roomsHidden} scene={scene} />}
+      {master && !previewToken && !visionEditorOpen && <RoomOutlines rooms={vision.rooms} scene={scene} />}
       {sight && <VisionMask view={sight} lights={vision.lights} scene={scene} />}
       {!fogMode && visionDoors.length > 0 && (
         <VisionDoors

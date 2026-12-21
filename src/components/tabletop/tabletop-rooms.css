@@ -1,0 +1,76 @@
+/* Salas do Tabletop. O bloco do jogador fica junto da ocultação manual (4), acima dos tokens e
+   da máscara e abaixo das portas (6). O contorno do mestre fica logo acima do mapa. */
+.tt-rooms,
+.tt-rooms > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.tt-rooms {
+  overflow: visible;
+}
+.tt-rooms.is-cover {
+  z-index: 4;
+}
+.tt-rooms.is-cover rect {
+  fill: #07080a;
+  stroke: #4a4337;
+  stroke-width: 6;
+}
+.tt-rooms.is-cover line {
+  stroke: var(--brand-kraft, #b08d57);
+  stroke-width: 7;
+}
+.tt-rooms.is-master {
+  z-index: 1;
+}
+.tt-rooms.is-master rect {
+  fill: none;
+  stroke: #9fd4e4;
+  stroke-width: 2;
+  stroke-dasharray: 10 6;
+}
+.tt-rooms.is-master rect.is-closed {
+  fill: #0006;
+}
+.tt-room-tag {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: #101216e6;
+  color: #d6eef5;
+  font-size: 11px;
+  line-height: 1.3;
+  white-space: nowrap;
+  transform: translate(-50%, 4px) scale(var(--tt-inverse-zoom));
+  transform-origin: 50% 0;
+}
+.tt-room-tag.is-closed {
+  color: #f0d9a8;
+}
+
+/* Editor: área da sala e aviso de porta. */
+.tt-vision-editor rect.tt-room-area {
+  fill: #6fc3df14;
+  stroke: none;
+}
+.tt-vision-editor rect.tt-room-area.is-missing {
+  fill: #e0606020;
+  stroke: #e06060;
+  stroke-width: 2;
+  stroke-dasharray: 6 6;
+}
+.tt-vision-editor rect.tt-room-draft {
+  fill: #6fc3df22;
+  stroke: #6fc3df;
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+}
+.tt-vision-editor.is-room {
+  cursor: crosshair;
+}

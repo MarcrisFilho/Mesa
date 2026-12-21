@@ -49,6 +49,8 @@ export default function VisionMasterPanel({
     )
   const {mode} = record
   const restricted = mode !== 'free'
+  // Sala fechada vale até em Livre: as portas e o "Ver como" continuam úteis.
+  const rooms = vision.rooms?.length ?? 0
   const choose = next => {
     if (next === mode) return setLeaving(false)
     if (next === 'free') return setLeaving(true)
@@ -115,7 +117,7 @@ export default function VisionMasterPanel({
             <select
               className="form-select"
               value={previewId}
-              disabled={!restricted}
+              disabled={!restricted && !rooms}
               onChange={event => onPreview(event.target.value)}
             >
               <option value="">Minha visão de mestre</option>
@@ -126,12 +128,14 @@ export default function VisionMasterPanel({
               ))}
             </select>
           </label>
-          {!restricted ? (
+          {!restricted && rooms ? (
+            <p className="hint">Em Livre os jogadores veem tudo, menos as salas fechadas.</p>
+          ) : !restricted ? (
             <p className="hint">Em Livre não há o que prever: todos veem tudo.</p>
           ) : !players.length ? (
             <p className="hint">Nenhum token de jogador visível nesta cena. Quem não tem token vê a tela coberta.</p>
           ) : null}
-          {restricted && vision.doors.length > 0 && (
+          {(restricted || rooms > 0) && vision.doors.length > 0 && (
             <div className="tt-vision-list" role="group" aria-label="Portas">
               <label className="tt-check">
                 <input type="checkbox" checked={showDoors} onChange={event => onShowDoors(event.target.checked)} />

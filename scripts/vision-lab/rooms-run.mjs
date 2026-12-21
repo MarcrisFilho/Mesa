@@ -1,0 +1,173 @@
+// Homologação das salas no Chrome: o mestre desenha a sala do envelope, Ana fica do lado de fora.
+//   node scripts/vision-lab/rooms-run.mjs [pasta-de-saída]
+import {mkdir, writeFile} from 'node:fs/promises'
+import {join, resolve} from 'node:path'
+import {H, PEOPLE, SCENE, TOKEN, W, openLab} from './lab.mjs'
+
+const out = resolve(process.argv[2] ?? 'rooms-lab-out')
+await mkdir(out, {recursive: true})
+const L = await openLab()
+const results = []
+const ok = (value, text) => {
+  if (!value) throw new Error(text)
+}
+const wait = ms => new Promise(done => setTimeout(done, ms))
+const until = async (check, text, timeout = 8000) => {
+  const start = performance.now()
+  for (;;) {
+    if (await check()) return
+    if (performance.now() - start > timeout) throw new Error('Tempo esgotado: ' + text)
+    await wait(30)
+  }
+}
+const shot = (page, name) => page.screenshot({path: join(out, name + '.png')})
+const at = async (page, [x, y]) => {
+  const box = await page.locator('.tt-world').boundingBox()
+  return [box.x + (x / W) * box.width, box.y + (y / H) * box.height]
+}
+const click = async (page, point) => page.mouse.click(...(await at(page, point)))
+const token = (page, name) => page.locator(`.tt-token-hit[aria-label="${name}"]`).count()
+const tokenRow = id =>
+  L.admin(async db => (await db.query('select x,y from public.tabletop_tokens where id=$1', [id])).rows[0])
+
+const master = await L.enter('mestre'),
+  ana = await L.enter('ana')
+for (const page of [master, ana]) page.setDefaultTimeout(8000)
+await Promise.all([master, ana].map(page => page.waitForSelector('.tt-token')))
+
+const step = async (n, name, work) => {
+  try {
+    await work()
+    results.push({n, name, ok: true})
+    console.log(`✔ ${n}. ${name}`)
+  } catch (error) {
+    results.push({n, name, ok: false, detail: error.message})
+    console.log(`✖ ${n}. ${name} — ${error.message}`)
+    await Promise.all([shot(master, `falha-${n}-mestre`), shot(ana, `falha-${n}-ana`)])
+  }
+}
+
+// Sala do envelope (1148, 116). Um quarto menor dentro dela, no canto esquerdo.
+const ROOM = [
+  [1000, 40],
+  [1400, 200],
+]
+const INNER = [
+  [1000, 40],
+  [1100, 200],
+]
+
+await step(1, 'Ferramenta Sala: dois cliques, aviso de porta e publicar travado', async () => {
+  const tab = master.getByRole('button', {name: 'Cena', exact: true})
+  if (!(await tab.isVisible()))
+    await master.getByRole('button', {name: 'Painel do Mestre', exact: true}).first().click()
+  await tab.click()
+  await master.getByRole('button', {name: /Desenhar paredes/}).click()
+  await master.locator('.tt-vision-editor-bar').waitFor()
+  await master.getByRole('button', {name: 'Sala', exact: true}).click()
+  await click(master, ROOM[0])
+  await master.mouse.move(...(await at(master, [1300, 160])))
+  await shot(master, '01-sala-desenhando')
+  await click(master, ROOM[1])
+  await until(async () => (await master.locator('.tt-vision-editor line').count()) === 4, '4 paredes da sala')
+  await master.getByText(/Uma sala está sem porta/).waitFor()
+  ok(await master.getByRole('button', {name: 'Publicar paredes e modo'}).isDisabled(), 'publicar deveria travar')
+  ok(
+    (await master.getByRole('button', {name: 'Porta', exact: true}).getAttribute('aria-pressed')) === 'true',
+    'deveria trocar para Porta'
+  )
+  await shot(master, '02-sala-sem-porta')
+})
+
+await step(2, 'Porta na sala, quarto dentro dela e publicação em Livre', async () => {
+  await click(master, [1250, 200])
+  await master.getByRole('button', {name: 'Sala', exact: true}).click()
+  await click(master, INNER[0])
+  await click(master, INNER[1])
+  await master.getByText(/Uma sala está sem porta/).waitFor()
+  await click(master, [1100, 120])
+  await until(async () => !(await master.getByText(/sem porta/).count()), 'aviso sumir')
+  await shot(master, '03-salas-com-porta')
+  await master.getByRole('button', {name: 'Publicar paredes e modo'}).click()
+  await until(
+    async () => (await L.rpc('ana', 'read_tabletop_rooms', {p_scene: SCENE})).length === 2,
+    'salas publicadas'
+  )
+  await master.getByRole('button', {name: 'Fechar editor'}).click()
+  const rooms = await L.rpc('ana', 'read_tabletop_rooms', {p_scene: SCENE})
+  const want = [1000, 40, 1400, 200]
+  ok(
+    rooms[0].rect.every((value, n) => Math.abs(value - want[n]) < 4),
+    'retângulo: ' + rooms[0].rect
+  )
+  ok(
+    rooms.every(room => room.closed && room.doors.length === 1),
+    'portas: ' + JSON.stringify(rooms)
+  )
+})
+
+await step(3, 'Ana em Livre: a sala fechada cobre o envelope', async () => {
+  await ana.locator('.tt-rooms.is-cover rect').first().waitFor()
+  await until(async () => (await token(ana, 'Envelope')) === 0, 'envelope sumir para Ana')
+  ok((await token(master, 'Envelope')) === 1, 'mestre perdeu o envelope')
+  await master.locator('.tt-room-tag').first().waitFor()
+  await shot(ana, '04-ana-sala-fechada')
+  await shot(master, '05-mestre-salas')
+})
+
+await step(4, 'Ana não entra arrastando nem pelo servidor', async () => {
+  const before = await tokenRow(TOKEN.ana)
+  const [x, y] = await at(ana, [1080, 580])
+  await ana.mouse.move(x, y)
+  await ana.mouse.down()
+  await ana.mouse.move(...(await at(ana, [1300, 120])), {steps: 8})
+  await ana.mouse.up()
+  await ana
+    .getByText(/Essa sala está fechada/)
+    .first()
+    .waitFor()
+  await wait(400)
+  const after = await tokenRow(TOKEN.ana)
+  ok(Number(after.x) === Number(before.x), 'token entrou na sala')
+  let refused = ''
+  try {
+    await L.rpc('ana', 'move_tabletop_token', {
+      p_token: TOKEN.ana,
+      p_x: 1300 / W,
+      p_y: 120 / H,
+      p_revision: (
+        await L.admin(
+          async db => (await db.query('select revision from public.tabletop_tokens where id=$1', [TOKEN.ana])).rows[0]
+        )
+      ).revision,
+      p_command: crypto.randomUUID(),
+    })
+  } catch (error) {
+    refused = error.message
+  }
+  ok(/Sala fechada/.test(refused), 'servidor aceitou: ' + refused)
+  await shot(ana, '06-ana-bloqueada')
+})
+
+await step(5, 'Mestre abre a porta: Ana vê e entra; o quarto segue oculto', async () => {
+  const record = await L.rpc('mestre', 'read_tabletop_vision', {p_scene: SCENE})
+  const outer = record.walls.find(wall => wall.kind === 'door' && Math.abs(wall.a[1] - 200) < 4 && wall.a[0] > 1150)
+  await L.rpc('mestre', 'set_tabletop_door', {p_scene: SCENE, p_door: outer.id, p_open: true})
+  await until(async () => (await token(ana, 'Envelope')) === 1, 'envelope aparecer')
+  ok((await ana.locator('.tt-rooms.is-cover rect').count()) === 1, 'o quarto deveria seguir coberto')
+  const [x, y] = await at(ana, [1080, 580])
+  await ana.mouse.move(x, y)
+  await ana.mouse.down()
+  await ana.mouse.move(...(await at(ana, [1300, 150])), {steps: 8})
+  await ana.mouse.up()
+  await until(async () => Math.abs(Number((await tokenRow(TOKEN.ana)).y) - 150 / H) < 0.02, 'Ana entrar')
+  await shot(ana, '07-ana-porta-aberta')
+})
+
+const noise = /ERR_|WebSocket|Failed to fetch|status of (4|5)/
+const errors = L.errors.filter(text => !noise.test(text))
+await writeFile(join(out, 'resultado.json'), JSON.stringify({results, errors}, null, 2))
+console.log('Erros de página:', errors)
+console.log(`${results.filter(item => item.ok).length}/${results.length} etapas`)
+await L.stop()
+process.exit(results.every(item => item.ok) && !errors.length ? 0 : 1)
