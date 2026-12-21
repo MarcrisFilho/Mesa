@@ -32,6 +32,7 @@ import {
   Trash2,
   CircleHelp,
   LayoutDashboard,
+  Footprints,
 } from 'lucide-react'
 import MuralButton from '../components/MuralButton'
 import MuralWindow from '../components/MuralWindow'
@@ -41,6 +42,7 @@ import {Modal, Spinner} from '../components/UI'
 import {useAuth} from '../context/AuthContext'
 import {supabase} from '../lib/supabase'
 import useSceneVision, {useSeen} from '../components/tabletop/useSceneVision.js'
+import useTokenWalk from '../components/tabletop/useTokenWalk.js'
 import {
   AimLayer,
   DoorRequests,
@@ -51,7 +53,7 @@ import {
   VisionDoors,
   VisionMask,
 } from '../components/tabletop/TabletopVision.jsx'
-import {doorCenter, doorLabel} from '../lib/tabletop-vision.js'
+import {directionTo, doorCenter, doorLabel} from '../lib/tabletop-vision.js'
 import {prepareTabletopMap} from '../lib/tabletop-map'
 import ImageUploadEditor from '../components/ImageUploadEditor'
 import PrivateImage from '../components/PrivateImage'
@@ -476,17 +478,39 @@ export default function TabletopPage() {
   const ownToken = master
     ? undefined
     : (ownVisible.find(token => token.id === selected) ?? [...ownVisible].sort((a, b) => (a.id < b.id ? -1 : 1))[0])
+  // Modo andar (WASD): a posição local vale para a própria visão até a gravação no fim.
+  const visionGeo = useRef(null),
+    gesturesRef = useRef(null),
+    walkCursor = useRef(null),
+    walkAim = useRef(() => {})
+  const walking = !master && toolMode === 'walk' && Boolean(ownToken) && Boolean(scene) && canMove(ownToken)
+  const walk = useTokenWalk({
+    enabled: walking,
+    token: ownToken,
+    scene,
+    geo: () => visionGeo.current,
+    onStep: position => walkAim.current(position),
+    onCommit: (token, x, y) => gesturesRef.current?.transformToken(token, () => ({x, y})),
+  })
+  const walkedToken = walk && ownToken ? {...ownToken, x: walk.x, y: walk.y} : ownToken
+  const observerId = master ? previewToken?.id : ownToken?.id
+  const allyTokens = useMemo(
+    () => visiblePlayers.filter(token => token.id !== observerId),
+    [visiblePlayers, observerId]
+  )
   const vision = useSceneVision({
     client: supabase,
     sceneId,
     scene,
     userId: user.id,
     master,
-    ownToken,
+    ownToken: walkedToken,
+    allies: allyTokens,
     preview: previewToken ? {token: previewToken, record: visionPreview.record} : null,
     onMessage: showToast,
   })
   const {view: sight, restricted: visionRestricted} = vision
+  visionGeo.current = vision.geo
   const visionEditorOpen = master && visionEditing !== '' && visionEditing === sceneId && Boolean(vision.record)
   const seenTokens = useSeen(sight, vision.lights, tokens, seesToken)
   const seenPings = useSeen(sight, vision.lights, vision.pings, seesPing)
@@ -502,6 +526,18 @@ export default function TabletopPage() {
     },
     [master, vision.lights]
   )
+  // No modo andar, a lanterna aponta para o mouse e acompanha os passos.
+  const aimAt = (position, point) => {
+    if (!darkLight || !scene || !point || !position) return
+    const ox = position.x * scene.width,
+      oy = position.y * scene.height,
+      px = point.x * scene.width,
+      py = point.y * scene.height
+    if (Math.hypot(px - ox, py - oy) < 3) return
+    vision.lights.aim(position.id, {direction: directionTo(ox, oy, px, py)})
+    commitLight(position.id, true)
+  }
+  walkAim.current = position => aimAt(position, walkCursor.current)
   const startPreview = (tokenId, record = null) => {
     if (previewToken) vision.lights.cancel(previewToken.id)
     setSelected('')
@@ -1246,7 +1282,8 @@ export default function TabletopPage() {
     if (tool && !toolbar.includes(tool)) setToolMode('select')
     if (toolMode === 'laser' && visionRestricted) setToolMode('select')
     if (toolMode === 'aim' && !darkLight) setToolMode('select')
-  }, [toolbar, toolMode, visionRestricted, darkLight])
+    if (toolMode === 'walk' && (master || !ownToken)) setToolMode('select')
+  }, [toolbar, toolMode, visionRestricted, darkLight, master, ownToken])
   const leaveAim = () => {
     setToolMode('select')
     aimButton.current?.focus()
@@ -1315,6 +1352,7 @@ export default function TabletopPage() {
       else setToolMode('select')
     },
   }
+  if (!master && ownToken) shortcutMap.q = () => chooseTool('walk')
   if (darkLight) {
     shortcutMap.g = () => chooseTool('aim')
     shortcutMap.t = toggleLight
@@ -1424,6 +1462,7 @@ export default function TabletopPage() {
     onError: setError,
     onRefresh: refreshScene,
   })
+  gesturesRef.current = gestures
   const adjustTokenSize = (token, step) =>
     gestures.transformToken(token, origin => ({size: clampTokenSize(Math.round((origin.size + step) * 100) / 100)}))
   async function addToken(choice, point = null) {
@@ -1923,6 +1962,7 @@ export default function TabletopPage() {
             visualState: state,
             ...tokenTransform(token),
             ...gestures.pending[token.id],
+            ...(walk && walk.id === token.id ? {x: walk.x, y: walk.y} : null),
             asset: tokenImages[assetId],
             selected: selected === token.id,
             own:
@@ -1936,6 +1976,7 @@ export default function TabletopPage() {
     [
       tokens,
       gestures.pending,
+      walk,
       visualTeam,
       tokenImages,
       selected,
@@ -2324,6 +2365,22 @@ export default function TabletopPage() {
               tour="tool-select"
               onClick={() => setToolMode('select')}
             />
+            {!master && ownToken && (
+              <RailButton
+                icon={Footprints}
+                label="Andar"
+                shortcut="Q"
+                description={
+                  darkLight
+                    ? 'Mova o seu token com W, A, S e D. A lanterna aponta para o mouse.'
+                    : 'Mova o seu token com W, A, S e D.'
+                }
+                how="Segure Shift para andar devagar. Paredes e portas fechadas barram o caminho."
+                active={toolMode === 'walk'}
+                pressable
+                onClick={() => chooseTool('walk')}
+              />
+            )}
             {hasTool('measure') && (
               <RailButton
                 icon={Ruler}
@@ -2996,7 +3053,17 @@ export default function TabletopPage() {
                     dropMap(event.dataTransfer?.files)
                   }}
                   onPointerDown={startPan}
-                  onPointerMove={movePan}
+                  onPointerMove={event => {
+                    movePan(event)
+                    if (toolMode !== 'walk' || !darkLight || !observer || !world.current) return
+                    const box = world.current.getBoundingClientRect()
+                    if (!box.width || !box.height) return
+                    walkCursor.current = {
+                      x: (event.clientX - box.left) / box.width,
+                      y: (event.clientY - box.top) / box.height,
+                    }
+                    aimAt(observer, walkCursor.current)
+                  }}
                   onPointerUp={endPan}
                   onPointerCancel={endPan}
                   onLostPointerCapture={endPan}

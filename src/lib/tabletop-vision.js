@@ -26,6 +26,9 @@ const RAD = Math.PI / 180
 
 export const defaultRange = (width, height) => Math.round(0.45 * Math.max(width, height))
 export const defaultReach = (width, height) => Math.round(0.25 * Math.max(width, height))
+// No Escuro cada um enxerga um pouco em volta de si, com ou sem lanterna. Cerca de um token de
+// raio. private.vision_sees usa a mesma conta.
+export const nearRadius = (width, height) => 0.1 * Math.min(width, height)
 
 export const normalizeDegrees = value => {
   const turned = ((value % 360) + 360) % 360
@@ -249,17 +252,50 @@ export function doorsOf(record) {
 
 export const doorCenter = ([ax, ay, bx, by]) => [(ax + bx) / 2, (ay + by) / 2]
 
-// Um observador parado numa cena. Guarda o polígono: girar a lanterna só troca o cone.
-// `covered` traz o motivo quando nada pode aparecer.
-export function createView({sceneId, mode, geo, observer, covered = '', range, aperture, light, stats}) {
+// Um observador parado numa cena. Guarda os polígonos: girar uma lanterna só troca o cone.
+// `covered` traz o motivo quando nada pode aparecer. `allies` são os outros marcadores de
+// jogador (x e y de 0 a 1): no Escuro, o que a lanterna deles ilumina também aparece, desde
+// que o observador tenha linha de visão até lá.
+export function createView({
+  sceneId,
+  mode,
+  geo,
+  observer,
+  allies = [],
+  covered = '',
+  range,
+  aperture,
+  light,
+  lightOf = light,
+  stats,
+}) {
   const ox = observer && geo ? observer.x * geo.width : 0,
     oy = observer && geo ? observer.y * geo.height : 0
   const reason = covered || (!observer ? 'no-token' : geo && onWall(geo, ox, oy) ? 'on-wall' : '')
+  const near = geo ? nearRadius(geo.width, geo.height) : 0
   let polygon = null
   const beam = () => ({range, aperture, ...light()})
+  const others =
+    reason || mode !== 'dark' || !geo
+      ? []
+      : allies
+          .filter(ally => ally.id !== observer.id)
+          .map(ally => ({id: ally.id, origin: [ally.x * geo.width, ally.y * geo.height], polygon: null}))
+          .filter(({origin: [x, y]}) => inMap(geo, x, y) && !onWall(geo, x, y))
+  const beamOf = id => ({range, aperture, ...lightOf(id)})
+  const allyPolygon = ally => {
+    if (!ally.polygon) {
+      ally.polygon = visibilityPolygon(geo, ...ally.origin)
+      if (stats) stats.polygons++
+    }
+    return ally.polygon
+  }
   const seesPixel = (x, y, against = geo) => {
     if (reason || sightBlocked(against, ox, oy, x, y)) return false
-    return mode !== 'dark' || inCone(beam(), ox, oy, x, y)
+    if (mode !== 'dark' || Math.hypot(x - ox, y - oy) <= near || inCone(beam(), ox, oy, x, y)) return true
+    return others.some(
+      ({id, origin: [ax, ay]}) => inCone(beamOf(id), ax, ay, x, y) && !sightBlocked(against, ax, ay, x, y)
+    )
   }
   return {
     sceneId,
@@ -267,7 +303,10 @@ export function createView({sceneId, mode, geo, observer, covered = '', range, a
     covered: reason,
     observer,
     origin: [ox, oy],
+    near,
     beam,
+    // Lanternas dos outros, cada uma com o próprio recorte de paredes.
+    allies: () => others.map(ally => ({origin: ally.origin, beam: beamOf(ally.id), polygon: allyPolygon(ally)})),
     polygon() {
       if (reason) return []
       if (!polygon) {
@@ -295,37 +334,112 @@ export function createView({sceneId, mode, geo, observer, covered = '', range, a
   }
 }
 
+const tracePolygon = (ctx, polygon) => {
+  ctx.beginPath()
+  ctx.moveTo(polygon[0], polygon[1])
+  for (let i = 2; i < polygon.length; i += 2) ctx.lineTo(polygon[i], polygon[i + 1])
+  ctx.closePath()
+}
+
+// Borda gradual: o feixe é uma imagem pequena feita uma vez por abertura, com o brilho caindo
+// para os lados e para longe, girada e esticada a cada desenho (uma cópia só, sem faixas).
+// Tudo fica dentro do cone e do alcance que valem para a regra, nunca além.
+const SOFT_EDGE = 12, // graus de cada lado em que a luz vai sumindo
+  FADE_FROM = 0.55, // fração do alcance em que a luz começa a enfraquecer
+  SPRITE = 384
+const sprites = new Map()
+const ease = t => t * t * (3 - 2 * t)
+function makeCanvas(size) {
+  if (typeof OffscreenCanvas === 'function') return new OffscreenCanvas(size, size)
+  if (typeof document === 'undefined') return null
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = size
+  return canvas
+}
+export function beamSprite(aperture) {
+  const half = Math.min(180, aperture / 2)
+  if (sprites.has(half)) return sprites.get(half)
+  const canvas = makeCanvas(SPRITE),
+    context = canvas?.getContext('2d')
+  if (!context) return null
+  const soft = Math.min(SOFT_EDGE, half * 0.6),
+    image = context.createImageData(SPRITE, SPRITE),
+    middle = SPRITE / 2
+  for (let y = 0; y < SPRITE; y++)
+    for (let x = 0; x < SPRITE; x++) {
+      const dx = (x + 0.5 - middle) / middle,
+        dy = (y + 0.5 - middle) / middle,
+        far = Math.hypot(dx, dy)
+      if (far >= 1) continue
+      const turn = Math.abs(Math.atan2(dy, dx)) / RAD
+      const side = half >= 180 ? 1 : turn >= half ? 0 : turn <= half - soft ? 1 : ease((half - turn) / soft)
+      const reach = far <= FADE_FROM ? 1 : ease((1 - far) / (1 - FADE_FROM))
+      image.data[(y * SPRITE + x) * 4 + 3] = Math.round(side * reach * 255)
+    }
+  context.putImageData(image, 0, 0)
+  if (sprites.size > 8) sprites.clear()
+  sprites.set(half, canvas)
+  return canvas
+}
+
+export function paintBeam(ctx, ox, oy, beam) {
+  if (!beam.enabled || !(beam.range > 0)) return
+  const sprite = beamSprite(beam.aperture)
+  if (sprite) {
+    ctx.save()
+    ctx.translate(ox, oy)
+    ctx.rotate(beam.direction * RAD)
+    ctx.drawImage(sprite, -beam.range, -beam.range, 2 * beam.range, 2 * beam.range)
+    ctx.restore()
+    return
+  }
+  // Sem canvas auxiliar: cone com brilho que cai para longe.
+  const half = Math.min(180, beam.aperture / 2) * RAD,
+    center = beam.direction * RAD
+  const glow = ctx.createRadialGradient(ox, oy, 0, ox, oy, beam.range)
+  glow.addColorStop(0, '#000')
+  glow.addColorStop(FADE_FROM, '#000')
+  glow.addColorStop(1, 'rgb(0 0 0 / 0)')
+  ctx.fillStyle = glow
+  ctx.beginPath()
+  if (half < Math.PI) ctx.moveTo(ox, oy)
+  ctx.arc(ox, oy, beam.range, center - half, center + half)
+  ctx.closePath()
+  ctx.fill()
+}
+
 // Recorta a máscara opaca. ctx já vem na escala do mapa.
 export function paintMask(ctx, view, width, height) {
   ctx.globalCompositeOperation = 'source-over'
   ctx.fillStyle = '#000'
   ctx.fillRect(-2, -2, width + 4, height + 4)
-  const beam = view.beam()
-  if (view.covered || (view.mode === 'dark' && !beam.enabled)) return
+  if (view.covered) return
   const polygon = view.polygon()
   if (polygon.length < 6) return
   ctx.save()
-  ctx.beginPath()
-  ctx.moveTo(polygon[0], polygon[1])
-  for (let i = 2; i < polygon.length; i += 2) ctx.lineTo(polygon[i], polygon[i + 1])
-  ctx.closePath()
+  tracePolygon(ctx, polygon)
   ctx.clip()
   ctx.globalCompositeOperation = 'destination-out'
   if (view.mode === 'dark') {
     const [ox, oy] = view.origin
-    const half = Math.min(180, beam.aperture / 2) * RAD,
-      center = beam.direction * RAD
-    // O brilho some perto do alcance. Só clareia dentro do recorte.
-    const glow = ctx.createRadialGradient(ox, oy, 0, ox, oy, beam.range)
-    glow.addColorStop(0, '#000')
-    glow.addColorStop(0.82, '#000')
-    glow.addColorStop(1, 'rgb(0 0 0 / 35%)')
-    ctx.fillStyle = glow
+    // Em volta de si: some aos poucos até a borda do círculo.
+    const around = ctx.createRadialGradient(ox, oy, 0, ox, oy, view.near)
+    around.addColorStop(0, '#000')
+    around.addColorStop(0.6, '#000')
+    around.addColorStop(1, 'rgb(0 0 0 / 0)')
+    ctx.fillStyle = around
     ctx.beginPath()
-    if (half < Math.PI) ctx.moveTo(ox, oy)
-    ctx.arc(ox, oy, beam.range, center - half, center + half)
-    ctx.closePath()
+    ctx.arc(ox, oy, view.near, 0, 2 * Math.PI)
     ctx.fill()
+    paintBeam(ctx, ox, oy, view.beam())
+    for (const ally of view.allies()) {
+      if (!ally.beam.enabled || ally.polygon.length < 6) continue
+      ctx.save()
+      tracePolygon(ctx, ally.polygon)
+      ctx.clip()
+      paintBeam(ctx, ...ally.origin, ally.beam)
+      ctx.restore()
+    }
   } else ctx.fillRect(-2, -2, width + 4, height + 4)
   ctx.restore()
 }
@@ -380,9 +494,21 @@ export function createLightStore(send, {onError = () => {}, wait = 350} = {}) {
       for (const id of new Set([...entries.keys(), ...Object.keys(lights ?? {})])) {
         const item = entry(id)
         if (item.held || item.busy || item.timer) continue
+        // Uma lanterna que chegou por aviso de outro jogador não volta ao padrão só porque a
+        // leitura não a trouxe.
+        if (item.remote && !lights?.[id]) continue
         item.saved = tidy(lights?.[id] ?? DEFAULT_LIGHT)
         show(item, item.saved)
       }
+    },
+    // Lanterna de outra pessoa, avisada na hora em que ela soltou a mira.
+    receive(id, light) {
+      const item = entry(id)
+      if (item.held || item.busy || item.timer || typeof light?.enabled !== 'boolean') return
+      if (!Number.isFinite(Number(light.direction))) return
+      item.remote = true
+      item.saved = tidy({enabled: light.enabled, direction: Number(light.direction)})
+      show(item, item.saved)
     },
     aim(id, patch) {
       const item = entry(id)
@@ -416,4 +542,40 @@ export function createLightStore(send, {onError = () => {}, wait = 350} = {}) {
     },
   }
   return store
+}
+
+// ---------------------------------------------------------------- andar pelo teclado
+// O passo de (ox,oy) até (x,y) atravessa uma barreira ou encosta demais nela? Pixels do mapa.
+// Quem já está colado numa parede pode se afastar dela.
+export function stepBlocked(geo, ox, oy, x, y, margin = 4) {
+  if (!inMap(geo, x, y)) return true
+  const {segs} = geo
+  for (let i = 0; i < geo.inner; i += 4) {
+    const ax = segs[i],
+      ay = segs[i + 1],
+      bx = segs[i + 2],
+      by = segs[i + 3]
+    // Lados opostos da parede e o caminho cruza o trecho dela: atravessou.
+    const side = (px, py) => (bx - ax) * (py - ay) - (by - ay) * (px - ax)
+    const along = (px, py) => (x - ox) * (py - oy) - (y - oy) * (px - ox)
+    const from = side(ox, oy),
+      to = side(x, y)
+    if ((from < 0 && to >= 0) || (from > 0 && to <= 0) || (from === 0 && to !== 0)) {
+      const ea = along(ax, ay),
+        eb = along(bx, by)
+      if ((ea <= 0 && eb >= 0) || (ea >= 0 && eb <= 0)) return true
+    }
+    const after = segmentDistance(x, y, ax, ay, bx, by)
+    if (after < margin && after < segmentDistance(ox, oy, ax, ay, bx, by)) return true
+  }
+  return false
+}
+
+// Um passo com deslize: se a diagonal bate, tenta só na horizontal e depois só na vertical.
+export function walkStep(geo, ox, oy, dx, dy, margin) {
+  if (!geo) return [ox + dx, oy + dy]
+  if (!stepBlocked(geo, ox, oy, ox + dx, oy + dy, margin)) return [ox + dx, oy + dy]
+  if (dx && !stepBlocked(geo, ox, oy, ox + dx, oy, margin)) return [ox + dx, oy]
+  if (dy && !stepBlocked(geo, ox, oy, ox, oy + dy, margin)) return [ox, oy + dy]
+  return [ox, oy]
 }

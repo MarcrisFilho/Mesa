@@ -155,7 +155,17 @@ function coverReason(status, record, scene) {
 }
 
 // preview: {token, record?} quando o mestre olha pela visão de um jogador. record traz o rascunho.
-export default function useSceneVision({client, sceneId, scene, userId, master, ownToken, preview, onMessage}) {
+export default function useSceneVision({
+  client,
+  sceneId,
+  scene,
+  userId,
+  master,
+  ownToken,
+  allies = EMPTY,
+  preview,
+  onMessage,
+}) {
   const [pings, setPings] = useState(EMPTY),
     [noise, setNoise] = useState(null)
   const timers = useRef(new Set()),
@@ -209,10 +219,15 @@ export default function useSceneVision({client, sceneId, scene, userId, master, 
     },
     [client]
   )
+  const lightRoom = useRef(null)
   const lights = useMemo(
     () =>
       createLightStore(
-        (id, light) => rpc('set_tabletop_light', {p_token: id, p_enabled: light.enabled, p_direction: light.direction}),
+        async (id, light) => {
+          await rpc('set_tabletop_light', {p_token: id, p_enabled: light.enabled, p_direction: light.direction})
+          // Os outros jogadores veem a nova direção sem ler a cena de novo.
+          void lightRoom.current?.send?.({type: 'broadcast', event: 'luz', payload: {id, ...light}})
+        },
         {onError: () => message.current('Não deu para salvar a lanterna. Tente de novo.')}
       ),
     // Uma guarda por cena: nada de outra cena vaza para esta.
@@ -225,6 +240,21 @@ export default function useSceneVision({client, sceneId, scene, userId, master, 
 
   const viewer = master ? preview?.token : ownToken
   const source = preview?.record ?? record
+  const dark = inUse && Boolean(sceneId) && source?.mode === 'dark'
+  // Canal leve só de lanternas: um aviso por mira solta, sem gravar nada além do que já grava.
+  useEffect(() => {
+    if (!dark) return
+    const room = client.channel('mesa-visao-luz-' + sceneId, {config: {broadcast: {self: false, ack: false}}})
+    room.on('broadcast', {event: 'luz'}, ({payload}) => {
+      if (payload && typeof payload.id === 'string') lights.receive(payload.id, payload)
+    })
+    room.subscribe()
+    lightRoom.current = room
+    return () => {
+      if (lightRoom.current === room) lightRoom.current = null
+      void client.removeChannel(room)
+    }
+  }, [client, sceneId, dark, lights])
   const width = scene?.width,
     height = scene?.height
   // Paredes iguais, polígono igual: uma lanterna girada por outra pessoa não refaz a conta.
@@ -243,6 +273,18 @@ export default function useSceneVision({client, sceneId, scene, userId, master, 
   const range = source?.range,
     aperture = source?.aperture
   const stats = useRef({polygons: 0})
+  // Posições dos outros jogadores. Só muda quando alguém anda, não quando gira.
+  const allyKey = mode === 'dark' ? allies.map(item => item.id + ':' + item.x + ':' + item.y).join(' ') : ''
+  const allyList = useMemo(
+    () =>
+      allyKey
+        ? allyKey.split(' ').map(item => {
+            const [id, ax, ay] = item.split(':')
+            return {id, x: Number(ax), y: Number(ay)}
+          })
+        : EMPTY,
+    [allyKey]
+  )
   const view = useMemo(
     () =>
       masked
@@ -251,14 +293,16 @@ export default function useSceneVision({client, sceneId, scene, userId, master, 
             mode,
             geo,
             observer: observerId ? {id: observerId, x, y} : null,
+            allies: allyList,
             covered: covered || (geo ? '' : 'loading'),
             range,
             aperture,
             light: () => lights.get(observerId),
+            lightOf: id => lights.get(id),
             stats: stats.current,
           })
         : null,
-    [masked, sceneId, mode, geo, observerId, x, y, covered, range, aperture, lights]
+    [masked, sceneId, mode, geo, observerId, x, y, allyList, covered, range, aperture, lights]
   )
   const doors = useMemo(() => (source && restricted ? doorsOf(source) : EMPTY), [source, restricted])
 
@@ -331,6 +375,8 @@ export default function useSceneVision({client, sceneId, scene, userId, master, 
     signal,
     askDoor,
     reach: source?.reach ?? 0,
+    // Barreiras atuais (paredes e portas fechadas), ou null em Livre.
+    geo: restricted ? geo : null,
     asked: record?.asked ?? EMPTY,
     stats: stats.current,
   }

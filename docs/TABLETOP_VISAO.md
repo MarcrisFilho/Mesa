@@ -20,6 +20,25 @@ Estado: **publicado em 20/12/2026**, com autorização do Marcris: migração `2
 
 **Jogador.** A faixa *Minha visão* liga e desliga a luz (`T`), mira (`G`, depois clique ou arraste), gira de 5 em 5° pelos botões ou pelas setas (1° com `Shift`) e centraliza a câmera. O marcador e a arte não se movem nem giram. Clicar numa porta fechada envia um pedido ao mestre. *Apontar* marca por 3 segundos um ponto que a pessoa vê, e só aparece para quem também vê.
 
+## Opções dos jogadores (parte 2, 21/12/2026)
+
+Estado: **pronto na branch, não publicado**. Pede a migração `20261225120000_tabletop_vision_allies.sql`.
+
+- **Andar (Q)**, na barra da esquerda, só para jogador com token na cena. `W`, `A`, `S` e `D` movem o próprio token (Shift anda devagar). Paredes e portas fechadas conhecidas barram o passo, com deslize ao longo delas. A tela e a própria visão acompanham cada passo; um único movimento é gravado quando a pessoa solta as teclas. No Escuro, a lanterna aponta para o mouse e grava a direção quando o mouse para (350 ms).
+- **Círculo pequeno**: no Escuro cada um enxerga em volta de si, com ou sem lanterna, até `0,1 × menor lado do mapa` (cerca de um token de raio), sempre respeitando as paredes.
+- **Luz dos aliados**: o que a lanterna de outro jogador ilumina aparece para quem tem linha de visão até o trecho. A direção nova chega por um aviso de Realtime (`mesa-visao-luz-<cena>`) quando a pessoa solta a mira, sem nova leitura da cena. A leitura inicial traz a lanterna de todos os tokens de jogador visíveis.
+- **Borda gradual**: o feixe é uma imagem de 384 px feita uma vez por abertura, com o brilho caindo nos 12° de cada lado e a partir de 55% do alcance. Nunca clareia além do cone e do alcance que valem para a regra.
+
+O servidor faz a mesma conta em `private.vision_sees` (sinais e pedidos de porta). Bancada: `node scripts/vision-lab/players-shots.mjs pasta`.
+
+| Medida (bancada local, Chrome sem janela) | Resultado |
+| --- | --- |
+| Quadro com a lanterna seguindo o mouse, duas lanternas e o círculo | P95 de 7,1 ms (com camadas de gradiente eram 21 a 28 ms) |
+| Rede ao andar | 0 pedidos durante a caminhada, 1 movimento ao soltar as teclas |
+| Rede ao mirar com o mouse | 1 gravação quando o mouse para e 1 aviso de cerca de 100 B por pessoa conectada |
+
+Reversão: `supabase/rollbacks/20261225120000_tabletop_vision_allies.sql` devolve as duas funções à versão anterior. O site novo continua funcionando com o banco antigo, só sem o círculo e a luz dos aliados nas contas do servidor.
+
 ## Auditoria inicial
 
 | Parte | O que já existia | Decisão |
@@ -135,7 +154,6 @@ Fichas, combate, mural, importações e tokens não são alterados por nenhum de
 
 - **Gerador por sala:** desligar a energia de uma sala e deixar só ela em Escuro. Pede áreas com nome dentro da cena.
 - **Lanterna deixada no chão:** luz com posição própria, sem token, que qualquer pessoa vê se tiver linha de visão até o trecho iluminado.
-- **Luz de aliados:** enxergar o que a lanterna de outra pessoa ilumina, respeitando as próprias paredes.
 - **Memória do terreno:** áreas já vistas em cinza, por pessoa e por cena, sem tokens. Guardar como grade pequena, gravada de tempos em tempos.
 - **Segredo garantido pelo servidor:** enviar só os tokens que cada pessoa vê e cortar o mapa em pedaços. Resolve o limite da máscara local, com custo maior de servidor e de tráfego.
 - Vidro e grade (bloqueiam o passo, não a visão), paredes que barram movimento, copiar paredes ao duplicar a cena e desenho completo pelo teclado.

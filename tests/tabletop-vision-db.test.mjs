@@ -229,7 +229,8 @@ test('visão: Bode Rouco, portas, lanterna, pedidos e sinais', async () => {
     assert.deepEqual(await light(ANA, id(40), true, -81.7), {enabled: true, direction: 278.3})
     assert.deepEqual(await light(ANA, id(40), true, 359.98), {enabled: true, direction: 0})
     assert.deepEqual(await signals(BRUNO), quiet)
-    assert.equal((await read(BRUNO)).lights[id(40)], undefined)
+    // A leitura traz a lanterna dos outros jogadores: no Escuro, a luz de um ajuda o outro.
+    assert.deepEqual((await read(BRUNO)).lights[id(40)], {enabled: true, direction: 0})
     assert.deepEqual((await read(ANA)).lights[id(40)], {enabled: true, direction: 0})
     await light(ANA, id(40), true, toEnvelope)
 
@@ -282,11 +283,11 @@ test('visão: Bode Rouco, portas, lanterna, pedidos e sinais', async () => {
     await clear()
     await ping(ANA, id(40), [900, 620])
     assert.equal((await notices(BRUNO))[0].payload.name, 'Conta 2')
-    // Destinatário que vira para o outro lado deixa de receber. Sem luz também.
+    // Bruno vira para o outro lado, mas o ponto segue na luz de Ana e ele tem linha de visão.
     await light(BRUNO, id(41), true, 180)
     await clear()
     await ping(ANA, id(40), [900, 620])
-    assert.deepEqual(await notices(BRUNO), [])
+    assert.equal((await notices(BRUNO)).length, 1)
     // O mestre aponta para o envelope e só quem enxerga recebe.
     await light(ANA, id(40), true, toEnvelope)
     await clear()
@@ -298,7 +299,9 @@ test('visão: Bode Rouco, portas, lanterna, pedidos e sinais', async () => {
     await light(ANA, id(40), true, 100)
     assert.equal(await sees(id(40), ENVELOPE), false)
     await light(ANA, id(40), false, toEnvelope)
-    assert.equal(await sees(id(40), [1080, 570]), false)
+    // Sem luz, só o círculo pequeno em volta (90 px nesta cena).
+    assert.equal(await sees(id(40), [1080, 570]), true)
+    assert.equal(await sees(id(40), [1080, 460]), false)
 
     // Porta aberta continua aberta depois de editar o resto e fecha sem alternar por engano.
     await publish(1, {walls: [...WALLS, {id: 'w9', a: [10, 10], b: [50, 10], kind: 'wall'}]})
@@ -415,6 +418,8 @@ test('visão: banco e navegador concordam em 600 pontos', async () => {
         range: record.range,
         aperture: record.aperture,
         light: () => record.lights[id(40)],
+        allies: [{id: id(41), x: 689 / W, y: 685 / H}],
+        lightOf: token => record.lights[token] ?? {enabled: true, direction: 0},
       })
       await reset()
       for (let i = 0; i < 300; i++) {
@@ -451,6 +456,46 @@ test('visão: reversão recusa cena restrita ativa e devolve o esquema anterior'
     assert.deepEqual(left, {f: 0, t: 0, b: 1})
     assert.equal((await one('select count(*)::int n from public.tabletop_tokens')).n, 2)
     await db.query('update public.tabletop_scenes set width=1700 where id=$1', [id(30)])
+  } finally {
+    await db.close()
+  }
+})
+
+test('visão: círculo pequeno, luz de aliado com linha de visão e reversão da parte 2', async () => {
+  const {db, publish, light, reset, one} = await fixture()
+  try {
+    await publish(0)
+    const sees = async (token, [x, y]) => {
+      await reset()
+      return (await one('select private.vision_sees($1,$2,$3) r', [token, x, y])).r
+    }
+    // Ana de luz apagada; Bruno ilumina para leste, na direção de Ana.
+    await light(ANA, id(40), false, 0)
+    await light(BRUNO, id(41), true, (Math.atan2(580 - 685, 1080 - 689) * 180) / Math.PI)
+    assert.equal(await sees(id(40), [950, 620]), true, 'luz de Bruno, Ana enxerga o trecho')
+    await light(BRUNO, id(41), false, 0)
+    assert.equal(await sees(id(40), [950, 620]), false, 'tudo apagado e longe de Ana')
+    assert.equal(await sees(id(40), [1040, 600]), true, 'perto de Ana')
+    // Luz de Bruno do outro lado de uma parede não ajuda Ana.
+    await light(BRUNO, id(41), true, -90)
+    assert.equal(await sees(id(40), [689, 200]), false)
+
+    await reset()
+    await db.exec(
+      await readFile(
+        new URL('../supabase/rollbacks/20261225120000_tabletop_vision_allies.sql', import.meta.url),
+        'utf8'
+      )
+    )
+    assert.equal(await sees(id(40), [1040, 600]), false, 'versão anterior: sem luz, nada')
+    assert.equal(
+      (
+        await one(
+          "select to_regprocedure('private.vision_clear(public.tabletop_scene_vision,float8,float8,float8,float8)') r"
+        )
+      ).r,
+      null
+    )
   } finally {
     await db.close()
   }

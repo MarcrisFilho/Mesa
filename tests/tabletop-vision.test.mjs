@@ -16,6 +16,9 @@ import {
   sectorOf,
   sightBlocked,
   visibilityPolygon,
+  stepBlocked,
+  walkStep,
+  nearRadius,
 } from '../src/lib/tabletop-vision.js'
 import {
   addWall,
@@ -354,14 +357,17 @@ test('máscara começa opaca e só recorta quando há visão', () => {
       light: () => ({enabled: true, direction: 0}),
       ...patch,
     })
-  for (const patch of [{covered: 'pending'}, {light: () => ({enabled: false, direction: 0})}]) {
-    calls.length = 0
-    paintMask(ctx, view(patch), W, H)
-    assert.deepEqual(
-      calls.map(c => c[0]),
-      ['globalCompositeOperation', 'fillStyle', 'fillRect']
-    )
-  }
+  calls.length = 0
+  paintMask(ctx, view({covered: 'pending'}), W, H)
+  assert.deepEqual(
+    calls.map(c => c[0]),
+    ['globalCompositeOperation', 'fillStyle', 'fillRect']
+  )
+  // Lanterna apagada: só o círculo pequeno em volta do marcador, um arco inteiro.
+  calls.length = 0
+  paintMask(ctx, view({light: () => ({enabled: false, direction: 0})}), W, H)
+  assert.equal(calls.filter(c => c[0] === 'arc').length, 1)
+  assert.equal(calls.filter(c => c[0] === 'arc')[0][3], view().near)
   calls.length = 0
   paintMask(ctx, view(), W, H)
   const order = calls.map(c => c[0])
@@ -495,4 +501,40 @@ test('lanterna grava só no fim do gesto, uma por vez, e desfaz quando falha', a
   assert.equal(sent.length, 4)
   assert.equal(sent.at(-1).direction, 215)
   release()
+})
+
+test('andar: parede barra o passo, desliza ao longo dela e deixa se afastar', () => {
+  const geo = compileWalls([[100, 0, 100, 200]], 300, 200)
+  assert.equal(stepBlocked(geo, 90, 50, 110, 50, 4), true, 'atravessar')
+  assert.equal(stepBlocked(geo, 90, 50, 97, 50, 4), true, 'encostar demais')
+  assert.equal(stepBlocked(geo, 97, 50, 90, 50, 4), false, 'afastar')
+  assert.equal(stepBlocked(geo, 90, 50, 90, 80, 4), false, 'ao longo')
+  assert.equal(stepBlocked(geo, 10, 10, -1, 10, 4), true, 'fora do mapa')
+  assert.deepEqual(walkStep(geo, 90, 50, 20, 20, 4), [90, 70], 'desliza na vertical')
+  assert.deepEqual(walkStep(null, 1, 2, 3, 4, 4), [4, 6], 'sem paredes')
+})
+
+test('escuro: círculo pequeno e lanterna de aliado com linha de visão', () => {
+  const geo = compileWalls([[500, 0, 500, 300]], 1000, 600)
+  const lights = {me: {enabled: false, direction: 0}, ally: {enabled: true, direction: 0}}
+  const view = createView({
+    sceneId: 's',
+    mode: 'dark',
+    geo,
+    observer: {id: 'me', x: 0.2, y: 0.5},
+    allies: [{id: 'ally', x: 0.1, y: 0.8}],
+    range: 600,
+    aperture: 60,
+    light: () => lights.me,
+    lightOf: id => lights[id],
+  })
+  assert.equal(view.near, nearRadius(1000, 600))
+  assert.equal(view.sees(0.25, 0.5), true, 'perto, luz apagada')
+  assert.equal(view.sees(0.4, 0.8), true, 'na luz do aliado')
+  lights.ally = {enabled: false, direction: 0}
+  assert.equal(view.sees(0.4, 0.8), false, 'aliado apagou')
+  lights.ally = {enabled: true, direction: -30}
+  // O aliado ilumina o outro lado da parede, mas o observador não tem linha de visão até lá.
+  assert.equal(view.sees(0.6, 0.2), false)
+  assert.equal(view.allies().length, 1)
 })

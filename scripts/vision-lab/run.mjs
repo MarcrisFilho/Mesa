@@ -218,7 +218,8 @@ await step(6, 'Token escondido não é clicável nem anunciado; lanterna por tec
   ok((Number(await dial.getAttribute('aria-valuenow')) - before + 360) % 360 === 10, 'setas não giram 5°')
   await ana.keyboard.press('t')
   ok(await ana.getByRole('button', {name: 'Luz apagada'}).isVisible(), 'tecla T')
-  await until(async () => (await mask(ana, [900, 560])) === 255, 'escuro total')
+  // Ponto fora do círculo de Ana e fora da lanterna de Bruno (que ilumina o salão para Ana).
+  await until(async () => (await mask(ana, [1000, 890])) === 255, 'escuro total')
   ok((await ana.locator('.tt-token.is-own').count()) === 1, 'próprio marcador sumiu sem luz')
   await shot(ana, '08-sem-luz-ana')
   await ana.keyboard.press('t')
