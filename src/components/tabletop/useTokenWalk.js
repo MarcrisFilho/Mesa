@@ -1,7 +1,7 @@
 import {useEffect, useRef, useState} from 'react'
 import {walkStep} from '../../lib/tabletop-vision.js'
 
-/* Modo andar: WASD move o próprio token. `geo` é uma função que devolve as barreiras atuais. Nada é gravado durante a caminhada; um único
+/* Modo andar: WASD move o próprio token. `geo` é uma função que devolve as barreiras atuais e `blocked` recusa passos (salas fechadas). Nada é gravado durante a caminhada; um único
    movimento vai ao servidor quando a pessoa solta as teclas. Paredes e portas fechadas
    conhecidas barram o passo, com deslize ao longo delas. */
 
@@ -13,11 +13,11 @@ const typing = target =>
   target instanceof HTMLElement &&
   (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
 
-export default function useTokenWalk({enabled, token, scene, geo, onStep, onCommit}) {
+export default function useTokenWalk({enabled, token, scene, geo, blocked, onStep, onCommit}) {
   const [walk, setWalk] = useState(null)
   const state = useRef({keys: new Set(), position: null, frame: 0, last: 0, shown: 0, timer: 0})
-  const latest = useRef({token, scene, geo, onStep, onCommit})
-  latest.current = {token, scene, geo, onStep, onCommit}
+  const latest = useRef({token, scene, geo, blocked, onStep, onCommit})
+  latest.current = {token, scene, geo, blocked, onStep, onCommit}
 
   useEffect(() => {
     const current = state.current
@@ -38,7 +38,7 @@ export default function useTokenWalk({enabled, token, scene, geo, onStep, onComm
       return
     }
     const loop = time => {
-      const {token: own, scene: map, geo: getGeo, onStep: step} = latest.current
+      const {token: own, scene: map, geo: getGeo, blocked, onStep: step} = latest.current
       const walls = getGeo?.() ?? null
       const elapsed = Math.min(80, time - (current.last || time))
       current.last = time
@@ -63,7 +63,8 @@ export default function useTokenWalk({enabled, token, scene, geo, onStep, onComm
         from.y * map.height,
         (dx / size) * distance,
         (dy / size) * distance,
-        Math.max(2, tokenPx * 0.12)
+        Math.max(2, tokenPx * 0.12),
+        blocked
       )
       const x = Math.min(1, Math.max(0, px / map.width)),
         y = Math.min(1, Math.max(0, py / map.height))

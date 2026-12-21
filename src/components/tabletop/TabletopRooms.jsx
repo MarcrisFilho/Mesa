@@ -1,0 +1,74 @@
+import {memo} from 'react'
+import {DoorClosed, DoorOpen} from 'lucide-react'
+import {roomLabel} from '../../lib/tabletop-rooms.js'
+import './tabletop-rooms.css'
+
+/* Salas no mapa. Jogador: a sala fechada onde ele não está vira um bloco escuro com as paredes
+   e as portas desenhadas, por cima dos tokens. Mestre: contorno e etiqueta com o estado. */
+
+const box = ([x1, y1, x2, y2]) => ({x: x1, y: y1, width: x2 - x1, height: y2 - y1})
+
+// Sala oculta dentro de outra oculta não é desenhada: o jogador não descobre que há um quarto lá.
+const inside = ([ax1, ay1, ax2, ay2], [bx1, by1, bx2, by2]) => ax1 >= bx1 && ay1 >= by1 && ax2 <= bx2 && ay2 <= by2
+const outermost = rooms =>
+  rooms.filter(
+    (room, n) =>
+      !rooms.some((other, m) => m !== n && inside(room.rect, other.rect) && (m < n || !inside(other.rect, room.rect)))
+  )
+
+export const RoomCovers = memo(function RoomCovers({rooms: hidden, scene}) {
+  const rooms = outermost(hidden)
+  if (!rooms.length) return null
+  return (
+    <svg
+      className="tt-rooms is-cover"
+      viewBox={'0 0 ' + scene.width + ' ' + scene.height}
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      {rooms.map(room => (
+        <g key={room.id}>
+          <rect {...box(room.rect)} vectorEffect="non-scaling-stroke" />
+          {room.doors.map(([ax, ay, bx, by], index) => (
+            <line key={index} x1={ax} y1={ay} x2={bx} y2={by} vectorEffect="non-scaling-stroke" />
+          ))}
+        </g>
+      ))}
+    </svg>
+  )
+})
+
+export const RoomOutlines = memo(function RoomOutlines({rooms, scene}) {
+  if (!rooms.length) return null
+  return (
+    <div className="tt-rooms is-master" aria-label="Salas desta cena">
+      <svg viewBox={'0 0 ' + scene.width + ' ' + scene.height} preserveAspectRatio="none" aria-hidden="true">
+        {rooms.map(room => (
+          <rect
+            key={room.id}
+            {...box(room.rect)}
+            className={room.closed ? 'is-closed' : 'is-open'}
+            vectorEffect="non-scaling-stroke"
+          />
+        ))}
+      </svg>
+      {rooms.map(room => {
+        const Icon = room.closed ? DoorClosed : DoorOpen
+        return (
+          <span
+            key={room.id}
+            className={'tt-room-tag' + (room.closed ? ' is-closed' : '')}
+            style={{
+              left: ((room.rect[0] + room.rect[2]) / 2 / scene.width) * 100 + '%',
+              top: (room.rect[1] / scene.height) * 100 + '%',
+            }}
+          >
+            <Icon size={12} aria-hidden="true" />
+            {roomLabel(rooms, room.id)}
+            {room.closed ? ', oculta' : ', aberta'}
+          </span>
+        )
+      })}
+    </div>
+  )
+})

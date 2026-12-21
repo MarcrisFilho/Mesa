@@ -29,6 +29,7 @@ export default function useTokenGestures({
   pan,
   camera,
   canMove,
+  blockMove,
   busy,
   onSelect,
   onClear,
@@ -52,6 +53,9 @@ export default function useTokenGestures({
   function commit(token, origin, patch) {
     const fields = Object.keys(patch)
     if (!fields.length || sameTokenTransform({...origin, ...patch}, origin, fields)) return
+    // Sala fechada: o servidor recusaria. Avisa já e o token volta para onde estava.
+    const blocked = fields.includes('x') && blockMove?.(token, origin, patch)
+    if (blocked) return onError(blocked)
     const previous = queues.current.get(token.id)
     const entry = {patch: {...previous?.patch, ...patch}}
     queues.current.set(token.id, entry)
@@ -72,9 +76,13 @@ export default function useTokenGestures({
           if (conflict) onError('Outro participante alterou este token. A alteração mais recente foi mantida.')
         }
         return row
-      } catch {
+      } catch (cause) {
         if (currentScene.current === token.scene_id) {
-          onError('Não foi possível salvar a transformação do token. Confira o estado atual.')
+          onError(
+            cause?.message === 'Sala fechada'
+              ? 'Essa sala está fechada. Peça ao mestre para abrir a porta.'
+              : 'Não foi possível salvar a transformação do token. Confira o estado atual.'
+          )
           void onRefresh().catch(() => {})
         }
         return prior ?? null

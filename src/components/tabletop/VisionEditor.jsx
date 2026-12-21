@@ -8,6 +8,7 @@ import {
   PenLine,
   Redo2,
   Scissors,
+  SquareDashed,
   Trash2,
   TriangleAlert,
   Undo2,
@@ -34,6 +35,8 @@ import {
   undo,
   wallWarnings,
 } from '../../lib/tabletop-vision-editor.js'
+import {addRoom, removeRoom, roomLabel, roomsOf} from '../../lib/tabletop-rooms.js'
+import './tabletop-rooms.css'
 
 /* Editor de paredes do mestre: SVG nas medidas do mapa e barra de controles fora dele.
    O rascunho fica neste navegador até publicar. Nada aqui é visto pelos jogadores. */
@@ -42,6 +45,12 @@ const TOOLS = [
   ['select', 'Selecionar', MousePointer2, 'Clique numa parede ou arraste um ponto. Setas movem o ponto escolhido.'],
   ['wall', 'Parede', PenLine, 'Clique ponto a ponto. Enter, Esc ou clique duplo termina. Shift trava em 45°.'],
   ['door', 'Porta', DoorClosed, 'Clique numa parede para abrir um vão com porta.'],
+  [
+    'room',
+    'Sala',
+    SquareDashed,
+    'Clique num canto e depois no canto oposto. A sala fica oculta para os jogadores enquanto a porta estiver fechada.',
+  ],
   ['pan', 'Mover mapa', Hand, 'Arraste o mapa. A roda dá zoom em qualquer ferramenta.'],
 ]
 const count = (n, word) => n + ' ' + word + (n === 1 ? '' : 's')
@@ -76,6 +85,7 @@ export default function VisionEditor({
     [selected, setSelected] = useState(''),
     [node, setNode] = useState(null),
     [chain, setChain] = useState(null),
+    [corner, setCorner] = useState(null),
     [cursor, setCursor] = useState(null),
     [drag, setDrag] = useState(null),
     [doorWidth, setDoorWidth] = useState(() => Math.round(Math.max(24, Math.max(scene.width, scene.height) * 0.03))),
@@ -119,6 +129,7 @@ export default function VisionEditor({
   }
   const clearChain = () => {
     setChain(null)
+    setCorner(null)
     press.current = null
   }
   const choose = next => {
@@ -145,6 +156,24 @@ export default function VisionEditor({
       }
       setChain(point)
       press.current = {id: event.pointerId, point, x: event.clientX, y: event.clientY}
+      return
+    }
+    if (tool === 'room') {
+      event.stopPropagation()
+      event.preventDefault()
+      const {point} = aimed(event, null)
+      if (!corner) return setCorner(point)
+      const room = newId()
+      const next = addRoom(drawn, corner, point, room, [newId(), newId(), newId(), newId()])
+      if (next === drawn)
+        return onMessage(
+          drawn.length + 4 > MAX_WALLS ? 'Limite de ' + MAX_WALLS + ' paredes nesta cena.' : 'Sala pequena demais.'
+        )
+      apply(next)
+      setCorner(null)
+      setTool('door')
+      setSelected('')
+      onMessage('Sala criada. Agora coloque a porta: clique numa parede dela.')
       return
     }
     const point = pointOf(event)
@@ -181,7 +210,7 @@ export default function VisionEditor({
     if (wall) event.stopPropagation()
   }
   function move(event) {
-    if (tool === 'wall') setCursor(aimed(event, chain))
+    if (tool === 'wall' || tool === 'room') setCursor(aimed(event, tool === 'wall' ? chain : null))
     const current = press.current
     if (current?.id !== event.pointerId) return
     event.stopPropagation()
@@ -229,7 +258,7 @@ export default function VisionEditor({
       if (drag) {
         press.current = null
         setDrag(null)
-      } else if (chain) clearChain()
+      } else if (chain || corner) clearChain()
       else {
         setSelected('')
         setNode(null)
@@ -274,6 +303,8 @@ export default function VisionEditor({
   const nodes = useMemo(() => nodesOf(walls), [walls])
   const warnings = useMemo(() => wallWarnings(drawn, scene.width, scene.height), [drawn, scene.width, scene.height])
   const doors = useMemo(() => doorsOf({walls: drawn}), [drawn])
+  const rooms = useMemo(() => roomsOf(walls), [walls])
+  const doorless = useMemo(() => roomsOf(drawn).filter(room => !room.doors.length), [drawn])
   const current = drawn.find(wall => wall.id === selected)
   const load = next => {
     setHistory(startHistory(next.walls))
@@ -328,6 +359,12 @@ export default function VisionEditor({
       {p_revision: revision, p_expected: record.revision},
       'Revisão ' + revision + ' restaurada.'
     )
+  const showDoorless = () => {
+    const [x1, y1, x2, y2] = doorless[warning % doorless.length].rect
+    setWarning(value => value + 1)
+    choose('door')
+    onLocate((x1 + x2) / 2 / scene.width, (y1 + y2) / 2 / scene.height)
+  }
   const showWarning = () => {
     const {point} = warnings[warning % warnings.length]
     setWarning(value => value + 1)
@@ -420,7 +457,12 @@ export default function VisionEditor({
       )}
       {current && (
         <div className="tt-vision-selected" role="group" aria-label="Trecho selecionado">
-          <strong>{current.kind === 'door' ? doorLabel(doors, current.id) : 'Parede'}</strong>
+          <strong>
+            {current.kind === 'door' ? doorLabel(doors, current.id) : 'Parede'}
+            {current.room && roomsOf(drawn).some(room => room.id === current.room)
+              ? ' da ' + roomLabel(roomsOf(drawn), current.room)
+              : ''}
+          </strong>
           <button
             type="button"
             onClick={() =>
@@ -443,6 +485,17 @@ export default function VisionEditor({
           <button type="button" onClick={remove}>
             <Trash2 size={15} aria-hidden="true" /> Apagar
           </button>
+          {current.room && (
+            <button
+              type="button"
+              onClick={() => {
+                apply(removeRoom(drawn, current.room))
+                setSelected('')
+              }}
+            >
+              <Trash2 size={15} aria-hidden="true" /> Apagar a sala inteira
+            </button>
+          )}
           {current.kind === 'door' && (
             <label className="tt-check">
               <input
@@ -454,6 +507,13 @@ export default function VisionEditor({
             </label>
           )}
         </div>
+      )}
+      {doorless.length > 0 && (
+        <button type="button" className="tt-vision-alert" onClick={showDoorless}>
+          <TriangleAlert size={16} aria-hidden="true" />
+          {doorless.length === 1 ? 'Uma sala está sem porta' : doorless.length + ' salas estão sem porta'}. Toda sala
+          precisa de uma porta para publicar. Ver
+        </button>
       )}
       {warnings.length > 0 && (
         <button type="button" className="tt-vision-alert" onClick={showWarning}>
@@ -535,7 +595,7 @@ export default function VisionEditor({
       <button
         type="button"
         className="tt-vision-publish"
-        disabled={busy || conflict || (!dirty && record.aligned)}
+        disabled={busy || conflict || doorless.length > 0 || (!dirty && record.aligned)}
         onClick={() => void publish()}
       >
         {busy ? 'Publicando…' : 'Publicar paredes e modo'}
@@ -561,6 +621,27 @@ export default function VisionEditor({
         onDoubleClick={clearChain}
         onPointerLeave={() => setCursor(null)}
       >
+        {rooms.map(room => (
+          <rect
+            key={'sala ' + room.id}
+            className={'tt-room-area' + (room.doors.length ? '' : ' is-missing')}
+            x={room.rect[0]}
+            y={room.rect[1]}
+            width={room.rect[2] - room.rect[0]}
+            height={room.rect[3] - room.rect[1]}
+            vectorEffect="non-scaling-stroke"
+          />
+        ))}
+        {corner && cursor && (
+          <rect
+            className="tt-room-draft"
+            x={Math.min(corner[0], cursor.point[0])}
+            y={Math.min(corner[1], cursor.point[1])}
+            width={Math.abs(cursor.point[0] - corner[0])}
+            height={Math.abs(cursor.point[1] - corner[1])}
+            vectorEffect="non-scaling-stroke"
+          />
+        )}
         {walls.map(wall => (
           <line
             key={wall.id}
@@ -587,6 +668,7 @@ export default function VisionEditor({
         {nodes.map(item => marker(item.key, item.point, 3.5))}
         {warnings.map(item => marker('aviso ' + item.point, item.point, 8, 'is-warning'))}
         {node && marker('node', drag?.point ?? node, 6, 'is-selected')}
+        {corner && marker('canto', corner, 6, 'is-selected')}
         {cursor?.kind && marker('snap', cursor.point, 7, 'is-snap')}
       </svg>
       {slot && createPortal(bar, slot)}

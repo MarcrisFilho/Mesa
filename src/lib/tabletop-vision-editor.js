@@ -98,7 +98,7 @@ export function cutDoor(walls, id, point, width, ids) {
     to = size - center - half < MIN_WALL ? wall.b : at(center + half)
   const parts = [
     {...wall, b: from},
-    {id: ids[0], a: from, b: to, kind: 'door', secret: false},
+    {id: ids[0], a: from, b: to, kind: 'door', secret: false, ...(wall.room ? {room: wall.room} : {})},
     {...wall, id: ids[1], a: to},
   ]
   return walls.flatMap(item => (item.id === id ? parts.filter(part => length(part) >= MIN_WALL) : [item]))

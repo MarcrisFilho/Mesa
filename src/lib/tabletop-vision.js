@@ -572,10 +572,10 @@ export function stepBlocked(geo, ox, oy, x, y, margin = 4) {
 }
 
 // Um passo com deslize: se a diagonal bate, tenta só na horizontal e depois só na vertical.
-export function walkStep(geo, ox, oy, dx, dy, margin) {
-  if (!geo) return [ox + dx, oy + dy]
-  if (!stepBlocked(geo, ox, oy, ox + dx, oy + dy, margin)) return [ox + dx, oy + dy]
-  if (dx && !stepBlocked(geo, ox, oy, ox + dx, oy, margin)) return [ox + dx, oy]
-  if (dy && !stepBlocked(geo, ox, oy, ox, oy + dy, margin)) return [ox, oy + dy]
+export function walkStep(geo, ox, oy, dx, dy, margin, blocked = () => false) {
+  const free = (x, y) => !(geo && stepBlocked(geo, ox, oy, x, y, margin)) && !blocked(ox, oy, x, y)
+  if (free(ox + dx, oy + dy)) return [ox + dx, oy + dy]
+  if (dx && free(ox + dx, oy)) return [ox + dx, oy]
+  if (dy && free(ox, oy + dy)) return [ox, oy + dy]
   return [ox, oy]
 }
