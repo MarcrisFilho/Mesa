@@ -22,7 +22,7 @@ Estado: **publicado em 20/12/2026**, com autorização do Marcris: migração `2
 
 ## Opções dos jogadores (parte 2, 21/12/2026)
 
-Estado: **pronto na branch, não publicado**. Pede a migração `20261225120000_tabletop_vision_allies.sql`.
+Estado: **publicado em 21/12/2026** com a migração `20261225120000_tabletop_vision_allies.sql` e o deploy `mesa-cwqwaa04f`.
 
 - **Andar (Q)**, na barra da esquerda, só para jogador com token na cena. `W`, `A`, `S` e `D` movem o próprio token (Shift anda devagar). Paredes e portas fechadas conhecidas barram o passo, com deslize ao longo delas. A tela e a própria visão acompanham cada passo; um único movimento é gravado quando a pessoa solta as teclas. No Escuro, a lanterna aponta para o mouse e grava a direção quando o mouse para (350 ms).
 - **Círculo pequeno**: no Escuro cada um enxerga em volta de si, com ou sem lanterna, até `0,1 × menor lado do mapa` (cerca de um token de raio), sempre respeitando as paredes.
@@ -41,7 +41,7 @@ Reversão: `supabase/rollbacks/20261225120000_tabletop_vision_allies.sql` devolv
 
 ## Salas
 
-Estado: **pronto na branch `claude/project-thread-oe9qmb`, ainda não publicado.** Precisa da migração `20261226120000_tabletop_rooms.sql`.
+Estado: **publicado em 21/12/2026** com a migração `20261226120000_tabletop_rooms.sql` e o deploy `mesa-cwqwaa04f`.
 
 - **Desenhar.** No editor de paredes, ferramenta *Sala*: clique num canto e depois no canto oposto. Saem quatro paredes ligadas, que encaixam nas pontas e paredes que já existem. Paredes comuns também encaixam na sala.
 - **Porta obrigatória.** Logo depois o editor troca para *Porta* e avisa. Enquanto alguma sala estiver sem porta, o aviso fica na barra e *Publicar* fica travado. O servidor também recusa.
