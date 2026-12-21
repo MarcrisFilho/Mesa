@@ -3,6 +3,8 @@ import {X} from 'lucide-react'
 import {canEdit} from '../domain/mural-state.js'
 import {Dialog} from './Dialog.jsx'
 import {memberName, useMural, useMuralContext} from './context.js'
+import {textLook} from './looks.js'
+import {TextFormat} from './TextFormat.jsx'
 
 const EASE = 'cubic-bezier(.2,.8,.25,1)'
 
@@ -108,8 +110,10 @@ export default function Notebook({id, onClose}) {
               <X aria-hidden="true" />
             </button>
           </header>
+          {edit && <TextFormat item={item} className="mural-format is-notebook" />}
           <textarea
             aria-label="Texto do caderno"
+            style={textLook(item.data)}
             placeholder={edit ? 'Escreva aqui. No mural, só o título aparece.' : 'Nada escrito ainda.'}
             maxLength={15000}
             value={text}

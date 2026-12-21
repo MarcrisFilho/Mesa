@@ -486,11 +486,12 @@ function SelectionFrame({boxOf, live, redraw}) {
     const handle = event.currentTarget
     handle.setPointerCapture(event.pointerId)
     const start = {...store.getState().items.get(only)}
+    const from = flow.screenToFlowPosition({x: event.clientX, y: event.clientY})
     let next = null,
       frame = 0
     const move = e => {
       const point = flow.screenToFlowPosition({x: e.clientX, y: e.clientY})
-      next = change(start, point, e)
+      next = change(start, point, e, from)
       live.current.set(only, next)
       frame ||= requestAnimationFrame(() => {
         frame = 0
@@ -539,7 +540,9 @@ function SelectionFrame({boxOf, live, redraw}) {
         <span
           className="mural-turn"
           title="Girar (Shift: de 15 em 15 graus)"
-          onPointerDown={event => grab(event, (start, point, e) => ({rot: angleTo(start, point, e.shiftKey)}))}
+          onPointerDown={event =>
+            grab(event, (start, point, e, from) => ({rot: angleTo(start, point, e.shiftKey, from)}))
+          }
         >
           <RotateCw aria-hidden="true" />
         </span>

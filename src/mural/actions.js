@@ -14,6 +14,7 @@ export const NEW_ITEM = {
   hypothesis: {w: 270, h: 170, data: {state: 'open'}},
   notebook: {kind: 'note', w: 150, h: 196, data: {folded: true, color: 'kraft'}},
   text: {w: 320, h: 70, data: {color: 'paper', size: 30}},
+  chalktext: {kind: 'text', w: 340, h: 80, data: {chalk: true, size: 36}},
   timeline: {w: 620, h: 170, data: {title: 'Linha do tempo', events: []}},
 }
 const TEXT_KINDS = ['note', 'text', 'question', 'hypothesis', 'region']
@@ -104,12 +105,13 @@ export function createActions({store, client, channel, flow, board, now, set, us
     placeAt(point) {
       const {name, symbol, color} = now.tool
       const base = name === 'symbol' ? {w: 72, h: 72, data: {shape: symbol, color}} : NEW_ITEM[name]
+      const data = name === 'chalktext' ? {...base.data, color: color ?? 'paper'} : base.data
       const id = ui.createItem(
         name === 'symbol' ? 'shape' : (base.kind ?? name),
         {
           w: base.w,
           h: base.h,
-          data: base.data,
+          data,
           x: round(point.x - base.w / 2),
           y: round(point.y - base.h / 2),
           rot: ['note', 'notebook', 'question', 'hypothesis'].includes(name) ? tilt() : 0,

@@ -174,3 +174,15 @@ test('entrega nova troca o mapa, para a tela perceber', () => {
   assert.notEqual(next.deliveries, before)
   assert.equal(before.size, 0)
 })
+
+test('girar pela alça de baixo não vira o papel de cabeça para baixo no primeiro clique', () => {
+  const box = {x: 0, y: 0, w: 200, h: 100, rot: 0}
+  const handle = {x: 100, y: 150} // alça abaixo do papel
+  assert.equal(g.angleTo(box, handle, false, handle), 0)
+  // Ponteiro dá um quarto de volta em torno do centro (100, 50): o papel acompanha 90°.
+  assert.equal(g.angleTo(box, {x: 0, y: 50}, false, handle), 90)
+  // Papel já girado continua de onde estava.
+  assert.equal(g.angleTo({...box, rot: 30}, handle, false, handle), 30)
+  assert.equal(g.angleTo({...box, rot: 170}, {x: 0, y: 50}, false, handle), -100)
+  assert.equal(g.angleTo(box, {x: 3, y: 60}, true, handle), 90)
+})

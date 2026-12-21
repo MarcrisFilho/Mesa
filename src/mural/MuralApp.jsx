@@ -355,6 +355,7 @@ const TOOL_KEYS = {
   n: 'note',
   b: 'notebook',
   t: 'text',
+  g: 'chalktext',
   q: 'question',
   h: 'hypothesis',
   l: 'thread',

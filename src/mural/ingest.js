@@ -1,11 +1,16 @@
 import {decodeImage} from '../lib/image-processing.js'
+import {IMAGE_PIXEL_LIMIT, IMAGE_SOURCE_LIMIT} from '../lib/image-profiles.js'
 import {uploadPrivateAsset} from '../lib/image-upload.js'
 import {requestSceneImageCleanup} from '../lib/tabletop-scene-sync.js'
 
 // Entrada de arquivos. Tudo é redesenhado antes de subir: metadados da câmera, camadas e
 // texto escondido do arquivo original ficam no computador de quem enviou.
 const SIDES = {full: 1600, preview: 800, thumb: 256}
-export const ACCEPT = 'image/png,image/jpeg,image/webp,application/pdf,text/plain,.txt,.md'
+// Os jogadores sobem o que tiverem: qualquer imagem que o navegador abra (GIF, BMP, AVIF,
+// HEIC no Safari…), PDF e texto puro. Tudo vira WebP ou texto antes de subir.
+export const ACCEPT =
+  'image/*,.heic,.heif,.avif,application/pdf,text/plain,text/markdown,text/csv,.txt,.md,.csv,.json,.log'
+const STRICT = new Set(['image/png', 'image/jpeg', 'image/webp'])
 const PDF_LIMIT = 40 * 1024 * 1024
 const PAGE_LIMIT = 120
 
@@ -127,7 +132,28 @@ export async function savePages(client, campaignId, documentId, pages, {newVersi
   return data
 }
 
-const isText = file => file.type.startsWith('text/') || /\.(txt|md)$/i.test(file.name)
+const isText = file =>
+  file.type.startsWith('text/') || file.type === 'application/json' || /\.(txt|md|csv|json|log)$/i.test(file.name)
+
+// PNG, JPEG e WebP passam pela conferência de assinatura de sempre. Os outros formatos só
+// precisam abrir no navegador: o arquivo original nunca sobe, só o redesenho.
+async function openImage(file) {
+  if (STRICT.has(file.type)) return decodeImage(file)
+  if (/svg/i.test(file.type) || /\.svg$/i.test(file.name))
+    throw new Error(`${file.name}: SVG não entra no mural. Exporte como PNG.`)
+  if (!file.size || file.size > IMAGE_SOURCE_LIMIT) throw new Error(`${file.name}: a imagem passa de 32 MB.`)
+  let bitmap
+  try {
+    bitmap = await createImageBitmap(file, {imageOrientation: 'from-image'})
+  } catch {
+    throw new Error(`${file.name}: este navegador não conseguiu abrir o arquivo. Tente PNG, JPEG ou PDF.`)
+  }
+  if (!bitmap.width || !bitmap.height || bitmap.width * bitmap.height > IMAGE_PIXEL_LIMIT) {
+    bitmap.close()
+    throw new Error(`${file.name}: a imagem é grande demais.`)
+  }
+  return bitmap
+}
 export async function readFile(file) {
   if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
     if (file.size > PDF_LIMIT) throw new Error(`${file.name}: o PDF passa de 40 MB.`)
@@ -141,7 +167,7 @@ export async function readFile(file) {
     for (let n = 0; n < body.length; n += 50_000) pages.push({body: body.slice(n, n + 50_000)})
     return {pages, close: () => {}}
   }
-  const bitmap = await decodeImage(file)
+  const bitmap = await openImage(file)
   return {
     pages: [
       {
