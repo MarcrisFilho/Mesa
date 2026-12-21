@@ -61,6 +61,23 @@
 .login-panel .notice {
   margin-top: 16px;
 }
+.login-forgot {
+  margin: 20px 0 0;
+  font-size: 14px;
+  color: var(--brand-texto-2);
+}
+.login-forgot summary {
+  cursor: pointer;
+  min-height: var(--touch);
+  display: flex;
+  align-items: center;
+  color: var(--brand-papel);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.login-forgot .auth-form {
+  margin-top: 8px;
+}
 .login-note {
   margin: 24px 0 0;
   color: var(--brand-texto-2);

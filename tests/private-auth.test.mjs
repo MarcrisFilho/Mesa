@@ -161,3 +161,130 @@ test('login não aceita e-mail do cliente nem identidade divergente', async () =
   )
   assert.equal(r.status, 401)
 })
+
+const adminId = '11111111-1111-1111-1111-111111111111'
+const playerId = '22222222-2222-2222-2222-222222222222'
+function adminFixture({role = 'admin', active = true, mustChange = false, rate = true, resetError = false} = {}) {
+  const resets = [],
+    flags = []
+  const caller = {active, role, must_change_password: mustChange}
+  const admin = {
+    rpc: async () => ({data: rate}),
+    auth: {
+      getUser: async token => (token === 'token' ? {data: {user: {id: adminId}}} : {error: {}, data: {}}),
+      admin: {
+        updateUserById: async (id, attrs) => {
+          resets.push([id, attrs.password])
+          return resetError ? {error: {}} : {data: {}}
+        },
+      },
+    },
+    from: () => ({
+      select: () => ({
+        eq: (_col, id) => ({
+          single: async () =>
+            id === adminId ? {data: caller} : id === playerId ? {data: {user_id: playerId}} : {data: null, error: {}},
+        }),
+        order: async () => ({data: [{user_id: playerId, username: 'jogador.joao'}]}),
+      }),
+      update: values => ({
+        eq: async (_col, id) => {
+          flags.push([id, values.must_change_password])
+          return {}
+        },
+      }),
+    }),
+  }
+  const handler = createHandler({env, admin, authClient: () => ({})})
+  return {handler, resets, flags}
+}
+const strong = 'temporaria-forte-123'
+test('admin lista contas e redefine senha exigindo nova troca', async () => {
+  const f = adminFixture()
+  const list = await f.handler(request({action: 'list-accounts'}, 'token'))
+  assert.equal(list.status, 200)
+  assert.equal((await list.json()).accounts[0].username, 'jogador.joao')
+  const r = await f.handler(request({action: 'admin-reset-password', user_id: playerId, password: strong}, 'token'))
+  assert.equal(r.status, 200)
+  assert.deepEqual(f.resets, [[playerId, strong]])
+  assert.deepEqual(f.flags, [[playerId, true]])
+})
+test('redefinição recusa quem não é admin, sem token ou com senha temporária pendente', async () => {
+  for (const settings of [{role: 'master'}, {role: 'player'}, {active: false}, {mustChange: true}]) {
+    const f = adminFixture(settings)
+    const r = await f.handler(request({action: 'admin-reset-password', user_id: playerId, password: strong}, 'token'))
+    assert.equal(r.status, 403)
+    assert.equal((await f.handler(request({action: 'list-accounts'}, 'token'))).status, 403)
+    assert.equal(f.resets.length, 0)
+  }
+  const f = adminFixture()
+  assert.equal((await f.handler(request({action: 'list-accounts'}))).status, 401)
+  assert.equal((await f.handler(request({action: 'list-accounts'}, 'forjado'))).status, 401)
+  assert.equal(f.resets.length, 0)
+})
+test('redefinição valida alvo, senha e limite', async () => {
+  const f = adminFixture()
+  const send = body => f.handler(request({action: 'admin-reset-password', ...body}, 'token'))
+  assert.equal((await send({user_id: adminId, password: strong})).status, 400)
+  assert.equal((await send({user_id: playerId, password: 'curta'})).status, 400)
+  assert.equal((await send({user_id: 'nao-uuid', password: strong})).status, 400)
+  assert.equal((await send({user_id: '33333333-3333-3333-3333-333333333333', password: strong})).status, 404)
+  assert.equal(f.resets.length, 0)
+  const limited = adminFixture({rate: false})
+  assert.equal(
+    (await limited.handler(request({action: 'admin-reset-password', user_id: playerId, password: strong}, 'token')))
+      .status,
+    429
+  )
+  const refused = adminFixture({resetError: true})
+  assert.equal(
+    (await refused.handler(request({action: 'admin-reset-password', user_id: playerId, password: strong}, 'token')))
+      .status,
+    400
+  )
+  assert.equal(refused.flags.length, 0)
+})
+function recoverFixture({rows = [{email: 'private@example.test', active: true}], rate = true, sendError = false} = {}) {
+  const sent = []
+  const admin = {rpc: async name => (name === 'consume_mesa_login' ? {data: rate} : {data: rows})}
+  const handler = createHandler({
+    env,
+    admin,
+    authClient: () => ({
+      auth: {
+        resetPasswordForEmail: async (email, options) => {
+          sent.push([email, options.redirectTo])
+          return sendError ? {error: {}} : {data: {}}
+        },
+      },
+    }),
+  })
+  return {handler, sent}
+}
+test('recuperação envia link ao e-mail da conta, voltando para a origem autorizada', async () => {
+  const f = recoverFixture()
+  const r = await f.handler(request({action: 'recover', username: 'Jogador João', email: 'outra@example.test'}))
+  assert.equal(r.status, 200)
+  assert.deepEqual(f.sent, [['private@example.test', 'https://mesa.example/redefinir-senha']])
+})
+test('recuperação responde igual para conta inexistente ou bloqueada, sem enviar', async () => {
+  const bodies = []
+  for (const rows of [[], [{email: 'private@example.test', active: false}]]) {
+    const f = recoverFixture({rows})
+    const r = await f.handler(request({action: 'recover', username: 'jogador.joao'}))
+    assert.equal(r.status, 200)
+    bodies.push(await r.text())
+    assert.equal(f.sent.length, 0)
+  }
+  const invalid = recoverFixture()
+  assert.equal((await invalid.handler(request({action: 'recover', username: '!!'}))).status, 200)
+  assert.equal(invalid.sent.length, 0)
+  assert.equal(new Set(bodies).size, 1)
+})
+test('recuperação respeita limite e informa falha de envio', async () => {
+  const limited = recoverFixture({rate: false})
+  assert.equal((await limited.handler(request({action: 'recover', username: 'jogador.joao'}))).status, 429)
+  assert.equal(limited.sent.length, 0)
+  const failing = recoverFixture({sendError: true})
+  assert.equal((await failing.handler(request({action: 'recover', username: 'jogador.joao'}))).status, 503)
+})

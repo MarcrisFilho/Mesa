@@ -47,9 +47,12 @@ export default function PasswordPage() {
     <main className="setup-screen">
       <Brand />
       <section className="setup-panel">
-        <div className="eyebrow">PRIMEIRO ACESSO</div>
+        <div className="eyebrow">SENHA TEMPORÁRIA</div>
         <h1>Defina sua senha pessoal.</h1>
-        <p>Sua senha é temporária. Troque-a para acessar personagens e campanhas.</p>
+        <p>
+          Você entrou com uma senha temporária (primeiro acesso ou redefinida pelo administrador). Troque-a para acessar
+          personagens e campanhas.
+        </p>
         <form onSubmit={submit} className="auth-form">
           <label>
             Senha atual

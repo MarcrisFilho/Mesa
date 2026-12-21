@@ -17,6 +17,8 @@ const InvitePage = lazy(() => import('./pages/InvitePage'))
 const CreationsPage = lazy(() => import('./pages/CreationsPage'))
 const TabletopPage = lazy(() => import('./pages/TabletopPage'))
 const MuralPage = lazy(() => import('./pages/MuralPage'))
+const AccountsPage = lazy(() => import('./pages/AccountsPage'))
+const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'))
 const PrivateServices = lazy(() => import('./components/PrivateServices'))
 const DemoApp = lazy(() => import('./demo/DemoApp.jsx'))
 
@@ -46,6 +48,7 @@ function RoutedApp() {
       <Routes key={`${cacheScope(user, account)}:${location.pathname}:${location.search}`}>
         <Route path="/" element={<AuthPage />} />
         <Route path="/trocar-senha" element={<PasswordPage />} />
+        <Route path="/redefinir-senha" element={<ResetPasswordPage />} />
         <Route path="/auth" element={<AuthPage />} />
         <Route
           path="/app"
@@ -128,6 +131,14 @@ function RoutedApp() {
           element={
             <RequireAuth>
               <InvitePage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/contas"
+          element={
+            <RequireAuth>
+              <AccountsPage />
             </RequireAuth>
           }
         />

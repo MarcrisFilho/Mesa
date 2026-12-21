@@ -1,6 +1,6 @@
 import {Link, useLocation, useNavigate} from 'react-router-dom'
 import {useState} from 'react'
-import {BookUser, ChevronDown, Library, LogOut, Menu, Shield, Swords, X} from 'lucide-react'
+import {BookUser, ChevronDown, KeyRound, Library, LogOut, Menu, Shield, Swords, X} from 'lucide-react'
 import {supabase} from '../lib/supabase'
 import {useAuth} from '../context/AuthContext'
 import {Brand} from './UI'
@@ -96,6 +96,11 @@ export default function Shell({children, mode = 'jogador', sceneSidebar = null, 
                 <Shield size={15} /> Acesso privado
               </span>
               <LocalImageStorage userId={user?.id} />
+              {account?.role === 'admin' && (
+                <Link to="/contas" className="side-link">
+                  <KeyRound size={17} /> Contas e senhas
+                </Link>
+              )}
               <button type="button" className="side-link signout" disabled={busy} onClick={signOut}>
                 <LogOut size={17} /> Sair da conta
               </button>

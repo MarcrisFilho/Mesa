@@ -41,6 +41,73 @@ export function createHandler({admin, authClient, env, fetcher = fetch}) {
       const raw = await req.text()
       if (new TextEncoder().encode(raw).length > 4096) return reply(400, {error: generic})
       const body = JSON.parse(raw)
+      if (body.action === 'list-accounts' || body.action === 'admin-reset-password') {
+        // Só o admin ativo, com senha definitiva, administra senhas de outras contas.
+        const denied = 'Apenas o administrador pode redefinir senhas.'
+        const token = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '')
+        if (!token) return reply(401, {error: denied})
+        const {data: userData, error: userError} = await admin.auth.getUser(token)
+        if (userError || !userData?.user) return reply(401, {error: denied})
+        const callerId = userData.user.id
+        const {data: caller, error: callerError} = await admin
+          .from('managed_accounts')
+          .select('active,role,must_change_password')
+          .eq('user_id', callerId)
+          .single()
+        if (callerError || !caller?.active || caller.must_change_password || caller.role !== 'admin')
+          return reply(403, {error: denied})
+        if (!(await allowed(await hash(`admin:${callerId}`), 30)))
+          return reply(429, {error: 'Muitas tentativas. Aguarde alguns minutos.'})
+        if (body.action === 'list-accounts') {
+          const {data: accounts, error} = await admin
+            .from('managed_accounts')
+            .select('user_id,username,display_name,role,active,must_change_password')
+            .order('username')
+          if (error) return reply(503, {error: 'Não foi possível carregar as contas.'})
+          return reply(200, {accounts: accounts ?? [], self: callerId})
+        }
+        const target = typeof body.user_id === 'string' ? body.user_id : ''
+        if (!/^[0-9a-f-]{36}$/i.test(target) || target === callerId)
+          return reply(400, {error: 'Escolha outra conta. Para a sua, use a troca de senha normal.'})
+        if (!validPassword(body.password))
+          return reply(400, {error: 'A senha temporária precisa ter pelo menos 12 caracteres e até 72 bytes.'})
+        const {data: account, error: accountError} = await admin
+          .from('managed_accounts')
+          .select('user_id')
+          .eq('user_id', target)
+          .single()
+        if (accountError || !account) return reply(404, {error: 'Conta não encontrada.'})
+        const {error: resetError} = await admin.auth.admin.updateUserById(target, {password: body.password})
+        if (resetError) return reply(400, {error: 'O Supabase recusou a nova senha. Tente outra.'})
+        // A troca do hash dispara o trigger que libera a conta; em seguida exigimos nova troca no primeiro login.
+        const {error: flagError} = await admin
+          .from('managed_accounts')
+          .update({must_change_password: true, updated_at: new Date().toISOString()})
+          .eq('user_id', target)
+        if (flagError)
+          return reply(503, {error: 'A senha foi trocada, mas não deu para exigir a troca. Tente de novo.'})
+        return reply(200, {ok: true})
+      }
+      if (body.action === 'recover') {
+        // Envia o link de redefinição ao e-mail da conta (apelido do Gmail do proprietário).
+        // A resposta é a mesma para conta existente ou não.
+        const sent = {ok: true}
+        const failed = 'Não foi possível enviar o e-mail agora. Tente mais tarde ou fale com o administrador.'
+        const username = normalizeUsername(body.username)
+        if (!(await allowed(await hash(`recover:${username.slice(0, 100)}`), 3)))
+          return reply(429, {error: 'Muitos pedidos para esta conta. Aguarde alguns minutos.'})
+        if (!/^[a-z][a-z0-9._-]{2,59}$/.test(username)) return reply(200, sent)
+        const base = origin && origins.includes(origin) ? origin : origins[0]
+        const {data: rows, error} = await admin.rpc('resolve_mesa_login', {p_username: username})
+        if (error) return reply(503, {error: failed})
+        const row = rows?.[0]
+        if (!row?.active) return reply(200, sent)
+        const {error: sendError} = await authClient().auth.resetPasswordForEmail(row.email, {
+          redirectTo: `${base}/redefinir-senha`,
+        })
+        if (sendError) return reply(503, {error: failed})
+        return reply(200, sent)
+      }
       if (body.action === 'change-password') {
         const token = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '')
         if (!token) return reply(401, {error: generic})

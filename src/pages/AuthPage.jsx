@@ -8,6 +8,69 @@ import {accountMode, safeNext} from '../../supabase/functions/_shared/account'
 import LandingPage from './LandingPage'
 import '../brand/screens/login.css'
 
+function ForgotPassword({initial}) {
+  const [username, setUsername] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [status, setStatus] = useState({kind: '', text: ''})
+  async function submit(e) {
+    e.preventDefault()
+    setBusy(true)
+    setStatus({kind: '', text: ''})
+    try {
+      const {data, error} = await supabase.functions.invoke('private-auth', {body: {action: 'recover', username}})
+      if (error || !data?.ok) {
+        let message = 'Não foi possível enviar o e-mail agora. Tente mais tarde ou fale com o administrador.'
+        try {
+          message = (await error?.context?.json())?.error || message
+        } catch {
+          /* resposta indisponível */
+        }
+        throw new Error(message)
+      }
+      setStatus({
+        kind: 'ok',
+        text: 'Se a conta existir, o link para criar uma senha nova foi enviado ao e-mail dela, que fica com o administrador do grupo (Mestre Marcris). Peça o link a ele. O link vale por pouco tempo e só uma vez.',
+      })
+    } catch (err) {
+      setStatus({kind: 'error', text: err.message})
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <details className="login-forgot" onToggle={e => e.currentTarget.open && !username && setUsername(initial)}>
+      <summary>Esqueci minha senha</summary>
+      <form className="auth-form" onSubmit={submit}>
+        <label>
+          Nome de usuário da conta
+          <input
+            className="form-control"
+            required
+            maxLength={70}
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={username}
+            onChange={e => setUsername(e.target.value)}
+            placeholder="Seu nome de usuário"
+          />
+        </label>
+        <button className="btn btn-outline w-100" disabled={busy}>
+          {busy ? 'Enviando...' : 'Enviar link de recuperação'}
+        </button>
+      </form>
+      {status.text && (
+        <div
+          className={`notice ${status.kind === 'error' ? 'notice-error' : ''}`}
+          role={status.kind === 'error' ? 'alert' : 'status'}
+        >
+          {status.text}
+        </div>
+      )}
+    </details>
+  )
+}
+
 export default function AuthPage() {
   const [params] = useSearchParams()
   const {pathname, search} = useLocation()
@@ -132,7 +195,8 @@ export default function AuthPage() {
               {error}
             </div>
           )}
-          <p className="login-note">Sem conta ou senha perdida? Fale com o administrador do grupo.</p>
+          {!user && <ForgotPassword initial={username} />}
+          <p className="login-note">Sem conta? Fale com o administrador do grupo.</p>
         </div>
       </main>
     </div>
