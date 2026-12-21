@@ -19,16 +19,6 @@ function validConfig() {
 
 export const isConfigured = validConfig()
 
-// O link de "Esqueci minha senha" volta com #...type=recovery (ou #error=...). Ler antes de o cliente
-// consumir o fragmento, para a tela /redefinir-senha saber que a sessão veio do e-mail.
-function readRecoveryHash() {
-  if (typeof window === 'undefined' || window.location.pathname !== '/redefinir-senha') return null
-  const hash = new URLSearchParams(window.location.hash.slice(1))
-  if (hash.get('type') === 'recovery') return 'recovery'
-  return hash.get('error') ? 'error' : null
-}
-export const recoveryHash = readRecoveryHash()
-
 // A chave publicável foi feita para ficar no cliente. Dados são protegidos por RLS.
 // NUNCA use service_role ou secret key no navegador.
 export const supabase = isConfigured ? createClient(url, key) : null

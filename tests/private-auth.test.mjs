@@ -244,47 +244,75 @@ test('redefinição valida alvo, senha e limite', async () => {
   )
   assert.equal(refused.flags.length, 0)
 })
-function recoverFixture({rows = [{email: 'private@example.test', active: true}], rate = true, sendError = false} = {}) {
-  const sent = []
-  const admin = {rpc: async name => (name === 'consume_mesa_login' ? {data: rate} : {data: rows})}
+const recoverId = '44444444-4444-4444-4444-444444444444'
+function recoverFixture({account = {user_id: recoverId, active: true}, rate = true, loginError = false} = {}) {
+  const resets = [],
+    flags = [],
+    logins = []
+  const admin = {
+    rpc: async () => ({data: rate}),
+    auth: {
+      admin: {
+        updateUserById: async (id, attrs) => {
+          resets.push([id, attrs.password])
+          return {data: {user: {id, email: 'private@example.test'}}}
+        },
+      },
+    },
+    from: () => ({
+      select: () => ({eq: () => ({maybeSingle: async () => ({data: account})})}),
+      update: values => ({
+        eq: async (_col, id) => {
+          flags.push([id, values.must_change_password])
+          return {}
+        },
+      }),
+    }),
+  }
   const handler = createHandler({
     env,
     admin,
     authClient: () => ({
       auth: {
-        resetPasswordForEmail: async (email, options) => {
-          sent.push([email, options.redirectTo])
-          return sendError ? {error: {}} : {data: {}}
+        signInWithPassword: async credentials => {
+          logins.push(credentials)
+          return loginError
+            ? {error: {}}
+            : {data: {user: {id: recoverId}, session: {access_token: 'access', refresh_token: 'refresh'}}}
         },
       },
     }),
   })
-  return {handler, sent}
+  return {handler, resets, flags, logins}
 }
-test('recuperação envia link ao e-mail da conta, voltando para a origem autorizada', async () => {
+test('esqueci a senha entra com senha temporária aleatória e exige troca', async () => {
   const f = recoverFixture()
-  const r = await f.handler(request({action: 'recover', username: 'Jogador João', email: 'outra@example.test'}))
+  const r = await f.handler(request({action: 'recover', username: 'Jogador João'}))
   assert.equal(r.status, 200)
-  assert.deepEqual(f.sent, [['private@example.test', 'https://mesa.example/redefinir-senha']])
+  const body = await r.json()
+  assert.equal(body.access_token, 'access')
+  assert.equal(body.refresh_token, 'refresh')
+  assert.match(body.temporary_password, /^[0-9a-f]{48}$/)
+  assert.deepEqual(f.resets, [[recoverId, body.temporary_password]])
+  assert.deepEqual(f.flags, [[recoverId, true]])
+  assert.deepEqual(f.logins, [{email: 'private@example.test', password: body.temporary_password}])
 })
-test('recuperação responde igual para conta inexistente ou bloqueada, sem enviar', async () => {
-  const bodies = []
-  for (const rows of [[], [{email: 'private@example.test', active: false}]]) {
-    const f = recoverFixture({rows})
-    const r = await f.handler(request({action: 'recover', username: 'jogador.joao'}))
-    assert.equal(r.status, 200)
-    bodies.push(await r.text())
-    assert.equal(f.sent.length, 0)
+test('esqueci a senha recusa conta inexistente, bloqueada ou nome inválido sem mexer em nada', async () => {
+  for (const account of [null, {user_id: recoverId, active: false}]) {
+    const f = recoverFixture({account})
+    assert.equal((await f.handler(request({action: 'recover', username: 'jogador.joao'}))).status, 404)
+    assert.equal(f.resets.length, 0)
   }
   const invalid = recoverFixture()
-  assert.equal((await invalid.handler(request({action: 'recover', username: '!!'}))).status, 200)
-  assert.equal(invalid.sent.length, 0)
-  assert.equal(new Set(bodies).size, 1)
+  assert.equal((await invalid.handler(request({action: 'recover', username: '!!'}))).status, 404)
+  assert.equal(invalid.resets.length, 0)
 })
-test('recuperação respeita limite e informa falha de envio', async () => {
+test('esqueci a senha respeita limite e falha fechada no login', async () => {
   const limited = recoverFixture({rate: false})
   assert.equal((await limited.handler(request({action: 'recover', username: 'jogador.joao'}))).status, 429)
-  assert.equal(limited.sent.length, 0)
-  const failing = recoverFixture({sendError: true})
-  assert.equal((await failing.handler(request({action: 'recover', username: 'jogador.joao'}))).status, 503)
+  assert.equal(limited.resets.length, 0)
+  const failing = recoverFixture({loginError: true})
+  const r = await failing.handler(request({action: 'recover', username: 'jogador.joao'}))
+  assert.equal(r.status, 503)
+  assert.equal((await r.text()).includes('access'), false)
 })

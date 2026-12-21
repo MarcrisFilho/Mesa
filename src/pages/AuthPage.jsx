@@ -4,6 +4,7 @@ import {ArrowLeft, Eye, EyeOff} from 'lucide-react'
 import {useAuth} from '../context/AuthContext'
 import {Brand} from '../components/UI'
 import {supabase} from '../lib/supabase'
+import {clearRecoveryPassword, saveRecoveryPassword} from '../lib/recovery-password'
 import {accountMode, safeNext} from '../../supabase/functions/_shared/account'
 import LandingPage from './LandingPage'
 import '../brand/screens/login.css'
@@ -11,15 +12,15 @@ import '../brand/screens/login.css'
 function ForgotPassword({initial}) {
   const [username, setUsername] = useState('')
   const [busy, setBusy] = useState(false)
-  const [status, setStatus] = useState({kind: '', text: ''})
+  const [error, setError] = useState('')
   async function submit(e) {
     e.preventDefault()
     setBusy(true)
-    setStatus({kind: '', text: ''})
+    setError('')
     try {
       const {data, error} = await supabase.functions.invoke('private-auth', {body: {action: 'recover', username}})
-      if (error || !data?.ok) {
-        let message = 'Não foi possível enviar o e-mail agora. Tente mais tarde ou fale com o administrador.'
+      if (error || !data?.access_token || !data?.temporary_password) {
+        let message = 'Não foi possível recuperar agora. Tente mais tarde ou fale com o administrador.'
         try {
           message = (await error?.context?.json())?.error || message
         } catch {
@@ -27,12 +28,15 @@ function ForgotPassword({initial}) {
         }
         throw new Error(message)
       }
-      setStatus({
-        kind: 'ok',
-        text: 'Se a conta existir, o link para criar uma senha nova foi enviado ao e-mail dela, que fica com o administrador do grupo (Mestre Marcris). Peça o link a ele. O link vale por pouco tempo e só uma vez.',
+      saveRecoveryPassword(data.temporary_password)
+      const {error: sessionError} = await supabase.auth.setSession({
+        access_token: data.access_token,
+        refresh_token: data.refresh_token,
       })
+      if (sessionError) throw new Error('Não foi possível iniciar a sessão. Tente novamente.')
     } catch (err) {
-      setStatus({kind: 'error', text: err.message})
+      clearRecoveryPassword()
+      setError(err.message)
     } finally {
       setBusy(false)
     }
@@ -41,6 +45,7 @@ function ForgotPassword({initial}) {
     <details className="login-forgot" onToggle={e => e.currentTarget.open && !username && setUsername(initial)}>
       <summary>Esqueci minha senha</summary>
       <form className="auth-form" onSubmit={submit}>
+        <p>Digite seu nome de usuário. Você entra na conta e cria uma senha nova na hora.</p>
         <label>
           Nome de usuário da conta
           <input
@@ -56,15 +61,12 @@ function ForgotPassword({initial}) {
           />
         </label>
         <button className="btn btn-outline w-100" disabled={busy}>
-          {busy ? 'Enviando...' : 'Enviar link de recuperação'}
+          {busy ? 'Entrando...' : 'Criar senha nova'}
         </button>
       </form>
-      {status.text && (
-        <div
-          className={`notice ${status.kind === 'error' ? 'notice-error' : ''}`}
-          role={status.kind === 'error' ? 'alert' : 'status'}
-        >
-          {status.text}
+      {error && (
+        <div className="notice notice-error" role="alert">
+          {error}
         </div>
       )}
     </details>

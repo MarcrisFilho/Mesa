@@ -30,8 +30,7 @@ export function safeNext(next, fallback) {
   if (!next || !next.startsWith('/') || next.startsWith('//') || next.includes('\\')) return fallback
   try {
     const url = new URL(next, 'https://mesa.invalid')
-    return url.origin === 'https://mesa.invalid' &&
-      !['/', '/auth', '/trocar-senha', '/redefinir-senha'].includes(url.pathname)
+    return url.origin === 'https://mesa.invalid' && !['/', '/auth', '/trocar-senha'].includes(url.pathname)
       ? url.pathname + url.search
       : fallback
   } catch {

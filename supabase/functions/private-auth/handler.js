@@ -89,24 +89,45 @@ export function createHandler({admin, authClient, env, fetcher = fetch}) {
         return reply(200, {ok: true})
       }
       if (body.action === 'recover') {
-        // Envia o link de redefinição ao e-mail da conta (apelido do Gmail do proprietário).
-        // A resposta é a mesma para conta existente ou não.
-        const sent = {ok: true}
-        const failed = 'Não foi possível enviar o e-mail agora. Tente mais tarde ou fale com o administrador.'
+        // Pedido do proprietário (21/12/2026): "Esqueci minha senha" entra direto na conta, com uma
+        // senha temporária aleatória, e exige senha nova. Grupo fechado de amigos: quem perder o acesso
+        // percebe porque a senha foi trocada. Escolha consciente, sem e-mail.
+        const failed = 'Não foi possível recuperar agora. Tente mais tarde ou fale com o administrador.'
+        const missing = 'Conta não encontrada ou bloqueada.'
         const username = normalizeUsername(body.username)
         if (!(await allowed(await hash(`recover:${username.slice(0, 100)}`), 3)))
           return reply(429, {error: 'Muitos pedidos para esta conta. Aguarde alguns minutos.'})
-        if (!/^[a-z][a-z0-9._-]{2,59}$/.test(username)) return reply(200, sent)
-        const base = origin && origins.includes(origin) ? origin : origins[0]
-        const {data: rows, error} = await admin.rpc('resolve_mesa_login', {p_username: username})
+        if (!/^[a-z][a-z0-9._-]{2,59}$/.test(username)) return reply(404, {error: missing})
+        const {data: account, error} = await admin
+          .from('managed_accounts')
+          .select('user_id,active')
+          .eq('username', username)
+          .maybeSingle()
         if (error) return reply(503, {error: failed})
-        const row = rows?.[0]
-        if (!row?.active) return reply(200, sent)
-        const {error: sendError} = await authClient().auth.resetPasswordForEmail(row.email, {
-          redirectTo: `${base}/redefinir-senha`,
+        if (!account?.active) return reply(404, {error: missing})
+        const temporary = Array.from(crypto.getRandomValues(new Uint8Array(24)), x =>
+          x.toString(16).padStart(2, '0')
+        ).join('')
+        const {data: updated, error: resetError} = await admin.auth.admin.updateUserById(account.user_id, {
+          password: temporary,
         })
-        if (sendError) return reply(503, {error: failed})
-        return reply(200, sent)
+        if (resetError || !updated?.user?.email) return reply(503, {error: failed})
+        // A troca do hash marca a senha como definitiva; voltamos a exigir a troca.
+        const {error: flagError} = await admin
+          .from('managed_accounts')
+          .update({must_change_password: true, updated_at: new Date().toISOString()})
+          .eq('user_id', account.user_id)
+        if (flagError) return reply(503, {error: failed})
+        const {data, error: loginError} = await authClient().auth.signInWithPassword({
+          email: updated.user.email,
+          password: temporary,
+        })
+        if (loginError || !data?.session || data.user?.id !== account.user_id) return reply(503, {error: failed})
+        return reply(200, {
+          access_token: data.session.access_token,
+          refresh_token: data.session.refresh_token,
+          temporary_password: temporary,
+        })
       }
       if (body.action === 'change-password') {
         const token = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '')

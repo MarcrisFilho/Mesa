@@ -3,12 +3,14 @@ import {Navigate, useSearchParams} from 'react-router-dom'
 import {Eye, EyeOff} from 'lucide-react'
 import {useAuth} from '../context/AuthContext'
 import {supabase} from '../lib/supabase'
+import {clearRecoveryPassword, readRecoveryPassword} from '../lib/recovery-password'
 import {Brand} from '../components/UI'
 import {accountMode, safeNext, validPassword} from '../../supabase/functions/_shared/account'
 export default function PasswordPage() {
   const {user, account, reloadAccount} = useAuth()
   const [params] = useSearchParams()
-  const [current, setCurrent] = useState(''),
+  const [recovery] = useState(readRecoveryPassword)
+  const [current, setCurrent] = useState(recovery),
     [password, setPassword] = useState(''),
     [confirm, setConfirm] = useState('')
   const [visible, setVisible] = useState(false),
@@ -33,6 +35,7 @@ export default function PasswordPage() {
       })
       if (error || !data?.ok)
         throw new Error('Não foi possível trocar a senha. Confira a senha atual e tente novamente.')
+      clearRecoveryPassword()
       setCurrent('')
       setPassword('')
       setConfirm('')
@@ -47,24 +50,27 @@ export default function PasswordPage() {
     <main className="setup-screen">
       <Brand />
       <section className="setup-panel">
-        <div className="eyebrow">SENHA TEMPORÁRIA</div>
-        <h1>Defina sua senha pessoal.</h1>
+        <div className="eyebrow">{recovery ? 'RECUPERAR SENHA' : 'SENHA TEMPORÁRIA'}</div>
+        <h1>{recovery ? 'Crie sua senha nova.' : 'Defina sua senha pessoal.'}</h1>
         <p>
-          Você entrou com uma senha temporária (primeiro acesso ou redefinida pelo administrador). Troque-a para acessar
-          personagens e campanhas.
+          {recovery
+            ? 'A senha antiga deixou de valer. Escolha uma nova para continuar.'
+            : 'Você entrou com uma senha temporária (primeiro acesso ou redefinida pelo administrador). Troque-a para acessar personagens e campanhas.'}
         </p>
         <form onSubmit={submit} className="auth-form">
-          <label>
-            Senha atual
-            <input
-              className="form-control"
-              required
-              autoComplete="current-password"
-              type={visible ? 'text' : 'password'}
-              value={current}
-              onChange={e => setCurrent(e.target.value)}
-            />
-          </label>
+          {!recovery && (
+            <label>
+              Senha atual
+              <input
+                className="form-control"
+                required
+                autoComplete="current-password"
+                type={visible ? 'text' : 'password'}
+                value={current}
+                onChange={e => setCurrent(e.target.value)}
+              />
+            </label>
+          )}
           <label>
             Nova senha
             <input
@@ -106,6 +112,7 @@ export default function PasswordPage() {
               className="btn btn-outline"
               disabled={busy}
               onClick={async () => {
+                clearRecoveryPassword()
                 const {error} = await supabase.auth.signOut()
                 if (error) setError('Não foi possível sair. Tente novamente.')
               }}
