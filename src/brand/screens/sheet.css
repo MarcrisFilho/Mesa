@@ -511,7 +511,8 @@
   color: var(--acc-ink);
 }
 
-/* Abas do conteúdo (V4): faixa angular. O paralelogramo é só o fundo; ícone e texto ficam retos. */
+/* Abas do conteúdo (V4): faixa angular só com ícones, para as oito caberem sem rolagem lateral.
+   O nome de cada aba fica no aria-label e na dica do title. O paralelogramo é só o fundo. */
 .sheet-dossier.character-sheet-view .sheet-right .sheet-tabs {
   display: flex;
   grid-template-columns: none;
@@ -520,21 +521,28 @@
   border-bottom: 2px solid var(--acc);
   border-radius: 0;
   background: transparent;
-  padding: 4px 10px 8px;
+  padding: 4px 6px 8px;
   margin-inline: -4px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  overscroll-behavior-x: contain;
-  scroll-padding-inline: 16px;
-  scrollbar-width: thin;
+  overflow: hidden;
+}
+/* Onde 8 × 44 px não cabem numa linha, as abas viram duas fileiras de quatro. */
+@container sheet-content (max-width: 400px) {
+  .sheet-dossier.character-sheet-view .sheet-right .sheet-tabs {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .sheet-dossier.character-sheet-view .sheet-right .sheet-tabs button[role='tab'] {
+    flex-basis: calc(25% - 2px);
+  }
 }
 .sheet-dossier.character-sheet-view .sheet-right .sheet-tabs button {
-  flex: 1 0 auto;
+  flex: 1 1 0;
   flex-direction: row;
-  gap: 6px;
+  justify-content: center;
+  gap: 0;
   min-height: 44px;
-  min-width: max-content;
-  padding: 6px 14px;
+  min-width: 44px;
+  padding: 6px 4px;
   border: 0;
   border-radius: 0;
   background: transparent;

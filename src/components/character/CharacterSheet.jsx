@@ -94,11 +94,12 @@ function SheetTabs({id, active, onChange}) {
           aria-selected={active === key}
           tabIndex={active === key ? 0 : -1}
           key={key}
+          aria-label={label}
+          title={label}
           onClick={() => onChange(key)}
           onKeyDown={event => navigate(event, index)}
         >
-          <Icon size={16} strokeWidth={1.7} aria-hidden="true" />
-          <span>{label}</span>
+          <Icon size={18} strokeWidth={1.7} aria-hidden="true" />
         </button>
       ))}
     </div>
