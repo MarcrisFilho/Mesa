@@ -10,6 +10,8 @@ const RAD = Math.PI / 180
 const SPRITE = 640, // pixels do alcance dentro da imagem do feixe
   SOFT_EDGE = 9, // graus de cada lado em que a luz vai sumindo
   SHADOW = 0.9, // quanto a silhueta corta da lanterna que a atinge
+  SHADOW_LENGTH = 0.5, // quanto a sombra passa do corpo, em tamanhos do token
+  SHADOW_SPREAD = 0.3, // teto do alargamento, para quem está colado na lanterna
   SHADOW_STEPS = 6, // cada passo dobra as cópias: 64 no total, sem serrilhar arte fina
   CASTERS = 16, // silhuetas por lanterna, as mais próximas
   WORK = 320 // px da folha onde cada sombra é esticada
@@ -123,7 +125,7 @@ export function castersOf(light, bodies) {
 // Tudo acontece numa folha pequena, só do tamanho da sombra, e o resultado é ampliado no mapa.
 function castShadow(target, work, light, {body, distance}) {
   const [ox, oy] = light.origin,
-    stretch = 1 + Math.min(0.9, (1.6 * body.size) / distance),
+    stretch = 1 + Math.min(SHADOW_SPREAD, (SHADOW_LENGTH * body.size) / distance),
     radius = body.size * 0.75
   const tipX = ox + (body.x - ox) * stretch,
     tipY = oy + (body.y - oy) * stretch

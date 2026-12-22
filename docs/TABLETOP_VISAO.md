@@ -188,7 +188,7 @@ Feito a partir de um vídeo de referência. Só frontend: nenhuma migração, a 
 | --- | --- |
 | A luz nasce na ponta da arma, com a borda arredondada, estourada perto e fraca longe | `beamLevel` em `src/lib/tabletop-lighting.js`: hipérbole que começa na frente da arte e encosta nas bordas do cone da regra, sem passar delas |
 | Duas lanternas no mesmo lugar clareiam mais | As luzes se somam antes de virar máscara |
-| A peça iluminada faz sombra com o próprio recorte | A arte do token é esticada para longe de cada lanterna. Só tokens já montados na tela fazem sombra |
+| A peça iluminada faz sombra com o próprio recorte | A arte do token é esticada para longe de cada lanterna, no máximo meio token além do corpo (`SHADOW_LENGTH`). Só tokens já montados na tela fazem sombra |
 | O escuro não é preto: dá para ver o chão e os vultos | Penumbra de 7% no que a pessoa tem em linha de visão. Aparecem o mapa e o vulto dos outros **jogadores**. NPC, criatura e objeto fora da luz continuam escondidos |
 | A luz é presa na peça: girar a peça gira a luz | A arte do token de jogador gira com a lanterna. A frente é a parte de baixo da imagem; para outra frente, use a alça de girar do token uma vez |
 | Q e E giram | Q e E giram 15° no Escuro (a borracha fica só na barra). Roda do mouse, Mirar, setas e ±5° continuam |
