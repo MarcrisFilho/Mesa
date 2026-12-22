@@ -87,6 +87,21 @@ try {
   const stillOpen = await page.locator('.sw').count()
   console.log('janela aberta depois do Esc no editor:', stillOpen === 1)
   await page.screenshot({path: join(out, '6-editor-paredes.png')})
+  console.log('botão Sala visível:', await page.getByRole('button', {name: 'Sala', exact: true}).isVisible())
+  console.log(
+    'botão Marcar sala visível:',
+    await page.getByRole('button', {name: 'Marcar sala', exact: true}).isVisible()
+  )
+  await page.mouse.move(...at(300, 700))
+  for (let n = 0; n < 6; n++) {
+    await page.mouse.wheel(0, -120)
+    await wait(60)
+  }
+  await wait(300)
+  console.log('zoom:', await page.locator('.sw-zoom output').textContent())
+  await page.screenshot({path: join(out, '6b-editor-zoom.png')})
+  await page.getByRole('button', {name: 'Mapa inteiro'}).click()
+  await wait(200)
   await page.getByRole('button', {name: /Publicar paredes/}).click()
   await wait(1200)
   const after = await L.rpc('mestre', 'read_tabletop_vision', {p_scene: SCENE, p_known: null})

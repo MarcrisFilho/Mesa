@@ -14,7 +14,7 @@
 .tt-rooms.is-cover {
   z-index: 4;
 }
-.tt-rooms.is-cover rect {
+.tt-rooms.is-cover polygon {
   fill: #07080a;
   stroke: #4a4337;
   stroke-width: 6;
@@ -26,13 +26,13 @@
 .tt-rooms.is-master {
   z-index: 1;
 }
-.tt-rooms.is-master rect {
+.tt-rooms.is-master polygon {
   fill: none;
   stroke: #9fd4e4;
   stroke-width: 2;
   stroke-dasharray: 10 6;
 }
-.tt-rooms.is-master rect.is-closed {
+.tt-rooms.is-master polygon.is-closed {
   fill: #0006;
 }
 .tt-room-tag {
@@ -55,11 +55,11 @@
 }
 
 /* Editor: área da sala e aviso de porta. */
-.tt-vision-editor rect.tt-room-area {
+.tt-vision-editor .tt-room-area {
   fill: #6fc3df14;
   stroke: none;
 }
-.tt-vision-editor rect.tt-room-area.is-missing {
+.tt-vision-editor .tt-room-area.is-missing {
   fill: #e0606020;
   stroke: #e06060;
   stroke-width: 2;
@@ -73,4 +73,60 @@
 }
 .tt-vision-editor.is-room {
   cursor: crosshair;
+}
+
+.tt-vision-editor .tt-room-area.is-current {
+  fill: #6fc3df30;
+  stroke: #6fc3df;
+  stroke-width: 2;
+}
+.tt-vision-editor.is-mark {
+  cursor: cell;
+}
+
+/* Lista de salas na barra do editor. */
+.tt-vision-rooms ul {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.tt-vision-rooms li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto auto;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 4px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+}
+.tt-vision-rooms li.is-current {
+  border-color: #6fc3df;
+  background: #6fc3df14;
+}
+.tt-vision-rooms input {
+  min-width: 0;
+  padding: 3px 6px;
+  border: 1px solid var(--brand-linha);
+  border-radius: 3px;
+  background: #0006;
+  color: inherit;
+  font: 400 13px var(--font-sans);
+}
+.tt-vision-rooms small {
+  color: var(--brand-texto-2);
+  font: 500 11px var(--font-mono);
+  white-space: nowrap;
+}
+.tt-vision-rooms small.is-missing {
+  color: #ff8a80;
+}
+.tt-page .tt-vision-rooms button,
+.tt-vision-rooms button {
+  display: grid;
+  place-items: center;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
 }

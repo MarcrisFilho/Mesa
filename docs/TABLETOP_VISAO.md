@@ -40,20 +40,24 @@ Reversão: `supabase/rollbacks/20261225120000_tabletop_vision_allies.sql` devolv
 
 ## Salas
 
-Estado: **publicado em 21/12/2026** com a migração `20261226120000_tabletop_rooms.sql` e o deploy `mesa-cwqwaa04f`.
+Estado: salas retangulares **publicadas em 21/12/2026** (`20261226120000_tabletop_rooms.sql`). Salas de qualquer formato, *Marcar sala*, lista de salas, *Apagar tudo* e zoom na Central em 22/12/2026 (`20261227120000_tabletop_room_areas.sql`).
 
-- **Desenhar.** No editor de paredes, ferramenta *Sala*: clique num canto e depois no canto oposto. Saem quatro paredes ligadas, que encaixam nas pontas e paredes que já existem. Paredes comuns também encaixam na sala.
-- **Porta obrigatória.** Logo depois o editor troca para *Porta* e avisa. Enquanto alguma sala estiver sem porta, o aviso fica na barra e *Publicar* fica travado. O servidor também recusa.
-- **Oculta e inacessível.** Enquanto todas as portas da sala estão fechadas, quem não tem token lá dentro vê um bloco escuro com as paredes e as portas desenhadas, e os tokens de dentro nem são montados. Nenhum jogador entra nem sai: o arraste volta com aviso e o servidor recusa o movimento (gatilho em `tabletop_tokens`). O mestre move à vontade, e quem foi colocado lá dentro pelo mestre enxerga a sala. Vale em Livre, Claro e Escuro.
-- **Sala dentro de sala.** Um hospital fechado esconde também os quartos. Com o hospital aberto, cada quarto fechado continua oculto. Um quarto oculto dentro de outra sala oculta não é desenhado, para não entregar a planta.
-- **Mestre.** Contorno tracejado com etiqueta *Sala N, oculta/aberta*. As portas aparecem no mapa e no painel também em Livre quando a cena tem sala, e *Ver como* funciona em Livre.
-- Selecionar uma parede da sala mostra *Apagar a sala inteira*. Arrastar um canto deforma a sala: o retângulo passa a ser a caixa que envolve as paredes dela.
+- **Sala é uma área.** Desde a `20261227120000` a sala é `{id, name, points}` (polígono) em `tabletop_scene_vision.rooms`. As paredes são paredes comuns. As portas da sala são as que estão na borda dela (até 1,5 px), calculadas ao publicar. As salas antigas (campo `room` nas paredes) continuam valendo e viram salas novas quando o mestre abre o editor e publica.
+- **Desenhar.** Ferramenta *Sala*: clique num canto e depois no canto oposto. Saem quatro paredes ligadas e a área da sala.
+- **Marcar sala.** Ferramenta *Marcar sala*: clique dentro de um lugar já cercado de paredes (qualquer formato). O editor acha a área fechada sob o clique (`enclosureAt`), junta os quartos menores que abrem para ela por uma porta e cria a sala. Lugar com fresta não vira sala: o aviso manda fechar as pontas soltas.
+- **Porta obrigatória.** Sala sem porta na borda fica vermelha, o aviso fica na barra e *Publicar* trava. O servidor também recusa.
+- **Lista de salas** na barra do editor: nome (só o mestre vê), quantas portas, *Mostrar no mapa*, *Deixar de ser sala* (as paredes ficam) e *Apagar a sala e as paredes dela* (poupa paredes usadas por outra sala). Clicar no vazio dentro de uma sala com *Selecionar* a escolhe na lista.
+- **Apagar tudo** apaga paredes, portas e salas do rascunho de uma vez, com confirmação. *Desfazer* traz de volta.
+- **Zoom.** No Tabletop a roda já dava zoom. Na janela da cena da Central do Mestre, o editor ganhou roda do mouse (no ponto do cursor), botões −/+/mapa inteiro e arrastar com *Mover mapa*, com o meio do mouse ou no vazio com *Selecionar*. Até 800%.
+- **Oculta e inacessível.** Enquanto todas as portas da sala estão fechadas, quem não tem token lá dentro vê um bloco escuro no formato da sala, com as portas desenhadas, e os tokens de dentro nem são montados. Nenhum jogador entra nem sai: o arraste volta com aviso e o servidor recusa o movimento (gatilho em `tabletop_tokens`). O mestre move à vontade. Vale em Livre, Claro e Escuro.
+- **Sala dentro de sala.** Um hospital fechado esconde também os quartos. Com o hospital aberto, cada quarto fechado continua oculto. Um quarto oculto dentro de outra sala oculta não é desenhado.
+- **Mestre.** Contorno tracejado com etiqueta *nome (ou Sala N), oculta/aberta*. As portas aparecem no mapa e no painel também em Livre quando a cena tem sala.
 
 Limites: como o resto da visão, a cobertura protege a tela. A posição dos tokens dentro da sala ainda chega ao navegador. A conta usa o centro do token.
 
-Impacto de recursos: o jogador faz 1 leitura pequena a mais (`read_tabletop_rooms`) junto de cada leitura da visão, que já acontece só quando o mestre publica ou mexe numa porta. Cerca de 100 bytes por sala. O mestre não faz leitura nova. Mover token ganha uma consulta à linha da visão da cena, no próprio banco. Nenhuma imagem, canal ou serviço novo.
+Impacto de recursos: o jogador faz 1 leitura pequena a mais (`read_tabletop_rooms`) junto de cada leitura da visão, que já acontece só quando o mestre publica ou mexe numa porta. Cerca de 100 bytes por sala retangular, até alguns KB numa sala de muitos cantos. Desde a `20261227120000` o mestre também lê as salas (para os nomes), mas só quando a revisão muda. Mover token ganha uma consulta à linha da visão da cena, no próprio banco. *Marcar sala*, zoom e *Apagar tudo* são só no navegador. Nenhuma imagem, canal ou serviço novo.
 
-Publicação: aplicar `20261226120000` depois de `20261224120000` e antes do site. Sem o site novo, as salas viram paredes comuns e o bloqueio de movimento já vale. Reversão: `supabase/rollbacks/20261226120000_tabletop_rooms.sql`. Testes: `node --test tests/tabletop-rooms.test.mjs tests/tabletop-rooms-db.test.mjs` e `node scripts/vision-lab/rooms-run.mjs pasta`.
+Publicação: aplicar `20261226120000` depois de `20261224120000`, e `20261227120000` depois dela e antes do site novo (o site novo manda `rooms` ao publicar; sem a migração, as salas novas seriam perdidas). Reversão: `supabase/rollbacks/20261227120000_tabletop_room_areas.sql` (guarda as salas em `vision_backup.tabletop_room_areas`) e depois `supabase/rollbacks/20261226120000_tabletop_rooms.sql`. Testes: `node --test tests/tabletop-rooms.test.mjs tests/tabletop-rooms-db.test.mjs` e `node scripts/vision-lab/rooms-run.mjs pasta`.
 
 ## Auditoria inicial
 

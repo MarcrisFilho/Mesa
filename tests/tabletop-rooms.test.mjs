@@ -2,52 +2,83 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {cutDoor, splitWall, snapPoint} from '../src/lib/tabletop-vision-editor.js'
 import {
-  addRoom,
+  addRectRoom,
+  enclosureAt,
   hiddenRooms,
   publishedRooms,
-  removeRoom,
+  removeRoomWithWalls,
   roomBlocks,
-  roomsOf,
+  roomContains,
+  roomLabel,
   roomsWithoutDoor,
+  upgradeLegacy,
 } from '../src/lib/tabletop-rooms.js'
 
 const ids = prefix => [1, 2, 3, 4].map(n => prefix + n)
+const empty = {walls: [], rooms: []}
 
-test('salas: dois cantos viram quatro paredes ligadas, em qualquer ordem de clique', () => {
-  const walls = addRoom([], [500, 400], [100, 100], 'hosp', ids('h'))
-  assert.equal(walls.length, 4)
-  assert.deepEqual(roomsOf(walls), [{id: 'hosp', rect: [100, 100, 500, 400], walls: ids('h'), doors: []}])
-  // Cada canto é ponta de duas paredes: nada fica solto.
-  for (const wall of walls) assert.ok(walls.some(other => other !== wall && String(other.a) === String(wall.b)))
-  assert.equal(addRoom(walls, [0, 0], [5, 200], 'fina', ids('f')), walls)
+test('salas: dois cantos viram quatro paredes ligadas e a área da sala, em qualquer ordem', () => {
+  const plan = addRectRoom(empty, [500, 400], [100, 100], 'hosp', ids('h'))
+  assert.equal(plan.walls.length, 4)
+  assert.deepEqual(plan.rooms, [
+    {
+      id: 'hosp',
+      name: '',
+      points: [
+        [100, 100],
+        [500, 100],
+        [500, 400],
+        [100, 400],
+      ],
+    },
+  ])
+  // Paredes comuns, sem marca de sala, e cada canto é ponta de duas delas.
+  assert.ok(plan.walls.every(wall => !('room' in wall)))
+  for (const wall of plan.walls)
+    assert.ok(plan.walls.some(other => other !== wall && String(other.a) === String(wall.b)))
+  assert.equal(addRectRoom(plan, [0, 0], [5, 200], 'fina', ids('f')), null)
   assert.deepEqual(
-    roomsWithoutDoor(walls).map(room => room.id),
+    roomsWithoutDoor(plan.rooms, plan.walls).map(room => room.id),
     ['hosp']
   )
 })
 
-test('salas: porta e divisão continuam na sala; apagar tira só ela', () => {
-  let walls = addRoom([{id: 'solta', a: [0, 50], b: [100, 50], kind: 'wall'}], [100, 100], [500, 400], 'hosp', ids('h'))
+test('salas: a porta cortada na borda vale para a sala; apagar com paredes poupa o resto', () => {
+  let {walls, rooms} = addRectRoom(
+    {walls: [{id: 'solta', a: [0, 50], b: [100, 50], kind: 'wall'}], rooms: []},
+    [100, 100],
+    [500, 400],
+    'hosp',
+    ids('h')
+  )
   walls = cutDoor(walls, 'h3', [300, 400], 40, ['porta', 'resto'])
   walls = splitWall(walls, 'h1', [300, 100], 'meio')
-  const [room] = roomsOf(walls)
-  assert.deepEqual(room.doors, ['porta'])
-  assert.equal(roomsWithoutDoor(walls).length, 0)
-  assert.ok(walls.find(wall => wall.id === 'meio').room === 'hosp')
-  // Uma parede comum encaixa no canto da sala.
+  assert.equal(roomsWithoutDoor(rooms, walls).length, 0)
+  assert.deepEqual(publishedRooms({walls, rooms})[0].doorIds, ['porta'])
   assert.deepEqual(snapPoint(walls, [103, 98], 8).point, [100, 100])
   assert.deepEqual(
-    removeRoom(walls, 'hosp').map(wall => wall.id),
+    removeRoomWithWalls({walls, rooms}, 'hosp').walls.map(wall => wall.id),
     ['solta']
   )
+  // A parede de borda que outra sala usa fica.
+  const two = addRectRoom({walls, rooms}, [500, 100], [700, 400], 'lado', ids('l'))
+  const left = removeRoomWithWalls(two, 'hosp')
+  assert.deepEqual(
+    left.rooms.map(room => room.id),
+    ['lado']
+  )
+  assert.ok(left.walls.some(wall => wall.id === 'h2'))
+  assert.equal(roomLabel(left.rooms, 'lado'), 'Sala 1')
+  assert.equal(roomLabel([{id: 'x', name: ' Cozinha '}], 'x'), 'Cozinha')
 })
 
 test('salas: sala dentro de sala, oculta e bloqueio de passagem', () => {
-  let walls = addRoom([], [100, 100], [900, 600], 'hosp', ids('h'))
-  walls = addRoom(walls, [500, 100], [900, 350], 'quarto', ids('q'))
-  walls = cutDoor(walls, 'h3', [300, 600], 40, ['hd', 'hr'])
+  let plan = addRectRoom(empty, [100, 100], [900, 600], 'hosp', ids('h'))
+  plan = addRectRoom(plan, [500, 100], [900, 350], 'quarto', ids('q'))
+  let walls = cutDoor(plan.walls, 'h3', [300, 600], 40, ['hd', 'hr'])
   walls = cutDoor(walls, 'q3', [700, 350], 40, ['qd', 'qr'])
-  const closed = publishedRooms({walls, open: []})
+  const record = {walls, rooms: plan.rooms}
+  const closed = publishedRooms({...record, open: []})
   assert.deepEqual(
     closed.map(room => [room.id, room.closed, room.doors.length]),
     [
@@ -68,15 +99,72 @@ test('salas: sala dentro de sala, oculta e bloqueio de passagem', () => {
   assert.ok(roomBlocks(closed, [200, 200], [700, 200]))
   assert.ok(!roomBlocks(closed, [200, 200], [300, 500]))
 
-  const open = publishedRooms({walls, open: ['hd']})
+  const open = publishedRooms({...record, open: ['hd']})
   assert.ok(!roomBlocks(open, [950, 650], [200, 200]))
   assert.ok(roomBlocks(open, [950, 650], [700, 200]))
-  assert.deepEqual(
-    hiddenRooms(open, [[950, 650]]).map(room => room.id),
-    ['quarto']
-  )
 
   // Porta secreta não aparece, mas a sala segue fechada.
   const secret = walls.map(wall => (wall.id === 'qd' ? {...wall, secret: true} : wall))
-  assert.deepEqual(publishedRooms({walls: secret, open: []})[1].doors, [])
+  assert.deepEqual(publishedRooms({walls: secret, rooms: plan.rooms, open: []})[1].doors, [])
+})
+
+test('salas antigas: a marca nas paredes vira área e continua valendo na mesa', () => {
+  const tagged = [
+    {id: 'a', a: [0, 0], b: [100, 0], kind: 'wall', room: 'velha'},
+    {id: 'b', a: [100, 0], b: [100, 100], kind: 'wall', room: 'velha'},
+    {id: 'c', a: [100, 100], b: [0, 100], kind: 'door', room: 'velha'},
+    {id: 'd', a: [0, 100], b: [0, 0], kind: 'wall', room: 'velha'},
+  ]
+  assert.deepEqual(
+    publishedRooms({walls: tagged}).map(room => [room.id, room.rect, room.closed]),
+    [['velha', [0, 0, 100, 100], true]]
+  )
+  const draft = upgradeLegacy(tagged, [])
+  assert.ok(draft.walls.every(wall => !('room' in wall)))
+  assert.deepEqual(draft.rooms[0].points, [
+    [0, 0],
+    [100, 0],
+    [100, 100],
+    [0, 100],
+  ])
+  assert.deepEqual(publishedRooms(draft)[0].doorIds, ['c'])
+})
+
+test('marcar sala: a área cercada sob o clique, com os quartos que abrem para ela', () => {
+  const square = [
+    {id: 's1', a: [0, 0], b: [200, 0], kind: 'wall'},
+    {id: 's2', a: [200, 0], b: [200, 200], kind: 'wall'},
+    {id: 's3', a: [200, 200], b: [0, 200], kind: 'wall'},
+    {id: 's4', a: [0, 200], b: [0, 0], kind: 'wall'},
+  ]
+  const points = enclosureAt(square, [50, 50])
+  assert.equal(points.length, 4)
+  assert.ok(roomContains(points, 100, 100) && !roomContains(points, 300, 100))
+  assert.equal(enclosureAt(square, [300, 300]), null)
+  // Parede aberta (sem fechar) não cerca nada.
+  assert.equal(enclosureAt(square.slice(0, 3), [50, 50]), null)
+
+  // Hospital com um quarto no canto, ligado por porta, e uma parede solta no corredor.
+  let walls = addRectRoom(empty, [100, 100], [900, 600], 'h', ids('h')).walls
+  walls = [
+    ...walls,
+    {id: 'q1', a: [600, 100], b: [600, 300], kind: 'wall'},
+    {id: 'q2', a: [600, 300], b: [700, 300], kind: 'wall'},
+    {id: 'qd', a: [700, 300], b: [780, 300], kind: 'door'},
+    {id: 'q3', a: [780, 300], b: [900, 300], kind: 'wall'},
+    {id: 'solta', a: [300, 300], b: [400, 400], kind: 'wall'},
+  ]
+  const hospital = enclosureAt(walls, [200, 500])
+  assert.deepEqual(
+    [...hospital].sort((a, b) => a[0] - b[0] || a[1] - b[1]),
+    [
+      [100, 100],
+      [100, 600],
+      [900, 100],
+      [900, 600],
+    ]
+  )
+  const quarto = enclosureAt(walls, [800, 200])
+  assert.ok(roomContains(quarto, 650, 150) && !roomContains(quarto, 650, 400))
+  assert.deepEqual(roomsWithoutDoor([{id: 'q', points: quarto}], walls), [])
 })

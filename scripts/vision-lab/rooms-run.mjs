@@ -107,7 +107,7 @@ await step(2, 'Porta na sala, quarto dentro dela e publicação em Livre', async
 })
 
 await step(3, 'Ana em Livre: a sala fechada cobre o envelope', async () => {
-  await ana.locator('.tt-rooms.is-cover rect').first().waitFor()
+  await ana.locator('.tt-rooms.is-cover polygon').first().waitFor()
   await until(async () => (await token(ana, 'Envelope')) === 0, 'envelope sumir para Ana')
   ok((await token(master, 'Envelope')) === 1, 'mestre perdeu o envelope')
   await master.locator('.tt-room-tag').first().waitFor()
@@ -154,7 +154,7 @@ await step(5, 'Mestre abre a porta: Ana vê e entra; o quarto segue oculto', asy
   const outer = record.walls.find(wall => wall.kind === 'door' && Math.abs(wall.a[1] - 200) < 4 && wall.a[0] > 1150)
   await L.rpc('mestre', 'set_tabletop_door', {p_scene: SCENE, p_door: outer.id, p_open: true})
   await until(async () => (await token(ana, 'Envelope')) === 1, 'envelope aparecer')
-  ok((await ana.locator('.tt-rooms.is-cover rect').count()) === 1, 'o quarto deveria seguir coberto')
+  ok((await ana.locator('.tt-rooms.is-cover polygon').count()) === 1, 'o quarto deveria seguir coberto')
   const [x, y] = await at(ana, [1080, 580])
   await ana.mouse.move(x, y)
   await ana.mouse.down()
@@ -162,6 +162,39 @@ await step(5, 'Mestre abre a porta: Ana vê e entra; o quarto segue oculto', asy
   await ana.mouse.up()
   await until(async () => Math.abs(Number((await tokenRow(TOKEN.ana)).y) - 150 / H) < 0.02, 'Ana entrar')
   await shot(ana, '07-ana-porta-aberta')
+})
+
+await step(6, 'Lista de salas, Marcar sala pelo clique e Apagar tudo com desfazer', async () => {
+  const tab = master.getByRole('button', {name: 'Cena', exact: true})
+  if (!(await tab.isVisible()))
+    await master.getByRole('button', {name: 'Painel do Mestre', exact: true}).first().click()
+  await tab.click()
+  await master.getByRole('button', {name: /Desenhar paredes|Editar paredes/}).click()
+  await master.locator('.tt-vision-rooms li').nth(1).waitFor()
+  ok((await master.locator('.tt-vision-rooms li').count()) === 2, 'lista deveria ter 2 salas')
+  await master.getByRole('button', {name: 'Deixar de ser sala'}).first().click()
+  await until(async () => (await master.locator('.tt-vision-rooms li').count()) === 1, 'sala sair da lista')
+  await master.getByRole('button', {name: 'Marcar sala', exact: true}).click()
+  await click(master, [1300, 120])
+  await until(async () => (await master.locator('.tt-vision-rooms li').count()) === 2, 'sala marcada pelo clique')
+  await master.getByRole('textbox', {name: 'Nome da sala 2'}).fill('Depósito')
+  await master.getByRole('textbox', {name: 'Nome da sala 2'}).press('Enter')
+  await shot(master, '08-marcar-sala-lista')
+  await master.getByRole('button', {name: 'Apagar tudo'}).click()
+  await master.locator('.tt-vision-warning').getByRole('button', {name: 'Apagar tudo'}).click()
+  await until(async () => (await master.locator('.tt-vision-editor line').count()) === 0, 'paredes sumirem')
+  await master.getByRole('button', {name: 'Desfazer'}).click()
+  await until(async () => (await master.locator('.tt-vision-rooms li').count()) === 2, 'desfazer trazer de volta')
+  await master.getByRole('button', {name: 'Publicar paredes e modo'}).click()
+  await until(
+    async () => (await L.rpc('mestre', 'read_tabletop_rooms', {p_scene: SCENE})).some(room => room.name === 'Depósito'),
+    'nome publicado'
+  )
+  const theirs = await L.rpc('ana', 'read_tabletop_rooms', {p_scene: SCENE})
+  ok(
+    theirs.every(room => !('name' in room)),
+    'nome vazou para o jogador'
+  )
 })
 
 const noise = /ERR_|WebSocket|Failed to fetch|status of (4|5)/

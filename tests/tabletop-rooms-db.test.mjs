@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
 import {mesaDatabase, testId as id} from './helpers/mesa-database.mjs'
-import {hiddenRooms, publishedRooms, roomBlocks} from '../src/lib/tabletop-rooms.js'
+import {enclosureAt, hiddenRooms, publishedRooms, roomBlocks} from '../src/lib/tabletop-rooms.js'
 
 // Hospital de 800 x 500 com um quarto encostado no canto de cima, à direita.
 const MASTER = 1,
@@ -119,14 +120,33 @@ test('salas: porta obrigatória, leitura em Livre e movimento bloqueado', async 
       'width',
     ])
     const list = await rooms(ANA)
+    const rect = (room, [x1, y1, x2, y2], doors) => ({
+      id: room,
+      points: [
+        [x1, y1],
+        [x2, y1],
+        [x2, y2],
+        [x1, y2],
+      ],
+      rect: [x1, y1, x2, y2],
+      closed: true,
+      doors,
+    })
     assert.deepEqual(list, [
-      {id: 'hosp', rect: [200, 200, 1000, 700], closed: true, doors: [[640, 700, 560, 700]]},
-      {id: 'quarto', rect: [600, 200, 1000, 450], closed: true, doors: [[840, 450, 760, 450]]},
+      rect('hosp', [200, 200, 1000, 700], [[640, 700, 560, 700]]),
+      rect('quarto', [600, 200, 1000, 450], [[840, 450, 760, 450]]),
     ])
     await assert.rejects(rooms(OUTSIDER), denied)
-    // O mestre monta a mesma lista a partir das paredes completas.
+    // O mestre recebe o nome também, e monta a mesma lista a partir das paredes completas.
+    assert.deepEqual(
+      await rooms(MASTER),
+      list.map(room => ({...room, name: ''}))
+    )
     const master = await call(MASTER, 'public.read_tabletop_vision($1)', [id(30)])
-    assert.deepEqual(publishedRooms(master), list)
+    assert.deepEqual(
+      publishedRooms(master).map(({doorIds, name, ...room}) => room),
+      list
+    )
 
     // Ana não entra no hospital fechado. Bruno anda no corredor, mas não sai nem entra no quarto.
     await assert.rejects(move(ANA, id(40), [500, 500]), {code: '42501', message: 'Sala fechada'})
@@ -177,6 +197,91 @@ test('salas: porta obrigatória, leitura em Livre e movimento bloqueado', async 
     assert.deepEqual(await publish(1, {walls: [...secret, ...QUARTO]}), {revision: 2})
     const hidden = (await rooms(ANA))[0]
     assert.deepEqual([hidden.closed, hidden.doors], [true, []])
+  } finally {
+    await db.close()
+  }
+})
+
+// Planta em L: o quadrado de 200 a 800 sem o canto de baixo à direita (500..800 x 500..800), com
+// a porta na parede de dentro do L. A cozinha é marcada pelo clique; o canto de fora fica livre.
+const L_WALLS = [
+  {id: 'l1', a: [200, 200], b: [800, 200], kind: 'wall'},
+  {id: 'l2', a: [800, 200], b: [800, 500], kind: 'wall'},
+  {id: 'l3', a: [800, 500], b: [560, 500], kind: 'wall'},
+  {id: 'ld', a: [560, 500], b: [500, 500], kind: 'door'},
+  {id: 'l4', a: [500, 500], b: [500, 800], kind: 'wall'},
+  {id: 'l5', a: [500, 800], b: [200, 800], kind: 'wall'},
+  {id: 'l6', a: [200, 800], b: [200, 200], kind: 'wall'},
+]
+
+test('salas de qualquer formato: marcar pelo clique, nome só do mestre e o canto do L livre', async () => {
+  const {db, rooms, publish, door, move} = await fixture()
+  try {
+    const points = enclosureAt(L_WALLS, [300, 300])
+    assert.equal(points.length, 6)
+    const cozinha = {id: 'cozinha-1', name: ' Cozinha ', points}
+    const base = {walls: L_WALLS, rooms: [cozinha]}
+
+    // Sem porta na borda, com id ruim, fora do mapa ou repetida: recusa.
+    await assert.rejects(publish(0, {...base, walls: L_WALLS.filter(wall => wall.kind !== 'door')}), {
+      code: '22023',
+      message: /Cozinha.*porta/,
+    })
+    for (const bad of [
+      {...cozinha, id: 'ruim!'},
+      {...cozinha, points: points.slice(0, 2)},
+      {...cozinha, points: [...points.slice(1), [W + 5, 10]]},
+      {...cozinha, name: 7},
+    ])
+      await assert.rejects(publish(0, {...base, rooms: [bad]}), {code: '22023'})
+    await assert.rejects(publish(0, {...base, rooms: [cozinha, cozinha]}), {code: '22023'})
+    assert.deepEqual(await publish(0, base), {revision: 1})
+
+    const [mine] = await rooms(MASTER)
+    assert.deepEqual(
+      [mine.name, mine.closed, mine.doors, mine.rect],
+      ['Cozinha', true, [[560, 500, 500, 500]], [200, 200, 800, 800]]
+    )
+    const [theirs] = await rooms(ANA)
+    assert.equal('name' in theirs, false)
+    assert.deepEqual(theirs.points, points)
+    await db.exec('reset role')
+    const settings = (
+      await db.query('select settings from public.tabletop_vision_revisions where scene_id=$1 and revision=1', [id(30)])
+    ).rows[0].settings
+    assert.equal(settings.rooms[0].name, 'Cozinha')
+
+    // Ana (fora, 1080,580) entra no canto vazio do L, mas não na cozinha.
+    await move(ANA, id(40), [700, 700])
+    assert.equal(roomBlocks([theirs], [1080, 580], [700, 700]), false)
+    await assert.rejects(move(ANA, id(40), [300, 700]), {code: '42501', message: 'Sala fechada'})
+    await door(true, 'ld')
+    await move(ANA, id(40), [300, 700])
+    await door(false, 'ld')
+    await assert.rejects(move(ANA, id(40), [700, 700]), denied)
+
+    // Publicar sem a sala apaga a sala (e a área volta a ser livre).
+    assert.deepEqual(await publish(1, {walls: L_WALLS, rooms: []}), {revision: 2})
+    assert.deepEqual(await rooms(ANA), [])
+    await move(ANA, id(40), [700, 700])
+
+    // Reversão: a sala vai para o backup, a coluna sai e as salas antigas seguem funcionando.
+    assert.deepEqual(await publish(2, base), {revision: 3})
+    await db.exec('reset role')
+    await db.exec(
+      await readFile(new URL('../supabase/rollbacks/20261227120000_tabletop_room_areas.sql', import.meta.url), 'utf8')
+    )
+    const left = (
+      await db.query(
+        `select (select count(*)::int from vision_backup.tabletop_room_areas) b,
+          (select count(*)::int from information_schema.columns where table_name='tabletop_scene_vision' and column_name='rooms') c,
+          (select count(*)::int from pg_proc where proname in ('room_all','room_validate','room_contains','room_edge_distance')) f`
+      )
+    ).rows[0]
+    assert.deepEqual(left, {b: 1, c: 0, f: 0})
+    assert.deepEqual(await rooms(ANA), [])
+    assert.deepEqual(await publish(3, {walls: [...HOSPITAL, ...QUARTO]}), {revision: 4})
+    assert.equal((await rooms(ANA)).length, 2)
   } finally {
     await db.close()
   }

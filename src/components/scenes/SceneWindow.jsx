@@ -11,6 +11,7 @@ import {
   FolderInput,
   Image as ImageIcon,
   Map as MapIcon,
+  Maximize2,
   MousePointer2,
   NotebookPen,
   PenLine,
@@ -19,6 +20,8 @@ import {
   Trash2,
   UsersRound,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react'
 import {Modal} from '../UI'
 import PrivateImage from '../PrivateImage'
@@ -36,6 +39,14 @@ import './scene-window.css'
    Áreas ocultas e paredes usam as mesmas funções do Tabletop (TabletopFog, VisionEditor e as RPCs). */
 
 const VisionEditor = lazy(() => import('../tabletop/VisionEditor'))
+const FIT = {zoom: 1, x: 0, y: 0},
+  MAX_ZOOM = 8
+// Mantém o mapa cobrindo a moldura: sem faixa vazia na borda depois de afastar ou arrastar.
+const fitView = (zoom, x, y, width, height) => ({
+  zoom,
+  x: Math.min(0, Math.max(width - width * zoom, x)),
+  y: Math.min(0, Math.max(height - height * zoom, y)),
+})
 const emptyFog = Object.freeze({})
 const visionInUse = visionEnabled || visionPaused
 // Banco sem a migração da visão: a aba mostra o aviso e o resto segue igual.
@@ -207,7 +218,49 @@ export default function SceneWindow({
     observer.observe(element)
     return () => observer.disconnect()
   }, [sized])
-  const pixel = frameWidth && sized ? scene.width / frameWidth : 1
+
+  // Zoom do editor de paredes: roda do mouse (no ponto do cursor), botões e arrastar com a mão,
+  // com o meio do mouse ou no vazio com "Selecionar". O resto da janela fica sempre em 100%.
+  const [view, setView] = useState(FIT)
+  const wallsOpen = tab === 'walls' && editingWalls
+  const zoomed = wallsOpen ? view : FIT
+  const frameHeight = sized ? frameWidth / (scene.width / scene.height) : 0
+  const zoomTo = (zoom, cx = frameWidth / 2, cy = frameHeight / 2) =>
+    setView(current => {
+      const next = Math.min(MAX_ZOOM, Math.max(1, zoom(current.zoom)))
+      const k = next / current.zoom
+      return fitView(next, cx - (cx - current.x) * k, cy - (cy - current.y) * k, frameWidth, frameHeight)
+    })
+  const wheel = useRef(null)
+  wheel.current = event => {
+    event.preventDefault()
+    const bounds = frame.current.getBoundingClientRect()
+    const step = Math.exp(-Math.max(-60, Math.min(60, event.deltaY)) / 300)
+    zoomTo(value => value * step, event.clientX - bounds.left, event.clientY - bounds.top)
+  }
+  useEffect(() => {
+    const element = frame.current
+    if (!element || !wallsOpen) return
+    const onWheel = event => wheel.current(event)
+    element.addEventListener('wheel', onWheel, {passive: false})
+    return () => element.removeEventListener('wheel', onWheel)
+  }, [wallsOpen, sized])
+  const grab = useRef(null)
+  const panStart = event => {
+    if (!wallsOpen || zoomed.zoom <= 1 || (event.button !== 0 && event.button !== 1)) return
+    event.preventDefault()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    grab.current = {id: event.pointerId, x: event.clientX - zoomed.x, y: event.clientY - zoomed.y}
+  }
+  const panMove = event => {
+    const current = grab.current
+    if (current?.id !== event.pointerId) return
+    setView(value => fitView(value.zoom, event.clientX - current.x, event.clientY - current.y, frameWidth, frameHeight))
+  }
+  const panEnd = event => {
+    if (grab.current?.id === event.pointerId) grab.current = null
+  }
+  const pixel = frameWidth && sized ? scene.width / frameWidth / zoomed.zoom : 1
 
   const choose = next => {
     setTab(next)
@@ -264,6 +317,36 @@ export default function SceneWindow({
                 </span>
               </>
             )}
+            {wallsEditor && (
+              <span className="sw-zoom" role="group" aria-label="Zoom do mapa">
+                <button
+                  type="button"
+                  aria-label="Afastar"
+                  disabled={zoomed.zoom <= 1}
+                  onClick={() => zoomTo(value => value / 1.4)}
+                >
+                  <ZoomOut size={14} aria-hidden="true" />
+                </button>
+                <output aria-live="polite">{Math.round(zoomed.zoom * 100)}%</output>
+                <button
+                  type="button"
+                  aria-label="Aproximar"
+                  disabled={zoomed.zoom >= MAX_ZOOM}
+                  onClick={() => zoomTo(value => value * 1.4)}
+                >
+                  <ZoomIn size={14} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Mapa inteiro"
+                  title="Mapa inteiro"
+                  disabled={zoomed.zoom <= 1}
+                  onClick={() => setView(FIT)}
+                >
+                  <Maximize2 size={14} aria-hidden="true" />
+                </button>
+              </span>
+            )}
           </span>
         )}
       </div>
@@ -271,77 +354,89 @@ export default function SceneWindow({
         {sized ? (
           <div
             ref={frame}
-            className="sw-frame"
-            style={{'--sw-ratio': scene.width / scene.height, '--tt-inverse-zoom': 1}}
+            className={'sw-frame' + (zoomed.zoom > 1 ? ' is-zoomed' : '')}
+            style={{'--sw-ratio': scene.width / scene.height}}
+            onPointerDown={panStart}
+            onPointerMove={panMove}
+            onPointerUp={panEnd}
+            onPointerCancel={panEnd}
           >
-            <PrivateImage
-              asset={mapAsset?.id === scene.map_asset_id ? mapAsset : null}
-              mediaScope={mediaScope}
-              className="sw-map"
-              alt={'Mapa da cena ' + scene.name}
-              loading="eager"
-              draggable={false}
-              fallback={<span className="sw-map-loading">Carregando mapa…</span>}
-            />
-            {fog && (
-              <TabletopFog
-                key={fogMode}
-                areas={fogAreas}
-                master
-                mode={fogMode}
-                selected={fogSelected}
-                onSelect={setFogSelected}
-                onSave={(id, area, revision) => void saveFog(id, area, revision)}
-                revision={fog.revision}
-                busy={fogBusy}
-                loaded
+            <div
+              className="sw-canvas"
+              style={{
+                transform: `translate(${zoomed.x}px, ${zoomed.y}px) scale(${zoomed.zoom})`,
+                '--tt-inverse-zoom': 1 / zoomed.zoom,
+              }}
+            >
+              <PrivateImage
+                asset={mapAsset?.id === scene.map_asset_id ? mapAsset : null}
+                mediaScope={mediaScope}
+                className="sw-map"
+                alt={'Mapa da cena ' + scene.name}
+                loading="eager"
+                draggable={false}
+                fallback={<span className="sw-map-loading">Carregando mapa…</span>}
               />
-            )}
-            {!wallsEditor && walls.length > 0 && (
-              <svg
-                className="sw-walls"
-                viewBox={'0 0 ' + scene.width + ' ' + scene.height}
-                preserveAspectRatio="none"
-                aria-hidden="true"
-              >
-                {walls.map(wall => {
-                  const door = wall.kind === 'door' ? doors.find(item => item.id === wall.id) : null
-                  return (
-                    <line
-                      key={wall.id}
-                      x1={wall.a[0]}
-                      y1={wall.a[1]}
-                      x2={wall.b[0]}
-                      y2={wall.b[1]}
-                      className={
-                        door ? 'is-door' + (door.open ? ' is-open' : '') + (wall.secret ? ' is-secret' : '') : ''
-                      }
-                      vectorEffect="non-scaling-stroke"
-                    />
-                  )
-                })}
-              </svg>
-            )}
-            {wallsEditor && (
-              <Suspense fallback={null}>
-                <VisionEditor
-                  key={sceneId}
-                  scene={scene}
-                  record={record}
-                  userId={userId}
-                  players={[]}
-                  slot={slot}
-                  hidden={false}
-                  pixel={pixel}
-                  rpc={rpc}
-                  onRefresh={readVision}
-                  onPreview={() => {}}
-                  onLocate={() => {}}
-                  onMessage={say}
-                  onClose={() => setEditingWalls(false)}
+              {fog && (
+                <TabletopFog
+                  key={fogMode}
+                  areas={fogAreas}
+                  master
+                  mode={fogMode}
+                  selected={fogSelected}
+                  onSelect={setFogSelected}
+                  onSave={(id, area, revision) => void saveFog(id, area, revision)}
+                  revision={fog.revision}
+                  busy={fogBusy}
+                  loaded
                 />
-              </Suspense>
-            )}
+              )}
+              {!wallsEditor && walls.length > 0 && (
+                <svg
+                  className="sw-walls"
+                  viewBox={'0 0 ' + scene.width + ' ' + scene.height}
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                >
+                  {walls.map(wall => {
+                    const door = wall.kind === 'door' ? doors.find(item => item.id === wall.id) : null
+                    return (
+                      <line
+                        key={wall.id}
+                        x1={wall.a[0]}
+                        y1={wall.a[1]}
+                        x2={wall.b[0]}
+                        y2={wall.b[1]}
+                        className={
+                          door ? 'is-door' + (door.open ? ' is-open' : '') + (wall.secret ? ' is-secret' : '') : ''
+                        }
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    )
+                  })}
+                </svg>
+              )}
+              {wallsEditor && (
+                <Suspense fallback={null}>
+                  <VisionEditor
+                    key={sceneId}
+                    scene={scene}
+                    record={record}
+                    userId={userId}
+                    players={[]}
+                    slot={slot}
+                    hidden={false}
+                    pixel={pixel}
+                    rpc={rpc}
+                    onRefresh={readVision}
+                    onPreview={() => {}}
+                    onLocate={() => {}}
+                    onMessage={say}
+                    onClose={() => setEditingWalls(false)}
+                  />
+                </Suspense>
+              )}
+            </div>
           </div>
         ) : (
           <div className="sw-nomap">

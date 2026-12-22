@@ -13,7 +13,7 @@ import {
   visionEnabled,
   visionPaused,
 } from '../../lib/tabletop-vision.js'
-import {publishedRooms} from '../../lib/tabletop-rooms.js'
+import {publishedRooms, withPoints} from '../../lib/tabletop-rooms.js'
 
 // Visão da cena: estado publicado, lanternas, portas, sinais e ruídos.
 //
@@ -58,20 +58,24 @@ function useVisionRecord({client, sceneId, userId, master, onNotice}) {
       }
       running = true
       try {
-        // O jogador lê as salas à parte, em todos os modos. O mestre as monta das paredes.
-        const [{data, error}, rooms] = await Promise.all([
+        // O jogador lê as salas à parte, em todos os modos. O mestre relê as salas (com os nomes)
+        // só quando a revisão muda; abrir e fechar porta ele calcula das paredes.
+        const readRooms = () =>
+          client.rpc('read_tabletop_rooms', {p_scene: sceneId}).abortSignal(AbortSignal.timeout(8000))
+        const [{data, error}, playerRooms] = await Promise.all([
           client
             .rpc('read_tabletop_vision', {p_scene: sceneId, p_known: master && latest ? latest.revision : null})
             .abortSignal(AbortSignal.timeout(8000)),
-          master ? null : client.rpc('read_tabletop_rooms', {p_scene: sceneId}).abortSignal(AbortSignal.timeout(8000)),
+          master ? null : readRooms(),
         ])
         if (error) throw error
+        const rooms = master && data.walls ? await readRooms() : playerRooms
         if (rooms?.error && !missing(rooms.error)) throw rooms.error
         if (!alive) return
         attempts = 0
         if (!again) behind = false
-        latest = master && !data.walls ? {...data, walls: latest?.walls ?? EMPTY} : data
-        if (!master) latest = {...latest, rooms: rooms.data ?? EMPTY}
+        latest = master && !data.walls ? {...data, walls: latest?.walls ?? EMPTY, rooms: latest?.rooms ?? EMPTY} : data
+        if (rooms) latest = {...latest, rooms: withPoints(rooms.data)}
         put(joined === false || !online ? 'offline' : 'ready')
       } catch (cause) {
         if (!alive) return
