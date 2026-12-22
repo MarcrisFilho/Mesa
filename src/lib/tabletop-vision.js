@@ -13,7 +13,7 @@ export const visionPaused = VISION_FLAG === 'pausado'
 export const VISION_MODES = [
   ['free', 'Livre', 'Todos veem o mapa inteiro, como sempre foi.'],
   ['clear', 'Claro', 'Cada um vê em volta do próprio marcador, até a primeira parede.'],
-  ['dark', 'Escuro', 'Cada um vê só o que a própria lanterna alcança.'],
+  ['dark', 'Escuro', 'Cada um vê o que as lanternas alcançam. O resto em linha de visão fica em penumbra.'],
 ]
 export const DEFAULT_LIGHT = Object.freeze({enabled: true, direction: 0})
 export const DEFAULT_APERTURE = 60
@@ -252,10 +252,11 @@ export function doorsOf(record) {
 
 export const doorCenter = ([ax, ay, bx, by]) => [(ax + bx) / 2, (ay + by) / 2]
 
-// Um observador parado numa cena. Guarda os polígonos: girar uma lanterna só troca o cone.
+// Um observador numa cena. Guarda os polígonos: girar uma lanterna só troca o cone.
 // `covered` traz o motivo quando nada pode aparecer. `allies` são os outros marcadores de
 // jogador (x e y de 0 a 1): no Escuro, o que a lanterna deles ilumina também aparece, desde
-// que o observador tenha linha de visão até lá.
+// que o observador tenha linha de visão até lá. `at(id)` devolve a posição de quem está sendo
+// arrastado agora, ou null. `overview` é a visão do mestre: todas as lanternas, nada escondido.
 export function createView({
   sceneId,
   mode,
@@ -267,148 +268,111 @@ export function createView({
   aperture,
   light,
   lightOf = light,
+  at = () => null,
+  overview = false,
   stats,
 }) {
-  const ox = observer && geo ? observer.x * geo.width : 0,
-    oy = observer && geo ? observer.y * geo.height : 0
-  const reason = covered || (!observer ? 'no-token' : geo && onWall(geo, ox, oy) ? 'on-wall' : '')
+  const place = item => {
+    const spot = at(item.id) ?? item
+    return [spot.x * geo.width, spot.y * geo.height]
+  }
+  const origin = () => (observer && geo ? place(observer) : [0, 0])
+  const reason = covered || (overview ? '' : !observer ? 'no-token' : geo && onWall(geo, ...origin()) ? 'on-wall' : '')
   const near = geo ? nearRadius(geo.width, geo.height) : 0
-  let polygon = null
+  // Um polígono por marcador, refeito só quando ele sai do lugar.
+  const polygons = new Map()
+  const polygonOf = item => {
+    const [x, y] = place(item),
+      known = polygons.get(item.id)
+    if (known?.x === x && known.y === y) return known.polygon
+    const polygon = visibilityPolygon(geo, x, y)
+    polygons.set(item.id, {x, y, polygon})
+    if (stats) stats.polygons++
+    return polygon
+  }
   const beam = () => ({range, aperture, ...light()})
-  const others =
-    reason || mode !== 'dark' || !geo
-      ? []
-      : allies
-          .filter(ally => ally.id !== observer.id)
-          .map(ally => ({id: ally.id, origin: [ally.x * geo.width, ally.y * geo.height], polygon: null}))
-          .filter(({origin: [x, y]}) => inMap(geo, x, y) && !onWall(geo, x, y))
+  const others = reason || mode !== 'dark' || !geo ? [] : allies.filter(ally => ally.id !== observer?.id)
   const beamOf = id => ({range, aperture, ...lightOf(id)})
-  const allyPolygon = ally => {
-    if (!ally.polygon) {
-      ally.polygon = visibilityPolygon(geo, ...ally.origin)
-      if (stats) stats.polygons++
-    }
-    return ally.polygon
-  }
   const seesPixel = (x, y, against = geo) => {
-    if (reason || sightBlocked(against, ox, oy, x, y)) return false
+    if (overview) return true
+    if (reason) return false
+    const [ox, oy] = origin()
+    if (sightBlocked(against, ox, oy, x, y)) return false
     if (mode !== 'dark' || Math.hypot(x - ox, y - oy) <= near || inCone(beam(), ox, oy, x, y)) return true
-    return others.some(
-      ({id, origin: [ax, ay]}) => inCone(beamOf(id), ax, ay, x, y) && !sightBlocked(against, ax, ay, x, y)
-    )
+    return others.some(ally => {
+      const [ax, ay] = place(ally)
+      return inCone(beamOf(ally.id), ax, ay, x, y) && !sightBlocked(against, ax, ay, x, y)
+    })
   }
-  return {
+  const view = {
     sceneId,
     mode,
     covered: reason,
     observer,
-    origin: [ox, oy],
+    overview,
     near,
     beam,
-    // Lanternas dos outros, cada uma com o próprio recorte de paredes.
-    allies: () => others.map(ally => ({origin: ally.origin, beam: beamOf(ally.id), polygon: allyPolygon(ally)})),
-    polygon() {
-      if (reason) return []
-      if (!polygon) {
-        polygon = visibilityPolygon(geo, ox, oy)
-        if (stats) stats.polygons++
-      }
-      return polygon
+    get origin() {
+      return origin()
     },
+    // Todas as lanternas da cena, cada uma com o próprio recorte de paredes.
+    lanterns: () =>
+      [...(reason || !observer || mode !== 'dark' ? [] : [observer]), ...others].map(item => ({
+        id: item.id,
+        origin: place(item),
+        beam: item === observer ? beam() : beamOf(item.id),
+        get polygon() {
+          return polygonOf(item)
+        },
+      })),
+    polygon: () => (reason || !observer ? [] : polygonOf(observer)),
     // x e y de 0 a 1, como nos tokens.
     sees: (x, y) => seesPixel(x * geo?.width, y * geo?.height),
+    // Um token: o que a luz alcança e, na penumbra, o vulto dos outros jogadores em linha de
+    // visão. NPC, criatura e objeto fora da luz continuam escondidos.
+    seesToken(token) {
+      const {x, y} = at(token.id) ?? token
+      if (view.sees(Number(x), Number(y))) return true
+      if (reason || mode !== 'dark' || !others.some(ally => ally.id === token.id)) return false
+      return !sightBlocked(geo, ...origin(), x * geo.width, y * geo.height)
+    },
     // A porta fechada é barreira dela mesma: olha para ela um pouco antes de encostar.
     seesDoor(door) {
       if (reason) return false
-      const [ax, ay, bx, by] = door.line
-      return [0.5, 0.25, 0.75, 0.1, 0.9].some(at => {
-        const x = ax + (bx - ax) * at,
-          y = ay + (by - ay) * at,
+      const [ox, oy] = origin(),
+        [ax, ay, bx, by] = door.line
+      return [0.5, 0.25, 0.75, 0.1, 0.9].some(along => {
+        const x = ax + (bx - ax) * along,
+          y = ay + (by - ay) * along,
           distance = Math.hypot(x - ox, y - oy)
         if (distance < 2) return true
         const back = Math.min(1.5, distance / 2) / distance
         return seesPixel(x + (ox - x) * back, y + (oy - y) * back)
       })
     },
-    doorDistance: door => segmentDistance(ox, oy, ...door.line),
+    doorDistance: door => segmentDistance(...origin(), ...door.line),
   }
+  return view
 }
 
-const tracePolygon = (ctx, polygon) => {
+export const tracePolygon = (ctx, polygon) => {
   ctx.beginPath()
   ctx.moveTo(polygon[0], polygon[1])
   for (let i = 2; i < polygon.length; i += 2) ctx.lineTo(polygon[i], polygon[i + 1])
   ctx.closePath()
 }
 
-// Borda gradual: o feixe é uma imagem pequena feita uma vez por abertura, com o brilho caindo
-// para os lados e para longe, girada e esticada a cada desenho (uma cópia só, sem faixas).
-// Tudo fica dentro do cone e do alcance que valem para a regra, nunca além.
-const SOFT_EDGE = 12, // graus de cada lado em que a luz vai sumindo
-  FADE_FROM = 0.55, // fração do alcance em que a luz começa a enfraquecer
-  SPRITE = 384
-const sprites = new Map()
-const ease = t => t * t * (3 - 2 * t)
-function makeCanvas(size) {
-  if (typeof OffscreenCanvas === 'function') return new OffscreenCanvas(size, size)
+export function makeCanvas(width, height = width) {
+  if (typeof OffscreenCanvas === 'function') return new OffscreenCanvas(width, height)
   if (typeof document === 'undefined') return null
   const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = size
-  return canvas
-}
-export function beamSprite(aperture) {
-  const half = Math.min(180, aperture / 2)
-  if (sprites.has(half)) return sprites.get(half)
-  const canvas = makeCanvas(SPRITE),
-    context = canvas?.getContext('2d')
-  if (!context) return null
-  const soft = Math.min(SOFT_EDGE, half * 0.6),
-    image = context.createImageData(SPRITE, SPRITE),
-    middle = SPRITE / 2
-  for (let y = 0; y < SPRITE; y++)
-    for (let x = 0; x < SPRITE; x++) {
-      const dx = (x + 0.5 - middle) / middle,
-        dy = (y + 0.5 - middle) / middle,
-        far = Math.hypot(dx, dy)
-      if (far >= 1) continue
-      const turn = Math.abs(Math.atan2(dy, dx)) / RAD
-      const side = half >= 180 ? 1 : turn >= half ? 0 : turn <= half - soft ? 1 : ease((half - turn) / soft)
-      const reach = far <= FADE_FROM ? 1 : ease((1 - far) / (1 - FADE_FROM))
-      image.data[(y * SPRITE + x) * 4 + 3] = Math.round(side * reach * 255)
-    }
-  context.putImageData(image, 0, 0)
-  if (sprites.size > 8) sprites.clear()
-  sprites.set(half, canvas)
+  canvas.width = width
+  canvas.height = height
   return canvas
 }
 
-export function paintBeam(ctx, ox, oy, beam) {
-  if (!beam.enabled || !(beam.range > 0)) return
-  const sprite = beamSprite(beam.aperture)
-  if (sprite) {
-    ctx.save()
-    ctx.translate(ox, oy)
-    ctx.rotate(beam.direction * RAD)
-    ctx.drawImage(sprite, -beam.range, -beam.range, 2 * beam.range, 2 * beam.range)
-    ctx.restore()
-    return
-  }
-  // Sem canvas auxiliar: cone com brilho que cai para longe.
-  const half = Math.min(180, beam.aperture / 2) * RAD,
-    center = beam.direction * RAD
-  const glow = ctx.createRadialGradient(ox, oy, 0, ox, oy, beam.range)
-  glow.addColorStop(0, '#000')
-  glow.addColorStop(FADE_FROM, '#000')
-  glow.addColorStop(1, 'rgb(0 0 0 / 0)')
-  ctx.fillStyle = glow
-  ctx.beginPath()
-  if (half < Math.PI) ctx.moveTo(ox, oy)
-  ctx.arc(ox, oy, beam.range, center - half, center + half)
-  ctx.closePath()
-  ctx.fill()
-}
-
-// Recorta a máscara opaca. ctx já vem na escala do mapa.
+// Recorta a máscara opaca do modo Claro. O Escuro é pintado por tabletop-lighting.js.
+// ctx já vem na escala do mapa.
 export function paintMask(ctx, view, width, height) {
   ctx.globalCompositeOperation = 'source-over'
   ctx.fillStyle = '#000'
@@ -420,27 +384,7 @@ export function paintMask(ctx, view, width, height) {
   tracePolygon(ctx, polygon)
   ctx.clip()
   ctx.globalCompositeOperation = 'destination-out'
-  if (view.mode === 'dark') {
-    const [ox, oy] = view.origin
-    // Em volta de si: some aos poucos até a borda do círculo.
-    const around = ctx.createRadialGradient(ox, oy, 0, ox, oy, view.near)
-    around.addColorStop(0, '#000')
-    around.addColorStop(0.6, '#000')
-    around.addColorStop(1, 'rgb(0 0 0 / 0)')
-    ctx.fillStyle = around
-    ctx.beginPath()
-    ctx.arc(ox, oy, view.near, 0, 2 * Math.PI)
-    ctx.fill()
-    paintBeam(ctx, ox, oy, view.beam())
-    for (const ally of view.allies()) {
-      if (!ally.beam.enabled || ally.polygon.length < 6) continue
-      ctx.save()
-      tracePolygon(ctx, ally.polygon)
-      ctx.clip()
-      paintBeam(ctx, ...ally.origin, ally.beam)
-      ctx.restore()
-    }
-  } else ctx.fillRect(-2, -2, width + 4, height + 4)
+  ctx.fillRect(-2, -2, width + 4, height + 4)
   ctx.restore()
 }
 
@@ -453,22 +397,90 @@ const tidy = light => ({
   direction: (Math.round(normalizeDegrees(light.direction) * 10) / 10) % 360,
 })
 
+const GLIDE = 140, // ms de um passo de tecla ou botão
+  SPOT_LIFE = 2500 // ms que uma posição ao vivo vale sem confirmação
+const nextFrame = globalThis.requestAnimationFrame?.bind(globalThis)
+const onMap = value => Number.isFinite(value) && value >= 0 && value <= 1
+
 // Guarda a luz de cada marcador fora do React: girar redesenha a máscara sem render nem rede.
 // `send` só roda no fim do gesto, uma chamada por vez, e nunca para um valor já salvo.
-export function createLightStore(send, {onError = () => {}, wait = 350} = {}) {
+// `onLive` avisa cada passo do gesto, para quem quiser mostrar o giro aos outros na hora.
+// get() é a luz decidida; shown() é a desenhada agora, que desliza até ela.
+export function createLightStore(
+  send,
+  {onError = () => {}, onLive = () => {}, wait = 350, frame = nextFrame, now = () => performance.now()} = {}
+) {
   const entries = new Map(),
     listeners = new Set()
+  let ticking = false
   const entry = id => {
     if (!entries.has(id))
-      entries.set(id, {light: DEFAULT_LIGHT, saved: DEFAULT_LIGHT, held: false, busy: null, timer: 0})
+      entries.set(id, {
+        light: DEFAULT_LIGHT,
+        saved: DEFAULT_LIGHT,
+        held: false,
+        busy: null,
+        timer: 0,
+        turn: null,
+        spot: null,
+        walk: null,
+        spotTimer: 0,
+      })
     return entries.get(id)
   }
   const tell = () => listeners.forEach(listener => listener())
-  const show = (item, light) => {
-    if (sameLight(item.light, light)) return
-    item.light = light
+  const progress = move => Math.min(1, Math.max(0, (now() - move.start) / move.ms))
+  const tick = () => {
+    let moving = false
+    for (const item of entries.values())
+      for (const key of ['turn', 'walk'])
+        if (item[key]) {
+          if (progress(item[key]) >= 1) item[key] = null
+          else moving = true
+        }
+    ticking = moving
+    if (moving) frame(tick)
     tell()
   }
+  const animate = () => {
+    if (ticking) return
+    ticking = true
+    frame(tick)
+  }
+  const drawn = item => {
+    if (!item.turn) return item.light
+    const {from, by} = item.turn
+    return {enabled: item.light.enabled, direction: normalizeDegrees(from + by * progress(item.turn))}
+  }
+  const standing = item => {
+    if (!item.walk || !item.spot) return item.spot
+    const {from} = item.walk,
+      at = progress(item.walk)
+    return {x: from.x + (item.spot.x - from.x) * at, y: from.y + (item.spot.y - from.y) * at}
+  }
+  const show = (item, light, ms = 0) => {
+    if (sameLight(item.light, light)) return
+    const from = drawn(item).direction
+    item.light = light
+    item.turn = ms > 0 && frame ? {from, by: angleDelta(from, light.direction), start: now(), ms} : null
+    if (item.turn) animate()
+    tell()
+  }
+  const place = (item, spot, ms = 0) => {
+    clearTimeout(item.spotTimer)
+    item.spotTimer = 0
+    if (!spot && !item.spot) return
+    const from = standing(item)
+    item.spot = spot
+    item.walk = spot && from && ms > 0 && frame ? {from, start: now(), ms} : null
+    if (item.walk) animate()
+    tell()
+  }
+  const expire = item => {
+    clearTimeout(item.spotTimer)
+    item.spotTimer = setTimeout(() => place(item, null), SPOT_LIFE)
+  }
+  const live = (id, item) => onLive(id, item.light, item.spot)
   const push = async (id, item) => {
     while (!item.held && !sameLight(item.light, item.saved)) {
       const light = item.light
@@ -476,7 +488,10 @@ export function createLightStore(send, {onError = () => {}, wait = 350} = {}) {
         await send(id, light)
         item.saved = light
       } catch (cause) {
-        if (!item.held) show(item, item.saved)
+        if (!item.held) {
+          show(item, item.saved)
+          live(id, item)
+        }
         onError(cause)
         break
       }
@@ -485,6 +500,9 @@ export function createLightStore(send, {onError = () => {}, wait = 350} = {}) {
   }
   const store = {
     get: id => entries.get(id)?.light ?? DEFAULT_LIGHT,
+    shown: id => (entries.has(id) ? drawn(entries.get(id)) : DEFAULT_LIGHT),
+    // Posição de quem está sendo arrastado agora (0 a 1), ou null quando vale a do servidor.
+    at: id => (entries.has(id) ? standing(entries.get(id)) : null),
     subscribe(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)
@@ -501,19 +519,43 @@ export function createLightStore(send, {onError = () => {}, wait = 350} = {}) {
         show(item, item.saved)
       }
     },
-    // Lanterna de outra pessoa, avisada na hora em que ela soltou a mira.
+    // Lanterna de outra pessoa: cada passo do gesto (live) ou o valor final. O desenho desliza
+    // de um aviso ao outro.
     receive(id, light) {
       const item = entry(id)
       if (item.held || item.busy || item.timer || typeof light?.enabled !== 'boolean') return
       if (!Number.isFinite(Number(light.direction))) return
+      const ms = Math.min(1200, Math.max(120, Number(light.ms) || GLIDE))
+      const next = tidy({enabled: light.enabled, direction: Number(light.direction)})
       item.remote = true
-      item.saved = tidy({enabled: light.enabled, direction: Number(light.direction)})
-      show(item, item.saved)
+      item.saved = next
+      show(item, next, ms)
+      const spot = {x: Number(light.x), y: Number(light.y)}
+      if (light.x !== undefined && onMap(spot.x) && onMap(spot.y)) {
+        place(item, spot, ms)
+        expire(item)
+      }
     },
-    aim(id, patch) {
+    aim(id, patch, {glide = false} = {}) {
       const item = entry(id)
       item.held = true
-      show(item, tidy({...item.light, ...patch}))
+      show(item, tidy({...item.light, ...patch}), glide ? GLIDE : 0)
+      live(id, item)
+    },
+    // Token sendo arrastado: a luz anda junto. null desiste do gesto.
+    move(id, spot) {
+      const item = entry(id)
+      place(item, spot)
+      if (spot) live(id, item)
+    },
+    // Soltou: segura a posição até a gravação voltar, ou desiste sozinho se ela não vier.
+    drop(id) {
+      const item = entries.get(id)
+      if (item?.spot) expire(item)
+    },
+    // Chegou posição confirmada deste marcador.
+    settle(id) {
+      if (entries.has(id)) place(entries.get(id), null)
     },
     commit(id) {
       const item = entry(id)
@@ -523,7 +565,7 @@ export function createLightStore(send, {onError = () => {}, wait = 350} = {}) {
       if (!item.busy && !sameLight(item.light, item.saved)) item.busy = push(id, item)
       return item.busy
     },
-    // Teclas e botões de 5 graus: espera a sequência terminar.
+    // Teclas e botões: espera a sequência terminar.
     commitSoon(id) {
       const item = entry(id)
       item.held = false
@@ -536,10 +578,53 @@ export function createLightStore(send, {onError = () => {}, wait = 350} = {}) {
       item.timer = 0
       item.held = false
       show(item, item.saved)
+      live(id, item)
     },
     flush() {
-      for (const [id, item] of entries) if (item.timer) void store.commit(id)
+      for (const [id, item] of entries) {
+        clearTimeout(item.spotTimer)
+        if (item.timer) void store.commit(id)
+      }
     },
   }
   return store
+}
+
+// Divide o canal ao vivo entre quem está mexendo: sozinho, um aviso a cada `every` ms; com mais
+// gente girando ao mesmo tempo, cada um espaça os seus. Assim o total por segundo não cresce com
+// o número de jogadores e a cota do Realtime não derruba a conexão. O último valor sempre sai.
+export function createLiveSender(send, {every = 250, now = () => performance.now()} = {}) {
+  const others = new Map(),
+    waiting = new Map()
+  let last = -Infinity,
+    timer = 0
+  const gap = () => {
+    for (const [id, seen] of others) if (now() - seen > 1500) others.delete(id)
+    return every * (others.size + 1)
+  }
+  const flush = () => {
+    timer = 0
+    const [id] = waiting.keys()
+    if (id === undefined) return
+    const payload = waiting.get(id)
+    waiting.delete(id)
+    last = now()
+    send({...payload, ms: gap()})
+    if (waiting.size) timer = setTimeout(flush, gap())
+  }
+  return {
+    push(id, payload) {
+      waiting.set(id, payload)
+      if (timer) return
+      timer = setTimeout(flush, Math.max(0, gap() - (now() - last)))
+    },
+    // O valor gravado já vai num aviso próprio: o passo pendente dele não precisa sair.
+    drop: id => waiting.delete(id),
+    heard: id => others.set(id, now()),
+    stop() {
+      clearTimeout(timer)
+      timer = 0
+      waiting.clear()
+    },
+  }
 }

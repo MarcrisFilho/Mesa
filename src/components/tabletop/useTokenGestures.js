@@ -31,6 +31,7 @@ export default function useTokenGestures({
   canMove,
   blockMove,
   busy,
+  onCarry,
   onSelect,
   onClear,
   onRow,
@@ -163,6 +164,7 @@ export default function useTokenGestures({
       gesture.frame = 0
       for (const [key, value] of Object.entries(gesture.patch))
         gesture.element.style.setProperty('--tt-live-' + key, cssValue(key, value))
+      if (gesture.mode === 'move') onCarry?.(gesture.token, gesture.patch)
     })
   }
 
@@ -172,6 +174,7 @@ export default function useTokenGestures({
     updateGesture(event, gesture)
     drag.current = null
     if (gesture.patch) commit(gesture.token, gesture.origin, gesture.patch)
+    if (gesture.mode === 'move' && gesture.patch) onCarry?.(gesture.token, gesture.patch, true)
     if (gesture.mode === 'move' && !gesture.moved) onSelect(gesture.token)
     finishGesture(gesture)
   }
@@ -180,6 +183,7 @@ export default function useTokenGestures({
     const gesture = matchingGesture(event)
     if (!gesture) return
     drag.current = null
+    if (gesture.mode === 'move' && gesture.patch) onCarry?.(gesture.token, null)
     finishGesture(gesture)
   }
 

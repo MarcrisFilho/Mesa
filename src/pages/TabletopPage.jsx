@@ -155,7 +155,7 @@ const VisionMasterPanel = lazy(() => import('../components/tabletop/VisionMaster
 const VisionEditor = lazy(() => import('../components/tabletop/VisionEditor.jsx'))
 const noItems = Object.freeze([])
 const noLasers = Object.freeze({})
-const seesToken = (view, token) => view.sees(Number(token.x), Number(token.y))
+const seesToken = (view, token) => view.seesToken(token)
 const seesPing = (view, ping) => ping.mine || view.sees(ping.x, ping.y)
 const seesDoor = (view, door) => view.seesDoor(door)
 
@@ -1297,6 +1297,11 @@ export default function TabletopPage() {
     vision.lights.aim(observer.id, {enabled: !vision.lights.get(observer.id).enabled})
     commitLight(observer.id)
   }
+  // Q e E giram a peça e a luz de 15 em 15 graus, como no Tabletop Simulator.
+  const turnLight = step => {
+    vision.lights.aim(observer.id, {direction: vision.lights.get(observer.id).direction + step}, {glide: true})
+    commitLight(observer.id, true)
+  }
   const sendPing = visionRestricted ? (x, y) => void vision.signal(x, y) : signals.sendPing
   const pings = useMemo(
     () =>
@@ -1368,6 +1373,11 @@ export default function TabletopPage() {
   if (hasTool('draw')) {
     shortcutMap.d = () => chooseTool('draw')
     shortcutMap.e = () => chooseTool('erase')
+  }
+  // Depois das ferramentas: no Escuro, E gira a lanterna e a borracha fica só na barra.
+  if (darkLight) {
+    shortcutMap.q = () => turnLight(-15)
+    shortcutMap.e = () => turnLight(15)
   }
   useToolShortcuts(shortcutMap, Boolean(scene) && tourIndex < 0 && (!visionEditorOpen || Boolean(previewToken)))
   const undoRef = useRef(undoMark)
@@ -1461,6 +1471,10 @@ export default function TabletopPage() {
     canMove,
     blockMove,
     busy,
+    onCarry: (token, spot, dropped) => {
+      vision.carry(token, spot)
+      if (dropped) vision.lights.drop(token.id)
+    },
     onSelect: selectToken,
     onClear: clearSelection,
     onRow: (tokenId, row) => recordTokenChange(tokenId, row, false),
@@ -2652,11 +2666,13 @@ export default function TabletopPage() {
     : master && (vision.restricted || vision.rooms.length > 0) && showDoors && !visionEditorOpen
       ? vision.doors
       : noItems
+  // No Escuro o mestre vê os feixes por cima da cena inteira, menos enquanto edita as paredes.
+  const stage = sight ?? (visionEditorOpen ? null : vision.overview)
   const visionLayers = scene && vision.available && (
     <>
       {roomsHidden.length > 0 && <RoomCovers rooms={roomsHidden} scene={scene} />}
       {master && !previewToken && !visionEditorOpen && <RoomOutlines rooms={vision.rooms} scene={scene} />}
-      {sight && <VisionMask view={sight} lights={vision.lights} scene={scene} />}
+      {stage && <VisionMask view={stage} lights={vision.lights} scene={scene} geo={vision.geo} tokens={tokenItems} />}
       {!fogMode && visionDoors.length > 0 && (
         <VisionDoors
           scene={scene}
@@ -3104,6 +3120,7 @@ export default function TabletopPage() {
                       variantClient={supabase}
                       viewer={user.id}
                       restricted={visionRestricted}
+                      lighting={stage?.mode === 'dark' && !stage.covered ? (stage.overview ? 'master' : 'player') : ''}
                       asPlayer={Boolean(previewToken && sight)}
                       fog={{
                         areas: fogAreas,

@@ -47,6 +47,7 @@ export const TabletopToken = memo(function TabletopToken({
   return (
     <div
       className={'tt-token' + (selected ? ' selected' : '') + (own ? ' is-own' : '')}
+      data-token={token.id}
       style={{
         '--tt-x': percent(x),
         '--tt-y': percent(y),
@@ -201,12 +202,13 @@ export const TabletopWorld = memo(function TabletopWorld({
   variantClient,
   viewer,
   restricted = false,
+  lighting = '',
   asPlayer = false,
   children,
 }) {
   return (
     <div
-      className={'tt-world' + (restricted ? ' is-restricted' : '')}
+      className={'tt-world' + (restricted ? ' is-restricted' : '') + (lighting ? ' is-dark is-dark-' + lighting : '')}
       ref={world}
       style={{
         width: fit ? scene.width * fit : 0,

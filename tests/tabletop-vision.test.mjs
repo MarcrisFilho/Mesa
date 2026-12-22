@@ -361,15 +361,10 @@ test('máscara começa opaca e só recorta quando há visão', () => {
     calls.map(c => c[0]),
     ['globalCompositeOperation', 'fillStyle', 'fillRect']
   )
-  // Lanterna apagada: só o círculo pequeno em volta do marcador, um arco inteiro.
   calls.length = 0
-  paintMask(ctx, view({light: () => ({enabled: false, direction: 0})}), W, H)
-  assert.equal(calls.filter(c => c[0] === 'arc').length, 1)
-  assert.equal(calls.filter(c => c[0] === 'arc')[0][3], view().near)
-  calls.length = 0
-  paintMask(ctx, view(), W, H)
+  paintMask(ctx, view({mode: 'clear'}), W, H)
   const order = calls.map(c => c[0])
-  assert.ok(order.indexOf('clip') > order.indexOf('save') && order.indexOf('arc') > order.indexOf('clip'))
+  assert.ok(order.indexOf('clip') > order.indexOf('save') && order.lastIndexOf('fillRect') > order.indexOf('clip'))
   assert.equal(order.at(-1), 'restore')
 })
 
@@ -523,5 +518,5 @@ test('escuro: círculo pequeno e lanterna de aliado com linha de visão', () => 
   lights.ally = {enabled: true, direction: -30}
   // O aliado ilumina o outro lado da parede, mas o observador não tem linha de visão até lá.
   assert.equal(view.sees(0.6, 0.2), false)
-  assert.equal(view.allies().length, 1)
+  assert.equal(view.lanterns().length, 2)
 })

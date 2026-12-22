@@ -1,32 +1,121 @@
 import {memo, useEffect, useLayoutEffect, useRef} from 'react'
 import {DoorClosed, DoorOpen, Flashlight, FlashlightOff, Crosshair, LocateFixed, Hourglass, Ear} from 'lucide-react'
 import {compassName, directionLabel, directionTo, doorCenter, doorLabel, paintMask} from '../../lib/tabletop-vision.js'
+import {createSheets, levelAt, paintLighting} from '../../lib/tabletop-lighting.js'
 import {useLight} from './useSceneVision.js'
 import './tabletop-vision.css'
 
 /* Camadas da visão dentro do mapa (máscara, portas, mira) e os controles de quem joga.
    A máscara usa as medidas do mapa, então zoom e arrasto não pedem novo desenho. */
 
-const maskCap = () => (window.matchMedia?.('(pointer: coarse)').matches ? 1280 : 2048)
+const maskCap = dark => (window.matchMedia?.('(pointer: coarse)').matches ? 1024 : dark ? 1440 : 2048)
 
-export const VisionMask = memo(function VisionMask({view, lights, scene}) {
+// Lê os tokens montados no mapa: posição (inclusive a do arrasto), giro e arte. A arte vira a
+// silhueta da sombra. Só entra quem já está na tela, então a sombra não denuncia token escondido.
+function readBodies(world, scene) {
+  const ratio = scene.width / (parseFloat(world.style.width) || 1)
+  const bodies = []
+  for (const element of world.querySelectorAll('.tt-token[data-token]')) {
+    const {style} = element
+    const value = name =>
+      parseFloat(style.getPropertyValue('--tt-live-' + name) || style.getPropertyValue('--tt-' + name)) || 0
+    bodies.push({
+      id: element.dataset.token,
+      element,
+      x: (value('x') / 100) * scene.width,
+      y: (value('y') / 100) * scene.height,
+      size: (parseFloat(style.getPropertyValue('--tt-base')) || 0) * value('size') * ratio,
+      angle: value('rotation'),
+      flipped: value('flipped') < 0,
+      image: element.querySelector('.tt-token-art img'),
+    })
+  }
+  return bodies
+}
+
+// A arte olha para baixo na imagem, então 90 graus (sul) é a posição sem giro.
+const FRONT = 90
+function dressTokens(view, lights, bodies, scene, geo) {
+  for (const lantern of view.lanterns()) {
+    const body = bodies.find(item => item.id === lantern.id)
+    if (!body) continue
+    const {style, dataset} = body.element,
+      turn = lantern.beam.direction - FRONT
+    style.setProperty('--tt-aim', turn + 'deg')
+    body.angle += turn
+    // Quem outra pessoa está arrastando agora anda na tela de todos.
+    const spot = lights.at(lantern.id)
+    if (dataset.gesture) continue
+    if (spot && lantern.id !== view.observer?.id) {
+      style.setProperty('--tt-live-x', spot.x * 100 + '%')
+      style.setProperty('--tt-live-y', spot.y * 100 + '%')
+      dataset.walking = 'true'
+      body.x = spot.x * scene.width
+      body.y = spot.y * scene.height
+    } else if (dataset.walking) {
+      undoWalk(body.element)
+      body.x = lantern.origin[0]
+      body.y = lantern.origin[1]
+    }
+  }
+  if (view.overview) return
+  for (const body of bodies)
+    if (body.element.classList.contains('is-own'))
+      body.element.style.setProperty('--tt-lit', levelAt(view, geo, body.x, body.y, body.id, bodies).toFixed(3))
+}
+function undoWalk(element) {
+  delete element.dataset.walking
+  element.style.removeProperty('--tt-live-x')
+  element.style.removeProperty('--tt-live-y')
+}
+function undressTokens(world) {
+  for (const element of world?.querySelectorAll('.tt-token[data-token]') ?? []) {
+    element.style.removeProperty('--tt-aim')
+    element.style.removeProperty('--tt-lit')
+    if (element.dataset.walking) undoWalk(element)
+  }
+}
+
+export const VisionMask = memo(function VisionMask({view, lights, scene, geo, tokens}) {
   const canvas = useRef(null),
-    latest = useRef(view)
-  latest.current = view
+    latest = useRef(null),
+    dark = view.mode === 'dark'
+  latest.current = {view, geo}
   const paint = useRef(() => {})
   useLayoutEffect(() => {
     const element = canvas.current
-    const scale = Math.min(1, maskCap() / Math.max(scene.width, scene.height))
+    const scale = Math.min(1, maskCap(dark) / Math.max(scene.width, scene.height))
     element.width = Math.max(1, Math.round(scene.width * scale))
     element.height = Math.max(1, Math.round(scene.height * scale))
     const context = element.getContext('2d')
-    let frame = 0
+    let sheets = dark ? createSheets(element.width, element.height) : null
+    const world = element.closest('.tt-world')
+    let frame = 0,
+      slow = 0
+    // Aparelho sem placa de vídeo: desenhar a luz passa do tempo de um quadro. Baixa a definição
+    // da máscara, que é suave mesmo, em vez de deixar o giro engasgar.
+    const lighten = spent => {
+      slow = spent > 11 ? slow + 1 : Math.max(0, slow - 1)
+      if (slow < 6 || Math.max(element.width, element.height) <= 720) return
+      slow = 0
+      element.width = Math.round(element.width * 0.7)
+      element.height = Math.round(element.height * 0.7)
+      sheets = createSheets(element.width, element.height)
+      paint.current()
+    }
     // Sem contexto o fundo preto do elemento continua cobrindo tudo.
     paint.current = () => {
       frame = 0
       if (!context || context.isContextLost?.()) return
+      const {view: current, geo: walls} = latest.current
       context.setTransform(element.width / scene.width, 0, 0, element.height / scene.height, 0, 0)
-      paintMask(context, latest.current, scene.width, scene.height)
+      if (dark) {
+        const bodies = world ? readBodies(world, scene) : []
+        if (!current.covered) dressTokens(current, lights, bodies, scene, walls)
+        const started = performance.now()
+        paintLighting(context, current, scene.width, scene.height, {bodies, sheets})
+        lighten(performance.now() - started)
+      } else paintMask(context, current, scene.width, scene.height)
       element.dataset.ready = 'true'
     }
     const soon = () => {
@@ -35,16 +124,20 @@ export const VisionMask = memo(function VisionMask({view, lights, scene}) {
     const lost = () => delete element.dataset.ready
     element.addEventListener('contextlost', lost)
     element.addEventListener('contextrestored', soon)
+    // A sombra usa a arte do token: quando a imagem chega, desenha de novo.
+    world?.addEventListener('load', soon, true)
     const stop = lights.subscribe(soon)
     return () => {
       stop()
+      world?.removeEventListener('load', soon, true)
+      if (dark) undressTokens(world)
       cancelAnimationFrame(frame)
       element.removeEventListener('contextlost', lost)
       element.removeEventListener('contextrestored', soon)
     }
-  }, [scene.width, scene.height, lights])
+  }, [scene, dark, lights])
   // Antes de o navegador pintar: posição, porta ou modo novos nunca aparecem com a máscara antiga.
-  useLayoutEffect(() => paint.current(), [view, scene.width, scene.height, lights])
+  useLayoutEffect(() => paint.current(), [view, geo, tokens, scene, dark, lights])
   return <canvas ref={canvas} className="tt-vision-mask" aria-hidden="true" />
 })
 
@@ -174,7 +267,7 @@ export function PointPicker({onPick}) {
 export function LanternPanel({name, dark, lights, tokenId, aiming, aimButton, onAim, onCommit, onCenter, onExit}) {
   const light = useLight(lights, tokenId)
   const nudge = step => {
-    lights.aim(tokenId, {direction: lights.get(tokenId).direction + step})
+    lights.aim(tokenId, {direction: lights.get(tokenId).direction + step}, {glide: true})
     onCommit(tokenId, true)
   }
   const text = directionLabel(light.direction)
@@ -212,7 +305,7 @@ export function LanternPanel({name, dark, lights, tokenId, aiming, aimButton, on
             aria-valuemax={359}
             aria-valuenow={Math.round(light.direction) % 360}
             aria-valuetext={text}
-            title="Setas giram 5°. Com Shift, 1°."
+            title="Setas giram 5°. Com Shift, 1°. Q e E giram 15° em qualquer lugar do mapa."
             onKeyDown={event => {
               const sign = {ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1}[event.key]
               if (!sign || event.ctrlKey || event.metaKey || event.altKey) return

@@ -25,6 +25,31 @@
 .tt-world.is-restricted .tt-fog-mask.is-player-view {
   z-index: 4;
 }
+/* Escuro: mapa e arte mais claros e um pouco quentes; a máscara devolve o preto. Assim o miolo
+   do feixe passa do brilho normal do mapa. Os números acompanham tabletop-lighting.js. */
+.tt-world.is-dark {
+  --tt-gain: 1.75;
+}
+.tt-world.is-dark-master {
+  --tt-gain: 1.35;
+}
+.tt-world.is-dark .tt-map,
+.tt-world.is-dark .tt-token-art {
+  filter: brightness(var(--tt-gain)) sepia(0.05);
+}
+.tt-world.is-dark .tt-token.is-own .tt-token-art {
+  filter: brightness(calc(var(--tt-gain) * var(--tt-lit, 0.4))) sepia(0.05);
+}
+.tt-world.is-dark .tt-token-art.tt-wounded {
+  filter: brightness(var(--tt-gain)) sepia(0.05) drop-shadow(0 0 4px #a93d38);
+}
+.tt-world.is-dark .tt-token-art.tt-marked {
+  filter: brightness(var(--tt-gain)) sepia(0.05) drop-shadow(0 0 4px #c7a342);
+}
+/* Sem imagem, a letra do token fica em pé enquanto a peça gira. */
+.tt-token-art > :is(span, svg) {
+  rotate: calc(-1 * var(--tt-aim, 0deg));
+}
 .tt-ping.is-signal,
 .tt-ping.is-signal i {
   animation-duration: 3s;

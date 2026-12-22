@@ -5,8 +5,11 @@ import {
   blockersOf,
   compileWalls,
   createLightStore,
+  createLiveSender,
   createView,
   doorsOf,
+  onWall,
+  sightBlocked,
   visionEnabled,
   visionPaused,
 } from '../../lib/tabletop-vision.js'
@@ -226,20 +229,32 @@ export default function useSceneVision({
     },
     [client]
   )
-  const lightRoom = useRef(null)
+  const lightRoom = useRef(null),
+    liveSender = useRef(null)
   const lights = useMemo(
     () =>
       createLightStore(
         async (id, light) => {
           await rpc('set_tabletop_light', {p_token: id, p_enabled: light.enabled, p_direction: light.direction})
           // Os outros jogadores veem a nova direção sem ler a cena de novo.
-          void lightRoom.current?.send?.({type: 'broadcast', event: 'luz', payload: {id, ...light}})
+          liveSender.current?.drop(id)
+          void lightRoom.current?.send?.({
+            type: 'broadcast',
+            event: 'luz',
+            payload: {id, ...light, ...lightsRef.current?.at(id)},
+          })
         },
-        {onError: () => message.current('Não deu para salvar a lanterna. Tente de novo.')}
+        {
+          onError: () => message.current('Não deu para salvar a lanterna. Tente de novo.'),
+          // Cada passo do gesto vai para os outros, espaçado. Nada disso é gravado.
+          onLive: (id, light, spot) => liveSender.current?.push(id, {id, ...light, ...spot}),
+        }
       ),
     // Uma guarda por cena: nada de outra cena vaza para esta.
     [rpc, sceneId] // eslint-disable-line react-hooks/exhaustive-deps
   )
+  const lightsRef = useRef(lights)
+  lightsRef.current = lights
   useEffect(() => () => lights.flush(), [lights])
   useEffect(() => {
     if (record?.lights) lights.load(record.lights)
@@ -248,20 +263,30 @@ export default function useSceneVision({
   const viewer = master ? preview?.token : ownToken
   const source = preview?.record ?? record
   const dark = inUse && Boolean(sceneId) && source?.mode === 'dark'
-  // Canal leve só de lanternas: um aviso por mira solta, sem gravar nada além do que já grava.
+  // Canal leve só de lanternas: o giro e o arrasto ao vivo, e o valor final ao soltar. Não grava
+  // nada além do que já grava. Na prévia o mestre gira uma cópia local, então nada sai daqui.
+  const previewing = Boolean(preview)
   useEffect(() => {
     if (!dark) return
     const room = client.channel('mesa-visao-luz-' + sceneId, {config: {broadcast: {self: false, ack: false}}})
     room.on('broadcast', {event: 'luz'}, ({payload}) => {
-      if (payload && typeof payload.id === 'string') lights.receive(payload.id, payload)
+      if (!payload || typeof payload.id !== 'string') return
+      liveSender.current?.heard(payload.id)
+      lights.receive(payload.id, payload)
     })
     room.subscribe()
     lightRoom.current = room
+    const sender = previewing
+      ? null
+      : createLiveSender(payload => void room.send({type: 'broadcast', event: 'luz', payload}))
+    liveSender.current = sender
     return () => {
+      sender?.stop()
+      if (liveSender.current === sender) liveSender.current = null
       if (lightRoom.current === room) lightRoom.current = null
       void client.removeChannel(room)
     }
-  }, [client, sceneId, dark, lights])
+  }, [client, sceneId, dark, lights, previewing])
   const width = scene?.width,
     height = scene?.height
   // Paredes iguais, polígono igual: uma lanterna girada por outra pessoa não refaz a conta.
@@ -304,12 +329,56 @@ export default function useSceneVision({
             covered: covered || (geo ? '' : 'loading'),
             range,
             aperture,
-            light: () => lights.get(observerId),
-            lightOf: id => lights.get(id),
+            light: () => lights.shown(observerId),
+            lightOf: id => lights.shown(id),
+            at: id => lights.at(id),
             stats: stats.current,
           })
         : null,
     [masked, sceneId, mode, geo, observerId, x, y, allyList, covered, range, aperture, lights]
+  )
+  // O mestre também vê os feixes, com a cena inteira visível por baixo.
+  const lit = master && !preview && restricted && mode === 'dark' && Boolean(geo) && record?.aligned
+  const overview = useMemo(
+    () =>
+      lit
+        ? createView({
+            sceneId,
+            mode,
+            geo,
+            allies: allyList,
+            range,
+            aperture,
+            lightOf: id => lights.shown(id),
+            at: id => lights.at(id),
+            overview: true,
+            stats: stats.current,
+          })
+        : null,
+    [lit, sceneId, mode, geo, allyList, range, aperture, lights]
+  )
+  // Posição confirmada chegou: a posição ao vivo daquele marcador perde a vez.
+  const placed = useRef(new Map())
+  const placedKey = allyKey + (mode === 'dark' && observerId ? ' ' + observerId + ':' + x + ':' + y : '')
+  useEffect(() => {
+    const next = new Map(placedKey.split(' ').map(item => [item.split(':')[0], item]))
+    for (const [id, item] of next) if (id && placed.current.get(id) !== item) lights.settle(id)
+    placed.current = next
+  }, [placedKey, lights])
+  // Arrastar o token leva a luz junto. A luz de um jogador para na parede: ele não espia o outro
+  // lado só arrastando o marcador.
+  const carry = useCallback(
+    (token, spot) => {
+      if (mode !== 'dark' || !geo || previewing) return
+      if (token.id !== observerId && !allyList.some(ally => ally.id === token.id)) return
+      if (spot && !master) {
+        const tx = spot.x * geo.width,
+          ty = spot.y * geo.height
+        if (onWall(geo, tx, ty) || sightBlocked(geo, token.x * geo.width, token.y * geo.height, tx, ty)) return
+      }
+      lights.move(token.id, spot)
+    },
+    [mode, geo, previewing, observerId, allyList, master, lights]
   )
   // Salas valem em todos os modos, inclusive Livre.
   const rooms = useMemo(
@@ -381,6 +450,8 @@ export default function useSceneVision({
     mode,
     restricted,
     view,
+    overview,
+    carry,
     lights,
     doors,
     rooms,

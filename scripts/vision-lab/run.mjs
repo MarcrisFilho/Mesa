@@ -51,6 +51,9 @@ const mask = (page, [x, y]) =>
     },
     [x / W, y / H]
   )
+// No Escuro a luz é gradual e o que está em linha de visão fica em penumbra (cerca de 237), nunca aceso.
+const LIT = 150,
+  DIM = 225
 const token = (page, name) => page.locator(`.tt-token-hit[aria-label="${name}"]`).count()
 const aimAt = async (page, point) => {
   const button = page.getByRole('button', {name: 'Mirar'})
@@ -163,7 +166,7 @@ await step(3, 'Bode Rouco: porta fechada, ninguém vê o envelope', async () => 
     ok((await token(page, 'Envelope')) === 0, name + ' tem o envelope na tela')
     ok((await mask(page, ENVELOPE)) === 255, name + ' vê o ponto do envelope')
   }
-  ok((await mask(ana, [1100, 400])) < 30, 'o feixe de Ana deveria iluminar o salão')
+  ok((await mask(ana, [1100, 400])) < LIT, 'o feixe de Ana deveria iluminar o salão')
   await shot(ana, '04-porta-fechada-ana')
   await shot(bruno, '04-porta-fechada-bruno')
 })
@@ -180,7 +183,7 @@ await step(4, 'Ana pede a porta, mestre aceita, só Ana vê o envelope', async (
   await until(async () => (await token(ana, 'Envelope')) === 1, 'Ana ver o envelope')
   metrics.porta_aberta_ate_ana_ms = Math.round(performance.now() - started)
   await wait(500)
-  ok((await mask(ana, ENVELOPE)) < 30, 'máscara cobre o envelope para Ana')
+  ok((await mask(ana, ENVELOPE)) < LIT, 'máscara cobre o envelope para Ana')
   ok((await token(bruno, 'Envelope')) === 0, 'Bruno não pode ver o envelope')
   ok((await mask(bruno, ENVELOPE)) === 255, 'Bruno vê o ponto do envelope')
   await shot(ana, '06-porta-aberta-ana')
@@ -188,16 +191,21 @@ await step(4, 'Ana pede a porta, mestre aceita, só Ana vê o envelope', async (
   return metrics.porta_aberta_ate_ana_ms + ' ms até Ana'
 })
 
-await step(5, 'Ana gira para o balcão e perde o envelope; a arte do token não gira', async () => {
+await step(5, 'Ana gira para o balcão e perde o envelope; a arte gira com a lanterna, sem sair do lugar', async () => {
   const art = () =>
     ana
       .locator('.tt-token.is-own')
-      .evaluate(node => [node.style.cssText, node.querySelector('[style*=rotate]')?.style.cssText])
+      .evaluate(node => ['--tt-x', '--tt-y', '--tt-rotation'].map(key => node.style.getPropertyValue(key)))
   const before = JSON.stringify(await art())
   await aimAt(ana, COUNTER)
   await until(async () => (await token(ana, 'Envelope')) === 0, 'envelope sair da tela')
-  ok((await mask(ana, ENVELOPE)) === 255, 'ponto do envelope visível')
-  ok(JSON.stringify(await art()) === before, 'o token mudou de posição ou rotação')
+  ok((await mask(ana, ENVELOPE)) >= DIM, 'ponto do envelope iluminado')
+  ok(JSON.stringify(await art()) === before, 'o token mudou de posição ou de rotação gravada')
+  const turned = await ana
+    .locator('.tt-token.is-own')
+    .evaluate(node => parseFloat(node.style.getPropertyValue('--tt-aim')) + 90)
+  const wanted = (Math.atan2(COUNTER[1] - ANA[1], COUNTER[0] - ANA[0]) * 180) / Math.PI
+  ok(Math.abs(((turned - wanted + 540) % 360) - 180) < 1, 'a arte não acompanhou a lanterna: ' + turned)
   await ana.keyboard.press('Escape')
   ok(
     await ana.getByRole('button', {name: 'Mirar'}).evaluate(node => node === document.activeElement),
@@ -219,7 +227,7 @@ await step(6, 'Token escondido não é clicável nem anunciado; lanterna por tec
   await ana.keyboard.press('t')
   ok(await ana.getByRole('button', {name: 'Luz apagada'}).isVisible(), 'tecla T')
   // Ponto fora do círculo de Ana e fora da lanterna de Bruno (que ilumina o salão para Ana).
-  await until(async () => (await mask(ana, [1000, 890])) === 255, 'escuro total')
+  await until(async () => (await mask(ana, [1000, 890])) >= DIM, 'só penumbra')
   ok((await ana.locator('.tt-token.is-own').count()) === 1, 'próprio marcador sumiu sem luz')
   await shot(ana, '08-sem-luz-ana')
   await ana.keyboard.press('t')
@@ -299,7 +307,7 @@ await step(10, 'Oculto manual prevalece sobre a visão', async () => {
   await aimAt(ana, ENVELOPE)
   await ana.keyboard.press('Escape')
   await until(async () => (await token(ana, 'Envelope')) === 0, 'token oculto sair')
-  ok((await mask(ana, ENVELOPE)) < 30, 'o ponto deveria estar iluminado')
+  ok((await mask(ana, ENVELOPE)) < LIT, 'o ponto deveria estar iluminado')
   await L.asUser(PEOPLE.mestre.id, tx =>
     tx.query("update public.tabletop_tokens set visibility='campaign' where id=$1", [TOKEN.envelope])
   )
