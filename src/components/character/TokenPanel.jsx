@@ -1,9 +1,17 @@
-import {useEffect, useState} from 'react'
+import {useEffect, useRef, useState} from 'react'
 import {Eye, Trash2, Upload} from 'lucide-react'
+import './character-token-variants.css'
 import ImageUploadEditor from '../ImageUploadEditor.jsx'
 import PrivateImage from '../PrivateImage.jsx'
+import ScopedCharacterTokenImage from './ScopedCharacterTokenImage.jsx'
+import TokenVisibility from './TokenVisibility.jsx'
 import {uploadCharacterToken} from '../../lib/portrait-storage.js'
-import {tokenDefaultId, tokenGallery, tokenImageId, isDown} from '../../domain/rules/character-token.js'
+import {
+  availableLegacyTokenKeys,
+  manageCharacterTokenVariant,
+  uploadCharacterTokenVariant,
+} from '../../lib/character-token-variants.js'
+import {tokenDefaultId, tokenGallery, tokenImageId, isDown, legacyTokenKey} from '../../domain/rules/character-token.js'
 import {useAuth} from '../../context/AuthContext.jsx'
 import {assetsById, expandedPrivateImagesEnabled, peekAssetById} from '../../lib/private-image-cache.js'
 
@@ -16,7 +24,9 @@ export default function TokenPanel({
   allowNew = canEdit,
   onSetting,
   onRename,
-  availableKeys,
+  link,
+  master = false,
+  catalogue,
 }) {
   const {user} = useAuth(),
     [column, id] = Object.entries(target)[0]
@@ -25,15 +35,34 @@ export default function TokenPanel({
     [busy, setBusy] = useState(false),
     [preview, setPreview] = useState(null),
     [feedback, setFeedback] = useState(''),
-    [name, setName] = useState('')
+    [name, setName] = useState(''),
+    [previewVariant, setPreviewVariant] = useState(null),
+    [pendingVisibility, setPendingVisibility] = useState(null),
+    [imageRevision, setImageRevision] = useState({})
+  const operation = useRef(false)
+  const {rows, error: catalogueError, version, refresh} = catalogue
+  // Tokens guardados na campanha entram na mesma grade dos tokens da ficha.
+  const variants = rows?.filter(row => row.kind === 'variant') ?? [],
+    selectedVariants = variants.filter(row => row.active)
+  const loadedKeys = availableLegacyTokenKeys(rows)
+  const availableKeys = link && !master ? loadedKeys : undefined
+  // O mestre vê todos os tokens, mas a mesa só usa os que não estão escondidos.
+  const usableKeys = link && (!master || rows?.length) ? loadedKeys : undefined
   const state = sheet.modules?.token_state_v1 ?? {},
     all = tokenGallery(sheet),
     gallery = availableKeys ? tokenGallery(sheet, availableKeys) : all
   const defaultId = tokenDefaultId(sheet, availableKeys),
-    activeId = gallery.some(item => item.id === state.active_id) ? state.active_id : defaultId
+    usable = usableKeys ? tokenGallery(sheet, usableKeys) : gallery,
+    activeId = usable.some(item => item.id === state.active_id) ? state.active_id : tokenDefaultId(sheet, usableKeys)
   const downAvailable = !availableKeys || availableKeys.has('down'),
     combatAvailable = !availableKeys || availableKeys.has('combat')
-  const activeAssetId = tokenImageId(sheet, null, availableKeys)
+  const activeAssetId = tokenImageId(sheet, null, usableKeys)
+  const armed =
+    state.in_combat === true &&
+    (!usableKeys || usableKeys.has('combat')) &&
+    Boolean(all.some(item => item.id === 'armed') || state.armed_asset_id)
+  const activeVariant = link && !isDown(sheet) && !armed ? selectedVariants[0] : null
+  const canAdd = allowNew || Boolean(link && rows && canEdit)
   const ids = [
     ...new Set(
       [
@@ -61,13 +90,20 @@ export default function TokenPanel({
     }
   }, [client, user.id, ids])
   useEffect(() => {
-    if (!preview) return
+    setPendingVisibility(null)
+  }, [version])
+  useEffect(() => {
+    if (!preview && !previewVariant) return
     const close = event => {
-      if (event.key === 'Escape') setPreview(null)
+      if (event.key === 'Escape') closePreview()
     }
     window.addEventListener('keydown', close)
     return () => window.removeEventListener('keydown', close)
-  }, [preview])
+  }, [preview, previewVariant])
+  function closePreview() {
+    setPreview(null)
+    setPreviewVariant(null)
+  }
   async function save(field, value) {
     setError('')
     try {
@@ -101,6 +137,87 @@ export default function TokenPanel({
       setBusy(false)
     }
   }
+  async function runCampaign(task) {
+    if (operation.current) return false
+    operation.current = true
+    setBusy(true)
+    setError('')
+    setFeedback('')
+    try {
+      await task()
+      refresh()
+      return true
+    } catch (cause) {
+      setPendingVisibility(null)
+      setError(cause.message || 'Não foi possível atualizar o token.')
+      return false
+    } finally {
+      operation.current = false
+      setBusy(false)
+    }
+  }
+  const mutate = (row, action, value) =>
+    runCampaign(() => manageCharacterTokenVariant(client, row.link_id ?? link, row, action, value))
+  function setVisible(row, visible) {
+    setPendingVisibility({key: row.id ?? row.legacy_key, visible})
+    void mutate(row, 'availability', visible)
+  }
+  async function chooseSheetToken(item) {
+    // Trocar o token ativo da ficha já libera o da campanha no servidor. Se ele não muda, libera aqui.
+    if (state.active_id !== item.id) {
+      await save('active_id', item.id)
+      if (selectedVariants.length) refresh()
+    } else
+      await runCampaign(async () => {
+        for (const row of selectedVariants) await manageCharacterTokenVariant(client, row.link_id, row, 'reset')
+      })
+  }
+  async function uploadVariant(prepared, row = null) {
+    let failure
+    const saved = await runCampaign(async () => {
+      try {
+        await uploadCharacterTokenVariant(client, row?.link_id ?? link, row, prepared, row?.name ?? name.trim())
+      } catch (cause) {
+        failure = cause
+        throw cause
+      }
+    })
+    // O editor de imagem continua aberto quando o envio falha.
+    if (!saved) throw failure ?? new Error('Aguarde a alteração anterior terminar.')
+    if (row) setImageRevision(previous => ({...previous, [row.id]: (previous[row.id] ?? 0) + 1}))
+    else {
+      setName('')
+      setFeedback(
+        master ? 'Token adicionado. Ele começa escondido do jogador até você deixar visível.' : 'Token adicionado.'
+      )
+    }
+  }
+  const variantImage = (row, alt) => (
+    <ScopedCharacterTokenImage
+      client={client}
+      user={user.id}
+      variant={row.id}
+      revision={imageRevision[row.id] ?? 0}
+      retain
+      alt={alt}
+      pending={<span>Carregando imagem…</span>}
+      fallback={<span>Imagem indisponível</span>}
+    />
+  )
+  const visibility = (row, label) => {
+    if (!master || !row) return null
+    const key = row.id ?? row.legacy_key
+    return (
+      <TokenVisibility
+        name={label}
+        visible={pendingVisibility?.key === key ? pendingVisibility.visible : row.available}
+        disabled={busy}
+        onChange={visible => setVisible(row, visible)}
+      />
+    )
+  }
+  const sheetRow = key => rows?.find(row => row.legacy_key === key)
+  const previewRow = variants.find(row => row.id === previewVariant)
   const activeAsset = assets.find(asset => asset.id === activeAssetId) ?? peekAssetById(user.id, activeAssetId)
   const downAsset =
     downAvailable && (assets.find(row => row.id === state.down_asset_id) ?? peekAssetById(user.id, state.down_asset_id))
@@ -114,37 +231,39 @@ export default function TokenPanel({
         </div>
         <div className="token-active">
           <div className="token-active-image">
-            <PrivateImage
-              asset={activeAsset}
-              compact
-              mediaScope={mediaScope}
-              variant="token"
-              alt="Token ativo"
-              fallback={<span>Sem imagem</span>}
-            />
+            {activeVariant ? (
+              variantImage(activeVariant, 'Token ativo')
+            ) : (
+              <PrivateImage
+                asset={activeAsset}
+                compact
+                mediaScope={mediaScope}
+                variant="token"
+                alt="Token ativo"
+                fallback={<span>Sem imagem</span>}
+              />
+            )}
           </div>
           <div>
             <strong>Em uso</strong>
             <p>
-              {isDown(sheet) ? 'Caído / Morrendo' : (gallery.find(item => item.id === activeId)?.name ?? 'Sem token')}
+              {isDown(sheet)
+                ? 'Caído / Morrendo'
+                : (activeVariant?.name ?? gallery.find(item => item.id === activeId)?.name ?? 'Sem token')}
             </p>
           </div>
         </div>
       </div>
-      {feedback && (
-        <p className="token-feedback" role="status">
-          {feedback}
-        </p>
-      )}
-      {error && (
-        <p className="notice notice-error" role="alert">
-          {error}
-        </p>
-      )}
-      {allowNew && (
+      {canAdd && (
         <div className="character-token-add">
           <label>
-            Nome do novo token <input maxLength={80} value={name} onChange={event => setName(event.target.value)} />
+            Nome do novo token{' '}
+            <input
+              aria-label="Nome do novo token"
+              maxLength={80}
+              value={name}
+              onChange={event => setName(event.target.value)}
+            />
           </label>
           <ImageUploadEditor
             profile="token"
@@ -154,9 +273,19 @@ export default function TokenPanel({
               </>
             }
             disabled={busy || !name.trim()}
-            onConfirm={prepared => upload(prepared)}
+            onConfirm={prepared => (allowNew ? upload(prepared) : uploadVariant(prepared))}
           />
         </div>
+      )}
+      {feedback && (
+        <p className="token-feedback" role="status">
+          {feedback}
+        </p>
+      )}
+      {(error || catalogueError) && (
+        <p className="notice notice-error" role="alert">
+          {error || catalogueError}
+        </p>
       )}
       {canEdit && (
         <div className="btn-row">
@@ -182,9 +311,10 @@ export default function TokenPanel({
       <div className="token-variants">
         {gallery.map(item => {
           const asset = assets.find(row => row.id === item.asset_id) ?? peekAssetById(user.id, item.asset_id)
+          const hidden = usableKeys ? !usableKeys.has(legacyTokenKey(item.id)) : false
           return (
             <article
-              className={`token-variant ${activeId === item.id && !isDown(sheet) ? 'is-selected' : ''}`}
+              className={`token-variant ${activeId === item.id && !activeVariant && !isDown(sheet) ? 'is-selected' : ''}`}
               key={item.id}
             >
               <div className="token-variant-image">
@@ -202,6 +332,7 @@ export default function TokenPanel({
                   <strong>{item.name}</strong>
                   {defaultId === item.id && <span className="token-selected-label">Padrão</span>}
                 </div>
+                {visibility(sheetRow(legacyTokenKey(item.id)), item.name)}
                 {canEdit && (
                   <>
                     <label>
@@ -232,8 +363,9 @@ export default function TokenPanel({
                       <button
                         type="button"
                         className="btn btn-outline"
-                        disabled={busy || isDown(sheet) || activeId === item.id}
-                        onClick={() => void save('active_id', item.id)}
+                        disabled={busy || hidden || isDown(sheet) || (activeId === item.id && !selectedVariants.length)}
+                        title={hidden ? 'Deixe o token visível para usar' : undefined}
+                        onClick={() => void chooseSheetToken(item)}
                       >
                         Usar
                       </button>
@@ -280,6 +412,77 @@ export default function TokenPanel({
             </article>
           )
         })}
+        {variants.map(row => (
+          <article className={`token-variant ${row.active && !isDown(sheet) ? 'is-selected' : ''}`} key={row.id}>
+            <div className="token-variant-image">{variantImage(row, `Token ${row.name}`)}</div>
+            <div className="token-variant-content">
+              <div>
+                <strong>{row.name}</strong>
+                {!link && <span className="token-selected-label">{row.campaign_name}</span>}
+              </div>
+              {visibility(row, row.name)}
+              {row.editable && (
+                <label>
+                  Nome
+                  <input
+                    maxLength={80}
+                    defaultValue={row.name}
+                    key={row.name}
+                    onBlur={event => {
+                      const value = event.target.value.trim()
+                      if (value && value !== row.name) void mutate(row, 'rename', value)
+                      else event.target.value = row.name
+                    }}
+                  />
+                </label>
+              )}
+              <div className="btn-row">
+                {row.active && !gallery.length ? (
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    disabled={busy}
+                    onClick={() => void mutate(row, 'reset')}
+                  >
+                    Parar de usar
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    disabled={busy || row.active}
+                    onClick={() => void mutate(row, 'select')}
+                  >
+                    Usar
+                  </button>
+                )}
+                {row.editable && (
+                  <ImageUploadEditor
+                    profile="token"
+                    label="Trocar imagem"
+                    disabled={busy}
+                    onConfirm={prepared => uploadVariant(prepared, row)}
+                  />
+                )}
+                <button type="button" className="btn btn-outline" onClick={() => setPreviewVariant(row.id)}>
+                  <Eye size={15} /> Ver
+                </button>
+                {row.editable && (
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    disabled={busy}
+                    onClick={() => {
+                      if (window.confirm(`Excluir o token “${row.name}”?`)) void mutate(row, 'delete')
+                    }}
+                  >
+                    <Trash2 size={15} /> Excluir
+                  </button>
+                )}
+              </div>
+            </div>
+          </article>
+        ))}
       </div>
       {downAvailable && (
         <div className="token-variants">
@@ -296,6 +499,7 @@ export default function TokenPanel({
             </div>
             <div className="token-variant-content">
               <strong>Caído / Morrendo</strong>
+              {visibility(sheetRow('down'), 'Caído / Morrendo')}
               <p>Ativado automaticamente quando PV ou SAN chegar a zero. Ao recuperar, volta ao último token usado.</p>
               {canEdit && (
                 <div className="btn-row">
@@ -328,8 +532,8 @@ export default function TokenPanel({
           </article>
         </div>
       )}
-      {preview && ids.split(',').includes(preview.id) && (
-        <div className="token-preview-backdrop" role="presentation" onClick={() => setPreview(null)}>
+      {(previewRow || (preview && ids.split(',').includes(preview.id))) && (
+        <div className="token-preview-backdrop" role="presentation" onClick={closePreview}>
           <div
             className="token-preview-dialog"
             role="dialog"
@@ -337,16 +541,20 @@ export default function TokenPanel({
             aria-label="Prévia do token"
             onClick={event => event.stopPropagation()}
           >
-            <button type="button" className="icon-action" aria-label="Fechar prévia" onClick={() => setPreview(null)}>
+            <button type="button" className="icon-action" aria-label="Fechar prévia" onClick={closePreview}>
               ×
             </button>
-            <PrivateImage
-              asset={preview}
-              mediaScope={mediaScope}
-              persistentMedia={column === 'character_id' ? {kind: 'token', id} : undefined}
-              alt="Prévia do token"
-              fallback={<span>Imagem indisponível</span>}
-            />
+            {previewRow ? (
+              variantImage(previewRow, 'Prévia do token')
+            ) : (
+              <PrivateImage
+                asset={preview}
+                mediaScope={mediaScope}
+                persistentMedia={column === 'character_id' ? {kind: 'token', id} : undefined}
+                alt="Prévia do token"
+                fallback={<span>Imagem indisponível</span>}
+              />
+            )}
           </div>
         </div>
       )}

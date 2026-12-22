@@ -66,3 +66,38 @@
 .character-token-add {
   margin-top: 0.75rem;
 }
+.token-panel .character-token-add {
+  margin: 0.75rem 0;
+}
+.token-panel .character-token-add .image-editor-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.token-panel .token-variant-content > .token-visibility {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 8px 0;
+  padding: 6px 0;
+  border-block: 1px solid var(--sheet-line, #ffffff28);
+  font-size: 11px;
+  cursor: pointer;
+}
+.token-panel .token-visibility.is-hidden {
+  color: var(--mesa-text-secondary);
+}
+.token-panel .token-visibility input {
+  flex: none;
+  margin: 0;
+}
+.token-panel .token-variant:has(.token-visibility.is-hidden) .token-variant-image img {
+  opacity: 0.45;
+}
+.token-panel .character-token-add .image-editor-trigger svg {
+  display: inline-block;
+  vertical-align: -2px;
+}

@@ -11,10 +11,14 @@ export default function ScopedCharacterTokenImage({
   context,
   alt = '',
   fallback = null,
+  pending = fallback,
+  retain = false,
+  revision = 0,
 }) {
   const id = file ?? variant,
     contextKey = context ?? `token-preview:${variant}`
-  const [state, setState] = useState(null)
+  const [state, setState] = useState(null),
+    [reload, setReload] = useState(0)
   useEffect(() => {
     if (!id || !user) return
     const controller = new AbortController()
@@ -29,7 +33,11 @@ export default function ScopedCharacterTokenImage({
     void Promise.resolve(
       acquireProtectedTokenImage(user, contextKey, id, load, {
         signal: controller.signal,
-        onInvalidated: () => setState(null),
+        onInvalidated: () => {
+          setState({id, contextKey, user, url: ''})
+          // Outra cópia do mesmo token na tela trouxe a imagem trocada: busca a versão nova aqui também.
+          if (retain) setReload(value => value + 1)
+        },
       })
     )
       .then(result => {
@@ -38,20 +46,19 @@ export default function ScopedCharacterTokenImage({
           return
         }
         lease = result
-        setState(result ? {id, contextKey, user, url: result.url} : null)
+        setState({id, contextKey, user, url: result?.url ?? ''})
       })
       .catch(() => {
-        if (!controller.signal.aborted) setState(null)
+        if (!controller.signal.aborted) setState({id, contextKey, user, url: ''})
       })
     return () => {
       controller.abort()
       lease?.release()
-      if (variant) invalidateProtectedTokenImage(user, contextKey, id)
+      // `retain`: os bytes ficam só na memória da aba e cada nova exibição volta a pedir permissão ao servidor.
+      if (variant && !retain) invalidateProtectedTokenImage(user, contextKey, id)
     }
-  }, [client, user, scene, file, variant, id, contextKey])
-  return state?.id === id && state.contextKey === contextKey && state.user === user ? (
-    <img src={state.url} alt={alt} draggable={false} />
-  ) : (
-    fallback
-  )
+  }, [client, user, scene, file, variant, id, contextKey, retain, revision, reload])
+  const current = state?.id === id && state.contextKey === contextKey && state.user === user ? state : null
+  if (current?.url) return <img src={current.url} alt={alt} draggable={false} />
+  return current || !id || !user ? fallback : pending
 }

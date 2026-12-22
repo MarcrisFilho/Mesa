@@ -619,9 +619,6 @@ export default function TabletopMasterPanel({
                         client={client}
                         user={user}
                         link={record.id}
-                        master
-                        textOnly
-                        masterPanel
                         token={token?.id}
                         availability={selected.kind === 'player'}
                         onInstanceChange={onAppearance}
