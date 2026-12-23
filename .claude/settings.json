@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./dist/**/*)",
+      "Read(./docs/performance/NETWORK_BASELINE.json)",
+      "Read(./docs/performance/ACTION_NETWORK_COSTS.csv)"
+    ]
+  }
+}

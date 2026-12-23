@@ -29,6 +29,8 @@ export default [
     plugins: {react, 'react-hooks': reactHooks},
     settings: {react: {version: 'detect'}},
     rules: {
+      // Componente JSX sem import passa no build e só quebra ao abrir a tela.
+      'react/jsx-no-undef': 'error',
       'react/jsx-uses-vars': 'error',
       'react/jsx-uses-react': 'off',
       'react/jsx-key': 'warn',

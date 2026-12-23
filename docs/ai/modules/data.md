@@ -1,0 +1,57 @@
+# Dados, rede, tempo real e login
+
+Regras de publicação e migração: `AGENTS.md`. Política de consumo: `docs/performance/MESA_LOW_EGRESS.md` (regras E01 a E32); limites por ação: `docs/performance/NETWORK_BUDGETS.md`; antes de entregar: `docs/performance/OPTIMIZATION_CHECKLIST.md`.
+
+## Fluxo
+
+- **Ler:** tela → consulta de `src/lib/mesa-queries.js` → `guardedQuery`/`fetchCached` de `src/lib/query-cache.js`. As chaves (`cacheKey`) levam a identidade (`scope`); trocar de conta limpa tudo. Não refaz consulta ao focar a janela.
+- **Gravar a ficha:** sempre pelo `src/lib/sheet-write-coordinator.js`, um escritor por ficha, com revisão e conflito. Não grave `sheet_data` direto.
+- **Gravar o resto:** função SQL por `rpc` com revisão (`p_revision`), ou `saveTabletopRow` para linhas do Tabletop.
+- **Imagem privada:** exibir com `src/components/PrivateImage.jsx`; enviar com `src/lib/image-upload.js`. Bytes em cache nunca provam autorização.
+
+## Tempo real
+
+Evento de `postgres_changes` é **aviso**, não dado: quem recebe consulta de novo a linha autorizada, ou compara a revisão. Arrasto e mira ficam locais e gravam ao soltar.
+
+| Canal | Onde | Para quê |
+| --- | --- | --- |
+| `mesa-sheet-*` | `src/components/character/CharacterSheet.jsx` | ficha aberta |
+| `mesa-campaign-*` | `src/pages/CampaignPage.jsx` | Central |
+| `mesa-library-*` | `src/pages/Dashboard.jsx` | listas do início |
+| `mesa-dice-*` | `src/lib/roll-history.js` | rolagens |
+| `mesa-scenes-*` | `src/lib/tabletop-scene-sync.js` | cena ativa, vínculos, fichas originais |
+| `mesa-tabletop-*`, `mesa-team-*` | `src/pages/TabletopPage.jsx` | tokens da cena, equipe |
+| `mesa-visao-*` | `src/components/tabletop/useSceneVision.js` | paredes, portas, avisos |
+| `mesa-visao-luz-*`, `mesa-tt-sinais-*` | `useSceneVision.js`, `src/components/tabletop/TabletopTools.jsx` | Broadcast: luz, ping, desenho (nada gravado) |
+| `mesa-encounter-*` | `src/components/encounters/useTabletopEncounter.js` | combate |
+| `mesa-appearance-*` | `src/lib/character-token-variants.js` | aparência dos tokens |
+| `case-feed:*` e canal privado | `src/mural/store.js`, `src/mural/channel.js` | mural |
+
+Todo canal novo precisa de limpeza ao sair da tela, filtro e motivo. Reuse um existente se der.
+
+## Banco
+
+- A definição que vale é a última migração que recria a função. Copie o corpo dela ao alterar.
+- Toda tabela tem RLS. Escrita sensível: função `security definer` com `search_path` vazio, que confere conta ativa, campanha, papel, dono e revisão.
+- Migração nova: arquivo com data maior que a última, rollback em `supabase/rollbacks`, entrada em `tests/helpers/mesa-database.mjs`, teste `*-db` com **acesso negado** para jogador, outro mestre e anônimo.
+
+## Edge Functions (`supabase/functions`)
+
+| Função | Faz |
+| --- | --- |
+| `dice-roll` | rolagens; a sorte e o resultado são do servidor |
+| `game-action` | ações pagas da ficha (recursos, equipamento) |
+| `tabletop-combat` | ações de combate no mapa |
+| `character-progression` | evolução NEX e sobrevivente |
+| `character-token-image` | arquivos de token |
+| `campaign-deletion` | exclusão definitiva de campanha |
+| `private-auth` | contas, troca e recuperação de senha |
+
+## Login
+
+Contas criadas pela administração, sem cadastro público. Papéis: `admin`, `master`, `player`. O estado fica em `src/context/AuthContext.jsx`; a permissão real é a do banco. Detalhes em `docs/AUTH_PRIVADA.md`.
+
+## Cuidado
+
+- Rolagem do mestre é sempre oculta para jogadores.
+- Segredos (notas do mestre, `entity_secrets`, acervo do mural) ficam em tabela separada, nunca em coluna que o jogador lê.

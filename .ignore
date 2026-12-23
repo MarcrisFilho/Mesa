@@ -1,0 +1,10 @@
+# Lido pelo ripgrep (rg) por cima do .gitignore. Não afeta Git, build, deploy nem testes.
+# Tira das buscas o que é grande e gerado. Para incluir: rg --no-ignore.
+package-lock.json
+docs/arquivo/
+docs/performance/NETWORK_BASELINE.json
+docs/performance/ACTION_NETWORK_COSTS.csv
+design/
+output/
+tmp/
+tests/fixtures/legacy/

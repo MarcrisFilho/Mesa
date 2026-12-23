@@ -1,4 +1,6 @@
-# Instruções para trabalhar no MESA
+# Rede, banco e migrações do MESA
+
+Visão geral, comandos e níveis de trabalho estão em [CLAUDE.md](CLAUDE.md). Este arquivo vale para tarefas que tocam rede, banco, Storage, Realtime, login, Edge Functions ou migrações.
 
 ## MESA LOW EGRESS
 
