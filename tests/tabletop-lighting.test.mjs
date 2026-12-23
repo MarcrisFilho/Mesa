@@ -107,6 +107,41 @@ test('giro recebido desliza pelo lado curto e a posição ao vivo expira ou dá 
   store.flush()
 })
 
+test('token movido por outra pessoa desliza com a luz e termina na posição confirmada', () => {
+  let time = 0
+  const frames = []
+  const store = createLightStore(async () => {}, {frame: run => frames.push(run), now: () => time})
+  store.slide('a', {x: 0.2, y: 0.2}, {x: 0.6, y: 0.2}, 400)
+  assert.deepEqual(store.at('a'), {x: 0.2, y: 0.2})
+  time = 200
+  assert.ok(Math.abs(store.at('a').x - 0.4) < 1e-9)
+  // Novo movimento no meio do caminho: segue de onde está.
+  store.slide('a', {x: 0.6, y: 0.2}, {x: 0.4, y: 0.8}, 400)
+  assert.ok(Math.abs(store.at('a').x - 0.4) < 1e-9)
+  assert.ok(store.away('a'))
+  time = 600
+  frames.shift()()
+  assert.equal(store.at('a'), null)
+  assert.equal(store.away('a'), false)
+  store.slide('a', {x: 0.4, y: 0.8}, {x: 0, y: 0}, 400)
+  store.settle('a')
+  assert.equal(store.at('a'), null, 'quem segura o token interrompe o deslize')
+})
+
+test('primeiro passo ao vivo sai da posição confirmada, e o arrasto desta tela não conta como de fora', () => {
+  let time = 0
+  const store = createLightStore(async () => {}, {frame: () => {}, now: () => time, home: () => ({x: 0.1, y: 0.1})})
+  store.receive('a', {enabled: true, direction: 0, x: 0.3, y: 0.1, ms: 200})
+  assert.deepEqual(store.at('a'), {x: 0.1, y: 0.1})
+  time = 100
+  assert.ok(Math.abs(store.at('a').x - 0.2) < 1e-9)
+  assert.ok(store.away('a'))
+  store.move('a', {x: 0.5, y: 0.5})
+  assert.equal(store.away('a'), false)
+  assert.deepEqual(store.at('a'), {x: 0.5, y: 0.5})
+  store.flush()
+})
+
 test('avisos ao vivo: espaçados, dividem o canal e o último valor sempre sai', async () => {
   const sent = []
   const sender = createLiveSender(payload => sent.push(payload), {every: 30})

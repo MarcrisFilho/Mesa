@@ -483,6 +483,8 @@ export default function TabletopPage() {
     () => visiblePlayers.filter(token => token.id !== observerId),
     [visiblePlayers, observerId]
   )
+  // Onde esta tela soltou cada token: a confirmação desse lugar não é movimento de outra pessoa.
+  const droppedAt = useRef(new Map())
   const vision = useSceneVision({
     client: supabase,
     sceneId,
@@ -491,6 +493,8 @@ export default function TabletopPage() {
     master,
     ownToken,
     allies: allyTokens,
+    tokens,
+    droppedAt,
     preview: previewToken ? {token: previewToken, record: visionPreview.record} : null,
     onMessage: showToast,
   })
@@ -1473,7 +1477,9 @@ export default function TabletopPage() {
     busy,
     onCarry: (token, spot, dropped) => {
       vision.carry(token, spot)
-      if (dropped) vision.lights.drop(token.id)
+      if (!dropped) return
+      droppedAt.current.set(token.id, spot)
+      vision.lights.drop(token.id)
     },
     onSelect: selectToken,
     onClear: clearSelection,
@@ -1988,6 +1994,7 @@ export default function TabletopPage() {
             visualState: state,
             ...tokenTransform(token),
             ...gestures.pending[token.id],
+            local: gestures.pending[token.id]?.x !== undefined,
             asset: tokenImages[assetId],
             selected: selected === token.id,
             own:

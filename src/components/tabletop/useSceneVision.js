@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react'
+import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react'
 import {
   NOISE_LIFETIME,
   SIGNAL_LIFETIME,
@@ -13,6 +13,7 @@ import {
   visionEnabled,
   visionPaused,
 } from '../../lib/tabletop-vision.js'
+import {reducedMotion, slideTime} from '../../lib/tabletop-token-motion.js'
 import {publishedRooms, withPoints} from '../../lib/tabletop-rooms.js'
 
 // Visão da cena: estado publicado, lanternas, portas, sinais e ruídos.
@@ -168,6 +169,7 @@ function coverReason(status, record, scene) {
   return ''
 }
 
+// tokens: todos os da cena. droppedAt: ref com o lugar onde esta tela soltou cada um.
 // preview: {token, record?} quando o mestre olha pela visão de um jogador. record traz o rascunho.
 export default function useSceneVision({
   client,
@@ -177,6 +179,8 @@ export default function useSceneVision({
   master,
   ownToken,
   allies = EMPTY,
+  tokens = EMPTY,
+  droppedAt,
   preview,
   onMessage,
 }) {
@@ -233,6 +237,8 @@ export default function useSceneVision({
     },
     [client]
   )
+  // Última posição confirmada de cada token.
+  const placed = useRef(new Map())
   const lightRoom = useRef(null),
     liveSender = useRef(null)
   const lights = useMemo(
@@ -250,6 +256,7 @@ export default function useSceneVision({
         },
         {
           onError: () => message.current('Não deu para salvar a lanterna. Tente de novo.'),
+          home: id => placed.current.get(id),
           // Cada passo do gesto vai para os outros, espaçado. Nada disso é gravado.
           onLive: (id, light, spot) => liveSender.current?.push(id, {id, ...light, ...spot}),
         }
@@ -361,20 +368,29 @@ export default function useSceneVision({
         : null,
     [lit, sceneId, mode, geo, allyList, range, aperture, lights]
   )
-  // Posição confirmada chegou: a posição ao vivo daquele marcador perde a vez.
-  const placed = useRef(new Map())
-  const placedKey = allyKey + (mode === 'dark' && observerId ? ' ' + observerId + ':' + x + ':' + y : '')
-  useEffect(() => {
-    const next = new Map(placedKey.split(' ').map(item => [item.split(':')[0], item]))
-    for (const [id, item] of next) if (id && placed.current.get(id) !== item) lights.settle(id)
+  // Posição confirmada chegou. Se foi esta tela que moveu, a posição ao vivo perde a vez. Se foi
+  // outra pessoa, no Escuro o token desliza até lá com a luz e a sombra junto. Fora do Escuro
+  // quem desliza é o próprio TabletopToken.
+  useLayoutEffect(() => {
+    const before = placed.current,
+      next = new Map(tokens.map(token => [token.id, {x: Number(token.x), y: Number(token.y)}]))
     placed.current = next
-  }, [placedKey, lights])
+    for (const [id, to] of next) {
+      const from = before.get(id)
+      if (from?.x === to.x && from.y === to.y) continue
+      const mine = droppedAt?.current.get(id)
+      const local = mine && Math.hypot(mine.x - to.x, mine.y - to.y) < 0.001
+      if (!from || mode !== 'dark' || local || reducedMotion()) lights.settle(id)
+      else lights.slide(id, from, to, slideTime(lights.at(id) ?? from, to))
+    }
+  }, [tokens, mode, lights, droppedAt])
   // Arrastar o token leva a luz junto. A luz de um jogador para na parede: ele não espia o outro
   // lado só arrastando o marcador.
   const carry = useCallback(
     (token, spot) => {
       if (mode !== 'dark' || !geo || previewing) return
-      if (token.id !== observerId && !allyList.some(ally => ally.id === token.id)) return
+      // Sem lanterna, só interrompe o deslize que estivesse em andamento.
+      if (token.id !== observerId && !allyList.some(ally => ally.id === token.id)) return lights.settle(token.id)
       if (spot && !master) {
         const tx = spot.x * geo.width,
           ty = spot.y * geo.height

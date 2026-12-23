@@ -1,9 +1,9 @@
-import {memo, useEffect, useRef} from 'react'
+import {memo, useEffect, useLayoutEffect, useRef} from 'react'
 import {ArrowLeftRight, RefreshCw, UserRound} from 'lucide-react'
 import PrivateImage from '../PrivateImage'
 import TabletopFog from './TabletopFog.jsx'
 import {fogCovers} from '../../lib/tabletop-fog.js'
-import {tabletopVariantFile} from '../../lib/tabletop-token-motion.js'
+import {reducedMotion, slideTime, tabletopVariantFile} from '../../lib/tabletop-token-motion.js'
 import ScopedCharacterTokenImage from '../character/ScopedCharacterTokenImage.jsx'
 import {
   expandedPrivateImagesEnabled,
@@ -12,6 +12,35 @@ import {
 } from '../../lib/private-image-cache'
 
 const percent = value => String(Number(value) * 100) + '%'
+
+// O token movido por outra pessoa desliza até o lugar novo em vez de saltar. Quem arrastou já
+// o vê no destino (local). Só anima a tela: nada é enviado.
+function useSlide(x, y, {local, enabled}) {
+  const element = useRef(null),
+    last = useRef({x, y}),
+    running = useRef(null)
+  useLayoutEffect(() => {
+    const from = last.current,
+      node = element.current
+    last.current = {x, y}
+    if (from.x === x && from.y === y) return
+    const world = node?.offsetParent
+    // Outro movimento no meio do deslize: continua de onde o token está na tela.
+    const [heldX = 0, heldY = 0] =
+      running.current?.playState === 'running' ? getComputedStyle(node).translate.split(' ').map(parseFloat) : []
+    running.current?.cancel()
+    running.current = null
+    if (!enabled || local || !world || !node.animate || node.dataset.gesture || reducedMotion()) return
+    const dx = (from.x - x) * world.clientWidth + (heldX || 0),
+      dy = (from.y - y) * world.clientHeight + (heldY || 0)
+    if (Math.hypot(dx, dy) < 1) return
+    running.current = node.animate([{translate: dx + 'px ' + dy + 'px'}, {translate: '0px 0px'}], {
+      duration: slideTime(from, {x, y}),
+      easing: 'ease-in-out',
+    })
+  }, [x, y, local, enabled])
+  return [element, () => running.current?.cancel()]
+}
 
 export const TabletopToken = memo(function TabletopToken({
   token,
@@ -31,7 +60,10 @@ export const TabletopToken = memo(function TabletopToken({
   variantClient,
   viewer,
   own = false,
+  local = false,
+  slides = true,
 }) {
+  const [element, stopSlide] = useSlide(x, y, {local, enabled: slides})
   const fallback = token.narrative_npc_id ? (
     <UserRound aria-hidden="true" />
   ) : (
@@ -46,6 +78,7 @@ export const TabletopToken = memo(function TabletopToken({
   }
   return (
     <div
+      ref={element}
       className={'tt-token' + (selected ? ' selected' : '') + (own ? ' is-own' : '')}
       data-token={token.id}
       style={{
@@ -61,7 +94,10 @@ export const TabletopToken = memo(function TabletopToken({
         type="button"
         className={'tt-token-hit' + (canMove ? ' movable' : '')}
         {...gestureHandlers}
-        onPointerDown={event => handlers.current.startToken(event, token)}
+        onPointerDown={event => {
+          if (canMove) stopSlide()
+          handlers.current.startToken(event, token)
+        }}
         onClick={event => {
           if (event.detail === 0) handlers.current.selectToken(token)
         }}
@@ -232,6 +268,8 @@ export const TabletopWorld = memo(function TabletopWorld({
             <TabletopToken
               key={item.token.id}
               {...item}
+              // No Escuro o token desliza junto com a luz (VisionMask).
+              slides={!lighting}
               mediaScope={mediaScope}
               handlers={handlers}
               variantClient={variantClient}

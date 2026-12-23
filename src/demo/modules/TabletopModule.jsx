@@ -201,6 +201,8 @@ export default function TabletopModule() {
       visualState: token.visual_state,
       selected: selected === token.id,
       canMove: true,
+      // Só há uma pessoa na demonstração: quem move já vê o token no destino.
+      local: true,
       tokenBase: Math.max(30, MAP.height * fit * 0.12),
       own: !master,
     },

@@ -408,7 +408,14 @@ const onMap = value => Number.isFinite(value) && value >= 0 && value <= 1
 // get() é a luz decidida; shown() é a desenhada agora, que desliza até ela.
 export function createLightStore(
   send,
-  {onError = () => {}, onLive = () => {}, wait = 350, frame = nextFrame, now = () => performance.now()} = {}
+  {
+    onError = () => {},
+    onLive = () => {},
+    home = () => null,
+    wait = 350,
+    frame = nextFrame,
+    now = () => performance.now(),
+  } = {}
 ) {
   const entries = new Map(),
     listeners = new Set()
@@ -425,6 +432,7 @@ export function createLightStore(
         spot: null,
         walk: null,
         spotTimer: 0,
+        away: false,
       })
     return entries.get(id)
   }
@@ -435,8 +443,12 @@ export function createLightStore(
     for (const item of entries.values())
       for (const key of ['turn', 'walk'])
         if (item[key]) {
-          if (progress(item[key]) >= 1) item[key] = null
-          else moving = true
+          if (progress(item[key]) < 1) moving = true
+          else {
+            // Fim do deslize: daqui em diante vale a posição confirmada.
+            if (item[key].slide) item.spot = null
+            item[key] = null
+          }
         }
     ticking = moving
     if (moving) frame(tick)
@@ -454,8 +466,9 @@ export function createLightStore(
   }
   const standing = item => {
     if (!item.walk || !item.spot) return item.spot
-    const {from} = item.walk,
-      at = progress(item.walk)
+    const {from, slide} = item.walk,
+      done = progress(item.walk),
+      at = slide ? done * done * (3 - 2 * done) : done
     return {x: from.x + (item.spot.x - from.x) * at, y: from.y + (item.spot.y - from.y) * at}
   }
   const show = (item, light, ms = 0) => {
@@ -466,12 +479,13 @@ export function createLightStore(
     if (item.turn) animate()
     tell()
   }
-  const place = (item, spot, ms = 0) => {
+  const place = (item, spot, ms = 0, start = null) => {
     clearTimeout(item.spotTimer)
     item.spotTimer = 0
     if (!spot && !item.spot) return
-    const from = standing(item)
+    const from = standing(item) ?? start
     item.spot = spot
+    item.away = Boolean(start)
     item.walk = spot && from && ms > 0 && frame ? {from, start: now(), ms} : null
     if (item.walk) animate()
     tell()
@@ -532,7 +546,7 @@ export function createLightStore(
       show(item, next, ms)
       const spot = {x: Number(light.x), y: Number(light.y)}
       if (light.x !== undefined && onMap(spot.x) && onMap(spot.y)) {
-        place(item, spot, ms)
+        place(item, spot, ms, home(id) ?? spot)
         expire(item)
       }
     },
@@ -557,6 +571,20 @@ export function createLightStore(
     settle(id) {
       if (entries.has(id)) place(entries.get(id), null)
     },
+    // Outra pessoa mudou este marcador de lugar: ele anda até lá, saindo de onde está na tela.
+    slide(id, from, to, ms) {
+      const item = entry(id)
+      if (!frame || !(ms > 0)) return place(item, null)
+      clearTimeout(item.spotTimer)
+      item.spotTimer = 0
+      item.walk = {from: standing(item) ?? from, start: now(), ms, slide: true}
+      item.spot = to
+      item.away = true
+      animate()
+      tell()
+    },
+    // A posição ao vivo veio de outra pessoa, não de um arrasto nesta tela.
+    away: id => Boolean(entries.get(id)?.spot && entries.get(id).away),
     commit(id) {
       const item = entry(id)
       clearTimeout(item.timer)

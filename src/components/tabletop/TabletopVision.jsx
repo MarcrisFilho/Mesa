@@ -36,17 +36,12 @@ function readBodies(world, scene) {
 // A arte olha para baixo na imagem, então 90 graus (sul) é a posição sem giro.
 const FRONT = 90
 function dressTokens(view, lights, bodies, scene, geo) {
-  for (const lantern of view.lanterns()) {
-    const body = bodies.find(item => item.id === lantern.id)
-    if (!body) continue
+  for (const body of bodies) {
     const {style, dataset} = body.element,
-      turn = lantern.beam.direction - FRONT
-    style.setProperty('--tt-aim', turn + 'deg')
-    body.angle += turn
-    // Quem outra pessoa está arrastando agora anda na tela de todos.
-    const spot = lights.at(lantern.id)
+      spot = lights.at(body.id)
     if (dataset.gesture) continue
-    if (spot && lantern.id !== view.observer?.id) {
+    // Quem outra pessoa arrasta ou acabou de mover anda na tela de todos.
+    if (spot && (body.id !== view.observer?.id || lights.away(body.id))) {
       style.setProperty('--tt-live-x', spot.x * 100 + '%')
       style.setProperty('--tt-live-y', spot.y * 100 + '%')
       dataset.walking = 'true'
@@ -54,9 +49,16 @@ function dressTokens(view, lights, bodies, scene, geo) {
       body.y = spot.y * scene.height
     } else if (dataset.walking) {
       undoWalk(body.element)
-      body.x = lantern.origin[0]
-      body.y = lantern.origin[1]
+      body.x = (parseFloat(style.getPropertyValue('--tt-x')) / 100) * scene.width
+      body.y = (parseFloat(style.getPropertyValue('--tt-y')) / 100) * scene.height
     }
+  }
+  for (const lantern of view.lanterns()) {
+    const body = bodies.find(item => item.id === lantern.id)
+    if (!body) continue
+    const turn = lantern.beam.direction - FRONT
+    body.element.style.setProperty('--tt-aim', turn + 'deg')
+    body.angle += turn
   }
   if (view.overview) return
   for (const body of bodies)

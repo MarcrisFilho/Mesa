@@ -4,6 +4,10 @@ export const clampTokenSize = value => clamp(value, 0.4, 3)
 export const normalizeRotation = value => ((value % 360) + 360) % 360
 export const isTokenDrag = (dx, dy) => Math.hypot(dx, dy) >= 5
 
+// Quanto dura o deslize de um token movido por outra pessoa. Distâncias de 0 a 1 do mapa.
+export const slideTime = (from, to) => Math.round(Math.min(900, 250 + 1500 * Math.hypot(to.x - from.x, to.y - from.y)))
+export const reducedMotion = () => Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+
 export function tokenTransform(token) {
   return {
     x: Number(token.x),
