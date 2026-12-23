@@ -202,5 +202,8 @@ export default function useTokenGestures({
     }))
   }
 
-  return {pending, startToken, tokenMove, endToken, cancelToken, transformToken, adjustTokenAngle}
+  // Última linha salva depois dos movimentos ainda em envio; nada em envio devolve undefined.
+  const settled = tokenId => queues.current.get(tokenId)?.result
+
+  return {pending, settled, startToken, tokenMove, endToken, cancelToken, transformToken, adjustTokenAngle}
 }

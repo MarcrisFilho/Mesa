@@ -489,6 +489,14 @@
   top: calc(100% + 16px * var(--tt-inverse-zoom));
   cursor: pointer;
 }
+.tt-token-delete {
+  left: calc(100% + 12px * var(--tt-inverse-zoom));
+  top: calc(-12px * var(--tt-inverse-zoom));
+  cursor: pointer;
+}
+.tt-token-controls > .tt-token-delete:is(:hover, :focus-visible) {
+  color: #ff8a80;
+}
 .tt-context,
 .tt-drawer {
   position: absolute;

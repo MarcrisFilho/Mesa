@@ -1,5 +1,5 @@
 import {memo, useEffect, useLayoutEffect, useRef} from 'react'
-import {ArrowLeftRight, RefreshCw, UserRound} from 'lucide-react'
+import {ArrowLeftRight, RefreshCw, Trash2, UserRound} from 'lucide-react'
 import PrivateImage from '../PrivateImage'
 import TabletopFog from './TabletopFog.jsx'
 import {fogCovers} from '../../lib/tabletop-fog.js'
@@ -54,6 +54,7 @@ export const TabletopToken = memo(function TabletopToken({
   mediaScope,
   selected,
   canMove,
+  canRemove = false,
   tokenBase,
   pendingBlob,
   handlers,
@@ -169,6 +170,18 @@ export const TabletopToken = memo(function TabletopToken({
           >
             <ArrowLeftRight size={22} aria-hidden="true" />
           </button>
+          {canRemove && (
+            <button
+              className="tt-token-delete"
+              type="button"
+              aria-label="Apagar token"
+              title="Apagar token (Delete)"
+              onPointerDown={event => event.stopPropagation()}
+              onClick={() => handlers.current.deleteToken(token)}
+            >
+              <Trash2 size={20} aria-hidden="true" />
+            </button>
+          )}
         </div>
       )}
     </div>

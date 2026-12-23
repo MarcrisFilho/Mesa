@@ -1574,6 +1574,46 @@ export default function TabletopPage() {
       recordTokenChange(token.id, null)
     }, 'Token removido; a entidade de origem foi preservada.')
   }
+  // Lixeira do token e teclas Delete/Backspace: apaga só do mapa, a ficha continua na campanha.
+  const removing = useRef(new Set())
+  async function deleteToken(token) {
+    if (!master || removing.current.has(token.id)) return
+    removing.current.add(token.id)
+    try {
+      // Um movimento ainda em envio muda a revisão: espera por ele para o servidor não recusar.
+      const saved = await gestures.settled(token.id)
+      const current = tokensRef.current.find(item => item.id === token.id)
+      if (!current) return
+      const latest = saved && Number(saved.revision) > Number(current.revision) ? saved : current
+      if (await removeToken(latest)) showToast(`${token.name_visible ? token.display_name : 'Token'} apagado do mapa.`)
+    } finally {
+      removing.current.delete(token.id)
+    }
+  }
+  const deleteKeys = useRef(null)
+  deleteKeys.current = () => {
+    if (visionEditorOpen || drag.current) return false
+    const item = tokenItems.find(entry => entry.selected && entry.canRemove)
+    if (item) void deleteToken(item.token)
+    return Boolean(item)
+  }
+  useEffect(() => {
+    if (!master) return
+    const onKey = event => {
+      if ((event.key !== 'Delete' && event.key !== 'Backspace') || event.repeat || event.defaultPrevented) return
+      if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+      const target = event.target
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+      )
+        return
+      if (document.querySelector('dialog[open]')) return
+      if (deleteKeys.current()) event.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [master])
   const canLayer = master && layersAvailable(tokens)
   async function orderTokens(ids) {
     if (!master || !scene || !ids?.length) return false
@@ -2181,6 +2221,7 @@ export default function TabletopPage() {
               sighted &&
               (token.id === sightId || (!master && visualTeam.get(token.campaign_character_id)?.owner_id === user.id)),
             canMove: canMove(token),
+            canRemove: master && canMove(token),
             tokenBase,
             pendingBlob: tokenPreview && tokenPreview.assetId === assetId ? tokenPreview.blob : null,
           }
@@ -2204,7 +2245,7 @@ export default function TabletopPage() {
       scene?.height,
     ]
   )
-  renderHandlers.current = {...gestures, selectToken, clearMapPreview, clearTokenPreview}
+  renderHandlers.current = {...gestures, selectToken, deleteToken, clearMapPreview, clearTokenPreview}
   const memberStatus = member => {
     const down = isDown(member),
       wounded = member.pv_current != null && Number(member.pv_current) <= Number(member.pv_max) / 2
@@ -2575,7 +2616,7 @@ export default function TabletopPage() {
               description="Arrasta o mapa e os tokens."
               how={
                 'Clique e arraste. A roda do mouse dá zoom.' +
-                (master ? ' Ctrl+C e Ctrl+V duplicam o token selecionado.' : '')
+                (master ? ' Ctrl+C e Ctrl+V duplicam o token selecionado; Delete apaga.' : '')
               }
               active={toolMode === 'select'}
               pressable
