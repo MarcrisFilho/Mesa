@@ -58,6 +58,8 @@ import {prepareTabletopMap} from '../lib/tabletop-map'
 import ImageUploadEditor from '../components/ImageUploadEditor'
 import PrivateImage from '../components/PrivateImage'
 import {
+  acquirePrivateImage,
+  acquireProtectedTokenImage,
   assetsById,
   campaignMediaScope,
   expandedPrivateImagesEnabled,
@@ -105,7 +107,7 @@ import {
   guardedQuery,
   queryClient,
 } from '../lib/query-cache'
-import {campaignEntitiesQuery, campaignQuery, narrativeNpcsQuery} from '../lib/mesa-queries'
+import {campaignEntitiesQuery, campaignQuery, narrativeNpcsQuery, sheetQuery} from '../lib/mesa-queries'
 import {uploadPrivateAsset} from '../lib/image-upload.js'
 import DicePanel from '../components/character/DicePanel'
 import {TabletopWorld} from '../components/tabletop/TabletopWorld'
@@ -113,9 +115,22 @@ import {SceneCover, SceneList} from '../components/tabletop/SceneCards'
 import useTokenGestures from '../components/tabletop/useTokenGestures'
 import MyCharacterPanel from '../components/tabletop/MyCharacterPanel'
 import useCharacterTokenCatalogue from '../components/character/useCharacterTokenCatalogue.js'
-import {availableLegacyTokenKeys, manageCharacterTokenVariant} from '../lib/character-token-variants.js'
+import {
+  availableLegacyTokenKeys,
+  loadCharacterTokenImage,
+  manageCharacterTokenVariant,
+} from '../lib/character-token-variants.js'
 import TabletopSheetWindow from '../components/tabletop/TabletopSheetWindow'
 import TabletopMasterPanel from '../components/tabletop/TabletopMasterPanel.jsx'
+import {
+  copiedSheet,
+  copiedTokenImage,
+  copiedTokenRow,
+  copiedTokenTransform,
+  copiesSheet,
+  nextCopyName,
+  pasteSpot,
+} from '../lib/tabletop-token-copy.js'
 import {TOKEN_DRAG_TYPE, byLayer, dropPoint, layersAvailable, moveLayer} from '../lib/tabletop-layers.js'
 import MasterWindow from '../components/tabletop/MasterWindow.jsx'
 import TabletopEncounter from '../components/encounters/TabletopEncounter'
@@ -1596,6 +1611,171 @@ export default function TabletopPage() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+  // Ctrl+C guarda o token selecionado nesta aba; Ctrl+V cria outro igual, sem mexer no original.
+  const tokenClip = useRef(null),
+    pasteQueue = useRef(Promise.resolve()),
+    pointerSpot = useRef(null)
+  function copyToken(token) {
+    tokenClip.current = {
+      token,
+      image: copiedTokenImage(token, visualTeam.get(token.campaign_character_id)),
+      imageId: null,
+      names: [],
+      place: '',
+      step: 0,
+    }
+    showToast(`${token.name_visible ? token.display_name : 'Token'} copiado. Ctrl+V cola no mapa.`)
+  }
+  // Imagem da ficha não pode ser usada por outro token: vira uma imagem da campanha, enviada uma vez por cópia.
+  async function copiedImageId(clip) {
+    const {variant, assetId, reusable} = clip.image
+    if (reusable) return assetId
+    if (clip.imageId) return clip.imageId
+    const context = campaignMediaScope(id, 'scene:' + clip.token.scene_id)
+    const asset = variant ? null : (await assetsById(supabase, user.id, [assetId], {thumbnail: false}))[assetId]
+    const lease = variant
+      ? await acquireProtectedTokenImage(user.id, context, variant, (known, signal) =>
+          loadCharacterTokenImage(supabase, {action: 'map', scene: clip.token.scene_id, file: variant}, known, signal)
+        )
+      : await acquirePrivateImage(supabase, user.id, context, asset)
+    try {
+      if (!lease?.url) throw new Error('A imagem do token não carregou. Tente colar de novo.')
+      const response = await fetch(lease.url)
+      if (!response.ok) throw new Error('A imagem do token não carregou. Tente colar de novo.')
+      clip.imageId = (await storeSceneImage({blob: await response.blob()}, 'token', [])).id
+      return clip.imageId
+    } finally {
+      lease?.release?.()
+    }
+  }
+  async function pasteToken(clip, pointer) {
+    const target = currentSceneRef.current
+    if (!master || !target) return
+    const {token} = clip
+    let created = false
+    const ok = await run(async () => {
+      const entity = entitiesRef.current.find(item => item.id === token.campaign_character_id)
+      if (token.campaign_character_id && !entity)
+        throw new Error('A ficha deste token não está disponível. Copie o token de novo.')
+      const imageId = await copiedImageId(clip)
+      const withSheet = copiesSheet(entity)
+      const taken = [...entitiesRef.current.map(item => item.name), ...tokensRef.current.map(item => item.display_name)]
+      const name = nextCopyName(withSheet ? entity.name : token.display_name, [...taken, ...clip.names])
+      let entityId = null
+      if (withSheet) {
+        const source = await fetchCached(sheetQuery(supabase, scope, 'campaign_characters', entity.id), {fresh: true})
+        const copy = await result(
+          supabase
+            .from('campaign_characters')
+            .insert({
+              campaign_id: id,
+              kind: source.kind,
+              name,
+              notes: source.notes,
+              sheet_data: copiedSheet(source.sheet_data, name),
+            })
+            .select('id')
+            .single()
+        )
+        entityId = copy.id
+      }
+      const place = pointer ? `${target}:${pointer.x}:${pointer.y}` : 'original'
+      const step = clip.place === place ? clip.step + 1 : 0
+      const spot = pasteSpot(token, pointer, step)
+      let added
+      try {
+        added = await result(
+          supabase
+            .from('tabletop_tokens')
+            .insert(copiedTokenRow(token, {sceneId: target, spot, name, imageId, entityId}))
+            .select('*')
+            .single()
+        )
+      } catch (cause) {
+        // Sem token no mapa, a ficha copiada não deve sobrar na campanha.
+        if (entityId) await supabase.from('campaign_characters').delete().eq('id', entityId).eq('campaign_id', id)
+        throw cause
+      }
+      created = true
+      clip.names.push(name)
+      Object.assign(clip, {place, step})
+      const show = row => {
+        if (target === currentSceneRef.current && currentQueryIdentity() === scope) recordTokenChange(row.id, row)
+      }
+      show(added)
+      if (target === currentSceneRef.current) setSelected(added.id)
+      const transform = copiedTokenTransform(token)
+      if (transform)
+        show(
+          await result(
+            supabase.rpc('transform_tabletop_token', {
+              p_token: added.id,
+              p_revision: added.revision,
+              p_size: null,
+              p_rotation: transform.rotation,
+              p_flipped: transform.flipped,
+            })
+          )
+        )
+    })
+    if (ok && created) showToast('Token duplicado.')
+  }
+  const copyKeys = useRef(null)
+  copyKeys.current =
+    master && scene && !fogMode && !visionEditorOpen && !visionPreview.tokenId
+      ? {
+          copy: () => {
+            const token = tokensRef.current.find(item => item.id === selected)
+            if (token) copyToken(token)
+            return Boolean(token)
+          },
+          paste: () => {
+            const clip = tokenClip.current
+            if (!clip) return false
+            const at = pointerSpot.current
+            const rect = at?.over && world.current?.getBoundingClientRect()
+            const inside = rect && at.x >= rect.left && at.x <= rect.right && at.y >= rect.top && at.y <= rect.bottom
+            const pointer = inside ? dropPoint(rect, at.x, at.y) : null
+            // Em fila: apertar Ctrl+V várias vezes cria uma cópia por vez.
+            pasteQueue.current = pasteQueue.current.then(() => pasteLatest.current(clip, pointer))
+            return true
+          },
+        }
+      : null
+  const pasteLatest = useRef(null)
+  pasteLatest.current = pasteToken
+  useEffect(() => {
+    if (!master) return
+    const onPointer = event => {
+      pointerSpot.current = {
+        x: event.clientX,
+        y: event.clientY,
+        over: Boolean(viewport.current?.contains(event.target)),
+      }
+    }
+    const onKey = event => {
+      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.repeat) return
+      const key = event.key.toLowerCase()
+      if ((key !== 'c' && key !== 'v') || event.defaultPrevented) return
+      const target = event.target
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+      )
+        return
+      if (document.querySelector('dialog[open]')) return
+      // Texto selecionado na página continua sendo copiado normalmente.
+      if (key === 'c' && window.getSelection()?.toString()) return
+      const keys = copyKeys.current
+      if (key === 'c' ? keys?.copy() : keys?.paste()) event.preventDefault()
+    }
+    window.addEventListener('pointermove', onPointer, {passive: true})
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('pointermove', onPointer)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [master])
   async function dropEntity(event) {
     const key = event.dataTransfer?.getData(TOKEN_DRAG_TYPE)
     if (!key || !world.current) return
@@ -2393,7 +2573,10 @@ export default function TabletopPage() {
               label="Mover"
               shortcut="V"
               description="Arrasta o mapa e os tokens."
-              how="Clique e arraste. A roda do mouse dá zoom."
+              how={
+                'Clique e arraste. A roda do mouse dá zoom.' +
+                (master ? ' Ctrl+C e Ctrl+V duplicam o token selecionado.' : '')
+              }
               active={toolMode === 'select'}
               pressable
               tour="tool-select"

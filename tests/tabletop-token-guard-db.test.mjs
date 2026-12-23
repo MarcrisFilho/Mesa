@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile, readdir} from 'node:fs/promises'
 import {PGlite} from '@electric-sql/pglite'
+import {blankCreature} from '../src/domain/rules/creature-sheet.js'
+import {copiedSheet, copiedTokenRow} from '../src/lib/tabletop-token-copy.js'
 // Regressão: guard_tabletop_token lia campaign_deletion_jobs como authenticated e,
 // depois de 5 execuções (plano genérico do PL/pgSQL), o INSERT falhava.
 test('mestre cria e edita vários tokens seguidos sem erro de permissão', async () => {
@@ -46,4 +48,51 @@ test('mestre cria e edita vários tokens seguidos sem erro de permissão', async
     }
   }
   assert.deepEqual(errors, [])
+
+  // Ctrl+C / Ctrl+V do mestre: a cópia entra pelas mesmas permissões, avulsa e com ficha própria.
+  const image = (
+    await db.query(
+      "insert into public.media_assets(campaign_id,slot,visibility,mime_type,byte_size) values($1,'token','private','image/png',10) returning id",
+      [id(10)]
+    )
+  ).rows[0].id
+  const source = {display_name: 'Zumbi', name_visible: true, visibility: 'master', visual_state: 'normal', size: 1.5}
+  const paste = async entityId => {
+    const row = copiedTokenRow(source, {
+      sceneId: scene.id,
+      spot: {x: 0.2, y: 0.3},
+      name: 'Zumbi 2',
+      imageId: image,
+      entityId,
+    })
+    const columns = Object.keys(row)
+    return (
+      await db.query(
+        `insert into public.tabletop_tokens(${columns}) values(${columns.map((_, n) => '$' + (n + 1))}) returning *`,
+        Object.values(row)
+      )
+    ).rows[0]
+  }
+  const sheet = {modules: {creature_v1: {...blankCreature(), name: 'Zumbi'}}}
+  const copies = []
+  for (const name of ['Zumbi 2', 'Zumbi 3'])
+    copies.push(
+      (
+        await db.query(
+          "insert into public.campaign_characters(campaign_id,kind,name,notes,sheet_data) values($1,'creature',$2,'',$3) returning id",
+          [id(10), name, copiedSheet(sheet, name)]
+        )
+      ).rows[0].id
+    )
+  for (const entityId of [null, null, ...copies]) {
+    const pasted = await paste(entityId)
+    assert.equal(pasted.image_asset_id, image)
+    assert.equal(pasted.campaign_character_id, entityId)
+    assert.equal(pasted.visibility, 'master')
+    const {rows} = await db.query('select * from public.transform_tabletop_token($1,$2,null,90,true)', [
+      pasted.id,
+      (await db.query('select revision from public.tabletop_tokens where id=$1', [pasted.id])).rows[0].revision,
+    ])
+    assert.equal(Number(rows[0].rotation), 90)
+  }
 })
