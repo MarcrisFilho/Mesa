@@ -58,7 +58,7 @@ export default function ResultCard({state}) {
       >
         <h3 id={titleId}>
           {mode === 'free' ? action.title : (result.name ?? action.title)}
-          {critical && <span className=\"dice-result-critical\"> · Crítico</span>}
+          {critical && <span className="dice-result-critical"> · Crítico</span>}
         </h3>
         <div className="dice-result-parts" data-parts={parts.length}>
           {parts.map(part => {
