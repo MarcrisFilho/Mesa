@@ -33,6 +33,7 @@ Parta da mais recente que contém o que está no ar (o commit do deploy, em `PUB
 | Revisão das pastas e da Central | `node scripts/redesign-lab/v4.mjs` |
 | Tabletop, visão, luz, salas | `node scripts/vision-lab/run.mjs`, `rooms-run.mjs`, `slide-run.mjs`, `remove-run.mjs` |
 | Layout da ficha | `node scripts/layout-lab/run.mjs [--so=cenário] [--saida=pasta]` |
+| Bandeja de dados | `node scripts/tray-lab/run.mjs [--so=livre,pericia,ataque,mesa,faces,acessos,rede,leve,celular] [--saida=pasta]`; filme: `demo.mjs` |
 | Mural | `node scripts/mural-lab/run.mjs` |
 | Demonstração | `node scripts/demo-lab/flows.mjs` |
 | Só a ficha, sem banco | `npm run preview:ficha` |

@@ -520,7 +520,7 @@ const groups = {
     await button(page, 'Cancelar sem lançar').click()
     // Layout próprio, com o bloco Dados: abre pelo botão, não sozinha.
     await button(page, 'Trocar layout').click()
-    await page.locator('.layout-card').nth(1).click()
+    await page.locator('.layout-card', {hasText: 'Combate'}).first().click()
     await button(page, 'Usar layout').click()
     await page.locator('.layout-gallery').waitFor({state: 'detached'})
     await page.waitForTimeout(600)
@@ -534,13 +534,9 @@ const groups = {
     await button(page, 'Lançar').click()
     same('no layout personalizado a perícia também espera e dá 23', (await result(page)).totals, [23])
     await finish(page)
-    const block = button(page, 'Abrir bandeja')
-    if (await block.count()) {
-      await block.first().click()
-      await ready(page)
-      same('o bloco Dados abre a mesma bandeja', [await phase(page), await tray(page).count()], ['empty', 1])
-      await page.keyboard.press('Escape')
-    } else console.log('--  este layout não traz o bloco Dados')
+    await button(page, 'Abrir bandeja').first().click()
+    await ready(page)
+    same('o bloco Dados abre a mesma bandeja', [await phase(page), await tray(page).count()], ['empty', 1])
     await shot(page, 'layout-proprio')
     await page.context().close()
   },

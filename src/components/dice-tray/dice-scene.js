@@ -417,8 +417,11 @@ export function createDiceScene({canvas, onLanded = () => {}, onProblem = () => 
 
   function grab(clientX, clientY) {
     if (cast || !dice.length) return
+    const offsets = gathered(dice.length, scale)
     held = {
-      offsets: gathered(dice.length, scale),
+      offsets,
+      // O conjunto inteiro cabe na borda: encostar na parede não junta um dado dentro do outro.
+      margin: Math.min(3.4, Math.max(...offsets.map(offset => Math.hypot(offset.x, offset.y))) + scale),
       spins: dice.map((_, i) => {
         const turn = random(i * 31 + 3)
         return new Vector3(turn() - 0.5, turn() - 0.5, turn() - 0.5).normalize()
@@ -430,7 +433,7 @@ export function createDiceScene({canvas, onLanded = () => {}, onProblem = () => 
   }
   function drag(clientX, clientY) {
     if (!held) return
-    const [x, y] = insideHexagon(...aim(clientX, clientY), 1.15 * scale)
+    const [x, y] = insideHexagon(...aim(clientX, clientY), held.margin)
     pointer.set(x, y, HOLD_HEIGHT)
     held.awake = performance.now()
     wake()

@@ -41,7 +41,7 @@ Todo canal novo precisa de limpeza ao sair da tela, filtro e motivo. Reuse um ex
 
 | Função | Faz |
 | --- | --- |
-| `dice-roll` | rolagens; a sorte e o resultado são do servidor |
+| `dice-roll` | rolagens; a sorte e o resultado são do servidor. Repetir o `command_id` devolve o que já foi gravado |
 | `game-action` | ações pagas da ficha (recursos, equipamento) |
 | `tabletop-combat` | ações de combate no mapa |
 | `character-progression` | evolução NEX e sobrevivente |
@@ -55,5 +55,6 @@ Contas criadas pela administração, sem cadastro público. Papéis: `admin`, `m
 
 ## Cuidado
 
+- Quem lançou só vê a rolagem no histórico depois que os dados param: `holdRoll` e `releaseRoll` em `lib/roll-history.js`. Os outros aparelhos recebem na hora.
 - Rolagem do mestre é sempre oculta para jogadores.
 - Segredos (notas do mestre, `entity_secrets`, acervo do mural) ficam em tabela separada, nunca em coluna que o jogador lê.

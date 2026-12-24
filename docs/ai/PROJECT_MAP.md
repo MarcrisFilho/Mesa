@@ -32,6 +32,7 @@ Onde fica cada coisa. Procure aqui pelo assunto e depois busque o símbolo no ar
 | Perícias e testes | `skill-roll`, `test-profile`, `attack-skills` |
 | Ataques, crítico e dano | `combat-attacks` |
 | Dados e expressões | `domain/dice/engine` |
+| Prévia da rolagem, sem sortear | `domain/rules/roll-plan`, `domain/dice/tray` |
 | Efeitos passivos | `domain/effects/engine`, `domain/effects/sources`, `official-*-effects`, `passive-compatibility` |
 | Modificações e maldições | `equipment-customization`, `equipment-effects`, `mesa_modificacoes_maldicoes.json` |
 | Itens, habilidades, origens, rituais oficiais | `official-item`, `official-ability`, `official-origin`, `official-ritual`, `ritual-rolls` |
@@ -47,6 +48,7 @@ Onde fica cada coisa. Procure aqui pelo assunto e depois busque o símbolo no ar
 | Chaves, tempos e limpeza do cache | `lib/query-cache` |
 | Autosave da ficha, revisão e conflito | `lib/sheet-write-coordinator`, `lib/session-sheet-writers` |
 | Layout da ficha por usuário | `domain/sheet-layout`, `lib/sheet-layout-preferences`, `components/character/layout` |
+| Bandeja de dados 3D | `lib/dice-tray` (estados), `lib/roll-transport`, `components/dice-tray` (painel, cena, física), `domain/dice/gesture` |
 | Histórico e visibilidade de rolagens | `lib/roll-history`, `lib/use-dice-visibility` |
 | Imagem privada: exibir | `components/PrivateImage`, `lib/private-image-cache`, `-memory`, `-persistence`, `-policy` |
 | Imagem: recortar, comprimir, enviar | `components/ImageUploadEditor`, `lib/image-processing`, `image-profiles`, `image-upload` |

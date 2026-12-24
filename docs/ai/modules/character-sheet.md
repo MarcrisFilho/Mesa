@@ -15,7 +15,8 @@
 | Inventário, habilidades, rituais, catálogos | `ContentPanel.jsx`, `Official*Catalog.jsx`, `RitualCard.jsx` |
 | Modificações e maldições | `EquipmentCustomization.jsx` |
 | Evolução | `NexEvolutionModal.jsx`, `SurvivorEvolutionModal.jsx` |
-| Dados avulsos e cartão do resultado | `DicePanel.jsx`, `RollFeedback.jsx` |
+| Dados avulsos e aviso do resultado | `DicePanel.jsx`, `RollFeedback.jsx` |
+| Bandeja de dados | `useSheetDice.js` (liga a ficha) e `src/components/dice-tray` |
 | Tokens da ficha | `TokenPanel.jsx`, `CharacterTokenVariants.jsx` |
 | Layout da ficha (galeria, editor, janela do Tabletop) | `layout/` e `src/domain/sheet-layout` |
 
@@ -29,11 +30,22 @@ Ligado por `VITE_LAYOUT_FICHA=true`. Sem preferência salva, a ficha original é
 - O layout guarda só IDs e posições. Nada de texto da ficha, imagem ou regra.
 - Durante a edição o conteúdo dos blocos fica inerte: nenhum clique chega aos controles do jogo.
 
+## Bandeja de dados
+
+Uma por sessão, montada em `App.jsx` por `DiceTrayProvider`. `VITE_BANDEJA_3D=false` volta à rolagem direta. A demonstração, as criaturas, a iniciativa e o painel compacto do mestre não a usam.
+
+- **Preparar não tem efeito.** `roll-plan.js` monta os dados com as mesmas funções da `dice-roll`; `tests/roll-plan.test.mjs` compara as duas. Regra nova de teste ou dano entra nas duas pontas.
+- `lib/dice-tray.js` guarda os estados (fechada, vazia, pronta, na mão, enviada, em movimento, resultado) e é a única porta de envio: um `command_id` por lançamento, repetido em caso de dúvida, de reconexão ou de F5 (`sessionStorage`).
+- O pedido leva `expected_dice`, a assinatura do que o jogador viu. Se a ficha mudou, a função responde 409 `dice_changed` sem sortear nem gastar, e a bandeja refaz a prévia.
+- **O valor é do servidor.** `dice-physics.js` calcula a queda antes; `dice-geometry.js` gira a malha por uma simetria do sólido para que a face oficial termine em cima. Sem resposta, os dados ficam no ar com "Aguardando resultado".
+- `three` e `cannon-es` só são baixados quando a bandeja abre. O laço de desenho para em repouso. `LightStage.jsx` é o visual leve: movimento reduzido, aparelho fraco, sem WebGL ou escolha do jogador.
+- A camada da bandeja fica dentro do `<dialog>` aberto por cima e retém clique, roda e teclado, para o mapa não receber o gesto.
+
 ## Fluxo
 
 1. Edição muda o rascunho; o autosave passa por `src/lib/sheet-write-coordinator.js`, que junta campos, confere revisão e resolve conflito.
 2. Valor mostrado = cálculo (`character-calculations.js`) + efeitos (`src/domain/effects`) + valor digitado por cima (`sheet-overrides.js`), que vence.
-3. Rolagem: a tela pede a `dice-roll`; o servidor relê a ficha, sorteia e grava. A tela nunca envia o resultado.
+3. Rolagem: a ação põe os dados na bandeja; só o lançamento do jogador pede a `dice-roll`. O servidor relê a ficha, sorteia e grava. A tela nunca envia o resultado.
 4. Item, habilidade ou ritual do catálogo entra na ficha como cópia (`snapshot`). Mudar o catálogo não muda fichas existentes.
 
 ## O que preservar
