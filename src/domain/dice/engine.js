@@ -1,4 +1,5 @@
 const LIMITS = {length: 120, terms: 20, dice: 100, sides: 1000, total: 200, modifier: 1_000_000}
+export const DICE_LIMITS = LIMITS
 export function parseDiceExpression(input) {
   if (typeof input !== 'string' || input.length > LIMITS.length) throw Error('Expressão longa ou inválida.')
   const text = input.replace(/\s+/g, '')

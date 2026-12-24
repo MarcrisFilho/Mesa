@@ -2,6 +2,8 @@ import {markRollRealtime} from './roll-latency.js'
 
 const clients = new WeakMap(),
   active = new Set()
+// Rolagens em movimento na bandeja deste aparelho: o histórico só as mostra depois que os dados param.
+const held = new Map()
 let instance = 0
 const fields = 'id,actor_id,command_id,campaign_id,campaign_character_id,visibility,action_type,name,result,created_at'
 const fraction = value =>
@@ -53,6 +55,14 @@ export function recordRollInOpenHistories(client, scope, row) {
   for (const store of clients.get(client)?.values() ?? []) if (store.access.scope === scope) store.record(row)
 }
 
+export function holdRoll(commandId, onRow = () => {}) {
+  held.set(commandId, onRow)
+  for (const store of active) store.notify()
+}
+export function releaseRoll(commandId) {
+  if (held.delete(commandId)) for (const store of active) store.notify()
+}
+
 function createHistory(client, access, dispose) {
   const {campaignId, userId, master} = access
   const listeners = new Map(),
@@ -78,8 +88,9 @@ function createHistory(client, access, dispose) {
     campaignId
       ? row?.campaign_id === campaignId && (row.visibility === 'campaign' || (master && row.visibility === 'master'))
       : row?.campaign_id == null && row?.visibility === 'personal' && row.actor_id === userId
+  const shown = size => (held.size ? rows.filter(row => !held.has(row.command_id)) : rows).slice(0, size)
   const notify = () => {
-    for (const [fn, size] of listeners) fn({rows: rows.slice(0, size), error})
+    for (const [fn, size] of listeners) fn({rows: shown(size), error})
   }
   function add(history, row) {
     if (removed.has(row.id)) return history
@@ -194,6 +205,8 @@ function createHistory(client, access, dispose) {
     if (authorized(row)) {
       markRollRealtime(row.command_id)
       record(row)
+      // O aviso pode chegar antes da resposta HTTP. Só vale para quem lançou.
+      if (row.actor_id === userId) held.get(row.command_id)?.(row)
     }
   }
   function start() {
@@ -247,6 +260,7 @@ function createHistory(client, access, dispose) {
   return {
     access,
     close,
+    notify,
     record,
     revalidate() {
       version++
@@ -260,7 +274,7 @@ function createHistory(client, access, dispose) {
     },
     listen(fn, size) {
       listeners.set(fn, size)
-      fn({rows: rows.slice(0, size), error})
+      fn({rows: shown(size), error})
       if (listeners.size === 1) start()
       else if (requestedLimit && size > requestedLimit) void refresh()
       return {
