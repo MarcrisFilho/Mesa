@@ -30,7 +30,7 @@ export default function TrayStage({tray, state, light, onNoScene, onSlow}) {
     return {solid: dice.filter(die => hasMesh(die.sides)), chips: [...counts]}
   }, [dice])
   const match = useMemo(() => (roll ? matchDice(dice, roll.result) : null), [dice, roll])
-  const plain = light || !solid.length
+  const plain = light || (dice.length > 0 && !solid.length)
   const latest = useRef(null)
   latest.current = {state, solid, match}
 
