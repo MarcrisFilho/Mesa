@@ -47,6 +47,7 @@ import {beginRollTrace} from '../../lib/roll-latency.js'
 import {recordRollInOpenHistories} from '../../lib/roll-history.js'
 import {useDiceVisibility} from '../../lib/use-dice-visibility.js'
 import EquipmentCustomization from './EquipmentCustomization.jsx'
+import useSheetDice from './useSheetDice.js'
 import {catalogQuery} from '../../lib/mesa-queries.js'
 import useSheetLayout from './layout/useSheetLayout.js'
 import SheetLayoutView, {LayoutSurface} from './layout/SheetLayoutView.jsx'
@@ -289,6 +290,53 @@ export default function CharacterSheet({
       equipmentLock.current = false
     }
   }
+  const sheetDice = useSheetDice({
+    sheet: {data: draft?.sheet_data, instances, name: draft?.name},
+    target,
+    campaignId,
+    master: campaignMaster,
+    visibility: rollVisibility,
+    writer,
+    // O painel compacto do mestre continua rolando direto.
+    enabled: !compactSection,
+    refresh: () => refreshInstances(true),
+    equipment: {
+      // Trava a gravação da ficha enquanto o ataque pago está no servidor; ao terminar, traz os PE confirmados.
+      async begin(cost) {
+        if (equipmentLock.current) throw Error('Já há uma ação de equipamento em andamento.')
+        equipmentLock.current = true
+        let release
+        const end = () => {
+          setEquipmentCost(0)
+          release?.()
+          equipmentLock.current = false
+        }
+        try {
+          await writer.flush()
+          release = writer.pause()
+          setEquipmentCost(cost)
+        } catch (cause) {
+          end()
+          throw cause
+        }
+        return async () => {
+          try {
+            writer.rebase(await writer.load())
+          } catch {
+            setError('Atualize a ficha para conferir os PE.')
+          } finally {
+            end()
+          }
+        }
+      },
+    },
+  })
+  const prepareRoll = sheetDice
+    ? (kind, spec) => {
+        const refused = sheetDice.prepare(kind, spec)
+        if (refused) handleRoll({error: refused})
+      }
+    : undefined
   function openEquipment(instanceId) {
     const instance = instances.find(candidate => candidate.id === instanceId)
     if (!instance || !editable) return
@@ -394,6 +442,10 @@ export default function CharacterSheet({
   }
   async function rollEquipmentDice(expression, name, onResult) {
     if (equipmentLock.current) return
+    if (prepareRoll) {
+      prepareRoll('expression', {expression, name, onResult: roll => onResult?.(roll.result.total)})
+      return
+    }
     try {
       const result = await equipmentWrite(() =>
         invokeEquipment('dice-roll', {
@@ -417,6 +469,10 @@ export default function CharacterSheet({
   }
   async function rollRitual(reference, ritual, version, formula) {
     if (!canAct || ritualLock.current) return
+    if (prepareRoll) {
+      prepareRoll('ritual', {reference, ritual, version, formula})
+      return
+    }
     ritualLock.current = true
     const body = {
       type: 'ritual',
@@ -466,6 +522,10 @@ export default function CharacterSheet({
   }
   async function rollAttribute(key, name) {
     if (attributeLock.current || !canAct) return
+    if (prepareRoll) {
+      prepareRoll('attribute', {key})
+      return
+    }
     attributeLock.current = true
     const visibility = rollVisibility
     const requestKey = `${key}:${visibility}`,
@@ -832,6 +892,7 @@ export default function CharacterSheet({
         rollVisibility={rollVisibility}
         beforeRoll={() => (writer.dirty ? writer.flush() : undefined)}
         onRoll={handleRoll}
+        onPrepare={prepareRoll}
         onEquipment={openEquipment}
         onPaidRoll={paidEquipmentRoll}
         onEquipmentDice={rollEquipmentDice}
@@ -907,6 +968,7 @@ export default function CharacterSheet({
         rollVisibility={rollVisibility}
         beforeRoll={() => (writer.dirty ? writer.flush() : undefined)}
         onRoll={handleRoll}
+        onPrepare={prepareRoll}
       />
     ),
     dice: (active = true) => (
@@ -916,6 +978,7 @@ export default function CharacterSheet({
         master={campaignMaster}
         open={active}
         inline
+        autoOpen={!customized}
         onRoll={handleRoll}
       />
     ),
@@ -967,6 +1030,18 @@ export default function CharacterSheet({
           <p className="sheet-more-meta">
             {table === 'characters' ? 'Original pessoal' : 'Instância da campanha'} · {editable ? 'Edição' : 'Consulta'}
           </p>
+          {sheetDice && (
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={event => {
+                event.currentTarget.closest('details').open = false
+                sheetDice.openFree()
+              }}
+            >
+              Bandeja de dados
+            </button>
+          )}
           <button type="button" className="btn btn-outline" onClick={exportDraft}>
             Exportar rascunho
           </button>

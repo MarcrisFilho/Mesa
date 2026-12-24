@@ -173,7 +173,10 @@ export function createDiceTray({
       set({...closed, notice: cause.message})
       return
     }
-    const plan = {...action.plan, groups: cause.groups.map((group, index) => ({...action.plan.groups[index], ...group}))}
+    const plan = {
+      ...action.plan,
+      groups: cause.groups.map((group, index) => ({...action.plan.groups[index], ...group})),
+    }
     load({...action, plan}, {notice: cause.message, collapsed: false})
     void Promise.resolve(action.reload?.()).catch(() => {})
   }
@@ -256,7 +259,11 @@ export function createDiceTray({
           set({action: next})
           return
         }
-        load(next, {collapsed: state.collapsed, incoming: state.incoming, notice: 'A ficha mudou. Confira os dados antes de lançar.'})
+        load(next, {
+          collapsed: state.collapsed,
+          incoming: state.incoming,
+          notice: 'A ficha mudou. Confira os dados antes de lançar.',
+        })
       } catch (cause) {
         set({...closed, notice: cause.message})
       }
@@ -270,7 +277,9 @@ export function createDiceTray({
     addDie: sides =>
       editFree(() => freeState({...state.counts, [sides]: (state.counts[sides] ?? 0) + 1}, state.modifier)),
     removeDie: sides =>
-      editFree(() => freeState({...state.counts, [sides]: Math.max(0, (state.counts[sides] ?? 0) - 1)}, state.modifier)),
+      editFree(() =>
+        freeState({...state.counts, [sides]: Math.max(0, (state.counts[sides] ?? 0) - 1)}, state.modifier)
+      ),
     clear: () => editFree(() => freeState({}, 0)),
     setModifier: value => editFree(() => freeState(state.counts, value)),
     setExpression: text =>
@@ -351,7 +360,7 @@ export function createDiceTray({
     },
 
     collapse: () => state.phase !== 'closed' && set({collapsed: true}),
-    expand: () => set({collapsed: false}),
+    expand: () => set({collapsed: false, hidden: false}),
     dismissNotice: () => set({notice: ''}),
     // X e Escape: antes do envio cancela sem efeito; depois só esconde; no cartão, encerra.
     close() {

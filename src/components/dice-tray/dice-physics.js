@@ -28,7 +28,6 @@ export function random(seed) {
 }
 
 // Mais dados, dados menores: todos cabem deitados e com espaço para ler. Acima disto, viram lotes.
-export const BATCH = 12
 export const diceScale = count => (count <= 5 ? 1 : count <= 8 ? 0.82 : 0.64)
 
 export function insideHexagon(x, y, margin = 0) {
@@ -131,7 +130,13 @@ function attempt(dice, scale, seed) {
   // Planos infinitos: não existe "atrás da parede" para um dado rápido escapar.
   for (const [x, y] of WALLS) plane(new Vec3(x * APOTHEM, y * APOTHEM, 0), new Vec3(-x, -y, 0))
   const bodies = dice.map(({sides, position, quaternion, velocity, spin}) => {
-    const body = new Body({mass: 1, material: die, shape: shapeOf(sides, scale), linearDamping: 0.12, angularDamping: 0.16})
+    const body = new Body({
+      mass: 1,
+      material: die,
+      shape: shapeOf(sides, scale),
+      linearDamping: 0.12,
+      angularDamping: 0.16,
+    })
     body.position.set(position.x, position.y, position.z)
     body.quaternion.set(quaternion.x, quaternion.y, quaternion.z, quaternion.w)
     const jitter = () => (chance() - 0.5) * 2
@@ -209,7 +214,11 @@ function attempt(dice, scale, seed) {
       const inside = Math.hypot(x - p.x, y - p.y) < 0.12
       return {flat, inside}
     })
-    return {frames, contact: Math.min(contact, steps * STEP), bad: resting.filter(die => !die.flat || !die.inside).length}
+    return {
+      frames,
+      contact: Math.min(contact, steps * STEP),
+      bad: resting.filter(die => !die.flat || !die.inside).length,
+    }
   }
   return {advance, finish}
 }

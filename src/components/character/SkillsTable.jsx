@@ -21,6 +21,7 @@ export default function SkillsTable({
   rollVisibility,
   beforeRoll,
   onRoll,
+  onPrepare,
 }) {
   const [search, setSearch] = useState(''),
     [expanded, setExpanded] = useState({}),
@@ -38,6 +39,10 @@ export default function SkillsTable({
     })
   async function roll(skill) {
     if (lock.current) return
+    if (onPrepare) {
+      onPrepare('skill', {id: skill.id, name: skill.name, contexts: contexts[skill.id] ?? []})
+      return
+    }
     lock.current = true
     const visibility = rollVisibility ?? (campaignId ? 'campaign' : 'personal'),
       commandKey = `${skill.id}:${visibility}`

@@ -23,7 +23,14 @@ const actor = uid(1),
   weaponId = uid(4)
 const range = plan => plan.groups.map(group => Object.values(groupRange(group)))
 
-function agent({attribute = 3, advantage, state = {}, damage = '1d10', critical = '19/x2', group = 'corpo_a_corpo_duas_maos'} = {}) {
+function agent({
+  attribute = 3,
+  advantage,
+  state = {},
+  damage = '1d10',
+  critical = '19/x2',
+  group = 'corpo_a_corpo_duas_maos',
+} = {}) {
   const sheet = emptySheet()
   sheet.skills = basicSkills()
   for (const key of ['strength', 'agility', 'presence', 'intellect', 'vigor'])
@@ -70,7 +77,12 @@ function server({sheet, instances, faces = []}) {
       auth: {getUser: async () => ({data: {user: {id: actor}}})},
       rpc: async (name, args) => {
         writes.push(name)
-        const row = {id: uid(90 + writes.length), command_id: args.p_command, request_hash: args.p_hash, result: args.p_result}
+        const row = {
+          id: uid(90 + writes.length),
+          command_id: args.p_command,
+          request_hash: args.p_hash,
+          result: args.p_result,
+        }
         saved.set(args.p_command, row)
         return {data: row}
       },
@@ -108,13 +120,21 @@ test('a prévia de toda perícia e todo atributo é a mesma conta do servidor', 
         {roll} = server(fixture)
       for (const key of ['strength', 'agility', 'presence', 'intellect', 'vigor']) {
         const plan = attributePlan(fixture.sheet, fixture.instances, key)
-        const {status, data} = await roll({type: 'attribute', attribute_id: key, expected_dice: rollSignature(plan.groups)})
+        const {status, data} = await roll({
+          type: 'attribute',
+          attribute_id: key,
+          expected_dice: rollSignature(plan.groups),
+        })
         assert.equal(status, 200, data.error)
         assert.equal(rollSignature(executed(data)), rollSignature(plan.groups))
       }
       for (const skill of fixture.sheet.skills) {
         const plan = skillPlan(fixture.sheet, fixture.instances, skill.id)
-        const {status, data} = await roll({type: 'skill', skill_id: skill.id, expected_dice: rollSignature(plan.groups)})
+        const {status, data} = await roll({
+          type: 'skill',
+          skill_id: skill.id,
+          expected_dice: rollSignature(plan.groups),
+        })
         assert.equal(status, 200, `${skill.id}: ${data.error}`)
         assert.equal(rollSignature(executed(data)), rollSignature(plan.groups))
       }
@@ -122,18 +142,14 @@ test('a prévia de toda perícia e todo atributo é a mesma conta do servidor', 
 })
 
 test('a prévia de ataque e dano é a mesma conta do servidor, sem crítico', async () => {
-  const upgrades = (...ids) => ({[EQUIPMENT_STATE]: JSON.stringify({upgrades: ids.map(id => ({id: `modification-weapon-${id}`}))})})
+  const upgrades = (...ids) => ({
+    [EQUIPMENT_STATE]: JSON.stringify({upgrades: ids.map(id => ({id: `modification-weapon-${id}`}))}),
+  })
   const [improved] = attackPlan(...Object.values(agent({state: upgrades('certeira', 'cruel')})), `weapon:${weaponId}`, {
     skillId: 'luta',
   }).groups
   assert.equal(improved.bonus, 7, 'a modificação entra na prévia')
-  const cases = [
-    {},
-    {damage: '2d6+1'},
-    {attribute: 0},
-    {advantage: 3},
-    {state: upgrades('certeira', 'cruel')},
-  ]
+  const cases = [{}, {damage: '2d6+1'}, {attribute: 0}, {advantage: 3}, {state: upgrades('certeira', 'cruel')}]
   for (const options of cases) {
     const fixture = agent(options),
       {roll} = server(fixture)
@@ -169,7 +185,11 @@ test('Percepção com 3, 9 e 18 dá 23; a soma livre das mesmas faces dá 30', a
     skill.data.result.dice.map(die => die.selected),
     [false, false, true]
   )
-  const free = await server({...fixture, faces: [3, 9, 18]}).roll({type: 'manual', expression: '3d20', character_id: undefined})
+  const free = await server({...fixture, faces: [3, 9, 18]}).roll({
+    type: 'manual',
+    expression: '3d20',
+    character_id: undefined,
+  })
   assert.equal(free.data.result.total, 30)
 })
 
@@ -200,7 +220,10 @@ test('ficha alterada depois da prévia: recusa sem sortear, gravar ou gastar, e 
 test('o cliente não escolhe faces nem manda prévia em rolagem que não a usa', async () => {
   const {roll, writes} = server(agent())
   assert.equal((await roll({type: 'skill', skill_id: 'percepcao', dice: [20, 20, 20]})).status, 400)
-  assert.equal((await roll({type: 'manual', expression: '1d20', character_id: undefined, expected_dice: 'x'})).status, 400)
+  assert.equal(
+    (await roll({type: 'manual', expression: '1d20', character_id: undefined, expected_dice: 'x'})).status,
+    400
+  )
   assert.equal((await roll({type: 'skill', skill_id: 'percepcao', expected_dice: 7})).status, 400)
   assert.deepEqual(writes, [])
 })

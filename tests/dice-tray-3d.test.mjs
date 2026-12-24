@@ -23,7 +23,11 @@ test('cada dado tem as faces certas, uma vez cada', () => {
     const model = dieModel(sides)
     const values = model.slots.map(slot => slot.value).sort((a, b) => a - b)
     if (sides === 3) assert.deepEqual(values, [1, 1, 2, 2, 3, 3])
-    else assert.deepEqual(values, Array.from({length: sides}, (_, i) => i + 1))
+    else
+      assert.deepEqual(
+        values,
+        Array.from({length: sides}, (_, i) => i + 1)
+      )
   }
   // Faces opostas somam o mesmo, e só o 6 e o 9 têm o traço.
   for (const sides of [6, 8, 10, 12, 20]) {
@@ -102,7 +106,10 @@ test('os dados param dentro do hexágono, separados e legíveis, até no arremes
         assert.ok(Math.abs(a.z - a.model.height * scale) < 0.12, 'no chão, não empilhado')
         for (const wall of WALLS) assert.ok(a.x * wall[0] + a.y * wall[1] < APOTHEM, 'dentro das bordas')
         for (const b of spots.slice(i + 1))
-          assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > (a.model.height + b.model.height) * scale * 0.75, 'sem cobrir outro')
+          assert.ok(
+            Math.hypot(a.x - b.x, a.y - b.y) > (a.model.height + b.model.height) * scale * 0.75,
+            'sem cobrir outro'
+          )
       })
     }
 })
@@ -113,7 +120,10 @@ test('a mão não sai da bandeja e o repouso comporta o lote inteiro', () => {
     assert.ok(WALLS.every(wall => x * wall[0] + y * wall[1] <= APOTHEM - 1 + 1e-6))
   }
   for (let count = 1; count <= 12; count++) {
-    const spots = resting(Array.from({length: count}, () => ({sides: 20})), diceScale(count))
+    const spots = resting(
+      Array.from({length: count}, () => ({sides: 20})),
+      diceScale(count)
+    )
     spots.forEach((a, i) =>
       spots.slice(i + 1).forEach(b => assert.ok(a.position.distanceTo(b.position) > 1.5 * diceScale(count)))
     )

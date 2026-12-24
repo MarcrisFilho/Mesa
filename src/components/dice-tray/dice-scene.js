@@ -29,10 +29,10 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three'
-import {alignment, dieModel, levelled, reading} from './dice-geometry.js'
+import {BATCH} from './batch.js'
+import {alignment, dieModel, levelled, reading, upright} from './dice-geometry.js'
 import {
   APOTHEM,
-  BATCH,
   diceScale,
   FRAME,
   gathered,
@@ -256,7 +256,15 @@ export function createDiceScene({canvas, onLanded = () => {}, onProblem = () => 
   const rim = outline(Shape, APOTHEM + RIM)
   rim.holes.push(outline(Path, APOTHEM + 0.06))
   const wall = new Mesh(
-    own(new ExtrudeGeometry(rim, {depth: 1.25, bevelEnabled: true, bevelSize: 0.09, bevelThickness: 0.12, bevelSegments: 2})),
+    own(
+      new ExtrudeGeometry(rim, {
+        depth: 1.25,
+        bevelEnabled: true,
+        bevelSize: 0.09,
+        bevelThickness: 0.12,
+        bevelSegments: 2,
+      })
+    ),
     own(new MeshStandardMaterial({color: '#2d2a28', roughness: 0.62, metalness: 0.25}))
   )
   wall.castShadow = wall.receiveShadow = true
@@ -353,14 +361,16 @@ export function createDiceScene({canvas, onLanded = () => {}, onProblem = () => 
       die.placed = true
       if (fresh) {
         die.position.copy(spots[i].position).setZ(HOLD_HEIGHT + 2)
-        die.quaternion.copy(spots[i].quaternion).multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0.4, 0).normalize(), 2.2))
+        die.quaternion
+          .copy(spots[i].quaternion)
+          .multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0.4, 0).normalize(), 2.2))
       }
       const end = fresh ? spots[i].quaternion : levelled(die.model, die.quaternion)
       die.tween = {
         from: die.position.clone(),
         to: spots[i].position,
         turn: die.quaternion.clone(),
-        end,
+        end: upright(die.model, end, ((i % 3) - 1) * 0.22),
         start: performance.now(),
         duration: fresh ? 300 : duration,
       }
@@ -377,6 +387,7 @@ export function createDiceScene({canvas, onLanded = () => {}, onProblem = () => 
       if (old && old.sides === item.sides && old.group === item.group) {
         known.delete(item.id)
         clearMarks(old)
+        old.mesh.visible = true
         return old
       }
       return makeDie(item)
@@ -399,7 +410,9 @@ export function createDiceScene({canvas, onLanded = () => {}, onProblem = () => 
 
   function pick(clientX, clientY, tolerance = 1.15) {
     const [x, y] = aim(clientX, clientY, 1)
-    return dice.some(die => Math.hypot(die.position.x - x, die.position.y - y) < Math.max(0.75, die.model.radius * scale * tolerance))
+    return dice.some(
+      die => Math.hypot(die.position.x - x, die.position.y - y) < Math.max(0.75, die.model.radius * scale * tolerance)
+    )
   }
 
   function grab(clientX, clientY) {
@@ -481,7 +494,9 @@ export function createDiceScene({canvas, onLanded = () => {}, onProblem = () => 
       const [x, y] = insideHexagon(position.x, position.y, die.model.radius * scale)
       position.set(x, y, Math.max(HOLD_HEIGHT * 0.9, position.z))
       const quaternion = lifted
-        ? die.quaternion.clone().premultiply(new Quaternion().setFromAxisAngle(new Vector3(-vy, vx, 0.01).normalize(), 2.4))
+        ? die.quaternion
+            .clone()
+            .premultiply(new Quaternion().setFromAxisAngle(new Vector3(-vy, vx, 0.01).normalize(), 2.4))
         : die.quaternion.clone()
       return {sides: die.sides, position, quaternion}
     })
@@ -514,8 +529,7 @@ export function createDiceScene({canvas, onLanded = () => {}, onProblem = () => 
     official.clear()
     for (const [id, die] of Object.entries(assigned)) official.set(id, die)
     queue = []
-    for (const die of dice)
-      if (!official.has(die.id)) die.mesh.visible = false
+    for (const die of dice) if (!official.has(die.id)) die.mesh.visible = false
     const waiting = [...overflow, ...extras.map((die, i) => ({...die, id: `extra:${i}`}))]
     for (const die of waiting) official.set(die.id, die)
     // Os do crítico cabem ao lado dos outros; os que passam do limite caem em novos lotes do MESMO lançamento.
@@ -582,7 +596,9 @@ export function createDiceScene({canvas, onLanded = () => {}, onProblem = () => 
       if (cast.blend) cast.swirl[i].slerpQuaternions(cast.blend.from[i], cast.blend.to[i], smooth(turned))
       else if (paused) swirl(i, delta)
       die.position.set(a[k], a[k + 1], a[k + 2]).lerp(scratch.set(b[k], b[k + 1], b[k + 2]), part)
-      die.quaternion.set(a[k + 3], a[k + 4], a[k + 5], a[k + 6]).slerp(turnTo.set(b[k + 3], b[k + 4], b[k + 5], b[k + 6]), part)
+      die.quaternion
+        .set(a[k + 3], a[k + 4], a[k + 5], a[k + 6])
+        .slerp(turnTo.set(b[k + 3], b[k + 4], b[k + 5], b[k + 6]), part)
       die.quaternion.multiply(cast.swirl[i])
       place(die)
     })
@@ -605,14 +621,19 @@ export function createDiceScene({canvas, onLanded = () => {}, onProblem = () => 
       return
     }
     if (batch.add) {
-      const taken = dice.filter(die => die.mesh.visible).map(die => ({x: die.position.x, y: die.position.y, r: die.model.radius * scale}))
+      const taken = dice
+        .filter(die => die.mesh.visible)
+        .map(die => ({x: die.position.x, y: die.position.y, r: die.model.radius * scale}))
       const added = batch.list.map((item, order) => {
         const die = makeDie(item)
         die.placed = true
         const spot = freeSpot(taken, die.model.radius * scale)
         taken.push({...spot, r: die.model.radius * scale})
         const turn = random(order * 71 + 5)
-        const flat = levelled(die.model, new Quaternion(turn() - 0.5, turn() - 0.5, turn() - 0.5, turn() - 0.5).normalize())
+        const flat = levelled(
+          die.model,
+          new Quaternion(turn() - 0.5, turn() - 0.5, turn() - 0.5, turn() - 0.5).normalize()
+        )
         const end = flat.clone().multiply(alignment(die.model, flat, item.value))
         const to = new Vector3(spot.x, spot.y, die.model.height * scale)
         die.position.copy(to).setZ(HOLD_HEIGHT + 3)
@@ -652,7 +673,8 @@ export function createDiceScene({canvas, onLanded = () => {}, onProblem = () => 
       for (let y = -4.4; y <= 4.4; y += 0.35) {
         const [ix, iy] = insideHexagon(x, y, radius)
         if (Math.hypot(ix - x, iy - y) > 0.01) continue
-        const space = Math.min(3, ...taken.map(t => Math.hypot(t.x - x, t.y - y) - t.r - radius)) - Math.hypot(x, y) * 0.03
+        const space =
+          Math.min(3, ...taken.map(t => Math.hypot(t.x - x, t.y - y) - t.r - radius)) - Math.hypot(x, y) * 0.03
         if (space > room) ((room = space), (best = {x, y}))
       }
     return best
@@ -681,7 +703,7 @@ export function createDiceScene({canvas, onLanded = () => {}, onProblem = () => 
       if (die.sides === 4) {
         const sprite = new Sprite(new SpriteMaterial({map: badge(String(value)), depthTest: false}))
         sprite.scale.setScalar(0.72 * scale)
-        sprite.position.set(die.position.x, die.position.y, 3)
+        sprite.position.set(die.position.x, die.position.y, die.model.height * scale)
         pool.add(sprite)
         die.extra.push(sprite)
       }
@@ -768,6 +790,13 @@ export function createDiceScene({canvas, onLanded = () => {}, onProblem = () => 
     letGo,
     launch,
     resolve,
+    // Recusado pelo servidor: os dados voltam ao repouso sem mostrar resultado.
+    recall() {
+      cast = null
+      queue = []
+      official.clear()
+      toRest(420)
+    },
     get flying() {
       return Boolean(cast)
     },

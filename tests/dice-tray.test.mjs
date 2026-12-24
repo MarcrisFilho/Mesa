@@ -6,13 +6,20 @@ import {holdRoll, listenRollHistory, releaseRoll} from '../src/lib/roll-history.
 
 const tick = () => new Promise(resolve => setImmediate(resolve))
 const d20 = (count, bonus = 5) => ({
-  groups: [{key: 'test', label: 'Teste', terms: [{kind: 'dice', sign: 1, count, sides: 20}], selection: 'highest', bonus}],
+  groups: [
+    {key: 'test', label: 'Teste', terms: [{kind: 'dice', sign: 1, count, sides: 20}], selection: 'highest', bonus},
+  ],
   notes: [],
 })
 const failure = (status, extra = {}) => Object.assign(new Error('erro ' + status), {status, ...extra})
 function memory(initial) {
   const data = new Map(initial)
-  return {data, getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value), removeItem: key => data.delete(key)}
+  return {
+    data,
+    getItem: key => data.get(key) ?? null,
+    setItem: (key, value) => data.set(key, value),
+    removeItem: key => data.delete(key),
+  }
 }
 // Servidor de mentira com a mesma garantia do real: um identificador, um resultado.
 function setup({answers = [], storage = memory(), ...options} = {}) {
@@ -24,7 +31,11 @@ function setup({answers = [], storage = memory(), ...options} = {}) {
     if (answer === 'antes') throw new Error('rede')
     if (answer instanceof Error) throw answer
     if (!saved.has(body.command_id))
-      saved.set(body.command_id, {id: 'r' + saved.size, command_id: body.command_id, result: {name: 'x', total: 23, dice: []}})
+      saved.set(body.command_id, {
+        id: 'r' + saved.size,
+        command_id: body.command_id,
+        result: {name: 'x', total: 23, dice: []},
+      })
     if (answer === 'depois') throw new Error('rede')
     if (answer instanceof Promise) await answer
     return saved.get(body.command_id)
@@ -108,7 +119,10 @@ test('rolagem livre: um dado por clique, retirar, repor, limpar e misturar', asy
   const ids = tray.state.dice.map(die => die.id)
   assert.equal(tray.state.expression, '3d20')
   tray.removeDie(20)
-  assert.deepEqual(tray.state.dice.map(die => die.id), ids.slice(0, 2))
+  assert.deepEqual(
+    tray.state.dice.map(die => die.id),
+    ids.slice(0, 2)
+  )
   tray.addDie(20)
   assert.equal(new Set(tray.state.dice.map(die => die.id)).size, 3)
   tray.clear()
@@ -284,7 +298,10 @@ test('fechar depois de enviar só esconde: a jogada termina uma vez e avisa', as
   await tick()
   await tick()
   assert.equal(log.sent.length, 1)
-  assert.deepEqual(log.reveals.map(item => item.hidden), [true])
+  assert.deepEqual(
+    log.reveals.map(item => item.hidden),
+    [true]
+  )
   assert.equal(tray.state.phase, 'closed')
 })
 
@@ -340,7 +357,11 @@ test('histórico local: a rolagem em movimento fica escondida até os dados para
   const query = {select: () => query, order: () => query, limit: () => query, is: () => query, eq: () => query}
   query.then = (ok, no) => Promise.resolve({data: [row('a')], error: null}).then(ok, no)
   let shown = []
-  const session = listenRollHistory({from: () => query}, {scope: 's', userId: 'ana'}, data => (shown = data.rows.map(item => item.id)))
+  const session = listenRollHistory(
+    {from: () => query},
+    {scope: 's', userId: 'ana'},
+    data => (shown = data.rows.map(item => item.id))
+  )
   await session.refresh()
   assert.deepEqual(shown, ['a'])
   holdRoll('c-b')
@@ -352,8 +373,17 @@ test('histórico local: a rolagem em movimento fica escondida até os dados para
 })
 
 test('transporte: motivo do servidor, prazo e servidor anterior à prévia', async () => {
-  const reply = (status, payload) => ({data: null, error: new Error('non-2xx'), response: new Response(JSON.stringify(payload), {status})})
-  const answers = [reply(422, {error: 'Ataque inválido.'}), reply(400, {error: 'Pedido inválido.'}), {data: {result: {}}}, {data: {result: {}}}]
+  const reply = (status, payload) => ({
+    data: null,
+    error: new Error('non-2xx'),
+    response: new Response(JSON.stringify(payload), {status}),
+  })
+  const answers = [
+    reply(422, {error: 'Ataque inválido.'}),
+    reply(400, {error: 'Pedido inválido.'}),
+    {data: {result: {}}},
+    {data: {result: {}}},
+  ]
   const sent = []
   const client = {functions: {invoke: async (_, {body}) => (sent.push(body), answers.shift() ?? new Promise(() => {}))}}
   const send = createRollTransport(client, {timeout: 20})

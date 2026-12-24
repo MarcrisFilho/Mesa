@@ -66,7 +66,11 @@ const usableAttack = (sheet, instances, attackId, mode) => {
 
 export function damagePlan(sheet, instances, attackId, mode) {
   const attack = usableAttack(sheet, instances, attackId, mode)
-  return {groups: [{...attackDamagePlan(sheet, attack, collectEffectSources(sheet, instances)), key: 'test'}], attack, notes: []}
+  return {
+    groups: [{...attackDamagePlan(sheet, attack, collectEffectSources(sheet, instances)), key: 'test'}],
+    attack,
+    notes: [],
+  }
 }
 
 export function attackPlan(sheet, instances, attackId, {mode, skillId, effectId} = {}) {
@@ -75,9 +79,7 @@ export function attackPlan(sheet, instances, attackId, {mode, skillId, effectId}
   if (!skill) throw Error('Escolha a perícia deste ataque nas configurações dele.')
   const resolved = resolveAttackSkill(sheet, attack, skillId)
   if (!resolved.ok) throw Error(resolved.reason)
-  const paid = effectId
-    ? attack.actions?.find(action => action.id === effectId && attackEquipmentEffect(action))
-    : null
+  const paid = effectId ? attack.actions?.find(action => action.id === effectId && attackEquipmentEffect(action)) : null
   if (effectId && !paid) throw Error('Maldição indisponível para o ataque.')
   const sources = collectEffectSources(sheet, instances)
   const profile = sheetSkillProfile(sheet, skill, [resolved.kind], instances, sources, attack.attackDicePenalty ?? 0)
@@ -91,7 +93,11 @@ export function attackPlan(sheet, instances, attackId, {mode, skillId, effectId}
   return {
     groups: [
       {
-        ...test(profile.expression, profile.selection, hit.value + (attack.attackBonus ?? 0) + (paid?.attackBonus ?? 0)),
+        ...test(
+          profile.expression,
+          profile.selection,
+          hit.value + (attack.attackBonus ?? 0) + (paid?.attackBonus ?? 0)
+        ),
         label: 'Acerto',
       },
       attackDamagePlan(sheet, attack, sources),

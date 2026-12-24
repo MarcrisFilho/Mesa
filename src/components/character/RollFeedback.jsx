@@ -4,7 +4,7 @@ import DiceGlyph from './DiceGlyph.jsx'
 import './roll-feedback.css'
 import '../../brand/screens/roll.css'
 
-const criticalOf = result =>
+export const criticalOf = result =>
   result?.details?.critical?.automaticCritical === true ||
   result?.details?.critical?.isCritical === true ||
   Boolean(result?.details?.critical?.multiplier && result.type === 'damage')
@@ -45,7 +45,7 @@ function expressionText(expression) {
     .join('')
 }
 
-function Calculation({result, label}) {
+export function Calculation({result, label}) {
   const details = result.details ?? {}
   const applied = [...(details.resolution?.applied ?? []), ...(details.attackResolution?.applied ?? [])]
   const diceApplied = details.diceEffects?.applied ?? []
@@ -108,33 +108,13 @@ function Calculation({result, label}) {
   )
 }
 
-export function RollDetail({roll, expanded = false}) {
-  const result = roll.result,
-    damage = result.details?.damageRoll,
+// O que vale saber além dos números: resistência ignorada, rolagens que dependem do acerto e o crítico.
+export function RollRemarks({result}) {
+  const damage = result.details?.damageRoll,
     critical = result.details?.critical
   const damageInfo = damage?.details ?? (result.type === 'damage' ? result.details : null)
   return (
-    <div className="roll-detail">
-      <div className="mesa-roll-detail-head">
-        <strong>{result.name}</strong>
-        <span>{roll.created_at ? new Date(roll.created_at).toLocaleString('pt-BR') : ''}</span>
-      </div>
-      {damage ? (
-        <div className="mesa-roll-detail-totals">
-          <span>
-            ATAQUE <b>{result.total}</b>
-          </span>
-          <span>
-            DANO <b>{damage.total}</b>
-          </span>
-        </div>
-      ) : (
-        <p className="roll-total">
-          <strong>{result.total}</strong>
-        </p>
-      )}
-      <DieValues roll={result} label={damage ? 'Dados de ataque' : 'Dados rolados'} />
-      {damage && <DieValues roll={damage} label="Dados de dano" />}
+    <>
       {damageInfo?.ignoreDamageResistance && (
         <p className="mesa-roll-effect">Dano de Energia · ignora resistência a dano.</p>
       )}
@@ -165,6 +145,36 @@ export function RollDetail({roll, expanded = false}) {
       {damage?.details?.critical && !critical?.automaticCritical && (
         <p className="mesa-roll-critical">Dano crítico · multiplicador ×{damage.details.critical.multiplier}</p>
       )}
+    </>
+  )
+}
+
+export function RollDetail({roll, expanded = false}) {
+  const result = roll.result,
+    damage = result.details?.damageRoll
+  return (
+    <div className="roll-detail">
+      <div className="mesa-roll-detail-head">
+        <strong>{result.name}</strong>
+        <span>{roll.created_at ? new Date(roll.created_at).toLocaleString('pt-BR') : ''}</span>
+      </div>
+      {damage ? (
+        <div className="mesa-roll-detail-totals">
+          <span>
+            ATAQUE <b>{result.total}</b>
+          </span>
+          <span>
+            DANO <b>{damage.total}</b>
+          </span>
+        </div>
+      ) : (
+        <p className="roll-total">
+          <strong>{result.total}</strong>
+        </p>
+      )}
+      <DieValues roll={result} label={damage ? 'Dados de ataque' : 'Dados rolados'} />
+      {damage && <DieValues roll={damage} label="Dados de dano" />}
+      <RollRemarks result={result} />
       {expanded ? (
         <>
           <Calculation result={result} label={damage ? 'Ataque' : 'Cálculo'} />

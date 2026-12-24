@@ -10,7 +10,9 @@ const signed = (value, first) => (value < 0 ? '-' : first ? '' : '+') + Math.abs
 export function termsText(terms, bonus = 0) {
   const parts = terms.filter(term => term.kind === 'dice' || term.value !== 0)
   const text = parts
-    .map((term, index) => (term.kind === 'dice' ? `${index ? '+' : ''}${term.count}d${term.sides}` : signed(term.value, !index)))
+    .map((term, index) =>
+      term.kind === 'dice' ? `${index ? '+' : ''}${term.count}d${term.sides}` : signed(term.value, !index)
+    )
     .join('')
   return text + (bonus ? signed(bonus, !text) : '')
 }
@@ -41,10 +43,12 @@ export function readExpression(text) {
 // Os mesmos limites do servidor, avisados antes do lançamento.
 export function checkFree(counts, modifier) {
   const values = Object.values(counts)
-  if (values.some(count => count > DICE_LIMITS.dice)) throw Error(`São no máximo ${DICE_LIMITS.dice} dados de cada tipo.`)
+  if (values.some(count => count > DICE_LIMITS.dice))
+    throw Error(`São no máximo ${DICE_LIMITS.dice} dados de cada tipo.`)
   if (values.reduce((a, b) => a + b, 0) > DICE_LIMITS.total)
     throw Error(`São no máximo ${DICE_LIMITS.total} dados por lançamento.`)
-  if (!Number.isInteger(modifier) || Math.abs(modifier) > DICE_LIMITS.modifier) throw Error('Modificador fora do limite.')
+  if (!Number.isInteger(modifier) || Math.abs(modifier) > DICE_LIMITS.modifier)
+    throw Error('Modificador fora do limite.')
   if (values.some(count => count > 0)) parseDiceExpression(freeExpression(counts, modifier))
 }
 

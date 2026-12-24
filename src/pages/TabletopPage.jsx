@@ -3485,7 +3485,7 @@ export default function TabletopPage() {
                           {mapTools}
                         </section>
                       )}
-                      {panel === 'dice' && <DicePanel client={supabase} campaignId={id} tabletop />}
+                      {panel === 'dice' && <DicePanel client={supabase} campaignId={id} tabletop autoOpen />}
                       {panel === 'combat' && <div ref={setCombatSlot} />}
                     </div>
                   </aside>
@@ -3605,7 +3605,7 @@ export default function TabletopPage() {
                         <div ref={setCombatSlot} />
                       ))}
                     {masterOpen && masterTab === 'dice' && (
-                      <DicePanel client={supabase} campaignId={id} master tabletop />
+                      <DicePanel client={supabase} campaignId={id} master tabletop autoOpen />
                     )}
                   </MasterWindow>
                 )}

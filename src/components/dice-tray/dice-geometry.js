@@ -5,12 +5,27 @@ import {Matrix4, Quaternion, Vector3} from 'three'
 const UP = new Vector3(0, 0, 1)
 const PHI = (1 + Math.sqrt(5)) / 2
 const signs = [-1, 1]
-const cyclic = list => list.flatMap(([a, b, c]) => [[a, b, c], [b, c, a], [c, a, b]])
+const cyclic = list =>
+  list.flatMap(([a, b, c]) => [
+    [a, b, c],
+    [b, c, a],
+    [c, a, b],
+  ])
 
 function points(sides) {
-  if (sides === 4) return [[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]]
+  if (sides === 4)
+    return [
+      [1, 1, 1],
+      [1, -1, -1],
+      [-1, 1, -1],
+      [-1, -1, 1],
+    ]
   if (sides === 6 || sides === 3) return signs.flatMap(x => signs.flatMap(y => signs.map(z => [x, y, z])))
-  if (sides === 8) return cyclic([[1, 0, 0], [-1, 0, 0]])
+  if (sides === 8)
+    return cyclic([
+      [1, 0, 0],
+      [-1, 0, 0],
+    ])
   if (sides === 10) {
     // Trapezoedro: a altura do anel é a única que deixa cada face, em forma de pipa, plana.
     const c = Math.cos(Math.PI / 5),
@@ -117,8 +132,7 @@ function build(sides) {
     slots = faces.map((face, i) => {
       const number = sides === 3 ? Math.min(value[i], 7 - value[i]) : value[i]
       const up = vertices[face.indices[0]].clone().sub(face.center).normalize()
-      if (sides === 6 || sides === 3)
-        up.add(vertices[face.indices[1]].clone().sub(face.center).normalize()).normalize()
+      if (sides === 6 || sides === 3) up.add(vertices[face.indices[1]].clone().sub(face.center).normalize()).normalize()
       if (sides === 10) {
         // A ponta da pipa, no polo do dado, é o alto do número.
         const pole = face.indices.find(k => Math.hypot(vertices[k].x, vertices[k].y) < 1e-6)
@@ -126,7 +140,7 @@ function build(sides) {
       }
       const text = String(number)
       const mark = number === 6 || number === 9 // o traço embaixo separa o 6 do 9
-      const size = {3: 0.92, 6: 0.92, 8: 0.62, 10: 0.56, 12: 0.56, 20: 0.44}[sides]
+      const size = {3: 0.86, 6: 0.86, 8: 0.54, 10: 0.5, 12: 0.52, 20: 0.35}[sides]
       face.labels = [{text, mark, at: face.center.clone(), up: up.clone(), size}]
       return {value: number, direction: face.normal.clone(), textUp: up.clone()}
     })
@@ -185,4 +199,13 @@ export function alignment(model, finalQuaternion, value) {
 export function levelled(model, quaternion) {
   const direction = model.slots[reading(model, quaternion).index].direction.clone().applyQuaternion(quaternion)
   return new Quaternion().setFromUnitVectors(direction, UP).multiply(quaternion)
+}
+
+// Gira em torno da vertical até o número de cima ficar de pé, com um desvio pequeno para não parecer carimbo.
+export function upright(model, quaternion, tilt = 0) {
+  const slot = model.slots[reading(model, quaternion).index]
+  if (!slot.textUp) return quaternion
+  const up = slot.textUp.clone().applyQuaternion(quaternion)
+  const turn = Math.PI / 2 - Math.atan2(up.y, up.x) + tilt
+  return new Quaternion().setFromAxisAngle(UP, turn).multiply(quaternion)
 }
