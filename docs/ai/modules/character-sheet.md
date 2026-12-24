@@ -39,6 +39,7 @@ Uma por sessão, montada em `App.jsx` por `DiceTrayProvider`. `VITE_BANDEJA_3D=f
 - O pedido leva `expected_dice`, a assinatura do que o jogador viu. Se a ficha mudou, a função responde 409 `dice_changed` sem sortear nem gastar, e a bandeja refaz a prévia.
 - **O valor é do servidor.** `dice-physics.js` calcula a queda antes; `dice-geometry.js` gira a malha por uma simetria do sólido para que a face oficial termine em cima. Sem resposta, os dados ficam no ar com "Aguardando resultado".
 - `three` e `cannon-es` só são baixados quando a bandeja abre. O laço de desenho para em repouso. `LightStage.jsx` é o visual leve: movimento reduzido, aparelho fraco, sem WebGL ou escolha do jogador.
+- **Cor dos dados:** `dice-colors.js` segue o tema da ficha (elemento a partir do NEX 50%, classe antes, vermelho sem ficha). O dano usa o mesmo tom, mais escuro. Mudou `--acc` em `brand/screens/sheet.css`, mude lá também.
 - A camada da bandeja fica dentro do `<dialog>` aberto por cima e retém clique, roda e teclado, para o mapa não receber o gesto.
 
 ## Fluxo

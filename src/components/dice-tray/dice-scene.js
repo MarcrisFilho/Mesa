@@ -42,14 +42,11 @@ import {
   resting,
   simulate,
 } from './dice-physics.js'
+import {diceColors} from './dice-colors.js'
 
 const EYE = 25
 const RIM = 0.85
 const FONT = '"Barlow Condensed", "Arial Narrow", Arial, sans-serif'
-const PALETTE = {
-  test: {face: '#a81f29', light: '#cf3a42', edge: '#ff9b93', ink: '#fff6ea'},
-  damage: {face: '#34302f', light: '#4d4743', edge: '#d8c08c', ink: '#fff1cf'},
-}
 const BLEND = 170 // ms para levar o número oficial para a face que vai parar em cima
 const LIFT = 230
 const MAX_BATCHES = 3
@@ -280,11 +277,11 @@ export function createDiceScene({canvas, onLanded = () => {}, onProblem = () => 
   trim(APOTHEM + RIM - 0.02, 1.4, '#b6a78b', 0.28)
   trim(APOTHEM - 0.12, 0.012, '#b6a78b', 0.2)
 
+  let theme = 'neutral'
   const skins = new Map()
   const skinOf = (sides, group) => {
-    const palette = group === 'damage' ? 'damage' : 'test',
-      key = `${sides}:${palette}`
-    if (!skins.has(key)) skins.set(key, skin(dieModel(sides), PALETTE[palette]))
+    const key = `${theme}:${sides}:${group === 'damage' ? 'damage' : 'test'}`
+    if (!skins.has(key)) skins.set(key, skin(dieModel(sides), diceColors(theme, group)))
     return skins.get(key)
   }
   const pool = new Group()
@@ -306,7 +303,7 @@ export function createDiceScene({canvas, onLanded = () => {}, onProblem = () => 
     const {geometry, texture, edges} = skinOf(sides, group)
     const material = new MeshStandardMaterial({map: texture, roughness: 0.38, metalness: 0.06})
     const line = new LineBasicMaterial({
-      color: PALETTE[group === 'damage' ? 'damage' : 'test'].edge,
+      color: diceColors(theme, group).edge,
       transparent: true,
       opacity: 0.55,
     })
@@ -375,6 +372,17 @@ export function createDiceScene({canvas, onLanded = () => {}, onProblem = () => 
         duration: fresh ? 300 : duration,
       }
     })
+    wake()
+  }
+
+  // Troca só a cor: as faces têm o mesmo desenho em todos os temas.
+  function paint(next) {
+    if (theme === next) return
+    theme = next
+    for (const die of dice) {
+      die.material.map = skinOf(die.sides, die.group).texture
+      die.line.color.set(diceColors(theme, die.group).edge)
+    }
     wake()
   }
 
@@ -786,6 +794,7 @@ export function createDiceScene({canvas, onLanded = () => {}, onProblem = () => 
   canvas.addEventListener('webglcontextlost', lost)
 
   return {
+    paint,
     setDice,
     pick,
     grab,

@@ -6,6 +6,7 @@ import DiceGlyph from '../character/DiceGlyph.jsx'
 import {VISIBILITY_TEXT} from './context.js'
 import ResultCard, {groupText, rangeText, spokenResult} from './ResultCard.jsx'
 import TrayStage from './TrayStage.jsx'
+import {diceStyle} from './dice-colors.js'
 import {prefersLight, readVisual, saveVisual} from './visual-mode.js'
 import './dice-tray.css'
 
@@ -270,7 +271,8 @@ export default function DiceTray({tray, host}) {
       aria-label="Bandeja de dados"
       tabIndex={-1}
       ref={panel}
-      style={style}
+      data-theme={action?.theme ?? 'neutral'}
+      style={{...style, ...diceStyle(action?.theme)}}
       data-narrow={narrow || undefined}
       data-collapsed={collapsed || undefined}
       data-phase={phase}

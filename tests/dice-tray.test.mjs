@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createDiceTray, PENDING_KEY, PENDING_LIFE} from '../src/lib/dice-tray.js'
 import {createRollTransport} from '../src/lib/roll-transport.js'
+import {diceColors, sheetDiceTheme} from '../src/components/dice-tray/dice-colors.js'
+import {freeAction} from '../src/components/dice-tray/context.js'
 import {holdRoll, listenRollHistory, releaseRoll} from '../src/lib/roll-history.js'
 
 const tick = () => new Promise(resolve => setImmediate(resolve))
@@ -395,4 +397,32 @@ test('transporte: motivo do servidor, prazo e servidor anterior à prévia', asy
   await send(body)
   assert.equal(sent.length, 4)
   await assert.rejects(send(body), cause => cause.status === undefined)
+})
+
+test('dados na cor da ficha: elemento a partir de NEX 50, classe antes disso', () => {
+  const sheet = (nex, affinity, id) => ({identity: {nex, affinity, class: {id}}})
+  assert.equal(sheetDiceTheme(sheet(50, 'Sangue', 'combatente')), 'sangue')
+  assert.equal(sheetDiceTheme(sheet(99, 'energia', 'ocultista')), 'energia')
+  assert.equal(sheetDiceTheme(sheet(45, 'energia', 'ocultista')), 'ocultista')
+  assert.equal(sheetDiceTheme(undefined), 'neutral')
+  assert.notEqual(diceColors('energia').face, diceColors('sangue').face)
+  assert.notEqual(diceColors('energia', 'damage').face, diceColors('energia').face)
+  assert.deepEqual(diceColors('desconhecido'), diceColors('neutral'))
+})
+
+test('a cor acompanha a bandeja livre e o F5 sem mexer nos dados nem no pedido', async () => {
+  const storage = memory()
+  const {tray, log} = setup({storage, answers: [new Promise(() => {})]})
+  tray.openFree(freeAction({}))
+  tray.addDie(20)
+  const {dice, phase} = tray.state
+  tray.tint('energia')
+  assert.deepEqual([tray.state.action.theme, tray.state.dice, tray.state.phase], ['energia', dice, phase])
+  tray.throw({})
+  await tick()
+  assert.equal('theme' in log.sent[0], false)
+  assert.equal(JSON.parse(storage.data.get(PENDING_KEY)).theme, 'energia')
+  const again = setup({storage})
+  again.tray.recover()
+  assert.equal(again.tray.state.action.theme, 'energia')
 })

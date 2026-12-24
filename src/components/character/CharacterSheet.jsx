@@ -26,6 +26,7 @@ import {ConditionsPanel, DescriptionPanel, ProgressionPanel} from './DetailPanel
 import CombatPanel from './CombatPanel.jsx'
 import DefensePanel from './DefensePanel.jsx'
 import {sheetAffinityTheme, sheetClassTheme} from './sheet-theme.js'
+import {sheetDiceTheme} from '../dice-tray/dice-colors.js'
 import {transitionEffectState} from '../../domain/effects/engine.js'
 import DicePanel from './DicePanel.jsx'
 import {RollToast} from './RollFeedback.jsx'
@@ -973,6 +974,7 @@ export default function CharacterSheet({
     ),
     dice: (active = true) => (
       <DicePanel
+        theme={sheetDiceTheme(draft?.sheet_data)}
         client={client}
         campaignId={campaignId}
         master={campaignMaster}
@@ -1145,6 +1147,7 @@ export default function CharacterSheet({
             )}
             {renderEquipment()}
             <DicePanel
+              theme={sheetDiceTheme(draft?.sheet_data)}
               client={client}
               campaignId={campaignId}
               master={campaignMaster}

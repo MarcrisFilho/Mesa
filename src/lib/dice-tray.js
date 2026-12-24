@@ -230,6 +230,11 @@ export function createDiceTray({
       }
       set({...closed, phase: 'empty', mode: 'free', action})
     },
+    // A ficha pode chegar depois de a bandeja livre abrir. A cor não muda o que está preparado.
+    tint(theme) {
+      const {mode, action} = state
+      if (mode === 'free' && action && action.theme !== theme) set({action: {...action, theme}})
+    },
     prepare(action) {
       const same = state.mode === 'linked' && state.action?.key === action.key
       if (['closed', 'empty', 'result'].includes(state.phase) || (same && state.phase === 'ready')) load(action)
@@ -313,6 +318,7 @@ export function createDiceTray({
         body,
         title: action.title,
         subtitle: action.subtitle,
+        theme: action.theme,
         mode,
         groups: state.groups,
       })
@@ -352,7 +358,13 @@ export function createDiceTray({
         commandId: body.command_id,
         groups,
         dice: diceOf(groups),
-        action: {key: 'recovered', title: pending.title, subtitle: pending.subtitle, plan: {groups, notes: []}},
+        action: {
+          key: 'recovered',
+          title: pending.title,
+          subtitle: pending.subtitle,
+          theme: pending.theme,
+          plan: {groups, notes: []},
+        },
       })
       hold(body.command_id, row => accept(row, body.command_id))
       start()

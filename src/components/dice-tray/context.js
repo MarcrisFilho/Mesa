@@ -11,7 +11,7 @@ export const VISIBILITY_TEXT = {
 }
 
 /** Bandeja vazia para montar uma soma dado a dado, com a mesma visibilidade do rolador livre. */
-export const freeAction = ({campaignId, master, quiet = false}) => {
+export const freeAction = ({campaignId, master, quiet = false, theme = 'neutral'}) => {
   const visibility = campaignId ? (master ? 'master' : 'campaign') : 'personal'
   return {
     key: 'free',
@@ -19,6 +19,7 @@ export const freeAction = ({campaignId, master, quiet = false}) => {
     subtitle: 'Soma de todos os dados',
     visibility,
     quiet,
+    theme,
     body: () => ({visibility, campaign_id: campaignId ?? undefined}),
   }
 }

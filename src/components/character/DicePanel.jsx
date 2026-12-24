@@ -55,12 +55,18 @@ export default function DicePanel({
   tabletop = false,
   inline = false,
   autoOpen = false,
+  theme = 'neutral',
 }) {
   const tray = useDiceTray()
   // Entrar em Dados já abre a bandeja vazia. O foco fica onde estava, para não atrapalhar quem navega pelo teclado.
+  const color = useRef(theme)
+  color.current = theme
   useEffect(() => {
-    if (autoOpen && open !== false) tray?.openFree(freeAction({campaignId, master, quiet: true}))
+    if (autoOpen && open !== false) tray?.openFree(freeAction({campaignId, master, quiet: true, theme: color.current}))
   }, [autoOpen, open, tray, campaignId, master])
+  useEffect(() => {
+    if (open !== false) tray?.tint(theme)
+  }, [open, tray, theme])
   const [sides, setSides] = useState(20),
     [quantity, setQuantity] = useState(1),
     [modifier, setModifier] = useState('0'),
@@ -145,7 +151,11 @@ export default function DicePanel({
   const opener = tray ? (
     <div className="dice-tray-opener">
       <p>Escolha os dados um a um e lance com a mão.</p>
-      <button type="button" className="btn btn-accent" onClick={() => tray.openFree(freeAction({campaignId, master}))}>
+      <button
+        type="button"
+        className="btn btn-accent"
+        onClick={() => tray.openFree(freeAction({campaignId, master, theme}))}
+      >
         Abrir bandeja
       </button>
       {master && <p className="hint">Rolagens do mestre ficam sempre ocultas dos jogadores.</p>}

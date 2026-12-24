@@ -156,8 +156,8 @@
   background: rgb(0 0 0 / 22%);
 }
 .dice-pick[data-on] {
-  border-color: rgb(210 86 79 / 65%);
-  background: rgb(143 41 41 / 24%);
+  border-color: color-mix(in srgb, var(--die-edge) 60%, transparent);
+  background: color-mix(in srgb, var(--die-face) 30%, transparent);
 }
 .dice-tray-picks button {
   border: 0;
@@ -186,8 +186,8 @@
   left: 22px;
   padding: 0 4px;
   border-radius: 7px;
-  color: #fff6ea;
-  background: var(--brand-evidencia);
+  color: var(--die-ink);
+  background: var(--die-face);
   font-size: 11px;
   line-height: 15px;
 }
@@ -307,22 +307,25 @@
   height: 100%;
 }
 .dice-light-die .dice-glyph-outline {
-  fill: #96202a;
-  stroke: #ff9b93;
+  fill: var(--die-face);
+  stroke: var(--die-edge);
 }
 .dice-light-die.is-damage .dice-glyph-outline {
-  fill: #3a3533;
-  stroke: #d8c08c;
+  fill: var(--die-damage-face);
+  stroke: var(--die-damage-edge);
 }
 .dice-light-die .dice-glyph-facets {
   stroke: rgb(255 246 234 / 30%);
 }
 .dice-light-die b {
   position: relative;
-  color: #fff6ea;
+  color: var(--die-ink);
   font-family: var(--font-cond);
   font-size: calc(var(--die) * 0.38);
   line-height: 1;
+}
+.dice-light-die.is-damage b {
+  color: var(--die-damage-ink);
 }
 .dice-light-die.is-out {
   opacity: 0.42;

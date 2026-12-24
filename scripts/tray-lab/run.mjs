@@ -718,6 +718,78 @@ const groups = {
     await many.context().close()
   },
 
+  // Os dados seguem a cor da ficha: o elemento ou, antes do NEX 50%, a classe.
+  async cores() {
+    const paint = (nex, affinity, id) =>
+      lab.admin(async db => {
+        await db.exec('alter table public.characters disable trigger user')
+        await db.query(
+          `update public.characters set sheet_data=jsonb_set(sheet_data,'{identity}',
+             (sheet_data->'identity') - 'affinity' || jsonb_strip_nulls(jsonb_build_object('nex',$2::int,'affinity',$3::text,
+               'class',(sheet_data->'identity'->'class') || jsonb_build_object('id',$4::text)))) where id=$1`,
+          [DANTE, nex, affinity, id]
+        )
+        await db.exec('alter table public.characters enable trigger user')
+      })
+    const {rows} = await lab.admin(db =>
+      db.query("select sheet_data->'identity' as identity from public.characters where id=$1", [DANTE])
+    )
+    const cases = [
+      ['sangue', 50, 'sangue', 'combatente'],
+      ['morte', 50, 'morte', 'combatente'],
+      ['conhecimento', 50, 'conhecimento', 'combatente'],
+      ['energia', 50, 'energia', 'combatente'],
+      ['medo', 50, 'medo', 'combatente'],
+      ['combatente', 20, null, 'combatente'],
+      ['especialista', 20, null, 'especialista'],
+      ['ocultista', 20, null, 'ocultista'],
+    ]
+    for (const [theme, ...identity] of cases) {
+      await paint(...identity)
+      const page = await open('ana')
+      await skill(page, 'Percepção').click()
+      await ready(page)
+      same(`ficha de ${theme}: dados de ${theme}`, await tray(page).getAttribute('data-theme'), theme)
+      await shot(page, `cor-${theme}`)
+      await page.context().close()
+    }
+    await paint(50, 'energia', 'combatente')
+    const attack = await open('ana')
+    await attack.getByRole('button', {name: 'Rolar ataque e dano de Katana'}).click()
+    await ready(attack)
+    await shot(attack, 'cor-ataque')
+    await attack.context().close()
+    const light = await open('ana', SHEET, {visual: 'leve'})
+    await skill(light, 'Percepção').click()
+    await ready(light)
+    same(
+      'visual leve com a mesma cor',
+      await light
+        .locator('.dice-light-die .dice-glyph-outline')
+        .first()
+        .evaluate(node => getComputedStyle(node).fill),
+      'rgb(122, 62, 198)'
+    )
+    await shot(light, 'cor-leve')
+    await light.context().close()
+    const table = await open('ana', TABLE)
+    await table.getByRole('button', {name: 'Dados', exact: true}).first().click()
+    await ready(table)
+    await add(table, 20).click()
+    await table.waitForTimeout(500)
+    same('Dados do Tabletop usa a cor da própria ficha', await tray(table).getAttribute('data-theme'), 'energia')
+    await shot(table, 'cor-mesa')
+    await table.context().close()
+    await lab.admin(async db => {
+      await db.exec('alter table public.characters disable trigger user')
+      await db.query(
+        "update public.characters set sheet_data=jsonb_set(sheet_data,'{identity}',$2::jsonb) where id=$1",
+        [DANTE, JSON.stringify(rows[0].identity)]
+      )
+      await db.exec('alter table public.characters enable trigger user')
+    })
+  },
+
   async celular() {
     const phone = await open('ana', SHEET, {
       width: 390,

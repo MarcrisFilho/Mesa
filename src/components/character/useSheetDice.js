@@ -1,5 +1,6 @@
 import {useEffect, useId, useRef} from 'react'
 import {useDiceTray, freeAction} from '../dice-tray/context.js'
+import {sheetDiceTheme} from '../dice-tray/dice-colors.js'
 import {attributePlan, attackPlan, damagePlan, expressionPlan, skillPlan} from '../../domain/rules/roll-plan.js'
 import {attackSkillId, findCombatAttack} from '../../domain/rules/combat-attacks.js'
 import {ATTRIBUTES} from '../../domain/rules/registry.js'
@@ -45,6 +46,8 @@ export default function useSheetDice({
     if (!writer.writesPending) writer.rebase(await writer.load())
     await latest.current.refresh?.()
   }
+
+  const theme = () => sheetDiceTheme(latest.current.sheet.data)
 
   const kinds = {
     attribute: ({key}) => ({
@@ -109,7 +112,7 @@ export default function useSheetDice({
   }
 
   return {
-    openFree: ({quiet} = {}) => tray.openFree(freeAction({campaignId, master, quiet})),
+    openFree: ({quiet} = {}) => tray.openFree(freeAction({campaignId, master, quiet, theme: theme()})),
     /** Põe os dados da ação na bandeja. Devolve o motivo quando a ação ainda não pode ser preparada. */
     prepare(kind, spec) {
       const entry = kinds[kind](spec)
@@ -129,7 +132,8 @@ export default function useSheetDice({
         visibility: shown,
         checked: entry.checked,
         plan,
-        replan: () => ({plan: entry.plan(now())}),
+        theme: theme(),
+        replan: () => ({plan: entry.plan(now()), theme: theme()}),
         body: () => ({
           ...entry.body(now()),
           ...(entry.loose

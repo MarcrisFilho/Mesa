@@ -15,6 +15,7 @@ const point = event => ({
 /** A área dos dados: recebe o gesto, conversa com a cena e avisa quando tudo parou. */
 export default function TrayStage({tray, state, light, onNoScene, onSlow}) {
   const {phase, dice, commandId, impulse, roll, incoming} = state
+  const theme = state.action?.theme ?? 'neutral'
   const canvas = useRef(null),
     scene = useRef(null),
     area = useRef(null)
@@ -32,7 +33,7 @@ export default function TrayStage({tray, state, light, onNoScene, onSlow}) {
   const match = useMemo(() => (roll ? matchDice(dice, roll.result) : null), [dice, roll])
   const plain = light || (dice.length > 0 && !solid.length)
   const latest = useRef(null)
-  latest.current = {state, solid, match}
+  latest.current = {state, solid, match, theme}
 
   const land = useCallback(id => tray.landed(id), [tray])
 
@@ -41,6 +42,7 @@ export default function TrayStage({tray, state, light, onNoScene, onSlow}) {
     const stage = scene.current
     if (!stage) return
     const {state: now, solid: list, match: found} = latest.current
+    stage.paint(latest.current.theme)
     const flying = ['sent', 'moving'].includes(now.phase)
     if (!flying && now.phase !== 'result' && stage.flying) stage.recall()
     if (done.current.dice !== list && now.phase !== 'result') {
@@ -93,7 +95,7 @@ export default function TrayStage({tray, state, light, onNoScene, onSlow}) {
     }
   }, [plain, drive, land, onNoScene, onSlow])
 
-  useEffect(drive, [drive, phase, solid, commandId, impulse, roll])
+  useEffect(drive, [drive, phase, solid, commandId, impulse, roll, theme])
 
   // A ficha mudou ou o Escape foi usado com os dados na mão: solta sem lançar.
   useEffect(() => {
