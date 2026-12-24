@@ -83,6 +83,7 @@ export default function Shell({children, mode = 'jogador', sceneSidebar = null, 
               <span>Homebrew</span>
             </Link>
           </nav>
+          <div className="topbar-slot" data-topbar-slot />
           <details className="account-menu">
             <summary aria-label={`Conta de ${account?.display_name ?? 'usuário'}`}>
               <span className="account-name">{account?.display_name}</span>

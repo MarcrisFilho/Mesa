@@ -8,7 +8,8 @@ import {paranormalDifficulty} from '../../domain/rules/character-calculations.js
 import {SHEET_OVERRIDE_LABELS, SHEET_OVERRIDE_MODULE} from '../../domain/rules/sheet-overrides.js'
 import OverrideField, {writeOverride} from './OverrideField.jsx'
 
-export default function DefensePanel({sheet, calculationKey = sheet, change, instances = []}) {
+// `section` separa Defesas e Resistências em blocos próprios (layouts da ficha).
+export default function DefensePanel({sheet, calculationKey = sheet, change, instances = [], section = 'all'}) {
   const {values, sources, context} = useMemo(
     () => ({
       values: combatIndicators(sheet, instances),
@@ -32,6 +33,65 @@ export default function DefensePanel({sheet, calculationKey = sheet, change, ins
       ? resolveEffects({base, target: {kind, key}, rules: sheet.rules, sources, context}).value
       : null
   const difficulty = useMemo(() => paranormalDifficulty(sheet, instances), [calculationKey])
+  const resistances = (
+    <>
+      {resistanceKeys.map(key => {
+        const manual = Object.hasOwn(sheet.combat.resistances ?? {}, key),
+          value = sheet.combat.resistances?.[key] ?? 0
+        return (
+          <div className="sheet-inline" key={key}>
+            {manual ? (
+              <>
+                <NumberField
+                  label={key}
+                  value={value}
+                  onChange={next => set('resistances', {...sheet.combat.resistances, [key]: next ?? 0})}
+                />
+                <button
+                  type="button"
+                  className="icon-action"
+                  title={`Remover resistência ${key}`}
+                  aria-label={`Remover resistência ${key}`}
+                  onClick={() =>
+                    change(d => {
+                      delete d.sheet_data.combat.resistances[key]
+                    })
+                  }
+                >
+                  <Trash2 size={15} />
+                </button>
+              </>
+            ) : (
+              <span>{key}</span>
+            )}
+            <span>Efetivo: {derived('resistance', key, value) ?? '—'}</span>
+          </div>
+        )
+      })}
+      <button
+        type="button"
+        className="icon-action"
+        title="Adicionar resistência"
+        aria-label="Adicionar resistência"
+        onClick={() => {
+          const name = window.prompt('Nome da resistência')
+          if (name?.trim() && !['constructor', 'prototype', '__proto__'].includes(name.trim()))
+            set('resistances', {...sheet.combat.resistances, [name.trim()]: 0})
+        }}
+      >
+        <Plus size={16} />
+      </button>
+    </>
+  )
+  if (section === 'resistances')
+    return (
+      <section className="sheet-section defense-panel">
+        <div className="section-heading-inline">
+          <h2>Resistências</h2>
+        </div>
+        <div className="combat-resistances">{resistances}</div>
+      </section>
+    )
   return (
     <section className="sheet-section defense-panel">
       <div className="section-heading-inline">
@@ -163,55 +223,12 @@ export default function DefensePanel({sheet, calculationKey = sheet, change, ins
           {difficulty.total !== null && ` · DT PRE ${difficulty.total}`}.
         </p>
       )}
-      <details className="combat-resistances">
-        <summary>Resistências</summary>
-        {resistanceKeys.map(key => {
-          const manual = Object.hasOwn(sheet.combat.resistances ?? {}, key),
-            value = sheet.combat.resistances?.[key] ?? 0
-          return (
-            <div className="sheet-inline" key={key}>
-              {manual ? (
-                <>
-                  <NumberField
-                    label={key}
-                    value={value}
-                    onChange={next => set('resistances', {...sheet.combat.resistances, [key]: next ?? 0})}
-                  />
-                  <button
-                    type="button"
-                    className="icon-action"
-                    title={`Remover resistência ${key}`}
-                    aria-label={`Remover resistência ${key}`}
-                    onClick={() =>
-                      change(d => {
-                        delete d.sheet_data.combat.resistances[key]
-                      })
-                    }
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </>
-              ) : (
-                <span>{key}</span>
-              )}
-              <span>Efetivo: {derived('resistance', key, value) ?? '—'}</span>
-            </div>
-          )
-        })}
-        <button
-          type="button"
-          className="icon-action"
-          title="Adicionar resistência"
-          aria-label="Adicionar resistência"
-          onClick={() => {
-            const name = window.prompt('Nome da resistência')
-            if (name?.trim() && !['constructor', 'prototype', '__proto__'].includes(name.trim()))
-              set('resistances', {...sheet.combat.resistances, [name.trim()]: 0})
-          }}
-        >
-          <Plus size={16} />
-        </button>
-      </details>
+      {section === 'all' && (
+        <details className="combat-resistances">
+          <summary>Resistências</summary>
+          {resistances}
+        </details>
+      )}
     </section>
   )
 }

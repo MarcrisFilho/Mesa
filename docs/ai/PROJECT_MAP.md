@@ -46,6 +46,7 @@ Onde fica cada coisa. Procure aqui pelo assunto e depois busque o símbolo no ar
 | Consultas e campos lidos | `lib/mesa-queries` |
 | Chaves, tempos e limpeza do cache | `lib/query-cache` |
 | Autosave da ficha, revisão e conflito | `lib/sheet-write-coordinator`, `lib/session-sheet-writers` |
+| Layout da ficha por usuário | `domain/sheet-layout`, `lib/sheet-layout-preferences`, `components/character/layout` |
 | Histórico e visibilidade de rolagens | `lib/roll-history`, `lib/use-dice-visibility` |
 | Imagem privada: exibir | `components/PrivateImage`, `lib/private-image-cache`, `-memory`, `-persistence`, `-policy` |
 | Imagem: recortar, comprimir, enviar | `components/ImageUploadEditor`, `lib/image-processing`, `image-profiles`, `image-upload` |

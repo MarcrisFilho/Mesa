@@ -35,6 +35,8 @@ Todo canal novo precisa de limpeza ao sair da tela, filtro e motivo. Reuse um ex
 - Toda tabela tem RLS. Escrita sensível: função `security definer` com `search_path` vazio, que confere conta ativa, campanha, papel, dono e revisão.
 - Migração nova: arquivo com data maior que a última, rollback em `supabase/rollbacks`, entrada em `tests/helpers/mesa-database.mjs`, teste `*-db` com **acesso negado** para jogador, outro mestre e anônimo.
 
+- `sheet_layout_preferences`: layouts da ficha, um documento por usuário e ficha. Só o dono da preferência lê ou grava, nem o mestre vê. Vínculo vivo usa a chave da ficha pessoal; cópia de campanha tem a própria. Grava por `save_sheet_layout_preferences` com revisão.
+
 ## Edge Functions (`supabase/functions`)
 
 | Função | Faz |

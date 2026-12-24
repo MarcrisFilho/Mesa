@@ -16,6 +16,7 @@ export default function TabletopSheetWindow({characterId, campaignId, instance, 
           <button type="button" onClick={onClose} aria-label="Fechar ficha">
             <X size={20} />
           </button>
+          <div className="topbar-slot" data-topbar-slot />
         </div>
         <div className="tt-sheet-window-body">
           <Suspense fallback={<Spinner />}>

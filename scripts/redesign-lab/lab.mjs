@@ -68,7 +68,7 @@ const demoInProgress = {
   load: id => (id === '\0demo-ausente.js' ? "export default () => 'demonstração'" : null),
 }
 
-export async function buildApp(dir = 'dist') {
+export async function buildApp(dir = 'dist', defines = {}) {
   const out = join(tmpdir(), 'mesa-redesign-lab')
   await mkdir(join(out, 'env'), {recursive: true})
   await build({
@@ -80,14 +80,15 @@ export async function buildApp(dir = 'dist') {
       'import.meta.env.VITE_SUPABASE_URL': JSON.stringify('http://127.0.0.1:' + PORT),
       'import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY': JSON.stringify('sb_publishable_bancada_local'),
       'import.meta.env.VITE_MURAL_INVESTIGACAO': JSON.stringify('true'),
+      ...defines,
     },
     build: {outDir: join(out, dir), emptyOutDir: true},
   })
   return join(out, dir)
 }
 
-export async function openLab({rebuild = true, dir = 'dist', delay = 0, headless = true, args = []} = {}) {
-  const dist = rebuild ? await buildApp(dir) : join(tmpdir(), 'mesa-redesign-lab', dir)
+export async function openLab({rebuild = true, dir = 'dist', delay = 0, headless = true, args = [], defines} = {}) {
+  const dist = rebuild ? await buildApp(dir, defines) : join(tmpdir(), 'mesa-redesign-lab', dir)
   const lab = await startLab({port: PORT, dist, delay})
   await lab.admin(async db => {
     for (const [key, p] of Object.entries(PEOPLE)) {
@@ -184,7 +185,7 @@ export async function openLab({rebuild = true, dir = 'dist', delay = 0, headless
     page.on('console', message => {
       if (message.type() === 'error') errors.push(`${key}: ${message.text()} ${message.location().url}`)
     })
-    await page.goto(lab.url + path)
+    await page.goto(path.startsWith('about:') ? path : lab.url + path)
     return page
   }
   return {

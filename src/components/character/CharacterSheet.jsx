@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useId, useMemo, useRef, useState} from 'react'
+import {lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState} from 'react'
 import {flushSync} from 'react-dom'
 import {Link} from 'react-router-dom'
 import {
@@ -22,13 +22,14 @@ import {useAuth} from '../../context/AuthContext.jsx'
 import SkillsTable from './SkillsTable'
 import CharacterPortrait from './CharacterPortrait'
 import ContentPanel from './ContentPanel'
-import {DescriptionPanel, ProgressionPanel} from './DetailPanels'
+import {ConditionsPanel, DescriptionPanel, ProgressionPanel} from './DetailPanels'
 import CombatPanel from './CombatPanel.jsx'
 import DefensePanel from './DefensePanel.jsx'
 import {sheetAffinityTheme, sheetClassTheme} from './sheet-theme.js'
 import {transitionEffectState} from '../../domain/effects/engine.js'
 import DicePanel from './DicePanel.jsx'
 import {RollToast} from './RollFeedback.jsx'
+import {Spinner} from '../UI.jsx'
 import PassiveCompatibilityModal from './PassiveCompatibilityModal.jsx'
 import {passiveCompatibilityIssues, setCompatibilityDecision} from '../../domain/rules/passive-compatibility.js'
 import {
@@ -47,10 +48,15 @@ import {recordRollInOpenHistories} from '../../lib/roll-history.js'
 import {useDiceVisibility} from '../../lib/use-dice-visibility.js'
 import EquipmentCustomization from './EquipmentCustomization.jsx'
 import {catalogQuery} from '../../lib/mesa-queries.js'
+import useSheetLayout from './layout/useSheetLayout.js'
+import SheetLayoutView, {LayoutSurface} from './layout/SheetLayoutView.jsx'
+import LayoutTrigger, {LayoutNotices} from './layout/LayoutTrigger.jsx'
 import './character-sheet.css'
 import './sheet-redesign.css'
 import './sheet-navigation.css'
 import '../../brand/screens/sheet.css'
+const LayoutGallery = lazy(() => import('./layout/LayoutGallery.jsx'))
+const LayoutEditor = lazy(() => import('./layout/LayoutEditor.jsx'))
 const TABS = [
   ['combat', 'Combate', Swords],
   ['abilities', 'Habilidades', Sparkles],
@@ -126,6 +132,7 @@ export default function CharacterSheet({
   campaignMaster = false,
   equipmentMaster = campaignMaster,
   compactSection,
+  layoutContext,
 }) {
   const user = useAuth()?.user
   const tabsId = useId()
@@ -160,6 +167,10 @@ export default function CharacterSheet({
     rollSequence = useRef(0)
   const cacheScopeRef = useRef(currentQueryIdentity())
   const target = table === 'characters' ? {character_id: row.id} : {campaign_character_id: row.id}
+  // Só a apresentação muda com o layout; dados, ações e rolagens continuam todos aqui.
+  const layout = useSheetLayout({client, target, context: compactSection ? undefined : layoutContext})
+  const customized = layout.draft?.layout ?? layout.active.layout
+  const [blockFocus, setBlockFocus] = useState(null)
   const [writer, view] = useSessionSheetWriter([table, row.id], {
     row,
     draft: initial.draft,
@@ -777,14 +788,14 @@ export default function CharacterSheet({
     optimistic = {}
   }
   if (equipmentCost && Number.isFinite(optimistic.pe)) optimistic.pe = Math.max(0, optimistic.pe - equipmentCost)
-  const renderContent = key => (
+  const renderContent = (key, active = Boolean(compactSection) || key === tab) => (
     <ContentPanel
       key={`${key}:${inventoryRefresh}`}
       client={client}
       target={target}
       campaignId={campaignId}
       kind={key}
-      active={Boolean(compactSection) || key === tab}
+      active={active}
       onRitualRoll={key === 'rituals' && canAct ? rollRitual : undefined}
       ritualRolling={ritualRolling}
       ritualVisibility={ritualVisibility}
@@ -831,6 +842,146 @@ export default function CharacterSheet({
       />
     </fieldset>
   )
+  // Cada seção da ficha, uma vez só: a original e os layouts montam estas mesmas peças.
+  const blocks = {
+    portrait: () => (
+      <CharacterPortrait
+        client={client}
+        target={target}
+        mediaScope={campaignId ? 'campaign:' + campaignId : 'personal'}
+        editable={editable}
+        selectedId={s.modules.mesa_editor_v1?.portrait_asset_id}
+        committedId={base.sheet_data.modules?.mesa_editor_v1?.portrait_asset_id}
+        change={change}
+      />
+    ),
+    identity: () => (
+      <fieldset disabled={!editable}>
+        <IdentityPanel draft={draft} change={change} instances={instances} />
+      </fieldset>
+    ),
+    attributes: () => (
+      <AttributePanel
+        sheet={s}
+        change={change}
+        instances={instances}
+        editable={editable}
+        onRoll={canAct ? rollAttribute : undefined}
+        rolling={attributeRolling}
+      />
+    ),
+    resources: () => (
+      <ResourceTracker
+        sheet={s}
+        calculationKey={calculationKey}
+        change={change}
+        report={setError}
+        instances={instances}
+        onAction={commitResource}
+        displayValues={optimistic}
+        actionEnabled={canAct && !view.error}
+        configEditable={editable}
+      />
+    ),
+    defenses: section => (
+      <fieldset disabled={!editable}>
+        <DefensePanel
+          sheet={s}
+          calculationKey={calculationKey}
+          change={change}
+          instances={instances}
+          section={section}
+        />
+      </fieldset>
+    ),
+    skills: () => (
+      <SkillsTable
+        sheet={s}
+        calculationKey={calculationKey}
+        change={change}
+        editable={editable}
+        instances={instances}
+        client={client}
+        target={target}
+        campaignId={campaignId}
+        rollVisibility={rollVisibility}
+        beforeRoll={() => (writer.dirty ? writer.flush() : undefined)}
+        onRoll={handleRoll}
+      />
+    ),
+    dice: (active = true) => (
+      <DicePanel
+        client={client}
+        campaignId={campaignId}
+        master={campaignMaster}
+        open={active}
+        inline
+        onRoll={handleRoll}
+      />
+    ),
+    tokens: () => (
+      <CharacterTokenTab
+        client={client}
+        user={user?.id}
+        link={campaignId ? (row.linkId ?? (row.kind === 'player_character' ? row.id : null)) : null}
+        character={campaignId ? null : row.id}
+        master={campaignMaster}
+        canAct={canAct}
+        target={target}
+        mediaScope={campaignId ? 'campaign:' + campaignId : 'personal'}
+        sheet={s}
+        canEdit={editable || Boolean(campaignId && canAct)}
+        allowNew={canAddSheetToken({editable, master: campaignMaster, row, userId: user?.id})}
+        onSetting={setTokenSetting}
+        onRename={editable ? renameToken : undefined}
+      />
+    ),
+  }
+  const renderBlock = (id, active) => {
+    if (['inventory', 'abilities', 'rituals'].includes(id)) return renderContent(id, active)
+    if (['defenses', 'resistances'].includes(id)) return blocks.defenses(id)
+    const Panel = {
+      attacks: CombatPanel,
+      conditions: ConditionsPanel,
+      evolution: ProgressionPanel,
+      notes: DescriptionPanel,
+    }[id]
+    return Panel ? renderPanel(Panel) : blocks[id](active)
+  }
+  const cornerActions = (
+    <div className="sheet-corner-actions">
+      {onBack ? (
+        <button type="button" className="back-link" onClick={onBack}>
+          <ArrowLeft size={14} aria-hidden="true" /> Voltar
+        </button>
+      ) : (
+        <Link className="back-link" to={backTo}>
+          <ArrowLeft size={14} aria-hidden="true" /> Voltar
+        </Link>
+      )}
+      <details className="sheet-tools sheet-more">
+        <summary aria-label="Mais opções" title="Mais opções">
+          <MoreHorizontal size={16} aria-hidden="true" />
+        </summary>
+        <div className="sheet-more-content">
+          <p className="sheet-more-meta">
+            {table === 'characters' ? 'Original pessoal' : 'Instância da campanha'} · {editable ? 'Edição' : 'Consulta'}
+          </p>
+          <button type="button" className="btn btn-outline" onClick={exportDraft}>
+            Exportar rascunho
+          </button>
+          <button type="button" className="btn btn-outline" onClick={reloadSheet}>
+            Recarregar ficha
+          </button>
+          {editable && table === 'characters' && !campaignId && (
+            <button type="button" className="btn btn-danger-outline" disabled={occupied || dirty} onClick={remove}>
+              Excluir original
+            </button>
+          )}
+        </div>
+      </details>
+    </div>
+  )
   const renderEquipment = () =>
     equipment && (
       <EquipmentCustomization
@@ -849,6 +1000,7 @@ export default function CharacterSheet({
         onDice={rollEquipmentDice}
         onAttack={(attack, effect) => {
           setTab('combat')
+          if (customized) setBlockFocus(current => ({id: 'attacks', sequence: (current?.sequence ?? 0) + 1}))
           setEquipmentAttack({id: attack.id, action: effect.id})
         }}
       />
@@ -932,7 +1084,9 @@ export default function CharacterSheet({
     )
   return (
     <div
+      ref={layout.root}
       className="full-sheet character-sheet-view sheet-dossier"
+      data-layout={customized ? 'custom' : undefined}
       data-affinity={sheetAffinityTheme(s)}
       data-class={sheetClassTheme(s)}
     >
@@ -1011,166 +1165,117 @@ export default function CharacterSheet({
           {conflict && <p>Exporte o rascunho e recarregue para comparar antes de editar novamente.</p>}
         </div>
       )}
-      <nav className="sheet-region-nav" aria-label="Regiões da ficha">
-        {[
-          ['identity', 'Personagem'],
-          ['skills', 'Perícias'],
-          ['content', 'Conteúdo'],
-        ].map(([key, label]) => (
-          <button
-            type="button"
-            key={key}
-            onClick={() => {
-              const region = document.getElementById(`region-${key}`)
-              region?.scrollIntoView({block: 'start'})
-              region?.focus({preventScroll: true})
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </nav>
-      <form id="character-sheet-form" onSubmit={save}>
-        <div className="sheet-regions">
-          <div className="sheet-left" id="region-identity" tabIndex={-1}>
-            <div className="sheet-corner-actions">
-              {onBack ? (
-                <button type="button" className="back-link" onClick={onBack}>
-                  <ArrowLeft size={14} aria-hidden="true" /> Voltar
-                </button>
-              ) : (
-                <Link className="back-link" to={backTo}>
-                  <ArrowLeft size={14} aria-hidden="true" /> Voltar
-                </Link>
-              )}
-              <details className="sheet-tools sheet-more">
-                <summary aria-label="Mais opções" title="Mais opções">
-                  <MoreHorizontal size={16} aria-hidden="true" />
-                </summary>
-                <div className="sheet-more-content">
-                  <p className="sheet-more-meta">
-                    {table === 'characters' ? 'Original pessoal' : 'Instância da campanha'} ·{' '}
-                    {editable ? 'Edição' : 'Consulta'}
-                  </p>
-                  <button type="button" className="btn btn-outline" onClick={exportDraft}>
-                    Exportar rascunho
-                  </button>
-                  <button type="button" className="btn btn-outline" onClick={reloadSheet}>
-                    Recarregar ficha
-                  </button>
-                  {editable && table === 'characters' && !campaignId && (
+      {layout.enabled && <LayoutTrigger control={layout} />}
+      {layout.enabled && <LayoutNotices control={layout} />}
+      {customized ? (
+        <SheetLayoutView
+          layout={customized}
+          band={layout.draft ? (layout.draft.band ?? layout.band) : layout.band}
+          width={layout.width}
+          renderBlock={renderBlock}
+          focus={blockFocus}
+          onMissing={() =>
+            setError('Ataques está oculto neste layout. Abra Trocar layout e adicione o bloco para rolar este ataque.')
+          }
+        >
+          {surface =>
+            layout.draft ? (
+              <Suspense fallback={<Spinner />}>
+                <LayoutEditor control={layout} stage={surface.stage} setEditing={surface.setEditing} />
+              </Suspense>
+            ) : (
+              <form id="character-sheet-form" className="layout-play" onSubmit={save}>
+                <div className="layout-play-bar">
+                  {cornerActions}
+                  <strong>{draft.name}</strong>
+                </div>
+                {!surface.nodes.length && (
+                  <div className="layout-empty">
+                    <h2>Todos os blocos estão ocultos</h2>
+                    <p>As informações do personagem continuam guardadas.</p>
+                    <button type="button" className="btn btn-accent" onClick={() => layout.editActive()}>
+                      Adicionar bloco
+                    </button>
                     <button
                       type="button"
-                      className="btn btn-danger-outline"
-                      disabled={occupied || dirty}
-                      onClick={remove}
+                      className="btn btn-outline"
+                      onClick={() => layout.use('original').catch(cause => setError(cause.message))}
                     >
-                      Excluir original
+                      Restaurar original
                     </button>
-                  )}
-                </div>
-              </details>
-            </div>
-            <div className="sheet-identity-top">
-              <CharacterPortrait
-                client={client}
-                target={target}
-                mediaScope={campaignId ? 'campaign:' + campaignId : 'personal'}
-                editable={editable}
-                selectedId={s.modules.mesa_editor_v1?.portrait_asset_id}
-                committedId={base.sheet_data.modules?.mesa_editor_v1?.portrait_asset_id}
-                change={change}
-              />
-              <fieldset disabled={!editable}>
-                <IdentityPanel draft={draft} change={change} instances={instances} />
-              </fieldset>
-            </div>
-            <AttributePanel
-              sheet={s}
-              change={change}
-              instances={instances}
-              editable={editable}
-              onRoll={canAct ? rollAttribute : undefined}
-              rolling={attributeRolling}
-            />
-            <ResourceTracker
-              sheet={s}
-              calculationKey={calculationKey}
-              change={change}
-              report={setError}
-              instances={instances}
-              onAction={commitResource}
-              displayValues={optimistic}
-              actionEnabled={canAct && !view.error}
-              configEditable={editable}
-            />
-            <fieldset disabled={!editable}>
-              <DefensePanel sheet={s} calculationKey={calculationKey} change={change} instances={instances} />
-            </fieldset>
-          </div>
-          <div className="sheet-center" id="region-skills" tabIndex={-1}>
-            <SkillsTable
-              sheet={s}
-              calculationKey={calculationKey}
-              change={change}
-              editable={editable}
-              instances={instances}
-              client={client}
-              target={target}
-              campaignId={campaignId}
-              rollVisibility={rollVisibility}
-              beforeRoll={() => (writer.dirty ? writer.flush() : undefined)}
-              onRoll={handleRoll}
-            />
-          </div>
-          <div className="sheet-right" id="region-content" tabIndex={-1}>
-            <SheetTabs id={tabsId} active={tab} onChange={setTab} />
-            {TABS.map(([key]) => (
-              <div
+                  </div>
+                )}
+                {surface.width > 0 && <LayoutSurface {...surface} />}
+              </form>
+            )
+          }
+        </SheetLayoutView>
+      ) : (
+        <>
+          <nav className="sheet-region-nav" aria-label="Regiões da ficha">
+            {[
+              ['identity', 'Personagem'],
+              ['skills', 'Perícias'],
+              ['content', 'Conteúdo'],
+            ].map(([key, label]) => (
+              <button
+                type="button"
                 key={key}
-                className="sheet-tab-panel"
-                role="tabpanel"
-                id={`${tabsId}-panel-${key}`}
-                aria-labelledby={`${tabsId}-tab-${key}`}
-                hidden={tab !== key}
+                onClick={() => {
+                  const region = document.getElementById(`region-${key}`)
+                  region?.scrollIntoView({block: 'start'})
+                  region?.focus({preventScroll: true})
+                }}
               >
-                {['inventory', 'abilities', 'rituals'].includes(key)
-                  ? renderContent(key)
-                  : key === 'dice'
-                    ? key === tab && (
-                        <DicePanel
-                          client={client}
-                          campaignId={campaignId}
-                          master={campaignMaster}
-                          open
-                          inline
-                          onRoll={handleRoll}
-                        />
-                      )
-                    : key === 'tokens'
-                      ? key === tab && (
-                          <CharacterTokenTab
-                            client={client}
-                            user={user?.id}
-                            link={campaignId ? (row.linkId ?? (row.kind === 'player_character' ? row.id : null)) : null}
-                            character={campaignId ? null : row.id}
-                            master={campaignMaster}
-                            canAct={canAct}
-                            target={target}
-                            mediaScope={campaignId ? 'campaign:' + campaignId : 'personal'}
-                            sheet={s}
-                            canEdit={editable || Boolean(campaignId && canAct)}
-                            allowNew={canAddSheetToken({editable, master: campaignMaster, row, userId: user?.id})}
-                            onSetting={setTokenSetting}
-                            onRename={editable ? renameToken : undefined}
-                          />
-                        )
-                      : key === tab && renderPanel(Panel)}
-              </div>
+                {label}
+              </button>
             ))}
-          </div>
-        </div>
-      </form>
+          </nav>
+          <form id="character-sheet-form" onSubmit={save}>
+            <div className="sheet-regions">
+              <div className="sheet-left" id="region-identity" tabIndex={-1}>
+                {cornerActions}
+                <div className="sheet-identity-top">
+                  {blocks.portrait()}
+                  {blocks.identity()}
+                </div>
+                {blocks.attributes()}
+                {blocks.resources()}
+                {blocks.defenses('all')}
+              </div>
+              <div className="sheet-center" id="region-skills" tabIndex={-1}>
+                {blocks.skills()}
+              </div>
+              <div className="sheet-right" id="region-content" tabIndex={-1}>
+                <SheetTabs id={tabsId} active={tab} onChange={setTab} />
+                {TABS.map(([key]) => (
+                  <div
+                    key={key}
+                    className="sheet-tab-panel"
+                    role="tabpanel"
+                    id={`${tabsId}-panel-${key}`}
+                    aria-labelledby={`${tabsId}-tab-${key}`}
+                    hidden={tab !== key}
+                  >
+                    {['inventory', 'abilities', 'rituals'].includes(key)
+                      ? renderContent(key)
+                      : key === 'dice'
+                        ? key === tab && blocks.dice()
+                        : key === 'tokens'
+                          ? key === tab && blocks.tokens()
+                          : key === tab && renderPanel(Panel)}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </form>
+        </>
+      )}
+      {layout.gallery && (
+        <Suspense fallback={null}>
+          <LayoutGallery control={layout} />
+        </Suspense>
+      )}
       {renderEquipment()}
       {editable && compatibilityOpen && compatibilityIssues.length > 0 && (
         <PassiveCompatibilityModal

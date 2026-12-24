@@ -17,6 +17,17 @@
 | Evolução | `NexEvolutionModal.jsx`, `SurvivorEvolutionModal.jsx` |
 | Dados avulsos e cartão do resultado | `DicePanel.jsx`, `RollFeedback.jsx` |
 | Tokens da ficha | `TokenPanel.jsx`, `CharacterTokenVariants.jsx` |
+| Layout da ficha (galeria, editor, janela do Tabletop) | `layout/` e `src/domain/sheet-layout` |
+
+## Layout da ficha
+
+Ligado por `VITE_LAYOUT_FICHA=true`. Sem preferência salva, a ficha original é montada pelo mesmo caminho de antes.
+
+- `src/domain/sheet-layout`: funções puras. `blocks.js` é o registro dos blocos (ID estável, título, mínimo), `presets.js` os quatro modelos, `grid.js` mover, empurrar, juntar e separar, `document.js` formato, variantes por largura e layout ativo.
+- `CharacterSheet.jsx` monta cada bloco uma vez em `renderBlock`. `SheetLayoutView.jsx` guarda cada um num elemento fixo e só o troca de lugar, por isso rascunho, filtro e inscrição sobrevivem a mudança de aba, largura e edição.
+- Seção nova na ficha: acrescente o ID em `BLOCKS` e o caso em `renderBlock`. Ela aparece como bloco novo na biblioteca de quem já tem layout salvo.
+- O layout guarda só IDs e posições. Nada de texto da ficha, imagem ou regra.
+- Durante a edição o conteúdo dos blocos fica inerte: nenhum clique chega aos controles do jogo.
 
 ## Fluxo
 
@@ -34,4 +45,4 @@
 
 ## Validar
 
-`npm run -s test:foco -- <regra>`; visual em `npm run preview:ficha` ou `scripts/redesign-lab`. CSS: `docs/ai/modules/design-system.md`.
+`npm run -s test:foco -- <regra>`; visual em `npm run preview:ficha` ou `scripts/redesign-lab`; layout em `node scripts/layout-lab/run.mjs`. CSS: `docs/ai/modules/design-system.md`.

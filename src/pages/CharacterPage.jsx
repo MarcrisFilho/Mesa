@@ -10,6 +10,7 @@ import {supabase} from '../lib/supabase'
 import {useAuth} from '../context/AuthContext'
 import {cacheKey, cacheScope, dropCampaignAccess, fetchCached, queryClient} from '../lib/query-cache'
 import {campaignQuery, sheetQuery} from '../lib/mesa-queries'
+import {prefetchSheetLayout} from '../lib/sheet-layout-preferences'
 export function CharacterExperience({
   characterId,
   embeddedCampaignId,
@@ -37,13 +38,26 @@ export function CharacterExperience({
       setLoading(true)
       setError('')
       try {
+        // Ficha pessoal: o layout é lido junto com ela, sem esperar um pelo outro.
+        const personalLayout = campaignId ? null : prefetchSheetLayout(supabase, scope, 'character_id', id)
         const link = await fetchCached(sheetQuery(supabase, scope, table, id), {fresh: fresh || Boolean(campaignId)})
         const live = campaignId && link.kind === 'player_character' && link.link_state === 'live'
+        const layout = !campaignId
+          ? personalLayout
+          : link.kind === 'player_character'
+            ? prefetchSheetLayout(
+                supabase,
+                scope,
+                live ? 'character_id' : 'campaign_character_id',
+                live ? link.source_character_id : link.id
+              )
+            : null
         const [record, campaign] = await Promise.all([
           live
             ? fetchCached(sheetQuery(supabase, scope, 'characters', link.source_character_id), {fresh})
             : Promise.resolve(link),
           campaignId ? fetchCached(campaignQuery(supabase, scope, campaignId), {fresh: true}) : Promise.resolve(null),
+          layout,
         ])
         let isMaster = false
         if (campaignId) {
@@ -117,6 +131,9 @@ export function CharacterExperience({
           equipmentMaster={master || (!campaignId && ['admin', 'master'].includes(account?.role))}
           backTo={campaignId ? `/campanhas/${campaignId}` : '/app?modo=jogador'}
           onBack={embedded ? onClose : undefined}
+          layoutContext={
+            !campaignId || row.liveLink || row.kind === 'player_character' ? (embedded ? 'window' : 'full') : undefined
+          }
           onReload={() => load(true)}
           onDeleted={embedded ? onClose : () => navigate('/app?modo=jogador')}
         />

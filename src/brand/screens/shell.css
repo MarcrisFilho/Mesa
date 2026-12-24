@@ -97,6 +97,10 @@
   background: var(--brand-carvao);
   border-color: var(--brand-linha-forte);
 }
+/* Ação que a tela aberta coloca no cabeçalho fixo. Vazio, não ocupa lugar. */
+.topbar-slot {
+  display: contents;
+}
 .nav-toggle {
   border-color: var(--brand-linha-forte);
   border-radius: var(--radius-sm);

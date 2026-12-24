@@ -1,0 +1,379 @@
+/* Layouts da ficha em uso. O conteúdo dos blocos continua com o estilo da coluna de onde veio
+   (.sheet-left, .sheet-center, .sheet-right); aqui saem só as regras de coluna. */
+.topbar:has(.layout-trigger):not(#\#) {
+  grid-template-columns: auto 1fr auto auto;
+}
+.topbar:has(.layout-trigger) .account-menu:not(#\#) {
+  grid-column: auto;
+}
+.layout-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--brand-linha-forte);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--brand-papel);
+  font: 600 13px var(--font-sans);
+  white-space: nowrap;
+}
+.layout-trigger:hover {
+  background: rgb(255 255 255 / 8%);
+}
+.tt-sheet-window-bar .topbar-slot:not(#\#) {
+  order: 1;
+}
+.tt-sheet-window-bar > button[aria-label='Fechar ficha'] {
+  order: 2;
+}
+.tt-sheet-window-bar > span {
+  margin-right: auto;
+}
+.tt-sheet-window-bar .layout-trigger:not(#\#) {
+  display: inline-flex;
+  width: auto;
+  height: 32px;
+  min-height: 0;
+  margin-right: 8px;
+  border: 1px solid var(--brand-linha-forte);
+  font-size: 12px;
+}
+.layout-trigger-row {
+  display: flex;
+  justify-content: flex-end;
+  padding-bottom: 8px;
+}
+@media (max-width: 760px) {
+  .topbar .layout-trigger {
+    width: var(--touch);
+    height: var(--touch);
+    padding: 0;
+    justify-content: center;
+  }
+  .topbar .layout-trigger span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+.layout-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.layout-notice > span {
+  flex: 1 1 260px;
+}
+
+/* A ficha inteira rola; a barra com Voltar e Mais opções fica presa no alto. */
+.character-sheet-view[data-layout='custom']:not(#\#) {
+  display: block;
+  min-width: 0;
+}
+.character-sheet-view .layout-play:not(#\#) {
+  display: block;
+}
+@media (min-width: 1100px) {
+  .character-sheet-view[data-layout='custom']:not(#\#) {
+    height: 100%;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+    overscroll-behavior: contain;
+  }
+}
+.layout-play-bar {
+  position: sticky;
+  z-index: 30;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+  padding: 4px 2px;
+  background: var(--brand-abismo);
+}
+.layout-play-bar > strong {
+  overflow: hidden;
+  font: 600 17px var(--font-title);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.layout-play-bar .sheet-corner-actions:not(#\#) {
+  position: static;
+  order: 1;
+  flex: 1;
+  justify-content: space-between;
+  margin: 0;
+  padding: 0;
+}
+.layout-play-bar > strong {
+  order: 0;
+}
+
+.layout-surface {
+  position: relative;
+  margin-bottom: 24px;
+}
+.layout-node {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--brand-linha);
+  border-top: 3px solid var(--el-color);
+  border-radius: var(--radius-sm);
+  background: #121110;
+}
+/* Menu aberto dentro de um bloco passa por cima dos vizinhos. */
+.layout-node:has(details[open], :focus-visible) {
+  z-index: 5;
+}
+.layout-head {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  height: 35px;
+  min-width: 0;
+  border-bottom: 1px solid var(--brand-linha);
+}
+.layout-title {
+  flex: 1;
+  align-self: center;
+  overflow: hidden;
+  padding-left: 12px;
+  color: var(--brand-papel);
+  font: 600 15px var(--font-title);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.layout-tabs {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.layout-tabs button {
+  flex: none;
+  padding: 0 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--brand-texto-2);
+  font: 600 13px var(--font-sans);
+}
+.layout-tabs button:hover {
+  color: var(--brand-papel);
+}
+.layout-tabs button:is([aria-selected='true'], [aria-pressed='true']) {
+  border-bottom-color: var(--acc-hi);
+  background: var(--acc-soft);
+  color: var(--brand-papel);
+}
+.layout-tabs button:focus-visible,
+.layout-tool:focus-visible,
+.layout-handle:focus-visible {
+  outline: var(--focus);
+  outline-offset: -2px;
+}
+.layout-tool {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--brand-texto-2);
+}
+.layout-tool:hover:not(:disabled) {
+  color: var(--brand-papel);
+}
+.layout-tool:disabled {
+  opacity: 0.35;
+}
+.layout-fold svg {
+  transition: transform var(--t-hover);
+}
+.layout-fold[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.layout-body {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  padding: 10px 12px;
+}
+.layout-body[data-scroll] {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.layout-slot {
+  container: layout-block / inline-size;
+}
+/* O bloco não é mais uma coluna: solta altura, recuo e rolagem da coluna de origem. */
+.character-sheet-view .layout-block:not(#\#) {
+  display: block;
+  height: auto;
+  min-width: 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: none;
+}
+.layout-block > .sheet-section:not(#\#),
+.layout-block > fieldset > .sheet-section:not(#\#) {
+  margin: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+/* O título já está no cabeçalho do bloco: fica só para leitores de tela. */
+.character-sheet-view .layout-block .sheet-section > h2:not(#\#),
+.character-sheet-view .layout-block .section-heading-inline:not(#\#) > h2,
+.character-sheet-view .layout-block .token-gallery-head h2:not(#\#),
+.character-sheet-view .layout-block .attribute-wheel-shell > h2:not(#\#) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.character-sheet-view .layout-block .section-heading-inline:not(#\#) {
+  justify-content: flex-end;
+}
+.character-sheet-view .layout-block .section-heading-inline:not(#\#):has(> h2:only-child) {
+  display: none;
+}
+.character-sheet-view .layout-block .attack-identity > :is(strong, h3):not(#\#) {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.layout-empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 48px 16px;
+  text-align: center;
+}
+.layout-empty h2 {
+  margin: 0;
+  font: 600 22px var(--font-title);
+}
+.layout-empty p {
+  margin: 0;
+  color: var(--brand-texto-2);
+}
+@media (pointer: coarse) {
+  .layout-head {
+    height: 35px;
+  }
+  .layout-tabs button {
+    min-width: var(--touch);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .layout-fold svg {
+    transition: none;
+  }
+}
+
+/* As regras de tela estreita da ficha, aqui pela largura do bloco e não da tela. */
+.layout-block .section-settings-content:not(#\#),
+.layout-block .resource-settings-content:not(#\#) {
+  max-width: 100cqw;
+}
+@container layout-block (max-width: 420px) {
+  .layout-block .kit-panel .kit-load .kit-wallet:not(#\#) {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    justify-self: stretch;
+    justify-content: space-between;
+  }
+  .layout-block .kit-panel :is(.kit-load-cats, .kit-load-note):not(#\#) {
+    grid-column: 1 / -1;
+  }
+  .layout-block .kit-panel .kit-load-value:not(#\#) {
+    white-space: nowrap;
+  }
+}
+@container layout-block (max-width: 345px) {
+  .layout-block .skill-compact:not(#\#) {
+    grid-template-columns: 6px minmax(0, 1fr) 30px 34px 32px 32px;
+    grid-template-rows: auto auto;
+    row-gap: 0;
+    min-height: 44px;
+  }
+  .layout-block .skill-compact:not(#\#) > * {
+    grid-row: 1 / -1;
+  }
+  .layout-block .skill-compact:not(#\#) > .skill-name {
+    grid-area: 1 / 2;
+    align-self: end;
+  }
+  .layout-block .skill-compact:not(#\#) > .skill-grade {
+    grid-area: 2 / 2;
+    place-self: start;
+  }
+  .layout-block .skill-compact:not(#\#) > .skill-grade:not(.grade-trained, .grade-veteran, .grade-expert) {
+    padding-inline: 0;
+    background: none;
+  }
+  .layout-block .skills-column-head:not(#\#) {
+    grid-template-columns: minmax(0, 1fr) 30px 34px 68px;
+  }
+  .layout-block .skills-column-head:not(#\#) > :nth-child(4) {
+    visibility: hidden;
+  }
+}
+@container layout-block (max-width: 560px) {
+  .layout-block .dice-board:not(#\#) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container layout-block (max-width: 300px) {
+  .layout-block .dice-board:not(#\#) :is(.dice-roller, .dice-history) {
+    padding: 10px;
+  }
+  .layout-block .dice-board .dice-quick:not(#\#) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .layout-block .dice-board .dice-steppers:not(#\#) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .layout-block .token-variants:not(#\#) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .layout-block .kit-panel .kit-load:not(#\#) {
+    padding-inline: 8px;
+  }
+  .layout-block .kit-panel .kit-wallet:not(#\#) {
+    flex-wrap: wrap;
+  }
+  .layout-block .resource-tracker:not(#\#) {
+    grid-template-columns: minmax(0, 1fr) 18px;
+    grid-template-rows: 32px auto;
+    row-gap: 5px;
+  }
+  .layout-block .resource-tracker:not(#\#) .resource-quick {
+    grid-column: 1;
+    grid-row: 2;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .layout-block .resource-tracker:not(#\#) .resource-quick button {
+    width: auto;
+  }
+  .layout-block .resource-tracker:not(#\#) .resource-settings:not([open]) {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}

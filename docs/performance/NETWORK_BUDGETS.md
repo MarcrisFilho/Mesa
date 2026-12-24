@@ -44,6 +44,7 @@ Use `node scripts/bench-action-costs.mjs --check` para comparar o contrato do [a
 | Cenário | Referência observada | O que investigar se mudar |
 | --- | --- | --- |
 | Ficha pessoal fria / quente / montagens concorrentes | 1 GET / 0 / 1 GET | Chave, deduplicação, revisão e expiração |
+| Layout da ficha (`VITE_LAYOUT_FICHA`) | 1 GET pequeno ao abrir a ficha, em paralelo. 0 ao editar, arrastar ou mudar a largura. 1 RPC ao salvar | Gravação por movimento, releitura por aba, canal novo |
 | Biblioteca, primeira leitura | 2 GET para jogador, 1 GET para mestre no helper | Projeções, duplicação e chamadas indiretas fora do helper |
 | Elenco de 6 vínculos frio / quente | 2 GET com originais em lote / 0 | N+1 ou troca de chave |
 | Alterar PV/PE/SAN pelo coordenador | 1 Edge, 0 releituras do cliente de ficha na confirmação normal | Regressão de reconciliação. Contabilizar REST, Auth e RPC internos separadamente |
