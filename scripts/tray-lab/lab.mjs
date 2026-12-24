@@ -1,5 +1,6 @@
 // Bancada da bandeja: a do layout, com a bandeja ligada, dados escolhidos pela verificação e o 3D em software.
 // Só fala com 127.0.0.1 e não lê o .env do projeto. Nada daqui entra no site.
+import {EQUIPMENT_STATE} from '../../src/domain/rules/equipment-customization.js'
 import {openLayoutLab, DANTE, DANTE_LINK, LIA, CASE, uid} from '../layout-lab/lab.mjs'
 
 export {DANTE, DANTE_LINK, LIA, CASE, uid}
@@ -22,7 +23,19 @@ export async function openTrayLab(options = {}) {
     sheet.modules.mesa_editor_v1 = {...sheet.modules.mesa_editor_v1, skill_rules: 'manual'}
     for (const skill of sheet.skills)
       if (['percepcao', 'luta'].includes(skill.id)) Object.assign(skill, {bonus: 5, penalty: 0, modifiers: []})
+    sheet.resources.pe = {...sheet.resources.pe, current: 9}
     await db.query('update public.characters set sheet_data=$2 where id=$1', [DANTE, sheet])
+    // Maldição paga na Katana: 2 PE por ataque e dados extras só depois do acerto confirmado.
+    await db.query(
+      `update public.content_instances set data=jsonb_set(data,'{state}',$2::jsonb)
+       where character_id=$1 and data->'snapshot'->>'name'='Katana'`,
+      [
+        DANTE,
+        JSON.stringify({
+          [EQUIPMENT_STATE]: JSON.stringify({upgrades: [{id: 'curse-weapon-antielemento', targetElement: 'Sangue'}]}),
+        }),
+      ]
+    )
     await db.exec('alter table public.characters enable trigger user')
   })
   return {

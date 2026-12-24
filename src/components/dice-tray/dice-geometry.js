@@ -140,7 +140,7 @@ function build(sides) {
       }
       const text = String(number)
       const mark = number === 6 || number === 9 // o traço embaixo separa o 6 do 9
-      const size = {3: 0.86, 6: 0.86, 8: 0.54, 10: 0.5, 12: 0.52, 20: 0.35}[sides]
+      const size = {3: 0.72, 6: 0.72, 8: 0.54, 10: 0.5, 12: 0.52, 20: 0.35}[sides]
       face.labels = [{text, mark, at: face.center.clone(), up: up.clone(), size}]
       return {value: number, direction: face.normal.clone(), textUp: up.clone()}
     })

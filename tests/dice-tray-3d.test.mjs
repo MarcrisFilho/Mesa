@@ -29,6 +29,19 @@ test('cada dado tem as faces certas, uma vez cada', () => {
         Array.from({length: sides}, (_, i) => i + 1)
       )
   }
+  // O número pintado em cada face é o valor que ela representa; no d4, o da ponta mais próxima.
+  for (const sides of SIDES) {
+    const {slots, faces, vertices} = dieModel(sides)
+    if (sides === 4)
+      for (const label of faces.flatMap(face => face.labels)) {
+        const near = vertices.reduce((a, b) => (a.distanceTo(label.at) < b.distanceTo(label.at) ? a : b))
+        const slot = slots.find(item => item.direction.distanceTo(near.clone().normalize()) < 1e-6)
+        assert.equal(label.text, String(slot.value))
+      }
+    else
+      for (const face of faces)
+        assert.equal(face.labels[0].text, String(slots.find(slot => slot.direction.dot(face.normal) > 1 - 1e-6).value))
+  }
   // Faces opostas somam o mesmo, e só o 6 e o 9 têm o traço.
   for (const sides of [6, 8, 10, 12, 20]) {
     const {slots, faces} = dieModel(sides)

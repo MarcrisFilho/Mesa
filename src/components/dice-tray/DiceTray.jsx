@@ -202,6 +202,7 @@ export default function DiceTray({tray, host}) {
   const state = useSyncExternalStore(tray.subscribe, () => tray.state)
   const {phase, mode, action, groups, dice, collapsed, notice, incoming, uncertain, waiting, recovered, roll} = state
   const panel = useRef(null)
+  const inside = useRef(false) // o foco está ou estava na bandeja
   const [visual, setVisual] = useState(readVisual),
     [broken, setBroken] = useState(false),
     [slow, setSlow] = useState(false)
@@ -224,6 +225,14 @@ export default function DiceTray({tray, host}) {
       if (inside && origin?.isConnected && origin !== document.body) origin.focus({preventScroll: true})
     }
   }, [tray, host])
+
+  // O botão usado pode sumir ou ficar indisponível: o foco continua no painel, e o Escape segue valendo.
+  const waitingFor = incoming?.key
+  useEffect(() => {
+    const current = document.activeElement
+    if (panel.current?.contains(current) && current.matches(':disabled')) panel.current.focus({preventScroll: true})
+    else if (current === document.body && inside.current) panel.current?.focus({preventScroll: true})
+  }, [phase, waitingFor, collapsed])
 
   const onKeyDown = event => {
     if (event.key !== 'Escape') return
@@ -267,6 +276,10 @@ export default function DiceTray({tray, host}) {
       data-phase={phase}
       data-mode={mode}
       onKeyDown={onKeyDown}
+      onFocus={() => (inside.current = true)}
+      onBlur={event => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) inside.current = false
+      }}
     >
       <p className="visually-hidden" role="status">
         {spoken}
