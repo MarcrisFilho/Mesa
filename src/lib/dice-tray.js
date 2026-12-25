@@ -1,6 +1,7 @@
 // Controlador da bandeja: um por sessão local. Guarda o que está preparado e faz UM pedido por lançamento.
 // Não desenha nem sorteia: a tela lê o estado e o servidor decide as faces.
-import {checkFree, diceOf, freeExpression, readExpression, rollSignature} from '../domain/dice/tray.js'
+import {criticalHit} from '../domain/rules/combat-attacks.js'
+import {checkFree, diceOf, freeExpression, readExpression, rollSignature, termsText} from '../domain/dice/tray.js'
 import {expressionPlan} from '../domain/rules/roll-plan.js'
 
 export const PENDING_KEY = 'mesa:bandeja-pendente'
@@ -28,7 +29,12 @@ const closed = {
   commandId: null,
   impulse: null,
   roll: null,
+  full: null, // ataque pago: a linha gravada inteira, com o dano que ainda não foi mostrado
+  follow: null, // o que o acerto libera: {name, groups: {normal, critical}, body}
 }
+
+// Só entra na bandeja o que é lançado agora.
+const thrownNow = groups => diceOf(groups.filter(group => !group.later))
 
 /**
  * transport(body): devolve a linha gravada ou lança erro com `status` e `code`.
@@ -76,13 +82,14 @@ export function createDiceTray({
   }
 
   function load(action, extra = {}) {
+    remember(null)
     set({
       ...closed,
       phase: 'ready',
       mode: 'linked',
       action,
       groups: action.plan.groups,
-      dice: diceOf(action.plan.groups),
+      dice: thrownNow(action.plan.groups),
       ...extra,
     })
   }
@@ -134,7 +141,7 @@ export function createDiceTray({
       if (!current()) return
       if (definitive(cause)) {
         if (cause.code === 'dice_changed' && cause.groups?.length) changed(cause)
-        else refuse(cause.message)
+        else refuse(cause.message, cause)
         return
       }
       // Sem resposta clara, o lançamento pode ter valido: repete o MESMO identificador, que não sorteia de novo.
@@ -156,8 +163,14 @@ export function createDiceTray({
     finish()
   }
 
-  function refuse(message) {
+  function refuse(message, cause) {
     settleCommand()
+    // O servidor só liga o crítico à mesma versão da ficha. Se ela mudou no meio, os mesmos dados saem como soma.
+    const {fallback} = state.action ?? {}
+    if (fallback && cause?.status === 422) {
+      load(fallback, {notice: 'A ficha mudou depois do acerto. O dano crítico continua valendo: lance de novo.'})
+      return
+    }
     if (state.recovered || state.hidden) {
       const text = message || 'O lançamento não foi aceito. Nada foi gasto.'
       set({...closed, notice: text})
@@ -186,7 +199,16 @@ export function createDiceTray({
     if (disposed || state.phase !== 'sent' || state.commandId !== commandId || !row?.result) return
     cancelLater(timer)
     finish()
-    set({phase: 'moving', roll: row, uncertain: false, waiting: false, notice: ''})
+    const {damageRoll, ...details} = row.result.details ?? {}
+    const split = damageRoll && state.groups.some(group => group.later)
+    set({
+      full: split ? row : null,
+      phase: 'moving',
+      roll: split ? {...row, result: {...row.result, type: 'attack', details}} : row,
+      uncertain: false,
+      waiting: false,
+      notice: '',
+    })
     if (state.hidden) landed(commandId)
     // Se a animação travar ou a aba estiver em segundo plano, o resultado confirmado aparece assim mesmo.
     else landing = later(() => landed(commandId), settleLimit)
@@ -195,21 +217,76 @@ export function createDiceTray({
   function landed(commandId = state.commandId) {
     if (state.phase !== 'moving' || state.commandId !== commandId) return
     cancelLater(landing)
-    const {roll, action, hidden} = state
-    remember(null)
-    set({phase: 'result'})
+    const {action, full} = state,
+      roll = full ?? state.roll
+    // Falta o dano: a bandeja volta com o acerto, e um F5 aqui ainda recupera o botão.
+    const more = Boolean(full || state.follow)
+    const hidden = state.hidden && !more
+    if (!more) remember(null)
+    set({phase: 'result', ...(more ? {hidden: false, collapsed: false} : {})})
     release(commandId)
-    reveal(roll, {hidden, title: action?.title})
+    if (!action?.local) reveal(roll, {hidden, title: action?.title})
     action?.onResult?.(roll)
     if (hidden) after()
   }
 
   // O que vem depois do cartão: a ação que ficou esperando, a bandeja livre vazia ou nada.
   function after(freeAgain = false) {
+    remember(null)
     const {incoming, mode, action} = state
     if (incoming) load(incoming)
     else if (freeAgain && mode === 'free') set({...closed, phase: 'empty', mode: 'free', action})
     else set(closed)
+  }
+
+  // Os dados de dano que este acerto pede.
+  function damageAction() {
+    const {phase, action, roll, full, follow} = state
+    if (phase !== 'result' || !(full || follow)) return null
+    const critical = criticalHit(roll.result)
+    const name = follow?.name ?? roll.result.name
+    const shared = {
+      key: `${action.key}:dano`,
+      title: `${critical ? 'Dano crítico' : 'Dano'}: ${name}`,
+      subtitle: action.subtitle,
+      theme: action.theme,
+      visibility: action.visibility,
+      critical,
+      multiplier: critical ? roll.result.details.critical.multiplier : 1,
+    }
+    if (full) {
+      const {damageRoll} = full.result.details
+      const group = {
+        key: 'test',
+        label: 'Dano',
+        terms: damageRoll.expression,
+        selection: 'all',
+        bonus: damageRoll.bonus ?? 0,
+      }
+      return {...shared, plan: {groups: [group], notes: []}, local: {...full, result: damageRoll}}
+    }
+    const kind = critical ? 'critical' : 'normal',
+      {visibility, campaign_id} = follow.body
+    const pick = groups => ({groups: groups[kind], notes: []})
+    const plan = pick(follow.groups)
+    const {terms, bonus} = plan.groups[0]
+    return {
+      ...shared,
+      checked: true,
+      plan,
+      owner: action.replan && action.owner,
+      replan: () => ({...action.replan(), plan: pick(action.replan().plan.follow)}),
+      body: () => ({...follow.body, ...(critical ? {critical_attack_roll_id: roll.id} : {})}),
+      begin: critical ? undefined : action.begin,
+      reload: action.reload,
+      fallback: critical
+        ? {
+            ...shared,
+            plan,
+            body: () => ({type: 'manual', expression: termsText(terms, bonus), visibility, campaign_id}),
+          }
+        : undefined,
+    }
   }
 
   const tray = {
@@ -302,10 +379,23 @@ export function createDiceTray({
       if (state.phase === 'held') set({phase: 'ready'})
     },
     // A única porta para o servidor. A troca de fase é imediata: um segundo evento não passa daqui.
+    // Segunda parte do ataque: põe os dados do dano na bandeja, à espera de outro gesto.
+    damage: damageAction,
+    prepareDamage() {
+      const next = damageAction()
+      if (next) load(next, {incoming: state.incoming})
+    },
     throw(impulse = null) {
       if (!['ready', 'held'].includes(state.phase) || state.incoming || !state.dice.length) return false
       const {action, mode} = state,
         commandId = uuid()
+      if (action.local) {
+        // O servidor já gravou este dano junto com o ataque pago: aqui só falta mostrar.
+        set({phase: 'sent', commandId, impulse, roll: null, notice: '', hidden: false})
+        accept(action.local, commandId)
+        return true
+      }
+      const follow = action.follow ? {...action.follow, groups: action.plan.follow} : null
       body = {
         ...action.body(),
         ...(mode === 'free' ? {type: 'manual', expression: state.expression} : {}),
@@ -321,8 +411,21 @@ export function createDiceTray({
         theme: action.theme,
         mode,
         groups: state.groups,
+        follow,
+        critical: action.critical,
+        visibility: action.visibility,
       })
-      set({phase: 'sent', commandId, impulse, roll: null, notice: '', recovered: false, hidden: false})
+      set({
+        phase: 'sent',
+        commandId,
+        impulse,
+        follow,
+        roll: null,
+        full: null,
+        notice: '',
+        recovered: false,
+        hidden: false,
+      })
       hold(commandId, row => accept(row, commandId))
       start()
       return true
@@ -357,12 +460,15 @@ export function createDiceTray({
         recovered: true,
         commandId: body.command_id,
         groups,
-        dice: diceOf(groups),
+        dice: thrownNow(groups),
+        follow: pending.follow ?? null,
         action: {
           key: 'recovered',
           title: pending.title,
           subtitle: pending.subtitle,
           theme: pending.theme,
+          critical: pending.critical,
+          visibility: pending.visibility,
           plan: {groups, notes: []},
         },
       })

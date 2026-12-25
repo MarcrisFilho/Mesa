@@ -37,8 +37,8 @@ export function skillPlan(sheet, instances, skillId, contexts = []) {
   }
 }
 
-// Dano sem crítico: o multiplicador só existe depois do teste, e quem o aplica é o servidor.
-export function attackDamagePlan(sheet, attack, sources) {
+// O multiplicador do crítico só vale depois do teste, e o servidor confere se o acerto foi mesmo crítico.
+export function attackDamagePlan(sheet, attack, sources, multiplier = 1) {
   if (!['melee', 'ranged'].includes(attack?.kind) || !attack.damage?.length)
     throw Error('Dano ou contexto não configurado.')
   const shared = {
@@ -51,7 +51,7 @@ export function attackDamagePlan(sheet, attack, sources) {
   return {
     key: 'damage',
     label: 'Dano',
-    terms: attackDamageTerms(attack, dice.expression, 1),
+    terms: attackDamageTerms(attack, dice.expression, multiplier),
     selection: 'all',
     bonus: resolveEffects({...shared, base: 0}).value,
   }
@@ -73,6 +73,8 @@ export function damagePlan(sheet, instances, attackId, mode) {
   }
 }
 
+// Primeiro só o acerto. `follow` são os dados que o resultado libera: o dano comum e o do crítico.
+// O ataque pago é um pedido só no servidor: o dano vai junto na assinatura, marcado como `later`, e aparece depois.
 export function attackPlan(sheet, instances, attackId, {mode, skillId, effectId} = {}) {
   const attack = usableAttack(sheet, instances, attackId, mode)
   const skill = sheet.skills.find(item => item.id === skillId)
@@ -90,6 +92,10 @@ export function attackPlan(sheet, instances, attackId, {mode, skillId, effectId}
     sources: attackEffectSources(sources, attack),
     context: effectContext(sheet, {tags: [resolved.kind], triggers: [resolved.kind]}),
   })
+  const damage = multiplier => ({
+    ...attackDamagePlan(sheet, attack, sources, multiplier),
+    key: 'test',
+  })
   return {
     groups: [
       {
@@ -100,8 +106,9 @@ export function attackPlan(sheet, instances, attackId, {mode, skillId, effectId}
         ),
         label: 'Acerto',
       },
-      attackDamagePlan(sheet, attack, sources),
+      ...(paid ? [{...attackDamagePlan(sheet, attack, sources), later: true}] : []),
     ],
+    follow: paid ? null : {normal: [damage(1)], critical: [damage(attack.critical.multiplier)]},
     attack,
     paid,
     notes: [

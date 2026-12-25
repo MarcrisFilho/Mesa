@@ -246,9 +246,11 @@ export default function DiceTray({tray, host}) {
   const locked = phase !== 'empty' && phase !== 'ready'
   const visibility = VISIBILITY_TEXT[action?.visibility]
   const summary = groups.map(group => ({...group, text: groupText(group), range: rangeText(group)}))
+  const thrown = summary.filter(group => !group.later),
+    damage = phase === 'result' ? tray.damage() : null
   const spoken =
     phase === 'result'
-      ? spokenResult(action.title, roll.result)
+      ? spokenResult(action.title, roll.result, action.critical || undefined)
       : phase === 'moving'
         ? 'Dados em movimento.'
         : phase === 'sent'
@@ -272,6 +274,7 @@ export default function DiceTray({tray, host}) {
       tabIndex={-1}
       ref={panel}
       data-theme={action?.theme ?? 'neutral'}
+      data-critical={action?.critical || undefined}
       style={{...style, ...diceStyle(action?.theme)}}
       data-narrow={narrow || undefined}
       data-collapsed={collapsed || undefined}
@@ -324,10 +327,15 @@ export default function DiceTray({tray, host}) {
       <div className="dice-tray-content" hidden={collapsed}>
         <div className="dice-tray-action">
           <h2>{action?.title}</h2>
+          {action?.critical && phase !== 'result' && (
+            <p className="dice-crit-tag">
+              Crítico <b>×{action.multiplier}</b>
+            </p>
+          )}
           <p>{[action?.subtitle, visibility].filter(Boolean).join(' • ')}</p>
           {mode === 'linked' &&
             summary.map(group => (
-              <p key={group.key} className="dice-tray-group" data-group={group.key}>
+              <p key={group.label} className="dice-tray-group" data-group={group.later ? 'damage' : group.key}>
                 {summary.length > 1 && <span>{group.label}</span>}
                 <b>{group.text}</b>
               </p>
@@ -393,10 +401,17 @@ export default function DiceTray({tray, host}) {
         {mode === 'free' && <FreeControls tray={tray} state={state} locked={locked} />}
         <footer className="dice-tray-foot">
           <div className="dice-tray-range">
-            {phase === 'result' ? null : summary.length ? (
-              summary.map(group => (
+            {phase === 'result' ? (
+              damage && (
+                <p>
+                  <b>{damage.critical ? 'Dano crítico' : 'Dano'}</b>
+                  <span>{groupText(damage.plan.groups[0])}</span>
+                </p>
+              )
+            ) : summary.length ? (
+              thrown.map(group => (
                 <p key={group.key}>
-                  {(mode === 'free' || summary.length > 1) && <b>{mode === 'free' ? group.text : group.label}</b>}
+                  {(mode === 'free' || thrown.length > 1) && <b>{mode === 'free' ? group.text : group.label}</b>}
                   <span>{group.range}</span>
                 </p>
               ))
@@ -418,9 +433,22 @@ export default function DiceTray({tray, host}) {
                   Preparar novamente
                 </button>
               )}
-              <button type="button" className="btn btn-accent dice-tray-throw" onClick={tray.close}>
+              <button
+                type="button"
+                className={damage ? 'btn btn-outline' : 'btn btn-accent dice-tray-throw'}
+                onClick={tray.close}
+              >
                 {incoming ? `Preparar ${incoming.title}` : 'Concluir'}
               </button>
+              {damage && (
+                <button
+                  type="button"
+                  className={`btn btn-accent dice-tray-throw${damage.critical ? ' is-critical' : ''}`}
+                  onClick={tray.prepareDamage}
+                >
+                  {damage.critical ? 'Rolar dano crítico' : 'Rolar dano'}
+                </button>
+              )}
             </>
           ) : (
             <button

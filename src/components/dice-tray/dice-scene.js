@@ -478,6 +478,15 @@ export function createDiceScene({canvas, onLanded = () => {}, onProblem = () => 
   }
 
   const official = new Map()
+  let landing,
+    settleThen = null
+  // As faces do lançamento anterior não podem valer para o próximo: a cena é a mesma e os dados têm o mesmo nome.
+  function forget() {
+    clearTimeout(landing)
+    official.clear()
+    queue = []
+    settleThen = null
+  }
 
   // impulse: {vx, vy, power} em pixels por segundo. Sem ele, o impulso padrão do botão.
   function launch(impulse, id = 0) {
@@ -675,8 +684,6 @@ export function createDiceScene({canvas, onLanded = () => {}, onProblem = () => 
     }
     wake()
   }
-  let settleThen = null
-
   function freeSpot(taken, radius) {
     let best = {x: 0, y: 0},
       room = -Infinity
@@ -727,7 +734,7 @@ export function createDiceScene({canvas, onLanded = () => {}, onProblem = () => 
       })
       .join(' ')
     renderer.render(scene, camera)
-    setTimeout(() => !disposed && onLanded(), 420)
+    landing = setTimeout(() => !disposed && onLanded(), 420)
   }
 
   function glide(now) {
@@ -800,13 +807,15 @@ export function createDiceScene({canvas, onLanded = () => {}, onProblem = () => 
     grab,
     drag,
     letGo,
-    launch,
+    launch(impulse) {
+      forget()
+      launch(impulse)
+    },
     resolve,
     // Recusado pelo servidor: os dados voltam ao repouso sem mostrar resultado.
     recall() {
       cast = null
-      queue = []
-      official.clear()
+      forget()
       toRest(420)
     },
     get flying() {
@@ -815,6 +824,7 @@ export function createDiceScene({canvas, onLanded = () => {}, onProblem = () => 
     dispose() {
       if (disposed) return
       disposed = true
+      clearTimeout(landing)
       cancelAnimationFrame(frameId)
       watcher.disconnect()
       canvas.removeEventListener('webglcontextlost', lost)

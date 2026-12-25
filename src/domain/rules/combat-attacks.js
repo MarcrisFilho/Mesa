@@ -281,6 +281,9 @@ export function attackDamageTerms(attack, dice, multiplier) {
   ]
 }
 
+export const criticalHit = result =>
+  result?.details?.critical?.automaticCritical === true || result?.details?.critical?.isCritical === true
+
 export function nextCriticalState(previous, type, attackId, roll = null) {
   if (type === 'attack') return {...previous, [attackId]: roll?.result?.details?.critical?.isCritical ? roll : null}
   if (type === 'damage') return {...previous, [attackId]: null}

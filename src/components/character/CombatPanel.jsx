@@ -278,8 +278,8 @@ export default function CombatPanel({
               <button
                 type="button"
                 className={`attack-button attack-hit dice-action ${rolling === `attack:${attack.id}` ? 'is-rolling' : ''}`}
-                title="Rolar ataque e dano"
-                aria-label={`Rolar ataque e dano de ${attack.name}`}
+                title={onPrepare ? 'Rolar o acerto. O dano vem depois' : 'Rolar ataque e dano'}
+                aria-label={`Rolar ${onPrepare ? 'ataque' : 'ataque e dano'} de ${attack.name}`}
                 disabled={!ready}
                 onClick={() => roll('attack', attack)}
               >

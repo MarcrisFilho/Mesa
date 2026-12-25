@@ -1,13 +1,12 @@
 import {useEffect, useState} from 'react'
 import {createPortal} from 'react-dom'
 import DiceGlyph from './DiceGlyph.jsx'
+import {criticalHit} from '../../domain/rules/combat-attacks.js'
 import './roll-feedback.css'
 import '../../brand/screens/roll.css'
 
 export const criticalOf = result =>
-  result?.details?.critical?.automaticCritical === true ||
-  result?.details?.critical?.isCritical === true ||
-  Boolean(result?.details?.critical?.multiplier && result.type === 'damage')
+  criticalHit(result) || Boolean(result?.details?.critical?.multiplier && result.type === 'damage')
 
 function DieValues({roll, label}) {
   return (

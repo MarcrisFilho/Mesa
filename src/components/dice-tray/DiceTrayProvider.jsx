@@ -134,14 +134,13 @@ export default function DiceTrayProvider({scope, children}) {
 
 // O arquivo da bandeja não chegou (rede ou versão nova no ar). A jogada continua possível.
 function TrayUnavailable({tray}) {
-  const {phase, action, commandId, uncertain} = useSyncExternalStore(tray.subscribe, () => tray.state)
+  const {phase, action, commandId, uncertain, roll} = useSyncExternalStore(tray.subscribe, () => tray.state)
   const panel = useRef(null)
   useEffect(() => panel.current?.focus(), [])
   useEffect(() => {
-    if (phase === 'moving') {
-      tray.close()
-    }
+    if (phase === 'moving') tray.close()
   }, [tray, phase, commandId])
+  const damage = phase === 'result' ? tray.damage() : null
   return (
     <section className="dice-tray-plain" role="dialog" aria-label="Bandeja de dados" tabIndex={-1} ref={panel}>
       <strong>{action?.title}</strong>
@@ -150,14 +149,22 @@ function TrayUnavailable({tray}) {
           ? uncertain
             ? 'Sem resposta clara. O mesmo lançamento será confirmado, sem rolar de novo.'
             : 'Aguardando resultado…'
-          : 'A bandeja 3D não carregou. Você ainda pode lançar por aqui.'}
+          : phase === 'result'
+            ? `Resultado: ${roll.result.total}`
+            : 'A bandeja 3D não carregou. Você ainda pode lançar por aqui.'}
       </p>
       <div className="btn-row">
-        <button type="button" className="btn btn-accent" disabled={phase !== 'ready'} onClick={() => tray.throw()}>
-          Lançar
-        </button>
+        {damage ? (
+          <button type="button" className="btn btn-accent" onClick={tray.prepareDamage}>
+            {damage.critical ? 'Rolar dano crítico' : 'Rolar dano'}
+          </button>
+        ) : (
+          <button type="button" className="btn btn-accent" disabled={phase !== 'ready'} onClick={() => tray.throw()}>
+            Lançar
+          </button>
+        )}
         <button type="button" className="btn btn-outline" onClick={() => tray.close()}>
-          {phase === 'sent' ? 'Esconder' : 'Cancelar'}
+          {phase === 'sent' ? 'Esconder' : phase === 'result' ? 'Concluir' : 'Cancelar'}
         </button>
       </div>
     </section>

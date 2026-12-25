@@ -310,41 +310,79 @@ const groups = {
       )
     const pe = Number(await stored())
     const start = await count()
-    await page.getByRole('button', {name: 'Rolar ataque e dano de Katana'}).click()
-    await ready(page)
+    const attack = async (...faces) => {
+      await page.getByRole('button', {name: 'Rolar ataque de Katana'}).click()
+      await ready(page)
+      lab.next(...faces)
+    }
+    await attack(3, 9, 12)
     const text = await tray(page).innerText()
-    check(
-      'ataque mostra acerto e dano separados',
-      /Acerto[\s\S]*3d20 • manter o maior • \+5[\s\S]*Dano[\s\S]*1d10/.test(text),
-      text
-    )
+    check('o ataque prepara só o acerto', /3d20 • manter o maior • \+5/.test(text) && !/1d10/.test(text), text)
     check('mostra quem vê', /A campanha vê/.test(text))
     await page.waitForTimeout(1500)
     same('preparar o ataque não registra nada', [await count(), page.sent?.length ?? 0], [start, 0])
     await shot(page, 'ataque-preparado')
-    lab.next(3, 9, 12, 7)
     await toss(page)
     const hit = await result(page)
-    same('ataque comum: 17 e dano 10', hit.totals, [17, 10])
-    same('um registro com os dois grupos', await count(), start + 1)
+    same('primeiro só o acerto: 17', [hit.totals, await count()], [[17], start + 1])
+    check('embaixo, o botão de dano', await button(page, 'Rolar dano').isVisible())
     await shot(page, 'ataque-resultado')
-    await finish(page)
-    await page.getByRole('button', {name: 'Rolar ataque e dano de Katana'}).click()
+    await button(page, 'Rolar dano').click()
     await ready(page)
-    lab.next(1, 1, 1, 2)
-    await button(page, 'Lançar').click()
-    const low = await result(page)
-    same('teste baixo segue a regra atual: total 6', low.totals[0], 6)
+    check('o dano espera outro gesto', /1d10/.test(await tray(page).innerText()) && (await count()) === start + 1)
+    lab.next(7)
+    await toss(page)
+    const harm = await result(page)
+    same('dano 10, em registro próprio', [harm.totals, harm.reading, await count()], [[10], 'd10=7', start + 2])
+    same('sem crítico não há festa', await page.locator('.dice-crit-stamp').count(), 0)
     await finish(page)
-    await page.getByRole('button', {name: 'Rolar ataque e dano de Katana'}).click()
-    await ready(page)
-    lab.next(20, 4, 11, 5, 6)
+    // Crítico: acerto em destaque, F5 no meio, dano multiplicado.
+    await attack(20, 4, 11)
     await button(page, 'Lançar').click()
     const crit = await result(page)
-    same('crítico natural dobra os dados no mesmo lançamento', [crit.totals, crit.faces.length], [[25, 14], 5])
-    check('o dado a mais do crítico também cai na bandeja', /d10=5 d10=6$/.test(crit.reading ?? ''), crit.reading)
-    await shot(page, 'ataque-critico')
+    same(
+      'crítico: 25 com o carimbo',
+      [crit.totals, await page.locator('.dice-crit-stamp').innerText()],
+      [[25], 'CRÍTICO!']
+    )
+    await page.waitForTimeout(260)
+    await shot(page, 'critico-animacao')
+    await page.waitForTimeout(1200)
+    await shot(page, 'critico')
+    const rows = await count()
+    await page.reload()
+    await result(page)
+    same('F5 no crítico recupera o mesmo acerto', [(await result(page)).totals, await count()], [[25], rows])
+    await button(page, 'Rolar dano crítico').click()
+    await ready(page)
+    check('dano crítico prepara 2d10', /2d10/.test(await tray(page).innerText()), await tray(page).innerText())
+    await shot(page, 'critico-dano-preparado')
+    lab.next(5, 6)
+    await toss(page)
+    const boom = await result(page)
+    same('dano crítico 14, igual aos dados', [boom.totals, boom.reading], [[14], 'd10=5 d10=6'])
+    same('dano crítico também comemora', await page.locator('.dice-crit-stamp').innerText(), 'DANO CRÍTICO!')
+    await page.waitForTimeout(260)
+    await shot(page, 'critico-dano-animacao')
     await finish(page)
+    // A ficha muda entre o acerto e o dano: o crítico não se perde.
+    await attack(20, 4, 11)
+    await button(page, 'Lançar').click()
+    await result(page)
+    await lab.admin(db => db.query('update public.characters set revision=revision+1 where id=$1', [DANTE]))
+    await button(page, 'Rolar dano crítico').click()
+    await ready(page)
+    lab.next(5, 6)
+    await button(page, 'Lançar').click()
+    await page.getByText(/continua valendo/).waitFor()
+    await ready(page)
+    lab.next(5, 6)
+    await button(page, 'Lançar').click()
+    same('ficha mudou no meio: o dano crítico sai do mesmo jeito', (await result(page)).totals, [14])
+    await finish(page)
+    await page.reload()
+    await page.locator('.character-sheet-view').first().waitFor()
+    await page.waitForTimeout(700)
     await page.getByRole('button', {name: 'Rolar dano avulso de Katana'}).click()
     await ready(page)
     lab.next(8)
@@ -357,16 +395,28 @@ const groups = {
     await ready(page)
     check('avisa o custo antes', /2 PE ao lançar/.test(await tray(page).innerText()))
     same('preparar não cobra', Number(await stored()), pe)
+    const paidFrom = await lab.rolls()
+    lab.next(3, 9, 12, 7)
     await button(page, 'Lançar').dblclick()
-    await result(page)
-    same('cobra uma vez, um registro', [Number(await stored()), await count()], [pe - 2, start + 5])
+    same('ataque pago também mostra só o acerto', (await result(page)).totals, [17])
+    const fresh = async () => {
+      const old = new Set(paidFrom.map(row => row.id))
+      return (await lab.rolls()).filter(row => !old.has(row.id)).length
+    }
+    same('cobra uma vez, um registro', [Number(await stored()), await fresh()], [pe - 2, 1])
+    await button(page, 'Rolar dano').click()
+    await ready(page)
+    await button(page, 'Lançar').click()
+    const paid = await result(page)
+    same('o dano pago aparece no segundo gesto, sem cobrar de novo', [paid.totals, paid.reading], [[10], 'd10=7'])
+    same('sem novo registro', [Number(await stored()), await fresh()], [pe - 2, 1])
     await finish(page)
     await page.waitForTimeout(500)
     await page.getByRole('button', {name: /Acerto confirmado · rolar 4d8/}).click()
     await ready(page)
     check(
       'depois do acerto confirmado, os extras pedem outro gesto',
-      /4d8/.test(await tray(page).innerText()) && (await count()) === start + 5
+      /4d8/.test(await tray(page).innerText()) && (await fresh()) === 1
     )
     await button(page, 'Lançar').click()
     same('extras somam', (await result(page)).totals, [12])
@@ -379,7 +429,7 @@ const groups = {
     await ready(page)
     check('ritual usa o mesmo preparo', /1d6/.test(await tray(page).innerText()))
     await button(page, 'Lançar').click()
-    same('ritual rola uma vez', [(await result(page)).totals, await count()], [[3], start + 7])
+    same('ritual rola uma vez', [(await result(page)).totals, await fresh()], [[3], 3])
     await page.context().close()
   },
 
@@ -718,6 +768,102 @@ const groups = {
     await many.context().close()
   },
 
+  // O número que para na bandeja é o do resultado, mesmo com resposta lenta e a cena reaproveitada.
+  async numeros() {
+    const page = await open('ana')
+    await page.getByRole('tab', {name: /Dados/}).click()
+    await ready(page)
+    await add(page, 20).click()
+    await add(page, 6).click()
+    await ready(page)
+    for (const [wait, d6, d20] of [
+      [0, 2, 7],
+      [1800, 5, 1],
+      [1800, 3, 13],
+      [400, 6, 20],
+    ]) {
+      network = wait ? () => new Promise(done => setTimeout(done, wait)) : null
+      lab.next(d6, d20)
+      await button(page, 'Lançar').click()
+      const got = await result(page)
+      same(
+        `resposta em ${wait} ms: dado e cartão iguais`,
+        [got.reading, got.totals],
+        [`d6=${d6} d20=${d20}`, [d6 + d20]]
+      )
+      await button(page, 'Preparar novamente').click()
+      await ready(page)
+    }
+    network = null
+    await page.context().close()
+  },
+
+  // Nome da perícia abre os dados; o grau abre a troca rápida.
+  async graus() {
+    const page = await open('ana')
+    const grade = name => page.getByRole('button', {name: new RegExp(`^Grau de ${name}:`)})
+    const pickGrade = label => page.getByRole('menuitemradio', {name: new RegExp(`^${label}`)}).click()
+    const before = await count()
+    await button(page, 'Percepção').click()
+    await ready(page)
+    check('clicar no nome abre a bandeja com 3d20', /Percepção[\s\S]*3d20/.test(await tray(page).innerText()))
+    same('sem rolar', await count(), before)
+    await page.keyboard.press('Escape')
+    await grade('Atletismo').click()
+    await shot(page, 'grau')
+    await pickGrade('Veterano')
+    same('trocou para veterano', await grade('Atletismo').innerText(), 'Veterano')
+    same('a janelinha fechou', await page.locator('.grade-menu').count(), 0)
+    const passed = []
+    for (let i = 0; i < 6; i++) {
+      await grade('Artes').click()
+      await grade('Religião').click()
+      await page.waitForTimeout(120)
+      passed.push(
+        await page
+          .locator('.grade-menu')
+          .getAttribute('aria-label', {timeout: 500})
+          .catch(() => 'fechou')
+      )
+      if (i < 5) await page.keyboard.press('Escape')
+      if (i < 5) await page.waitForTimeout(420)
+    }
+    same('um clique passa para outra perícia, sempre', [...new Set(passed)], ['Grau de Religião'])
+    await pickGrade('Expert')
+    await grade('Religião').click()
+    await grade('Religião').click()
+    same('clicar de novo fecha', await page.locator('.grade-menu').count(), 0)
+    await page.waitForTimeout(450)
+    await grade('Religião').click()
+    await page.keyboard.press('ArrowUp')
+    await page.keyboard.press('Enter')
+    same('pelo teclado', await grade('Religião').innerText(), 'Veterano')
+    await grade('Religião').click()
+    await page.keyboard.press('Escape')
+    same('Escape fecha', await page.locator('.grade-menu').count(), 0)
+    await page.waitForTimeout(3000)
+    await page.reload()
+    await grade('Atletismo').waitFor()
+    same(
+      'ficou gravado',
+      [await grade('Atletismo').innerText(), await grade('Religião').innerText()],
+      ['Veterano', 'Veterano']
+    )
+    await page.context().close()
+    const phone = await open('ana', SHEET, {width: 390, height: 844, hasTouch: true, isMobile: true})
+    const last = phone.getByRole('button', {name: /^Grau de Vontade:/})
+    await last.scrollIntoViewIfNeeded()
+    await last.tap()
+    const box = await phone.locator('.grade-menu').boundingBox()
+    check(
+      'no celular cabe na tela',
+      box.x >= 0 && box.x + box.width <= 390 && box.y >= 0 && box.y + box.height <= 844,
+      box
+    )
+    await shot(phone, 'grau-celular')
+    await phone.context().close()
+  },
+
   // Os dados seguem a cor da ficha: o elemento ou, antes do NEX 50%, a classe.
   async cores() {
     const paint = (nex, affinity, id) =>
@@ -755,7 +901,7 @@ const groups = {
     }
     await paint(50, 'energia', 'combatente')
     const attack = await open('ana')
-    await attack.getByRole('button', {name: 'Rolar ataque e dano de Katana'}).click()
+    await attack.getByRole('button', {name: 'Rolar ataque de Katana'}).click()
     await ready(attack)
     await shot(attack, 'cor-ataque')
     await attack.context().close()

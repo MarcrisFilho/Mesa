@@ -426,3 +426,112 @@ test('a cor acompanha a bandeja livre e o F5 sem mexer nos dados nem no pedido',
   again.tray.recover()
   assert.equal(again.tray.state.action.theme, 'energia')
 })
+
+const attackSpec = (extra = {}) => ({
+  key: 'atacar',
+  owner: 'ficha',
+  title: 'Atacar com Katana',
+  checked: true,
+  plan: {
+    groups: d20(1).groups,
+    notes: [],
+    follow: {normal: harm(1), critical: harm(2)},
+  },
+  body: () => ({type: 'attack', attack_id: 'k', visibility: 'personal'}),
+  follow: {name: 'Katana', body: {type: 'damage', attack_id: 'k', visibility: 'personal'}},
+  ...extra,
+})
+const harm = count => [
+  {key: 'test', label: 'Dano', terms: [{kind: 'dice', sign: 1, count, sides: 10}], selection: 'all', bonus: 3},
+]
+const hitRow = (isCritical, details = {}) => ({
+  id: 'acerto',
+  result: {
+    name: 'Katana',
+    type: 'attack',
+    total: 25,
+    dice: [],
+    details: {critical: {isCritical, multiplier: 2}, ...details},
+  },
+})
+const land = async tray => {
+  await tick()
+  tray.landed()
+}
+
+test('ataque em duas partes: o dano só é pedido no segundo gesto, e o crítico leva o acerto como prova', async () => {
+  for (const critical of [false, true]) {
+    const sent = []
+    const {tray} = setup({
+      transport: async body => (sent.push(body), hitRow(critical && body.type === 'attack')),
+    })
+    tray.prepare(attackSpec())
+    tray.throw()
+    await land(tray)
+    assert.deepEqual([tray.state.phase, sent.length], ['result', 1])
+    tray.prepareDamage()
+    assert.deepEqual([tray.state.phase, tray.state.dice.length, sent.length], ['ready', critical ? 2 : 1, 1])
+    tray.throw()
+    await tick()
+    assert.equal(sent[1].type, 'damage')
+    assert.equal(sent[1].critical_attack_roll_id, critical ? 'acerto' : undefined)
+    assert.notEqual(sent[1].command_id, sent[0].command_id)
+  }
+})
+
+test('F5 depois do acerto mantém o botão de dano; concluir apaga', async () => {
+  const storage = memory(),
+    options = {storage, transport: async () => hitRow(true)}
+  const first = setup(options)
+  first.tray.prepare(attackSpec())
+  first.tray.throw()
+  await land(first.tray)
+  const again = setup(options)
+  assert.equal(again.tray.recover(), true)
+  await land(again.tray)
+  assert.equal(again.tray.damage().critical, true)
+  again.tray.close()
+  assert.equal(storage.data.has(PENDING_KEY), false)
+})
+
+test('ficha alterada depois do acerto crítico: os mesmos dados saem como soma', async () => {
+  const sent = []
+  const {tray} = setup({
+    transport: async body => {
+      sent.push(body)
+      if (body.type === 'damage') throw failure(422)
+      return hitRow(true)
+    },
+  })
+  tray.prepare(attackSpec())
+  tray.throw()
+  await land(tray)
+  tray.prepareDamage()
+  tray.throw()
+  await tick()
+  assert.equal(tray.state.phase, 'ready')
+  assert.match(tray.state.notice, /continua valendo/)
+  tray.throw()
+  await tick()
+  assert.deepEqual([sent[2].type, sent[2].expression, 'attack_id' in sent[2]], ['manual', '2d10+3', false])
+})
+
+test('ataque pago: um pedido só; o dano gravado aparece no segundo gesto', async () => {
+  const damageRoll = {type: 'damage', name: 'Dano: Katana', total: 10, bonus: 3, dice: [], expression: harm(1)[0].terms}
+  const sent = []
+  const {tray, log} = setup({
+    transport: async body => (sent.push(body), hitRow(false, {damageRoll})),
+  })
+  const groups = [...d20(1).groups, {...harm(1)[0], key: 'damage', later: true}]
+  tray.prepare(attackSpec({follow: undefined, plan: {groups, notes: [], follow: null}}))
+  assert.equal(tray.state.dice.length, 1)
+  tray.throw()
+  await land(tray)
+  assert.equal(tray.state.roll.result.details.damageRoll, undefined)
+  assert.match(sent[0].expected_dice, /\|1d10;all;3$/)
+  tray.prepareDamage()
+  tray.throw()
+  assert.equal(tray.state.phase, 'moving')
+  tray.landed()
+  assert.deepEqual([tray.state.roll.result.total, sent.length, log.reveals.length], [10, 1, 1])
+})

@@ -1,4 +1,5 @@
 import {useEffect, useId, useRef} from 'react'
+import {CriticalBurst, CriticalStamp} from './Critical.jsx'
 import {groupRange, SELECTION_TEXT, termsText} from '../../domain/dice/tray.js'
 import {Calculation, criticalOf, RollRemarks} from '../character/RollFeedback.jsx'
 
@@ -20,7 +21,11 @@ export const rangeText = group => {
 const partsOf = result => {
   const {damageRoll} = result.details ?? {}
   return [
-    {key: 'test', label: damageRoll ? 'Ataque' : result.type === 'damage' ? 'Dano' : 'Total', ...result},
+    {
+      key: 'test',
+      label: damageRoll || result.type === 'attack' ? 'Ataque' : result.type === 'damage' ? 'Dano' : 'Total',
+      ...result,
+    },
     ...(damageRoll ? [{key: 'damage', label: 'Dano', ...damageRoll}] : []),
   ]
 }
@@ -28,15 +33,15 @@ const partsOf = result => {
 const partText = ({expression, selection, bonus}) =>
   Array.isArray(expression) ? groupText({terms: expression, selection, bonus}) : expression
 
-export const spokenResult = (title, result) =>
+export const spokenResult = (title, result, critical = criticalOf(result)) =>
   [
     title,
+    ...(critical ? ['Crítico!'] : []),
     ...partsOf(result).map(part => {
       const kept = part.dice.filter(die => die.selected).map(die => die.value),
         out = part.dice.filter(die => !die.selected).map(die => die.value)
       return `${part.label} ${part.total}. ${out.length ? `Mantido ${kept.join(', ')}. Descartados ${out.join(', ')}` : `Dados ${kept.join(', ')}`}`
     }),
-    ...(criticalOf(result) ? ['Crítico'] : []),
   ].join('. ') + '.'
 
 export default function ResultCard({state}) {
@@ -45,7 +50,7 @@ export default function ResultCard({state}) {
   const titleId = useId(),
     card = useRef(null)
   useEffect(() => card.current?.focus({preventScroll: true}), [])
-  const critical = criticalOf(result),
+  const critical = Boolean(action.critical) || criticalOf(result),
     parts = partsOf(result)
   return (
     <div className="dice-result-scrim">
@@ -56,10 +61,9 @@ export default function ResultCard({state}) {
         tabIndex={-1}
         ref={card}
       >
-        <h3 id={titleId}>
-          {mode === 'free' ? action.title : (result.name ?? action.title)}
-          {critical && <span className="dice-result-critical"> · Crítico</span>}
-        </h3>
+        {critical && <CriticalBurst />}
+        <h3 id={titleId}>{mode === 'free' || action.critical ? action.title : (result.name ?? action.title)}</h3>
+        {critical && <CriticalStamp damage={action.critical || result.type === 'damage'} />}
         <div className="dice-result-parts" data-parts={parts.length}>
           {parts.map(part => {
             const discarding = part.dice.some(die => !die.selected)

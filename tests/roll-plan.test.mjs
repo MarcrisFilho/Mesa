@@ -141,7 +141,7 @@ test('a prévia de toda perícia e todo atributo é a mesma conta do servidor', 
     }
 })
 
-test('a prévia de ataque e dano é a mesma conta do servidor, sem crítico', async () => {
+test('a prévia do acerto e a do dano são a mesma conta do servidor', async () => {
   const upgrades = (...ids) => ({
     [EQUIPMENT_STATE]: JSON.stringify({upgrades: ids.map(id => ({id: `modification-weapon-${id}`}))}),
   })
@@ -158,14 +158,16 @@ test('a prévia de ataque e dano é a mesma conta do servidor, sem crítico', as
       const plan = attackPlan(fixture.sheet, fixture.instances, attack.id, {skillId: skill})
       const hit = await roll({
         type: 'attack',
-        include_damage: true,
         attack_id: attack.id,
         skill_id: skill,
         expected_dice: rollSignature(plan.groups),
       })
       assert.equal(hit.status, 200, hit.data.error)
       assert.equal(rollSignature(executed(hit.data)), rollSignature(plan.groups))
+      assert.equal(plan.groups.length, 1, 'o dano fica para o segundo lançamento')
+      assert.equal(hit.data.result.details.damageRoll, undefined)
       const loose = damagePlan(fixture.sheet, fixture.instances, attack.id)
+      assert.equal(rollSignature(plan.follow.normal), rollSignature(loose.groups))
       const damage = await roll({type: 'damage', attack_id: attack.id, expected_dice: rollSignature(loose.groups)})
       assert.equal(damage.status, 200, damage.data.error)
       assert.equal(rollSignature(executed(damage.data)), rollSignature(loose.groups))
@@ -239,32 +241,18 @@ test('mesmo identificador repetido devolve o mesmo resultado, com um só registr
   assert.equal(writes.length, 1)
 })
 
-test('crítico: os dados extras do dano são separados dos que estavam na bandeja', async () => {
+test('crítico: o dano multiplicado da prévia casa com cada dado que cai', async () => {
   const fixture = agent(),
     plan = attackPlan(fixture.sheet, fixture.instances, `weapon:${weaponId}`, {skillId: 'luta'})
-  const {data} = await server({...fixture, faces: [2, 20, 7, 4, 9]}).roll({
-    type: 'attack',
-    include_damage: true,
-    attack_id: `weapon:${weaponId}`,
-    skill_id: 'luta',
-    expected_dice: rollSignature(plan.groups),
+  assert.equal(termsText(plan.follow.normal[0].terms), '1d10+3')
+  assert.equal(termsText(plan.follow.critical[0].terms), '2d10+3')
+  const {assigned, extras, missing} = matchDice(diceOf(plan.follow.critical), {
+    dice: [
+      {sides: 10, value: 4},
+      {sides: 10, value: 9},
+    ],
   })
-  assert.equal(data.result.details.critical.automaticCritical, true)
-  const physical = diceOf(plan.groups)
-  assert.deepEqual(
-    physical.map(die => `${die.group}:d${die.sides}`),
-    ['test:d20', 'test:d20', 'test:d20', 'damage:d10']
-  )
-  const {assigned, extras, missing} = matchDice(physical, data.result)
-  assert.deepEqual(
-    physical.map(die => assigned[die.id].value),
-    [2, 20, 7, 4]
-  )
-  assert.deepEqual(
-    extras.map(die => [die.group, die.sides, die.value]),
-    [['damage', 10, 9]]
-  )
-  assert.deepEqual(missing, [])
+  assert.deepEqual([Object.values(assigned).map(die => die.value), extras, missing], [[4, 9], [], []])
 })
 
 test('rolagem livre: fórmula, faixa, leitura e limites do servidor', () => {

@@ -1287,3 +1287,98 @@
 .sheet-dossier.character-sheet-view .skill-compact:has(.is-rolling) {
   background: color-mix(in srgb, var(--acc) 42%, transparent);
 }
+
+/* Nome e grau da perícia são botões: o nome abre os dados, o grau abre a troca rápida. */
+.sheet-dossier.character-sheet-view button.skill-name {
+  align-self: stretch;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  line-height: 1.2;
+  text-align: left;
+  cursor: pointer;
+}
+.sheet-dossier.character-sheet-view button.skill-name:hover:not(:disabled) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sheet-dossier.character-sheet-view button.skill-grade {
+  position: relative;
+  min-height: 0;
+  cursor: pointer;
+}
+/* A área de toque passa do desenho, sem aumentar a linha. */
+.sheet-dossier.character-sheet-view button.skill-grade::after {
+  content: '';
+  position: absolute;
+  inset: -5px -2px;
+}
+.sheet-dossier.character-sheet-view button.skill-grade:is(:hover, [aria-expanded='true']) {
+  box-shadow: 0 0 0 1px var(--acc-hi);
+}
+.grade-menu:popover-open {
+  position: fixed;
+  inset: auto;
+  display: grid;
+  gap: 2px;
+  min-width: 168px;
+  margin: 0;
+  padding: 5px;
+  border: 1px solid var(--brand-linha-forte);
+  border-radius: var(--radius-md);
+  color: var(--brand-papel);
+  background: #1b1817;
+  box-shadow: var(--shadow-2);
+}
+.grade-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 9px;
+  border: 0;
+  border-left: 3px solid var(--grade, transparent);
+  border-radius: 3px;
+  color: inherit;
+  background: none;
+  font: 500 14px var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+.grade-menu [data-grade='untrained'] {
+  --grade: #77716a;
+}
+.grade-menu [data-grade='trained'] {
+  --grade: #4f9a61;
+}
+.grade-menu [data-grade='veteran'] {
+  --grade: #4d84cf;
+}
+.grade-menu [data-grade='expert'] {
+  --grade: var(--acc-hi, #c9443e);
+}
+.grade-menu button:is(:hover, :focus-visible):not(:disabled) {
+  background: rgb(255 255 255 / 10%);
+}
+.grade-menu button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.grade-menu button span {
+  flex: 1;
+}
+.grade-menu button small {
+  color: var(--brand-texto-2);
+}
+.grade-menu button svg {
+  visibility: hidden;
+}
+.grade-menu [aria-checked='true'] svg {
+  visibility: visible;
+}
+@media (pointer: coarse) {
+  .grade-menu button {
+    min-height: 44px;
+  }
+}

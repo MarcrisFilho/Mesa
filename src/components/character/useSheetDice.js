@@ -87,12 +87,15 @@ export default function useSheetDice({
           attack_id: attack.id,
           ...(mode ? {attack_mode: mode} : {}),
           skill_id: skillId(now),
-          include_damage: true,
-          ...(effect ? {equipment_action: effect.id} : {}),
+          ...(effect ? {include_damage: true, equipment_action: effect.id} : {}),
           ...(effect?.type === 'conditional_damage'
             ? {target_element: effect.application.targetElement, ...(defense ? {target_defense: Number(defense)} : {})}
             : {}),
         }),
+        // O acerto sai sozinho. O dano é outro lançamento, depois que o jogador vê o resultado.
+        follow: effect
+          ? undefined
+          : {name: attack.name, body: {type: 'damage', attack_id: attack.id, ...(mode ? {attack_mode: mode} : {})}},
         // O custo sai junto com o lançamento, uma vez. Até a resposta, a ficha não grava por cima.
         begin: effect ? () => latest.current.equipment.begin(effect.pe) : undefined,
       }
@@ -140,6 +143,10 @@ export default function useSheetDice({
             ? {visibility: shown, campaign_id: shown === 'master' ? campaignId : undefined}
             : {...sheetTarget, visibility: latest.current.visibility}),
         }),
+        follow: entry.follow && {
+          ...entry.follow,
+          body: {...entry.follow.body, ...sheetTarget, visibility: shown},
+        },
         begin: entry.begin ?? (entry.loose ? undefined : saved),
         reload,
         onResult: spec.onResult,
