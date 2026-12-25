@@ -32,6 +32,7 @@ export default function CombatPanel({
   rollVisibility,
   beforeRoll,
   onRoll,
+  onPrepare,
   onEquipment,
   onPaidRoll,
   onEquipmentDice,
@@ -123,13 +124,25 @@ export default function CombatPanel({
   }
   async function roll(type, attack, effect) {
     if (rollLock.current) return
-    rollLock.current = true
     const key = attack.id,
       requestedMode = modes[key]
     const mode =
       (requestedMode === 'burst' && attack.automatic) || (requestedMode === 'throw' && attack.throwing)
         ? requestedMode
         : undefined
+    const confirmed = result => {
+      if (type === 'attack') setConfirmedHit(current => ({...current, [key]: result.details?.confirmedHitAuxiliary}))
+      if (effect) {
+        setQueued(current => ({...current, [key]: undefined}))
+        clearEquipmentAttack?.()
+        setDefenses(current => ({...current, [key]: ''}))
+      }
+    }
+    if (onPrepare) {
+      onPrepare(type, {attack, mode, effect, defense: defenses[key], onResult: roll => confirmed(roll.result)})
+      return
+    }
+    rollLock.current = true
     const visibility = rollVisibility ?? (campaignId ? 'campaign' : 'personal')
     const commandKey = [
       type,
@@ -179,13 +192,7 @@ export default function CombatPanel({
       if (invokeError) throw invokeError
       if (!data?.result) throw Error('Resultado não confirmado. Consulte o histórico antes de repetir.')
       delete command.current[commandKey]
-      if (type === 'attack')
-        setConfirmedHit(current => ({...current, [key]: data.result.details?.confirmedHitAuxiliary}))
-      if (effect) {
-        setQueued(current => ({...current, [key]: undefined}))
-        clearEquipmentAttack?.()
-        setDefenses(current => ({...current, [key]: ''}))
-      }
+      confirmed(data.result)
       flushSync(() => onRoll?.({roll: data}))
       trace.rendered()
     } catch (cause) {
@@ -271,8 +278,8 @@ export default function CombatPanel({
               <button
                 type="button"
                 className={`attack-button attack-hit dice-action ${rolling === `attack:${attack.id}` ? 'is-rolling' : ''}`}
-                title="Rolar ataque e dano"
-                aria-label={`Rolar ataque e dano de ${attack.name}`}
+                title={onPrepare ? 'Rolar o acerto. O dano vem depois' : 'Rolar ataque e dano'}
+                aria-label={`Rolar ${onPrepare ? 'ataque' : 'ataque e dano'} de ${attack.name}`}
                 disabled={!ready}
                 onClick={() => roll('attack', attack)}
               >

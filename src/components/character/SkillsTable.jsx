@@ -1,6 +1,7 @@
 import {useMemo, useRef, useState} from 'react'
 import {flushSync} from 'react-dom'
 import DiceGlyph from './DiceGlyph.jsx'
+import GradeMenu from './GradeMenu.jsx'
 import {ChevronDown, Settings2, Plus} from 'lucide-react'
 import {basicSkills} from '../../domain/character-sheet'
 import {ATTRIBUTES, TRAINING, RULE_SOURCES} from '../../domain/rules/registry'
@@ -21,12 +22,15 @@ export default function SkillsTable({
   rollVisibility,
   beforeRoll,
   onRoll,
+  onPrepare,
 }) {
   const [search, setSearch] = useState(''),
     [expanded, setExpanded] = useState({}),
     [rolling, setRolling] = useState(''),
     [contexts, setContexts] = useState({}),
-    [error, setError] = useState('')
+    [error, setError] = useState(''),
+    [grading, setGrading] = useState(null) // {id, anchor}
+  const gradeClosed = useRef({})
   const lock = useRef(false),
     commands = useRef({})
   const update = (id, patch) =>
@@ -38,6 +42,10 @@ export default function SkillsTable({
     })
   async function roll(skill) {
     if (lock.current) return
+    if (onPrepare) {
+      onPrepare('skill', {id: skill.id, name: skill.name, contexts: contexts[skill.id] ?? []})
+      return
+    }
     lock.current = true
     const visibility = rollVisibility ?? (campaignId ? 'campaign' : 'personal'),
       commandKey = `${skill.id}:${visibility}`
@@ -79,6 +87,17 @@ export default function SkillsTable({
       lock.current = false
     }
   }
+  // Tocar no mesmo grau com a janelinha aberta só a fecha: o navegador já a fechou no pressionar.
+  const openGrade = (id, anchor) => {
+    const {id: last, at} = gradeClosed.current
+    if (last === id && performance.now() - at < 400) return
+    setGrading({id, anchor})
+  }
+  const closeGrade = id => {
+    gradeClosed.current = {id, at: performance.now()}
+    setGrading(current => (current?.id === id ? null : current))
+  }
+  const graded = grading && sheet.skills.find(skill => skill.id === grading.id)
   const visible = sheet.skills.filter(s =>
     s.name.toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR'))
   )
@@ -188,6 +207,7 @@ export default function SkillsTable({
         const choices = equipmentContexts[skill.id] ?? [],
           selected = contexts[skill.id]?.find(id => id.startsWith('equipment:')) ?? ''
         const grade = trained && skill.training === 'untrained' ? 'trained' : skill.training
+        const gradeName = TRAINING[grade]?.[0] ?? grade
         const abbr = ATTRIBUTES.find(([key]) => key === skill.attribute)?.[1] ?? '?'
         return (
           <div className={`skill-item training-${grade}`} key={skill.id}>
@@ -202,7 +222,15 @@ export default function SkillsTable({
                 }
                 aria-label={trained ? 'Perícia treinada' : 'Perícia não treinada'}
               />
-              <span className="skill-name">{skill.name}</span>
+              <button
+                type="button"
+                className="skill-name"
+                title={`Rolar ${skill.name}`}
+                disabled={Boolean(rolling)}
+                onClick={() => roll(skill)}
+              >
+                {skill.name}
+              </button>
               <span className="attribute-tag">{abbr}</span>
               <output
                 className={`skill-value bonus-${calc.total === 5 ? 'five' : calc.total === 10 ? 'ten' : calc.total === 15 ? 'fifteen' : 'other'}`}
@@ -211,14 +239,23 @@ export default function SkillsTable({
                 {calc.total >= 0 ? '+' : ''}
                 {calc.total}
               </output>
-              <span
-                className={`skill-grade grade-${grade}`}
-                title={`Grau de treinamento: ${trained && skill.training === 'untrained' ? 'Treinado' : (TRAINING[skill.training]?.[0] ?? skill.training)}`}
-              >
-                {trained && skill.training === 'untrained'
-                  ? 'Treinado'
-                  : (TRAINING[skill.training]?.[0] ?? skill.training)}
-              </span>
+              {editable ? (
+                <button
+                  type="button"
+                  className={`skill-grade grade-${grade}`}
+                  title="Trocar o grau de treinamento"
+                  aria-label={`Grau de ${skill.name}: ${gradeName}. Trocar`}
+                  aria-haspopup="menu"
+                  aria-expanded={grading?.id === skill.id}
+                  onClick={event => openGrade(skill.id, event.currentTarget)}
+                >
+                  {gradeName}
+                </button>
+              ) : (
+                <span className={`skill-grade grade-${grade}`} title={`Grau de treinamento: ${gradeName}`}>
+                  {gradeName}
+                </span>
+              )}
               <button
                 type="button"
                 className={`icon-action dice-action ${rolling === skill.id ? 'is-rolling' : ''}`}
@@ -408,6 +445,21 @@ export default function SkillsTable({
           </div>
         )
       })}
+      {editable && graded && (
+        <GradeMenu
+          key={graded.id}
+          anchor={grading.anchor}
+          name={graded.name}
+          value={originTraining(sheet, graded) && graded.training === 'untrained' ? 'trained' : graded.training}
+          fromOrigin={Boolean(originTraining(sheet, graded))}
+          bonuses={sheet.modules.mesa_editor_v1?.skill_rules === 'community-training-2026-11'}
+          onChoose={training => {
+            if (training !== graded.training) update(graded.id, {training})
+            setGrading(null)
+          }}
+          onClose={() => closeGrade(graded.id)}
+        />
+      )}
       {!visible.length && (
         <p className="hint">
           {sheet.skills.length ? 'Nenhuma perícia encontrada.' : 'Adicione perícias nas configurações da lista.'}

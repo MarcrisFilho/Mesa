@@ -107,6 +107,7 @@ import {
   guardedQuery,
   queryClient,
 } from '../lib/query-cache'
+import {sheetDiceTheme} from '../components/dice-tray/dice-colors.js'
 import {campaignEntitiesQuery, campaignQuery, narrativeNpcsQuery, sheetQuery} from '../lib/mesa-queries'
 import {uploadPrivateAsset} from '../lib/image-upload.js'
 import DicePanel from '../components/character/DicePanel'
@@ -453,6 +454,7 @@ export default function TabletopPage() {
   const myTeam = team.filter(item => item.owner_id === user.id)
   const ownCatalogue = useCharacterTokenCatalogue(supabase, user.id, !master ? myTeam[0]?.link_id : null)
   const ownLegacyKeys = useMemo(() => availableLegacyTokenKeys(ownCatalogue.rows), [ownCatalogue.rows])
+  const myDice = sheetDiceTheme(entities.find(item => item.id === myTeam[0]?.link_id)?.sheet_data)
   const visualKey = team.map(item => `${item.link_id}:${item.owner_id}:${isDown(item)}`).join('|')
   const visualTeam = useMemo(
     () => new Map(team.map(item => [item.link_id, {owner_id: item.owner_id, down: isDown(item)}])),
@@ -3487,7 +3489,9 @@ export default function TabletopPage() {
                           {mapTools}
                         </section>
                       )}
-                      {panel === 'dice' && <DicePanel client={supabase} campaignId={id} tabletop />}
+                      {panel === 'dice' && (
+                        <DicePanel client={supabase} campaignId={id} tabletop autoOpen theme={myDice} />
+                      )}
                       {panel === 'combat' && <div ref={setCombatSlot} />}
                     </div>
                   </aside>
@@ -3607,7 +3611,7 @@ export default function TabletopPage() {
                         <div ref={setCombatSlot} />
                       ))}
                     {masterOpen && masterTab === 'dice' && (
-                      <DicePanel client={supabase} campaignId={id} master tabletop />
+                      <DicePanel client={supabase} campaignId={id} master tabletop autoOpen />
                     )}
                   </MasterWindow>
                 )}

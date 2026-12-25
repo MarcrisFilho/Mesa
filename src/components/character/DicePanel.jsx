@@ -6,6 +6,7 @@ import DiceGlyph from './DiceGlyph.jsx'
 import {beginRollTrace} from '../../lib/roll-latency.js'
 import {useRollHistory} from '../../lib/use-roll-history.js'
 import {useDiceVisibility} from '../../lib/use-dice-visibility.js'
+import {freeAction, useDiceTray} from '../dice-tray/context.js'
 
 function NumberStepper({label, value, min, max, onChange}) {
   const number = Number(value)
@@ -53,7 +54,19 @@ export default function DicePanel({
   onRoll,
   tabletop = false,
   inline = false,
+  autoOpen = false,
+  theme = 'neutral',
 }) {
+  const tray = useDiceTray()
+  // Entrar em Dados já abre a bandeja vazia. O foco fica onde estava, para não atrapalhar quem navega pelo teclado.
+  const color = useRef(theme)
+  color.current = theme
+  useEffect(() => {
+    if (autoOpen && open !== false) tray?.openFree(freeAction({campaignId, master, quiet: true, theme: color.current}))
+  }, [autoOpen, open, tray, campaignId, master])
+  useEffect(() => {
+    if (open !== false) tray?.tint(theme)
+  }, [open, tray, theme])
   const [sides, setSides] = useState(20),
     [quantity, setQuantity] = useState(1),
     [modifier, setModifier] = useState('0'),
@@ -135,80 +148,97 @@ export default function DicePanel({
       setLoading(false)
     }
   }
+  const opener = tray ? (
+    <div className="dice-tray-opener">
+      <p>Escolha os dados um a um e lance com a mão.</p>
+      <button
+        type="button"
+        className="btn btn-accent"
+        onClick={() => tray.openFree(freeAction({campaignId, master, theme}))}
+      >
+        Abrir bandeja
+      </button>
+      {master && <p className="hint">Rolagens do mestre ficam sempre ocultas dos jogadores.</p>}
+    </div>
+  ) : null
   if (tabletop)
     return (
       <div className="tt-dice-panel">
         <h2>Rolar dados</h2>
-        <div className="tt-dice-grid" role="group" aria-label="Tipo de dado">
-          {[4, 6, 8, 10, 12, 20, 100].map(value => (
-            <button
-              type="button"
-              key={value}
-              className={'tt-die-choice' + (sides === value ? ' is-selected' : '')}
-              aria-pressed={sides === value}
-              onClick={() => {
+        {opener ?? (
+          <>
+            <div className="tt-dice-grid" role="group" aria-label="Tipo de dado">
+              {[4, 6, 8, 10, 12, 20, 100].map(value => (
+                <button
+                  type="button"
+                  key={value}
+                  className={'tt-die-choice' + (sides === value ? ' is-selected' : '')}
+                  aria-pressed={sides === value}
+                  onClick={() => {
+                    command.current = null
+                    setSides(value)
+                  }}
+                >
+                  <DiceGlyph sides={value} selected={sides === value} />
+                  <span>D{value}</span>
+                </button>
+              ))}
+            </div>
+            <div className="tt-stepper-row">
+              <NumberStepper
+                label="Quantidade"
+                value={quantity}
+                min={1}
+                max={100}
+                onChange={value => {
+                  command.current = null
+                  setQuantity(value)
+                }}
+              />
+              <NumberStepper
+                label="Modificador"
+                value={modifier}
+                min={-1000000}
+                max={1000000}
+                onChange={value => {
+                  command.current = null
+                  setModifier(value)
+                }}
+              />
+            </div>
+            <output className="tt-dice-expression">{expression.replace(/([+-])/g, ' $1 ')}</output>
+            <button type="button" className="tt-roll-button" disabled={!valid || loading} onClick={roll}>
+              ROLAR DADOS
+            </button>
+            <details
+              className="tt-advanced"
+              onToggle={event => {
                 command.current = null
-                setSides(value)
+                setAdvanced(event.currentTarget.open)
               }}
             >
-              <DiceGlyph sides={value} selected={sides === value} />
-              <span>D{value}</span>
-            </button>
-          ))}
-        </div>
-        <div className="tt-stepper-row">
-          <NumberStepper
-            label="Quantidade"
-            value={quantity}
-            min={1}
-            max={100}
-            onChange={value => {
-              command.current = null
-              setQuantity(value)
-            }}
-          />
-          <NumberStepper
-            label="Modificador"
-            value={modifier}
-            min={-1000000}
-            max={1000000}
-            onChange={value => {
-              command.current = null
-              setModifier(value)
-            }}
-          />
-        </div>
-        <output className="tt-dice-expression">{expression.replace(/([+-])/g, ' $1 ')}</output>
-        <button type="button" className="tt-roll-button" disabled={!valid || loading} onClick={roll}>
-          ROLAR DADOS
-        </button>
-        <details
-          className="tt-advanced"
-          onToggle={event => {
-            command.current = null
-            setAdvanced(event.currentTarget.open)
-          }}
-        >
-          <summary>Expressão avançada</summary>
-          <label>
-            Expressão
-            <input
-              className="form-control"
-              value={advancedExpression}
-              maxLength={120}
-              onChange={event => {
-                command.current = null
-                setAdvancedExpression(event.target.value)
-              }}
-              aria-invalid={advanced && !valid}
-            />
-          </label>
-          {master && (
-            <p className="tt-hidden-roll hint" role="note">
-              Suas rolagens ficam ocultas dos jogadores.
-            </p>
-          )}
-        </details>
+              <summary>Expressão avançada</summary>
+              <label>
+                Expressão
+                <input
+                  className="form-control"
+                  value={advancedExpression}
+                  maxLength={120}
+                  onChange={event => {
+                    command.current = null
+                    setAdvancedExpression(event.target.value)
+                  }}
+                  aria-invalid={advanced && !valid}
+                />
+              </label>
+              {master && (
+                <p className="tt-hidden-roll hint" role="note">
+                  Suas rolagens ficam ocultas dos jogadores.
+                </p>
+              )}
+            </details>
+          </>
+        )}
         {error && (
           <p role="alert" className="notice notice-error">
             {error}
@@ -245,132 +275,141 @@ export default function DicePanel({
   const body = (
     <div className="dice-board">
       <div className="dice-roller">
-        <div className="dice-mode" role="group" aria-label="Modo de rolagem">
-          <button
-            type="button"
-            aria-pressed={!advanced}
-            onClick={() => {
-              command.current = null
-              setAdvanced(false)
-            }}
-          >
-            Dados rápidos
-          </button>
-          <button
-            type="button"
-            aria-pressed={advanced}
-            onClick={() => {
-              command.current = null
-              setAdvanced(true)
-            }}
-          >
-            Expressão avançada
-          </button>
-        </div>
-        {advanced ? (
-          <label className="dice-expression-field">
-            Expressão
-            <input
-              className="form-control"
-              value={advancedExpression}
-              maxLength={120}
-              placeholder="2d6+3"
-              onChange={event => {
-                command.current = null
-                setAdvancedExpression(event.target.value)
-              }}
-              aria-invalid={!valid}
-            />
-          </label>
-        ) : (
+        {opener ?? (
           <>
-            <div className="dice-quick" role="group" aria-label="Tipo de dado">
-              {[4, 6, 8, 10, 12, 20, 100].map(value => (
-                <button
-                  type="button"
-                  key={value}
-                  className={`dice-face ${sides === value ? 'is-selected' : ''}`}
-                  aria-pressed={sides === value}
-                  onClick={() => {
+            <div className="dice-mode" role="group" aria-label="Modo de rolagem">
+              <button
+                type="button"
+                aria-pressed={!advanced}
+                onClick={() => {
+                  command.current = null
+                  setAdvanced(false)
+                }}
+              >
+                Dados rápidos
+              </button>
+              <button
+                type="button"
+                aria-pressed={advanced}
+                onClick={() => {
+                  command.current = null
+                  setAdvanced(true)
+                }}
+              >
+                Expressão avançada
+              </button>
+            </div>
+            {advanced ? (
+              <label className="dice-expression-field">
+                Expressão
+                <input
+                  className="form-control"
+                  value={advancedExpression}
+                  maxLength={120}
+                  placeholder="2d6+3"
+                  onChange={event => {
                     command.current = null
-                    setSides(value)
+                    setAdvancedExpression(event.target.value)
                   }}
-                >
-                  <DiceGlyph sides={value} size={32} selected={sides === value} />
-                  <span>D{value}</span>
-                </button>
-              ))}
-            </div>
-            <div className="dice-steppers">
-              <label>
-                Quantidade
-                <span className="dice-stepper">
-                  <button type="button" aria-label="Menos um dado" onClick={step(setQuantity, -1, 1, 100)}>
-                    −
-                  </button>
-                  <input
-                    className="form-control"
-                    type="number"
-                    min="1"
-                    max="100"
-                    step="1"
-                    value={quantity}
-                    onChange={event => {
-                      command.current = null
-                      setQuantity(event.target.value)
-                    }}
-                  />
-                  <button type="button" aria-label="Mais um dado" onClick={step(setQuantity, 1, 1, 100)}>
-                    +
-                  </button>
-                </span>
+                  aria-invalid={!valid}
+                />
               </label>
-              <label>
-                Modificador
-                <span className="dice-stepper">
-                  <button
-                    type="button"
-                    aria-label="Diminuir modificador"
-                    onClick={step(setModifier, -1, -1000000, 1000000)}
-                  >
-                    −
-                  </button>
-                  <input
-                    className="form-control"
-                    type="number"
-                    min="-1000000"
-                    max="1000000"
-                    step="1"
-                    value={modifier}
-                    onChange={event => {
-                      command.current = null
-                      setModifier(event.target.value)
-                    }}
-                  />
-                  <button
-                    type="button"
-                    aria-label="Aumentar modificador"
-                    onClick={step(setModifier, 1, -1000000, 1000000)}
-                  >
-                    +
-                  </button>
-                </span>
-              </label>
+            ) : (
+              <>
+                <div className="dice-quick" role="group" aria-label="Tipo de dado">
+                  {[4, 6, 8, 10, 12, 20, 100].map(value => (
+                    <button
+                      type="button"
+                      key={value}
+                      className={`dice-face ${sides === value ? 'is-selected' : ''}`}
+                      aria-pressed={sides === value}
+                      onClick={() => {
+                        command.current = null
+                        setSides(value)
+                      }}
+                    >
+                      <DiceGlyph sides={value} size={32} selected={sides === value} />
+                      <span>D{value}</span>
+                    </button>
+                  ))}
+                </div>
+                <div className="dice-steppers">
+                  <label>
+                    Quantidade
+                    <span className="dice-stepper">
+                      <button type="button" aria-label="Menos um dado" onClick={step(setQuantity, -1, 1, 100)}>
+                        −
+                      </button>
+                      <input
+                        className="form-control"
+                        type="number"
+                        min="1"
+                        max="100"
+                        step="1"
+                        value={quantity}
+                        onChange={event => {
+                          command.current = null
+                          setQuantity(event.target.value)
+                        }}
+                      />
+                      <button type="button" aria-label="Mais um dado" onClick={step(setQuantity, 1, 1, 100)}>
+                        +
+                      </button>
+                    </span>
+                  </label>
+                  <label>
+                    Modificador
+                    <span className="dice-stepper">
+                      <button
+                        type="button"
+                        aria-label="Diminuir modificador"
+                        onClick={step(setModifier, -1, -1000000, 1000000)}
+                      >
+                        −
+                      </button>
+                      <input
+                        className="form-control"
+                        type="number"
+                        min="-1000000"
+                        max="1000000"
+                        step="1"
+                        value={modifier}
+                        onChange={event => {
+                          command.current = null
+                          setModifier(event.target.value)
+                        }}
+                      />
+                      <button
+                        type="button"
+                        aria-label="Aumentar modificador"
+                        onClick={step(setModifier, 1, -1000000, 1000000)}
+                      >
+                        +
+                      </button>
+                    </span>
+                  </label>
+                </div>
+              </>
+            )}
+            <div className="dice-roll-line">
+              <output className="dice-expression">{expression}</output>
+              <button
+                type="button"
+                className="btn btn-accent dice-roll-button"
+                disabled={!valid || loading}
+                onClick={roll}
+              >
+                Rolar
+              </button>
             </div>
+            {master && (
+              <p className="dice-hidden-toggle hint" role="note">
+                Rolagens do mestre ficam sempre ocultas dos jogadores.
+              </p>
+            )}
+            {!valid && <p className="hint">Use, por exemplo, 2d6+3 ou 1d12+1d6.</p>}
           </>
         )}
-        <div className="dice-roll-line">
-          <output className="dice-expression">{expression}</output>
-          <button type="button" className="btn btn-accent dice-roll-button" disabled={!valid || loading} onClick={roll}>
-            Rolar
-          </button>
-        </div>
-        {master && (
-          <p className="dice-hidden-toggle hint" role="note">
-            Rolagens do mestre ficam sempre ocultas dos jogadores.
-          </p>
-        )}
-        {!valid && <p className="hint">Use, por exemplo, 2d6+3 ou 1d12+1d6.</p>}
         {error && (
           <p role="alert" className="notice notice-error">
             {error}

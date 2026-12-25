@@ -21,6 +21,8 @@ import {
   validateCreature,
 } from '../../../src/domain/rules/creature-sheet.js'
 import {ritualCatalogData, ritualCatalogId, ritualVersions} from '../../../src/domain/rules/ritual-rolls.js'
+import {attackDamagePlan} from '../../../src/domain/rules/roll-plan.js'
+import {rollSignature} from '../../../src/domain/dice/tray.js'
 import {startEncounter} from './start-encounter.js'
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -124,6 +126,7 @@ export function createDiceHandler({admin, allowedOrigins = [], die, expiredComma
               'attack_mode',
               'target_element',
               'target_defense',
+              'expected_dice',
             ].includes(k)
         ) ||
         !uuid.test(body.command_id) ||
@@ -149,6 +152,13 @@ export function createDiceHandler({admin, allowedOrigins = [], die, expiredComma
               (!Number.isSafeInteger(body.target_defense) || body.target_defense < 0 || body.target_defense > 1000))))
       )
         return fail(400, 'Opção de equipamento inválida.', headers)
+      if (
+        body.expected_dice !== undefined &&
+        (!['attribute', 'skill', 'attack', 'damage'].includes(body.type) ||
+          typeof body.expected_dice !== 'string' ||
+          body.expected_dice.length > 1000)
+      )
+        return fail(400, 'Prévia dos dados inválida.', headers)
       if (
         body.type === 'attribute'
           ? [body.expression, body.contexts, body.skill_id, body.attack_id].some(value => value !== undefined) ||
@@ -565,6 +575,24 @@ export function createDiceHandler({admin, allowedOrigins = [], die, expiredComma
           critical: multiplier > 1 ? {multiplier, sourceRollId: body.critical_attack_roll_id} : null,
           revision: row.revision,
         }
+      }
+      // O jogador lança os dados que viu. Se a ficha mudou desde a prévia, nada é sorteado, gravado ou gasto.
+      if (body.expected_dice !== undefined && !isCreature) {
+        const groups = [{key: 'test', terms: expression, selection, bonus}]
+        if (body.include_damage) {
+          if (!['melee', 'ranged'].includes(selectedAttack.kind) || !selectedAttack.damage?.length)
+            return fail(422, 'Dano deste ataque não configurado.', headers)
+          groups.push(attackDamagePlan(sheet, selectedAttack, sources))
+        }
+        if (rollSignature(groups) !== body.expected_dice)
+          return new Response(
+            JSON.stringify({
+              error: 'Os dados desta ação mudaram. Confira a bandeja e lance de novo.',
+              code: 'dice_changed',
+              groups,
+            }),
+            {status: 409, headers}
+          )
       }
       const rolled = evaluateDice(expression, {selection, bonus, die})
       if (!isCreature && body.type === 'attack') {

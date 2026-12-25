@@ -140,7 +140,12 @@ function adminClient(lab) {
 export async function openLayoutLab(options = {}) {
   const lab = await openLab({
     ...options,
-    defines: {'import.meta.env.VITE_LAYOUT_FICHA': JSON.stringify('true'), ...options.defines},
+    // As verificações do layout comparam rolagens diretas; a bandeja tem a própria bancada (scripts/tray-lab).
+    defines: {
+      'import.meta.env.VITE_LAYOUT_FICHA': JSON.stringify('true'),
+      'import.meta.env.VITE_BANDEJA_3D': JSON.stringify('false'),
+      ...options.defines,
+    },
   })
   await seedSheet(lab)
   const admin = adminClient(lab)
@@ -150,7 +155,7 @@ export async function openLayoutLab(options = {}) {
     'dice-roll': createDiceHandler({
       admin,
       allowedOrigins: [origin],
-      die: () => 3,
+      die: options.die ?? (() => 3),
       loadContext: params => admin.rpc('load_dice_context_v1', params),
     }),
     'game-action': createGameActionHandler({admin, allowedOrigins: [origin]}),
@@ -172,6 +177,8 @@ export async function openLayoutLab(options = {}) {
       const text = await response.text()
       if (posting)
         calls.push({user: key, name, body: request.postDataJSON(), status: response.status, reply: JSON.parse(text)})
+      // `answer` pode atrasar ou perder a resposta de um pedido que o servidor já concluiu.
+      if (posting && (await options.answer?.({key, name, route, body: request.postDataJSON()})) === false) return
       await route.fulfill({status: response.status, headers: Object.fromEntries(response.headers), body: text})
     })
     if (path) await page.goto(lab.url + path)

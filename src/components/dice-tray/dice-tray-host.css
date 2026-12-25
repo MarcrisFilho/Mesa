@@ -1,0 +1,36 @@
+/* Camada da bandeja: cobre a tela sem receber clique; só o painel recebe. */
+.dice-tray-host {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  pointer-events: none;
+}
+.dice-tray-host > * {
+  pointer-events: auto;
+}
+.dice-tray-plain {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: grid;
+  gap: 10px;
+  width: min(340px, calc(100% - 32px));
+  padding: 16px;
+  border: 1px solid var(--brand-linha);
+  border-radius: var(--radius-md);
+  color: var(--brand-papel);
+  background: var(--brand-carvao);
+  box-shadow: var(--shadow-3);
+}
+.dice-tray-plain p {
+  margin: 0;
+}
+/* Acionador dentro do painel Dados. */
+.dice-tray-opener {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.dice-tray-opener p {
+  margin: 0;
+}

@@ -19,6 +19,9 @@ const TabletopPage = lazy(() => import('./pages/TabletopPage'))
 const MuralPage = lazy(() => import('./pages/MuralPage'))
 const AccountsPage = lazy(() => import('./pages/AccountsPage'))
 const PrivateServices = lazy(() => import('./components/PrivateServices'))
+const DiceTrayProvider = lazy(() => import('./components/dice-tray/DiceTrayProvider.jsx'))
+// Desligar volta à rolagem direta, sem outra mudança: `VITE_BANDEJA_3D=false`.
+const trayEnabled = import.meta.env.VITE_BANDEJA_3D !== 'false'
 const DemoApp = lazy(() => import('./demo/DemoApp.jsx'))
 
 // Endereços antigos da tela "Criações" continuam funcionando.
@@ -216,7 +219,13 @@ function AppBody() {
   return (
     <Suspense fallback={<Spinner text="Carregando sessão..." />}>
       <PrivateServices key={cacheScope(user, account)} scope={cacheScope(user, account)}>
-        <RoutedApp />
+        {trayEnabled ? (
+          <DiceTrayProvider scope={cacheScope(user, account)}>
+            <RoutedApp />
+          </DiceTrayProvider>
+        ) : (
+          <RoutedApp />
+        )}
       </PrivateServices>
     </Suspense>
   )
