@@ -36,7 +36,6 @@ import {
   startHistory,
   storeDraft,
   undo,
-  wallWarnings,
 } from '../../lib/tabletop-vision-editor.js'
 import {
   MAX_ROOMS,
@@ -270,9 +269,7 @@ export default function VisionEditor({
   function markRoom(point) {
     const points = enclosureAt(drawn, point)
     if (!points)
-      return onMessage(
-        'Esse lugar não está cercado de paredes. Feche as frestas (veja as pontas soltas) e clique de novo.'
-      )
+      return onMessage('Esse lugar não está cercado de paredes. Feche as frestas entre elas e clique de novo.')
     const same = drawnRooms.find(room => shapeKey(room.points) === shapeKey(points))
     if (same) {
       setRoomId(same.id)
@@ -392,7 +389,6 @@ export default function VisionEditor({
   }, [hidden])
 
   const nodes = useMemo(() => nodesOf(walls), [walls])
-  const warnings = useMemo(() => wallWarnings(drawn, scene.width, scene.height), [drawn, scene.width, scene.height])
   const doors = useMemo(() => doorsOf({walls: drawn}), [drawn])
   const doorless = useMemo(() => roomsWithoutDoor(drawnRooms, drawn), [drawnRooms, drawn])
   const current = drawn.find(wall => wall.id === selected)
@@ -458,14 +454,6 @@ export default function VisionEditor({
     setWarning(value => value + 1)
     choose('door')
     locateRoom(room)
-  }
-  const showWarning = () => {
-    const {point} = warnings[warning % warnings.length]
-    setWarning(value => value + 1)
-    choose('select')
-    setNode(point)
-    setSelected('')
-    onLocate(point[0] / scene.width, point[1] / scene.height)
   }
   const number = (key, label, min, max, unit) => (
     <label>
@@ -696,13 +684,6 @@ export default function VisionEditor({
           precisa de uma porta para publicar. Ver
         </button>
       )}
-      {warnings.length > 0 && (
-        <button type="button" className="tt-vision-alert" onClick={showWarning}>
-          <TriangleAlert size={16} aria-hidden="true" />
-          {warnings.length === 1 ? '1 ponta solta' : warnings.length + ' pontas soltas'}
-          {warnings.some(item => item.kind === 'gap') ? ', com fresta' : ''}. Ver
-        </button>
-      )}
       <details>
         <summary>Modo e lanterna</summary>
         <div className="tt-vision-settings">
@@ -849,7 +830,6 @@ export default function VisionEditor({
           />
         )}
         {nodes.map(item => marker(item.key, item.point, 3.5))}
-        {warnings.map(item => marker('aviso ' + item.point, item.point, 8, 'is-warning'))}
         {node && marker('node', drag?.point ?? node, 6, 'is-selected')}
         {corner && marker('canto', corner, 6, 'is-selected')}
         {cursor?.kind && marker('snap', cursor.point, 7, 'is-snap')}

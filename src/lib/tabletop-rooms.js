@@ -111,10 +111,21 @@ export function roomsOf(walls) {
   return [...rooms.values()]
 }
 
-// Rascunho do editor: as marcas antigas viram salas novas e saem das paredes.
+// Rascunho do editor: as marcas antigas viram salas novas e saem das paredes. A área sai do
+// contorno das próprias paredes marcadas, para a porta continuar na borda mesmo quando a sala
+// deixou de ser um retângulo; sem contorno fechado, fica o retângulo que envolve as paredes.
 export function upgradeLegacy(walls, rooms = []) {
   const legacy = roomsOf(walls)
   if (!legacy.length) return {walls, rooms}
+  const areaFor = ({id, rect: [x1, y1, x2, y2]}) => {
+    const own = walls.filter(wall => wall.room === id)
+    const face = planarFaces(own)
+      .filter(item => item.area > 1)
+      .sort((x, y) => y.area - x.area)[0]
+    const traced = face ? tidy(face.points).map(([x, y]) => [round(x), round(y)]) : []
+    return traced.length >= 3 && doorIdsOn(traced, own).length ? traced : rectPoints([x1, y1], [x2, y2])
+  }
+  const byId = new Map(legacy.map(room => [room.id, room]))
   const known = new Set(rooms.map(room => room.id))
   return {
     walls: walls.map(wall => {
@@ -124,10 +135,8 @@ export function upgradeLegacy(walls, rooms = []) {
       return next
     }),
     rooms: [
-      ...rooms,
-      ...legacy
-        .filter(room => !known.has(room.id))
-        .map(({id, rect: [x1, y1, x2, y2]}) => ({id, name: '', points: rectPoints([x1, y1], [x2, y2])})),
+      ...rooms.map(room => (byId.has(room.id) ? {...room, points: areaFor(byId.get(room.id))} : room)),
+      ...legacy.filter(room => !known.has(room.id)).map(room => ({id: room.id, name: '', points: areaFor(room)})),
     ],
   }
 }

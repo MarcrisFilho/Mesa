@@ -8,7 +8,7 @@ Estado: **publicado em 20/12/2026**, com autorização do Marcris: migração `2
 
 1. *Desenhar paredes* abre o editor ao lado do mapa. Clique ponto a ponto; `Enter`, `Esc` ou clique duplo termina; `Shift` trava em 45°. As pontas encaixam em outros pontos, em paredes e nas bordas do mapa.
 2. *Porta* abre um vão na parede clicada. Uma porta secreta parece parede para os jogadores até você revelar.
-3. *Selecionar* move pontos (arraste ou setas), divide e apaga. `Ctrl+Z` e `Ctrl+Shift+Z` desfazem e refazem. O editor avisa quando há pontas soltas ou frestas.
+3. *Selecionar* move pontos (arraste ou setas), divide e apaga. `Ctrl+Z` e `Ctrl+Shift+Z` desfazem e refazem. Parede solta (que não fecha nada) é permitida e não gera aviso desde 25/12/2026.
 4. *Testar como* mostra o rascunho pelos olhos de um jogador. *Publicar* envia paredes, modo, alcance, abertura e distância de porta de uma vez. *Versões publicadas* restaura uma das últimas 20.
 5. Durante a sessão, o mesmo bloco troca o modo, abre, fecha e revela portas, mostra *Ver como*, liga ou desliga os sinais e envia ruídos.
 
@@ -44,7 +44,7 @@ Estado: salas retangulares **publicadas em 21/12/2026** (`20261226120000_tableto
 
 - **Sala é uma área.** Desde a `20261227120000` a sala é `{id, name, points}` (polígono) em `tabletop_scene_vision.rooms`. As paredes são paredes comuns. As portas da sala são as que estão na borda dela (até 1,5 px), calculadas ao publicar. As salas antigas (campo `room` nas paredes) continuam valendo e viram salas novas quando o mestre abre o editor e publica.
 - **Desenhar.** Ferramenta *Sala*: clique num canto e depois no canto oposto. Saem quatro paredes ligadas e a área da sala.
-- **Marcar sala.** Ferramenta *Marcar sala*: clique dentro de um lugar já cercado de paredes (qualquer formato). O editor acha a área fechada sob o clique (`enclosureAt`), junta os quartos menores que abrem para ela por uma porta e cria a sala. Lugar com fresta não vira sala: o aviso manda fechar as pontas soltas.
+- **Marcar sala.** Ferramenta *Marcar sala*: clique dentro de um lugar já cercado de paredes (qualquer formato). O editor acha a área fechada sob o clique (`enclosureAt`), junta os quartos menores que abrem para ela por uma porta e cria a sala. Lugar com fresta não vira sala: o aviso manda fechar as frestas.
 - **Porta obrigatória.** Sala sem porta na borda fica vermelha, o aviso fica na barra e *Publicar* trava. O servidor também recusa.
 - **Lista de salas** na barra do editor: nome (só o mestre vê), quantas portas, *Mostrar no mapa*, *Deixar de ser sala* (as paredes ficam) e *Apagar a sala e as paredes dela* (poupa paredes usadas por outra sala). Clicar no vazio dentro de uma sala com *Selecionar* a escolhe na lista.
 - **Apagar tudo** apaga paredes, portas e salas do rascunho de uma vez, com confirmação. *Desfazer* traz de volta.

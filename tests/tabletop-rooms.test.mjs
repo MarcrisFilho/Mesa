@@ -168,3 +168,35 @@ test('marcar sala: a área cercada sob o clique, com os quartos que abrem para e
   assert.ok(roomContains(quarto, 650, 150) && !roomContains(quarto, 650, 400))
   assert.deepEqual(roomsWithoutDoor([{id: 'q', points: quarto}], walls), [])
 })
+
+test('salas antigas: porta recuada continua na borda depois da conversão', () => {
+  // Retângulo 0..200 com a entrada recuada: a porta fica 20 px para dentro da caixa.
+  const tag = (id, a, b, kind = 'wall') => ({id, a, b, kind, room: 'hosp'})
+  const walls = [
+    tag('t', [0, 0], [200, 0]),
+    tag('r', [200, 0], [200, 200]),
+    tag('b1', [200, 200], [120, 200]),
+    tag('i1', [120, 200], [120, 180]),
+    tag('porta', [120, 180], [80, 180], 'door'),
+    tag('i2', [80, 180], [80, 200]),
+    tag('b2', [80, 200], [0, 200]),
+    tag('l', [0, 200], [0, 0]),
+  ]
+  const draft = upgradeLegacy(walls, [])
+  assert.deepEqual(roomsWithoutDoor(draft.rooms, draft.walls), [])
+  // Mesmo quando o servidor já mandou a sala antiga como retângulo.
+  const fromServer = upgradeLegacy(walls, [
+    {
+      id: 'hosp',
+      name: '',
+      points: [
+        [0, 0],
+        [200, 0],
+        [200, 200],
+        [0, 200],
+      ],
+    },
+  ])
+  assert.equal(fromServer.rooms.length, 1)
+  assert.deepEqual(roomsWithoutDoor(fromServer.rooms, fromServer.walls), [])
+})
