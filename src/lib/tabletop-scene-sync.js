@@ -39,7 +39,10 @@ export function sceneImageWasReplaced(before, after) {
   return ['map_asset_id', 'cover_asset_id'].some(key => before[key] && before[key] !== after[key])
 }
 
-export function subscribeSceneChanges(client, {campaignId, userId, master, onChange, onStatus, onLink, onOriginal}) {
+export function subscribeSceneChanges(
+  client,
+  {campaignId, userId, master, onChange, onStatus, onLink, onOriginal, onClock}
+) {
   const channel = client.channel('mesa-scenes-' + campaignId + '-' + userId + '-' + ++subscription, {
     config: {postgres_changes_options: {wait: true}},
   })
@@ -70,6 +73,12 @@ export function subscribeSceneChanges(client, {campaignId, userId, master, onCha
       'postgres_changes',
       {event: 'UPDATE', schema: 'public', table: 'characters', filter: 'owner_id=eq.' + userId},
       onOriginal
+    )
+  if (onClock)
+    channel.on(
+      'postgres_changes',
+      {event: '*', schema: 'public', table: 'campaign_clocks', filter: 'campaign_id=eq.' + campaignId},
+      onClock
     )
   channel.subscribe(onStatus)
   return () => client.removeChannel(channel)

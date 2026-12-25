@@ -35,6 +35,8 @@ import {
 } from 'lucide-react'
 import MuralButton from '../components/MuralButton'
 import MuralWindow from '../components/MuralWindow'
+import CampaignClock from '../components/tabletop/CampaignClock.jsx'
+import useCampaignClock from '../components/tabletop/useCampaignClock.js'
 import {muralEnabled, OPEN_MURAL} from '../lib/mural-window.js'
 import Shell from '../components/Shell'
 import {Modal, Spinner} from '../components/UI'
@@ -305,6 +307,8 @@ export default function TabletopPage() {
     window.addEventListener(OPEN_MURAL, show)
     return () => window.removeEventListener(OPEN_MURAL, show)
   }, [])
+  const campaignClock = useCampaignClock(supabase, id)
+  const {reload: reloadClock, notify: notifyClock} = campaignClock
   const [sceneToDelete, setSceneToDelete] = useState(null)
   const [folders, setFolders] = useState(null),
     [toolMode, setToolMode] = useState('select'),
@@ -844,6 +848,7 @@ export default function TabletopPage() {
       if (alive && !started) {
         started = true
         void load()
+        reloadClock?.()
       }
     }
     const fallback = setTimeout(start, 180)
@@ -936,11 +941,14 @@ export default function TabletopPage() {
       onChange: changed,
       onLink,
       onOriginal,
+      onClock: notifyClock,
       onStatus: status => {
         if (!alive || status !== 'SUBSCRIBED') return
         lastJoin = Date.now()
-        if (subscribed || started) changed('reconnect')
-        else start()
+        if (subscribed || started) {
+          changed('reconnect')
+          reloadClock?.()
+        } else start()
         subscribed = true
         clearTimeout(fallback)
       },
@@ -964,7 +972,7 @@ export default function TabletopPage() {
       window.removeEventListener('online', online)
       void unsubscribe()
     }
-  }, [id, user.id, load, loadRoster, checkActive, hasMasterRole, scope])
+  }, [id, user.id, load, loadRoster, checkActive, hasMasterRole, scope, reloadClock, notifyClock])
 
   const refreshScene = useCallback(
     async (recover = false, incremental = false) => {
@@ -3198,6 +3206,7 @@ export default function TabletopPage() {
           </Link>
           <span className="tt-header-divider" />
           <span className="tt-campaign-name">{campaign?.name ?? 'TABLETOP'}</span>
+          {campaign && <CampaignClock clock={campaignClock} master={master} />}
           <strong className="tt-scene-title">{scene?.name ?? 'Mesa virtual'}</strong>
           {scene && scene.status !== 'active' && <span className="tt-prepared">Em preparação</span>}
           {master && (

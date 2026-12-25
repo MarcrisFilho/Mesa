@@ -31,7 +31,7 @@ Parta da mais recente que contém o que está no ar (o commit do deploy, em `PUB
 | --- | --- |
 | Início, ficha, Central | `node scripts/redesign-lab/check.mjs [filtro]`; capturas: `shots.mjs <pasta> [larguras] [filtro]` |
 | Revisão das pastas e da Central | `node scripts/redesign-lab/v4.mjs` |
-| Tabletop, visão, luz, salas | `node scripts/vision-lab/run.mjs`, `rooms-run.mjs`, `slide-run.mjs`, `remove-run.mjs` |
+| Tabletop, visão, luz, salas | `node scripts/vision-lab/run.mjs`, `rooms-run.mjs`, `slide-run.mjs`, `remove-run.mjs`, `clock-run.mjs` |
 | Layout da ficha | `node scripts/layout-lab/run.mjs [--so=cenário] [--saida=pasta]` |
 | Bandeja de dados | `node scripts/tray-lab/run.mjs [--so=livre,pericia,ataque,mesa,faces,acessos,rede,leve,celular] [--saida=pasta]`; filme: `demo.mjs` |
 | Mural | `node scripts/mural-lab/run.mjs`; arrastar da barra: `carry.mjs` |

@@ -1,0 +1,248 @@
+/* Calendário da campanha: etiqueta no topo do Tabletop e folha que abre embaixo dela. */
+.tt-clock {
+  position: relative;
+  flex: none;
+  margin-left: 4px;
+}
+.tt-clock-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid var(--brand-linha);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--brand-texto-2);
+  font: 500 12px/1.2 var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tt-clock-chip:hover,
+.tt-clock-chip[aria-expanded='true'] {
+  border-color: var(--brand-linha-forte);
+  color: var(--brand-papel);
+}
+.tt-clock-chip svg {
+  color: var(--brand-kraft);
+}
+.tt-clock-chip strong {
+  color: var(--brand-papel);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.tt-clock :is(button, input, select):focus-visible {
+  outline: var(--focus);
+  outline-offset: 2px;
+}
+.tt-clock-panel {
+  position: absolute;
+  z-index: 1001;
+  top: calc(100% + 8px);
+  left: 0;
+  width: 336px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 120px);
+  overflow-y: auto;
+  padding: 14px;
+  border: 1px solid var(--brand-linha-forte);
+  border-radius: var(--radius-sm);
+  background: var(--brand-carvao);
+  box-shadow: var(--shadow-3);
+  color: var(--brand-papel);
+  font: 400 13px/1.35 var(--font-sans);
+}
+.tt-clock-panel header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--brand-linha);
+}
+.tt-clock-panel p {
+  margin: 0;
+}
+.tt-clock-long {
+  font: 600 17px/1.25 var(--font-title);
+}
+.tt-clock-long::first-letter {
+  text-transform: uppercase;
+}
+.tt-clock-hour {
+  margin-top: 3px !important;
+  color: var(--brand-texto-2);
+}
+.tt-clock-panel button,
+.tt-clock-panel select,
+.tt-clock-panel input:not([type='checkbox']) {
+  min-height: 36px;
+  border: 1px solid var(--brand-linha);
+  border-radius: 4px;
+  background: var(--brand-carvao-alto);
+  color: inherit;
+  font: inherit;
+  color-scheme: dark;
+}
+.tt-clock-panel button {
+  cursor: pointer;
+}
+.tt-clock-panel button:hover {
+  border-color: var(--brand-linha-forte);
+}
+.tt-clock-panel .tt-clock-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+}
+.tt-clock-month {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 10px 0 6px;
+}
+.tt-clock-month select {
+  flex: 1;
+  min-width: 0;
+  padding: 0 8px;
+}
+.tt-clock-panel .tt-clock-year {
+  width: 68px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.tt-clock-grid {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.tt-clock-grid th {
+  padding: 4px 0;
+  color: var(--brand-texto-2);
+  font-size: 11px;
+  font-weight: 500;
+}
+.tt-clock-grid td {
+  padding: 1px;
+}
+.tt-clock-grid td > * {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 34px;
+  border-radius: 4px;
+}
+.tt-clock-panel .tt-clock-grid button {
+  min-height: 34px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+}
+.tt-clock-panel .tt-clock-grid button:hover {
+  border-color: var(--brand-linha-forte);
+}
+.tt-clock-panel .tt-clock-grid td[aria-current='date'] > * {
+  background: var(--brand-papel);
+  color: var(--brand-tinta);
+  font-weight: 600;
+}
+.tt-clock-time {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--brand-linha);
+}
+.tt-clock-time label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.tt-clock-time input[type='time'] {
+  width: 104px;
+  padding: 0 8px;
+}
+.tt-clock-about {
+  min-height: 36px;
+  cursor: pointer;
+}
+.tt-clock-about input {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--brand-kraft);
+}
+.tt-clock-row {
+  display: flex;
+  gap: 4px;
+  margin-top: 8px;
+}
+.tt-clock-panel .tt-clock-row button {
+  flex: 1 1 auto;
+  padding: 4px 2px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.tt-clock-row.is-periods button {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+}
+.tt-clock-panel .tt-clock-row button[aria-pressed='true'] {
+  border-color: var(--brand-kraft);
+  background: var(--acc-soft);
+}
+.tt-clock-status {
+  margin-top: 10px !important;
+  color: var(--brand-texto-2);
+  font-size: 12px;
+}
+.tt-clock-status.is-issue {
+  color: var(--brand-evidencia-texto);
+}
+@media (pointer: coarse) {
+  .tt-clock-chip,
+  .tt-clock-panel button,
+  .tt-clock-panel select,
+  .tt-clock-panel input:not([type='checkbox']) {
+    min-height: 44px;
+  }
+  .tt-clock-panel .tt-clock-grid button {
+    min-height: 40px;
+    height: 40px;
+  }
+}
+/* Sem espaço no topo: a etiqueta desce para o canto do mapa, longe dos botões. */
+@media (max-width: 1300px) {
+  .tt-header:has(> .tt-clock) {
+    position: relative;
+  }
+  .tt-header > .tt-clock {
+    position: absolute;
+    z-index: 5;
+    top: calc(100% + 8px);
+    left: 8px;
+    margin: 0;
+  }
+  .tt-header > .tt-clock:has(.tt-clock-panel) {
+    z-index: 1001;
+  }
+  .tt-clock-chip {
+    background: var(--brand-carvao);
+    box-shadow: var(--shadow-2);
+  }
+  .tt-clock-panel {
+    max-height: calc(100dvh - 170px);
+  }
+}
