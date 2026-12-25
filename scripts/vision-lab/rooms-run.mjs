@@ -164,6 +164,38 @@ await step(5, 'Mestre abre a porta: Ana vê e entra; o quarto segue oculto', asy
   await shot(ana, '07-ana-porta-aberta')
 })
 
+await step(55, 'Porta fecha com Ana dentro: ela fica, enxerga a sala e não sai', async () => {
+  const record = await L.rpc('mestre', 'read_tabletop_vision', {p_scene: SCENE})
+  const outer = record.walls.find(wall => wall.kind === 'door' && Math.abs(wall.a[1] - 200) < 4 && wall.a[0] > 1150)
+  await L.rpc('mestre', 'set_tabletop_door', {p_scene: SCENE, p_door: outer.id, p_open: false})
+  await until(
+    async () => (await L.rpc('ana', 'read_tabletop_rooms', {p_scene: SCENE})).every(room => room.closed),
+    'porta fechar'
+  )
+  await wait(800)
+  ok((await token(ana, 'Envelope')) === 1, 'Ana deixou de ver o envelope de dentro da sala')
+  ok((await ana.locator('.tt-rooms.is-cover polygon').count()) === 1, 'só o quarto deveria ficar coberto')
+  await shot(ana, '07b-ana-dentro-porta-fechada')
+  await master
+    .getByText(/fechada · 1 jogador dentro/)
+    .first()
+    .waitFor()
+  await shot(master, '07c-mestre-jogador-dentro')
+  const before = await tokenRow(TOKEN.ana)
+  const [x, y] = await at(ana, [1300, 150])
+  await ana.mouse.move(x, y)
+  await ana.mouse.down()
+  await ana.mouse.move(...(await at(ana, [1300, 400])), {steps: 8})
+  await ana.mouse.up()
+  await ana
+    .getByText(/Essa sala está fechada/)
+    .first()
+    .waitFor()
+  await wait(400)
+  ok(Number((await tokenRow(TOKEN.ana)).y) === Number(before.y), 'Ana saiu com a porta fechada')
+  await L.rpc('mestre', 'set_tabletop_door', {p_scene: SCENE, p_door: outer.id, p_open: true})
+})
+
 await step(6, 'Lista de salas, Marcar sala pelo clique e Apagar tudo com desfazer', async () => {
   const tab = master.getByRole('button', {name: 'Cena', exact: true})
   if (!(await tab.isVisible()))

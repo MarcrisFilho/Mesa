@@ -2902,7 +2902,9 @@ export default function TabletopPage() {
   const visionLayers = scene && vision.available && (
     <>
       {roomsHidden.length > 0 && <RoomCovers rooms={roomsHidden} scene={scene} />}
-      {master && !previewToken && !visionEditorOpen && <RoomOutlines rooms={vision.rooms} scene={scene} />}
+      {master && !previewToken && !visionEditorOpen && (
+        <RoomOutlines rooms={vision.rooms} scene={scene} players={visiblePlayers} />
+      )}
       {stage && <VisionMask view={stage} lights={vision.lights} scene={scene} geo={vision.geo} tokens={tokenItems} />}
       {!fogMode && visionDoors.length > 0 && (
         <VisionDoors

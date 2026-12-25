@@ -39,7 +39,7 @@ export const RoomCovers = memo(function RoomCovers({rooms: hidden, scene}) {
   )
 })
 
-export const RoomOutlines = memo(function RoomOutlines({rooms, scene}) {
+export const RoomOutlines = memo(function RoomOutlines({rooms, scene, players = []}) {
   if (!rooms.length) return null
   return (
     <div className="tt-rooms is-master" aria-label="Salas desta cena">
@@ -56,6 +56,10 @@ export const RoomOutlines = memo(function RoomOutlines({rooms, scene}) {
       {rooms.map(room => {
         const Icon = room.closed ? DoorClosed : DoorOpen
         const [x1, y1, x2] = rectOf(room)
+        // Quem já estava dentro quando a porta fechou continua lá e enxerga a sala.
+        const inside = players.filter(token =>
+          roomContains(pointsOf(room), Number(token.x) * scene.width, Number(token.y) * scene.height)
+        ).length
         return (
           <span
             key={room.id}
@@ -67,7 +71,8 @@ export const RoomOutlines = memo(function RoomOutlines({rooms, scene}) {
           >
             <Icon size={12} aria-hidden="true" />
             {roomLabel(rooms, room.id)}
-            {room.closed ? ', oculta' : ', aberta'}
+            {room.closed ? ', fechada' : ', aberta'}
+            {inside > 0 && ` · ${inside} ${inside === 1 ? 'jogador' : 'jogadores'} dentro`}
           </span>
         )
       })}
