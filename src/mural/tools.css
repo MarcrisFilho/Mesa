@@ -128,6 +128,40 @@
   accent-color: var(--brand-kraft);
 }
 
+/* Papel puxado da barra: segue o ponteiro no tamanho em que vai ficar. */
+.mural [data-carry] {
+  touch-action: none;
+  user-select: none;
+}
+.mural [data-carry]:active {
+  cursor: grabbing;
+}
+.mural-tray.is-away {
+  opacity: 0;
+  pointer-events: none;
+}
+.mural-tray.is-away * {
+  pointer-events: none;
+}
+.mural-carried {
+  position: absolute;
+  z-index: 12;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  transform-origin: 0 0;
+  filter: drop-shadow(0 10px 12px rgb(0 0 0 / 45%));
+}
+.mural-carried.is-off {
+  opacity: 0.45;
+}
+.mural-carried > svg {
+  display: block;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+}
+
 /* Janela baixa: o estojo fica só com os objetos, e o nome aparece ao passar o mouse. */
 @media (max-height: 720px) and (min-width: 641px) {
   .mural-rail {
@@ -144,6 +178,9 @@
   }
 }
 @media (max-height: 470px) and (min-width: 641px) {
+  .mural .mural-rail [data-carry] {
+    touch-action: pan-y;
+  }
   .mural-rail {
     overflow-y: auto;
   }
@@ -156,6 +193,9 @@
   }
 }
 @media (max-width: 640px) {
+  .mural .mural-rail [data-carry] {
+    touch-action: pan-x;
+  }
   .mural-rail {
     inset: auto 0 0;
     display: flex;
