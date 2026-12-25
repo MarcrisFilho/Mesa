@@ -15,6 +15,7 @@
 | Régua, ping, laser, desenho, área | `src/components/tabletop/TabletopTools.jsx`, `TabletopMarks.jsx`, `src/lib/tabletop-marks.js` |
 | Áreas ocultas à mão | `src/components/tabletop/TabletopFog.jsx`, `src/lib/tabletop-fog.js` |
 | Paredes, portas, lanterna, salas | `docs/TABLETOP_VISAO.md`, seções "Como funciona" e "Salas" |
+| Calendário da campanha (data e hora da história) | `src/components/tabletop/CampaignClock.jsx`, contas em `src/domain/campaign-clock.js`, gravação em `src/lib/campaign-clock.js` |
 | Painel do Mestre | `src/components/tabletop/TabletopMasterPanel.jsx`, janela em `MasterWindow.jsx` |
 
 ## Cenas
@@ -40,4 +41,4 @@
 
 ## Validar
 
-`npm run -s test:foco -- tabletop` (ou `encounter`). No navegador, `scripts/vision-lab` com mestre e jogador; confira também o mapa sem visão (modo Livre) e 360 px.
+`npm run -s test:foco -- tabletop` (ou `encounter`). Calendário: `node scripts/vision-lab/clock-run.mjs`. No navegador, `scripts/vision-lab` com mestre e jogador; confira também o mapa sem visão (modo Livre) e 360 px.

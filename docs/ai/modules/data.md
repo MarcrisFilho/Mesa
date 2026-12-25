@@ -19,7 +19,7 @@ Evento de `postgres_changes` é **aviso**, não dado: quem recebe consulta de no
 | `mesa-campaign-*` | `src/pages/CampaignPage.jsx` | Central |
 | `mesa-library-*` | `src/pages/Dashboard.jsx` | listas do início |
 | `mesa-dice-*` | `src/lib/roll-history.js` | rolagens |
-| `mesa-scenes-*` | `src/lib/tabletop-scene-sync.js` | cena ativa, vínculos, fichas originais |
+| `mesa-scenes-*` | `src/lib/tabletop-scene-sync.js` | cena ativa, vínculos, fichas originais, calendário da campanha |
 | `mesa-tabletop-*`, `mesa-team-*` | `src/pages/TabletopPage.jsx` | tokens da cena, equipe |
 | `mesa-visao-*` | `src/components/tabletop/useSceneVision.js` | paredes, portas, avisos |
 | `mesa-visao-luz-*`, `mesa-tt-sinais-*` | `useSceneVision.js`, `src/components/tabletop/TabletopTools.jsx` | Broadcast: luz, ping, desenho (nada gravado) |
@@ -36,6 +36,7 @@ Todo canal novo precisa de limpeza ao sair da tela, filtro e motivo. Reuse um ex
 - Migração nova: arquivo com data maior que a última, rollback em `supabase/rollbacks`, entrada em `tests/helpers/mesa-database.mjs`, teste `*-db` com **acesso negado** para jogador, outro mestre e anônimo.
 
 - `sheet_layout_preferences`: layouts da ficha, um documento por usuário e ficha. Só o dono da preferência lê ou grava, nem o mestre vê. Vínculo vivo usa a chave da ficha pessoal; cópia de campanha tem a própria. Grava por `save_sheet_layout_preferences` com revisão.
+- `campaign_clocks`: data e hora da história, uma linha por campanha, sem fuso. Mestre e jogadores leem; só o mestre grava, por `save_campaign_clock` com revisão. Atrás de `VITE_CALENDARIO_CAMPANHA`: o canal de cenas escuta a tabela, então a migração vem antes de ligar a flag.
 
 ## Edge Functions (`supabase/functions`)
 

@@ -44,6 +44,7 @@ async function buildApp(flag) {
       VITE_SUPABASE_URL: 'http://127.0.0.1:' + PORT,
       VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_bancada_local',
       VITE_TABLETOP_VISAO: flag,
+      VITE_CALENDARIO_CAMPANHA: 'true',
     }),
     build: {outDir: join(out, 'dist-' + (flag || 'sem')), emptyOutDir: true},
   })
