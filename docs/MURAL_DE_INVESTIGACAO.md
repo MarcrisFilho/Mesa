@@ -84,6 +84,7 @@ Skills usadas no desenvolvimento: `caveman`, `supabase-postgres-best-practices`,
 - Entrega por arrasto, já liberada para todos, com ajuste de leitores e páginas e recolhimento.
 - Imagens e documentos enviados pelos jogadores.
 - Caderno que abre grande ao clicar.
+- Papéis, formas, símbolos, arquivo, barbante e sinal saem da barra arrastando, com mouse ou toque.
 - Seleção por área que pega o papel ao encostar. Região só entra quando fica inteira dentro.
 - Leitor com zoom, giro, tela cheia, busca, transcrição, marcas, comentários e recorte que vira evidência ligada à origem.
 - Comparação lado a lado, com fio ou hipótese a partir de dois trechos.

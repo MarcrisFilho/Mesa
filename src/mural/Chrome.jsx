@@ -193,7 +193,7 @@ export function Guide() {
       ? 'Agora clique na outra ponta. Esc cancela.'
       : 'Clique no ponto da pista onde o fio começa.'
     : tool.place
-      ? 'Clique no pano para colocar.'
+      ? 'Clique no pano para colocar, ou arraste da barra até o lugar.'
       : GUIDE[tool.name]
   return text ? (
     <p className="mural-guide" role="status">

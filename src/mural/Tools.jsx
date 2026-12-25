@@ -1,6 +1,7 @@
-import {useLayoutEffect, useRef} from 'react'
+import {useCallback, useLayoutEffect, useRef} from 'react'
 import {INK, INK_LABEL, SYMBOLS} from './looks.js'
 import {useMural, useMuralContext} from './context.js'
+import {Carried, useCarry} from './Carry.jsx'
 import './tools.css'
 
 // Cada ferramenta é desenhada como o objeto que ela põe no mural.
@@ -181,6 +182,8 @@ const PLACES = [
 const names = list => list.map(([name]) => name)
 const INKED = new Set([...names(CHALKS), 'symbol'])
 const DRAWS = new Set([...INKED, ...names(PLACES)])
+// O traço livre e o enquadramento dependem do gesto no mural: não há papel para carregar.
+const GESTURES = new Set(['stroke', 'marker', 'view'])
 
 const Tool = ({picture, name, label, ...props}) => (
   <button className="mural-tool" aria-label={label} title={label} {...props}>
@@ -201,6 +204,8 @@ export function ToolRail() {
     draws = DRAWS.has(tool.name)
   const rail = useRef(null),
     tray = useRef(null)
+  const stage = useCallback(() => rail.current?.parentElement, [])
+  const {grab, held, ghost} = useCarry(stage)
   // A bandeja abre na altura da ferramenta, sem sair da tela.
   useLayoutEffect(() => {
     const from = rail.current?.querySelector('[aria-expanded="true"]')
@@ -221,6 +226,7 @@ export function ToolRail() {
         label={label}
         aria-pressed={tool.name === name}
         onClick={() => pick(name)}
+        {...(!GESTURES.has(name) && grab(name))}
       />
     ))
   return (
@@ -245,7 +251,13 @@ export function ToolRail() {
         {(can('upload') || can('create') || can('link') || can('draw')) && (
           <div>
             {can('upload') && (
-              <Tool picture="file" name="Arquivo" label="Pôr imagem ou documento na mesa (I)" onClick={ui.pickFiles} />
+              <Tool
+                picture="file"
+                name="Arquivo"
+                label="Pôr imagem ou documento na mesa (I)"
+                onClick={() => ui.pickFiles()}
+                {...grab('file')}
+              />
             )}
             {can('create') && (
               <>
@@ -256,6 +268,7 @@ export function ToolRail() {
                   aria-pressed={papers}
                   aria-expanded={papers}
                   onClick={() => ui.setTool(papers ? 'select' : 'note')}
+                  {...grab('note')}
                 />
                 <Tool
                   picture="notebook"
@@ -263,6 +276,7 @@ export function ToolRail() {
                   label="Caderno que abre ao clicar (B)"
                   aria-pressed={tool.name === 'notebook'}
                   onClick={() => pick('notebook')}
+                  {...grab('notebook')}
                 />
               </>
             )}
@@ -273,6 +287,7 @@ export function ToolRail() {
                 label="Ligar com barbante (L)"
                 aria-pressed={tool.name === 'thread'}
                 onClick={() => pick('thread')}
+                {...grab('thread')}
               />
             )}
             {(can('draw') || can('create')) && (
@@ -294,17 +309,28 @@ export function ToolRail() {
             label="Sinalizar um ponto (P)"
             aria-pressed={tool.name === 'ping'}
             onClick={() => pick('ping')}
+            {...grab('ping')}
           />
           <Tool picture="comment" name="Conversas" label="Comentários (C)" onClick={() => ui.showDetails('comments')} />
         </div>
       </nav>
       {papers && (
-        <div ref={tray} className="mural-tray" role="group" aria-label="Tipos de nota">
+        <div
+          ref={tray}
+          className={'mural-tray' + (held?.away ? ' is-away' : '')}
+          role="group"
+          aria-label="Tipos de nota"
+        >
           <div className="mural-tray-tools">{options(PAPERS)}</div>
         </div>
       )}
       {draws && (
-        <div ref={tray} className="mural-tray" role="group" aria-label="Desenho e formas">
+        <div
+          ref={tray}
+          className={'mural-tray' + (held?.away ? ' is-away' : '')}
+          role="group"
+          aria-label="Desenho e formas"
+        >
           <div className="mural-tray-tools">
             {can('draw') && options(CHALKS)}
             {can('create') && options(PLACES)}
@@ -319,6 +345,7 @@ export function ToolRail() {
                     title={label}
                     aria-pressed={tool.symbol === name}
                     onClick={() => ui.setTool('symbol', {symbol: name})}
+                    {...grab('symbol', {symbol: name, color: tool.color})}
                   >
                     <Icon aria-hidden="true" />
                   </button>
@@ -356,6 +383,9 @@ export function ToolRail() {
           )}
         </div>
       )}
+      <Carried held={held} ghost={ghost}>
+        <svg viewBox="0 0 40 40">{art[held?.name]}</svg>
+      </Carried>
     </>
   )
 }

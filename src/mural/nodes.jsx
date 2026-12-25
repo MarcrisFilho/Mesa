@@ -232,7 +232,7 @@ function Stroke({item}) {
   )
 }
 
-function Body({item}) {
+export function ItemBody({item}) {
   switch (item.kind) {
     case 'evidence':
       return <Evidence item={item} />
@@ -342,7 +342,7 @@ export const ItemNode = memo(function ItemNode({data, selected}) {
         if (event.target === event.currentTarget && event.currentTarget.matches(':focus-visible')) ui.focusItem(item.id)
       }}
     >
-      {lite && !LOOSE.has(item.kind) ? <Lite item={item} /> : <Body item={item} />}
+      {lite && !LOOSE.has(item.kind) ? <Lite item={item} /> : <ItemBody item={item} />}
       {!lite && (item.lock > 0 || item.private || talk > 0) && (
         <span className="mural-badges">
           {item.lock > 0 && <Lock size={13} aria-label={item.lock === 2 ? 'Travado pelo mestre' : 'Travado'} />}

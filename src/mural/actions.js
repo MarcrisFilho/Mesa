@@ -17,6 +17,13 @@ export const NEW_ITEM = {
   chalktext: {kind: 'text', w: 340, h: 80, data: {chalk: true, size: 36}},
   timeline: {w: 620, h: 170, data: {title: 'Linha do tempo', events: []}},
 }
+// Formas que se desenham arrastando. Puxadas da barra, já vêm num tamanho pronto.
+const DRAWN = {
+  arrow: {w: 200, h: 110, data: {dir: [0.08, 0.86, 0.92, 0.14]}},
+  circle: {w: 200, h: 150},
+  rect: {w: 220, h: 150},
+  region: {w: 520, h: 360},
+}
 const TEXT_KINDS = ['note', 'text', 'question', 'hypothesis', 'region']
 
 // Tudo que a interface faz com o mural. `now` é um objeto vivo com o estado atual da janela:
@@ -102,25 +109,41 @@ export function createActions({store, client, channel, flow, board, now, set, us
       sound('pin')
       return id
     },
-    placeAt(point) {
-      const {name, symbol, color} = now.tool
-      const base = name === 'symbol' ? {w: 72, h: 72, data: {shape: symbol, color}} : NEW_ITEM[name]
-      const data = name === 'chalktext' ? {...base.data, color: color ?? 'paper'} : base.data
+    // O papel que a ferramenta põe no mural, ainda sem lugar. Nulo para o que não vira papel.
+    blank(name, {symbol, color = 'red', width = 4} = now.tool) {
+      if (name === 'symbol') return {kind: 'shape', w: 72, h: 72, rot: 0, data: {shape: symbol, color}}
+      if (DRAWN[name]) {
+        const {data, ...size} = DRAWN[name]
+        return name === 'region'
+          ? {kind: name, ...size, rot: 0, z: -1, data: {}}
+          : {kind: 'shape', ...size, rot: 0, data: {shape: name, color, width, ...data}}
+      }
+      const base = NEW_ITEM[name]
+      if (!base) return null
+      return {
+        kind: base.kind ?? name,
+        w: base.w,
+        h: base.h,
+        data: name === 'chalktext' ? {...base.data, color} : base.data,
+        rot: ['note', 'notebook', 'question', 'hypothesis'].includes(name) ? tilt() : 0,
+      }
+    },
+    placeAt(point, name = now.tool.name, item = ui.blank(name)) {
       const id = ui.createItem(
-        name === 'symbol' ? 'shape' : (base.kind ?? name),
-        {
-          w: base.w,
-          h: base.h,
-          data,
-          x: round(point.x - base.w / 2),
-          y: round(point.y - base.h / 2),
-          rot: ['note', 'notebook', 'question', 'hypothesis'].includes(name) ? tilt() : 0,
-        },
-        {edit: !['symbol', 'timeline', 'notebook'].includes(name)}
+        item.kind,
+        {...item, x: round(point.x - item.w / 2), y: round(point.y - item.h / 2)},
+        {edit: TEXT_KINDS.includes(item.kind) && name !== 'notebook'}
       )
       ui.setTool('select')
       if (name === 'timeline') ui.showDetails()
       if (name === 'notebook') setTimeout(() => ui.openItem(id), 60)
+    },
+    // Ferramenta arrastada da barra e solta no mural.
+    dropTool(name, item, point, {onto} = {}) {
+      if (item) ui.placeAt(point, name, item)
+      else if (name === 'file') ui.pickFiles(point)
+      else if (name === 'ping') ui.ping(point)
+      else if (name === 'thread') ui.setTool('thread', onto && {from: {id: onto, at: undefined}})
     },
     drawn(v) {
       const keep = v.kind === 'stroke'
@@ -136,7 +159,7 @@ export function createActions({store, client, channel, flow, board, now, set, us
     // Documento do acervo ou arquivo do computador. Sem ponto, vai para o meio da tela.
     dropDocument: (doc, point) => void putOnTable(context, doc, point),
     dropFiles: (files, point) => void uploadToTable(context, files, point),
-    pickFiles: () => set.picking(),
+    pickFiles: point => set.picking(point),
     openArchive: first => set.archive({first}),
     // Cartão novo para uma entrega que já existe. Nenhum arquivo é copiado.
     pinDelivery(delivery, page, point) {
