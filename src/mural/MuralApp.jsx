@@ -88,7 +88,9 @@ function MuralWindow({store, images, channel, client, user, campaignId}) {
   // null: fechada. {first}: aberta, e first é o documento para mostrar.
   const [archive, setArchive] = useState(null)
   const [notebook, setNotebook] = useState(null)
-  const picker = useRef(null)
+  const picker = useRef(null),
+    dropPoint = useRef(undefined),
+    heldPoint = useRef(undefined)
   const [files, setFiles] = useState(false)
   const [panel, setPanel] = useState(() => window.innerWidth > 1180)
   const [tab, setTab] = useState('details')
@@ -139,9 +141,19 @@ function MuralWindow({store, images, channel, client, user, campaignId}) {
           tab: setTab,
           archive: setArchive,
           notebook: setNotebook,
-          picking: () => {
+          picking: point => {
             const {role, rights} = store.getState()
-            if (role === 'master' || rights.upload) picker.current?.click()
+            if (role !== 'master' && !rights.upload) return
+            // Quem segura o arquivo por muito tempo perde a licença do navegador para abrir a janela.
+            // O lugar fica guardado para o próximo clique no botão.
+            if (point && navigator.userActivation && !navigator.userActivation.isActive) {
+              heldPoint.current = point
+              store.notify('Agora clique em Arquivo para escolher o que vai nesse lugar.')
+              return
+            }
+            dropPoint.current = point ?? heldPoint.current
+            heldPoint.current = undefined
+            picker.current?.click()
           },
         },
       }),
@@ -284,7 +296,7 @@ function MuralWindow({store, images, channel, client, user, campaignId}) {
           onChange={event => {
             const files = [...event.target.files]
             event.target.value = ''
-            actions.dropFiles(files)
+            actions.dropFiles(files, dropPoint.current)
           }}
         />
         <div className="mural-main">
@@ -415,7 +427,7 @@ function useKeyboard({store, actions, flow, now, setFiles, setMenu, setLink}) {
         run(() => actions.nudge(ids, dir[0] * step, dir[1] * step))
       } else if (key === ']' && ids.size) run(() => actions.layer(ids, 'front'))
       else if (key === '[' && ids.size) run(() => actions.layer(ids, 'back'))
-      else if (key === 'i') run(actions.pickFiles)
+      else if (key === 'i') run(() => actions.pickFiles())
       else if (key === 'c') run(() => actions.showDetails('comments'))
       else if (TOOL_KEYS[key]) run(() => actions.setTool(TOOL_KEYS[key]))
     }
