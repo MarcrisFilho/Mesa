@@ -335,6 +335,26 @@ await step(
   }
 )
 
+await step(8, 'Livre: Ana na calçada vê só a porta da entrada e pede para abrir', async () => {
+  await L.rpc('mestre', 'set_tabletop_door', {p_scene: SCENE, p_door: 'nd', p_open: false})
+  await L.admin(db =>
+    db.query('update public.tabletop_tokens set x=$2,y=$3 where id=$1', [TOKEN.ana, 840 / W, 895 / H])
+  )
+  await ana.reload()
+  await ana.waitForSelector('.tt-token')
+  await until(async () => (await ana.locator('.tt-rooms.is-cover polygon').count()) === 1, 'hospital coberto')
+  await until(async () => (await ana.locator('.tt-vision-door').count()) === 1, 'só a porta da entrada')
+  await shot(ana, '12-ana-porta-entrada')
+  await ana.locator('.tt-vision-door').first().click()
+  await until(
+    async () =>
+      ((await L.rpc('mestre', 'read_tabletop_vision', {p_scene: SCENE})).requests ?? []).some(
+        item => item.door === 'nd'
+      ),
+    'pedido chegar ao mestre'
+  )
+})
+
 const noise = /ERR_|WebSocket|Failed to fetch|status of (4|5)/
 const errors = L.errors.filter(text => !noise.test(text))
 await writeFile(join(out, 'resultado.json'), JSON.stringify({results, errors}, null, 2))

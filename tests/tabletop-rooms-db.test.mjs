@@ -8,6 +8,7 @@ import {
   hiddenRooms,
   publishedRooms,
   roomBlocks,
+  doorInHidden,
   roomContains,
   roomStates,
 } from '../src/lib/tabletop-rooms.js'
@@ -119,14 +120,21 @@ test('salas: porta obrigatória, leitura em Livre e movimento bloqueado', async 
     await assert.rejects(publish(0, {walls: [{...LOOSE, room: 'nome inválido!'}]}), {code: '22023'})
     assert.deepEqual(await publish(0), {revision: 1})
 
-    // Em Livre o jogador não recebe paredes, mas recebe as salas.
-    assert.deepEqual(Object.keys(await call(ANA, 'public.read_tabletop_vision($1)', [id(30)])).sort(), [
+    // Em Livre o jogador não recebe paredes, mas recebe as salas e as portas delas (desde 20270101120000).
+    const free = await call(ANA, 'public.read_tabletop_vision($1)', [id(30)])
+    assert.deepEqual(Object.keys(free).sort(), [
+      'aligned',
+      'asked',
+      'doors',
       'height',
       'mode',
+      'reach',
+      'revision',
       'scene_id',
       'signal',
       'width',
     ])
+    assert.deepEqual(free.doors.map(door => door.id).sort(), ['hd', 'qd'])
     const list = await rooms(ANA)
     const rect = (room, [x1, y1, x2, y2], doors) => ({
       id: room,
@@ -377,6 +385,49 @@ test('salas dentro de sala: quartos soltos no corredor e porta entre quartos viz
     )
     now = await state()
     assert.deepEqual([now[d].closed, 'group' in now[d]], [false, false])
+  } finally {
+    await db.close()
+  }
+})
+
+test('Livre com salas: o jogador recebe as portas das salas e pede para abrir a da entrada', async () => {
+  const {db, call, publish, move} = await fixture()
+  try {
+    const found = enclosureRoomsAt(NESTED, [800, 600])
+    const areas = [found.points, ...found.inner].map((points, n) => ({id: 'n' + n, name: '', points}))
+    const loose = plain('solta', [1100, 100], [1140, 100], 'door')
+    // Sem sala, Livre não conta nada ao jogador.
+    assert.deepEqual(await publish(0, {walls: [...NESTED, loose], rooms: []}), {revision: 1})
+    assert.equal('doors' in (await call(ANA, 'public.read_tabletop_vision($1)', [id(30)])), false)
+    assert.deepEqual(await publish(1, {walls: [...NESTED, loose], rooms: areas}), {revision: 2})
+    const seen = await call(ANA, 'public.read_tabletop_vision($1)', [id(30)])
+    assert.equal('walls' in seen, false)
+    assert.deepEqual(seen.doors.map(door => door.id).sort(), ['dd', 'de', 'ed', 'nd'])
+    assert.equal(seen.reach, 400)
+
+    // Ana na calçada, em frente à entrada: pede a entrada; a porta do quarto, no miolo, não.
+    await move(ANA, id(40), [600, 760])
+    const ask = (name, n) => call(ANA, 'public.request_tabletop_door($1,$2,$3)', [id(40), name, id(n)])
+    assert.deepEqual(await ask('nd', 9001), {state: 'pending'})
+    await assert.rejects(ask('dd', 9002), {code: '42501'})
+    await assert.rejects(ask('solta', 9003), {code: '42501'})
+    assert.deepEqual((await call(ANA, 'public.read_tabletop_vision($1)', [id(30)])).asked, ['nd'])
+    const local = roomStates({rooms: areas, walls: NESTED, open: []}).filter(room => room.closed)
+    const hidden = hiddenRooms(local, [[600, 760]])
+    assert.deepEqual(
+      seen.doors.filter(door => !doorInHidden(hidden, door.line)).map(door => door.id),
+      ['nd']
+    )
+
+    // Reversão: Livre volta a não mandar portas.
+    await db.exec('reset role')
+    await db.exec(
+      await readFile(
+        new URL('../supabase/rollbacks/20270101120000_tabletop_room_doors_free.sql', import.meta.url),
+        'utf8'
+      )
+    )
+    assert.equal('doors' in (await call(ANA, 'public.read_tabletop_vision($1)', [id(30)])), false)
   } finally {
     await db.close()
   }

@@ -55,8 +55,8 @@ import {
   VisionDoors,
   VisionMask,
 } from '../components/tabletop/TabletopVision.jsx'
-import {directionTo, doorCenter, doorLabel} from '../lib/tabletop-vision.js'
-import {hiddenRooms, roomBlocks, roomInside} from '../lib/tabletop-rooms.js'
+import {directionTo, doorCenter, doorLabel, segmentDistance} from '../lib/tabletop-vision.js'
+import {doorInHidden, hiddenRooms, roomBlocks, roomInside} from '../lib/tabletop-rooms.js'
 import {RoomCovers, RoomOutlines} from '../components/tabletop/TabletopRooms.jsx'
 import {prepareTabletopMap} from '../lib/tabletop-map'
 import ImageUploadEditor from '../components/ImageUploadEditor'
@@ -2921,11 +2921,20 @@ export default function TabletopPage() {
   }
   const layerMode = fogMode || (visionEditorOpen && !previewToken) ? 'select' : toolMode
   const observerToken = observer && tokens.find(token => token.id === observer.id)
+  // Jogador em Livre com salas: as portas fechadas das salas, menos as do miolo de uma sala oculta.
   const visionDoors = sight
     ? vision.doors.filter(door => !door.open && seenDoors.has(door.id))
     : master && (vision.restricted || vision.rooms.length > 0) && showDoors && !visionEditorOpen
       ? vision.doors
-      : noItems
+      : !master && vision.rooms.length > 0 && !vision.restricted
+        ? vision.doors.filter(door => !door.open && !doorInHidden(roomsHidden, door.line))
+        : noItems
+  const doorReach = door =>
+    sight
+      ? sight.doorDistance(door)
+      : ownToken && scene
+        ? segmentDistance(Number(ownToken.x) * scene.width, Number(ownToken.y) * scene.height, ...door.line)
+        : Infinity
   // No Escuro o mestre vê os feixes por cima da cena inteira, menos enquanto edita as paredes.
   const stage = sight ?? (visionEditorOpen ? null : vision.overview)
   const visionLayers = scene && vision.available && (
@@ -2949,10 +2958,10 @@ export default function TabletopPage() {
               )
             return asked ? 'Porta fechada, pedido enviado' : 'Porta fechada. Pedir para abrir'
           }}
-          disabled={(door, asked) => Boolean(sight) && (master || asked)}
+          disabled={(door, asked) => !(master && !sight) && (master || asked)}
           onPress={door => {
             if (master) void toggleDoor(door)
-            else if (sight.doorDistance(door) > vision.reach) showToast('Chegue mais perto da porta.')
+            else if (doorReach(door) > vision.reach) showToast('Chegue mais perto da porta.')
             else void vision.askDoor(door)
           }}
         />

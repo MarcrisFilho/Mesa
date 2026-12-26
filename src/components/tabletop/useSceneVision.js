@@ -405,9 +405,10 @@ export default function useSceneVision({
     () => (!inUse || !source ? EMPTY : master ? publishedRooms(source) : (source.rooms ?? EMPTY)),
     [source, master]
   )
+  // Em Livre o jogador recebe só as portas das salas (o servidor manda quando há sala).
   const doors = useMemo(
-    () => (source && (restricted || (master && rooms.length)) ? doorsOf(source) : EMPTY),
-    [source, restricted, master, rooms.length]
+    () => (source && (restricted || rooms.length) ? doorsOf(source) : EMPTY),
+    [source, restricted, rooms.length]
   )
 
   const signal = useCallback(

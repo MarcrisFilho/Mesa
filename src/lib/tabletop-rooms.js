@@ -488,3 +488,11 @@ export function enclosureRoomsAt(walls, [x, y]) {
       .filter(Boolean),
   }
 }
+
+// Porta no miolo de uma sala oculta (fora da borda): o jogador não vê o botão dela. A da borda,
+// como a entrada do prédio fechado, aparece. Igual a private.room_door_hidden.
+export const doorInHidden = (hidden, [ax, ay, bx, by]) => {
+  const x = (ax + bx) / 2,
+    y = (ay + by) / 2
+  return (hidden ?? []).some(room => roomInside(room, x, y) && edgeDistance(pointsOf(room), x, y) > 1.5)
+}

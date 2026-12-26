@@ -30,6 +30,7 @@ import SceneNotes from '../tabletop/SceneNotes'
 import {assetsById, campaignMediaScope, peekAssetById} from '../../lib/private-image-cache'
 import {mergeFog} from '../../lib/tabletop-fog.js'
 import {VISION_MODES, doorLabel, doorsOf, visionEnabled, visionPaused} from '../../lib/tabletop-vision.js'
+import {withPoints} from '../../lib/tabletop-rooms.js'
 import {folderOptions} from '../../lib/tabletop-folders'
 import {folderPath} from '../../lib/scene-director'
 import '../tabletop/tabletop-vision.css'
@@ -168,9 +169,14 @@ export default function SceneWindow({
   const readVision = useCallback(async () => {
     if (!visionInUse) return
     try {
-      const {data, error} = await client.rpc('read_tabletop_vision', {p_scene: sceneId, p_known: null})
+      // As salas vêm à parte. Sem elas o editor abria vazio e publicar dali apagava as salas.
+      const [{data, error}, rooms] = await Promise.all([
+        client.rpc('read_tabletop_vision', {p_scene: sceneId, p_known: null}),
+        client.rpc('read_tabletop_rooms', {p_scene: sceneId}),
+      ])
       if (error) throw error
-      setVision({status: 'ready', record: data})
+      if (rooms.error && !missing(rooms.error)) throw rooms.error
+      setVision({status: 'ready', record: {...data, rooms: withPoints(rooms.data)}})
     } catch (cause) {
       setVision(current => ({status: missing(cause) ? 'absent' : 'failed', record: current.record}))
     }
