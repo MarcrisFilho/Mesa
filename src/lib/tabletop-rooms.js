@@ -143,6 +143,45 @@ export function upgradeLegacy(walls, rooms = []) {
 
 // ---------------------------------------------------------------- estado para a mesa
 
+const insideOf = (inner, outer) => inner.every(([x, y]) => roomContains(outer, x, y))
+// A mesma área, mesmo com pontos a mais ou começando em outro canto.
+export const sameArea = (a, b) => insideOf(a, b) && insideOf(b, a)
+
+// Fechada: nenhuma porta aberta leva para fora. Porta aberta entre dois quartos vizinhos (nenhum
+// dentro do outro) junta os dois num grupo (`group`, o id do primeiro), e o grupo só abre por uma
+// porta que não seja entre eles. Porta de um quarto que fica também na borda da sala que o envolve
+// leva para fora do quarto. Igual a private.room_all (migração 20261230120000). As salas antigas
+// (depois de `fresh`) seguem a regra de antes, cada uma no seu grupo.
+function closedRooms(listed, opened, fresh) {
+  const links = listed.map(() => [])
+  listed.forEach((a, i) =>
+    listed.forEach((b, j) => {
+      if (i === j || i >= fresh || j >= fresh) return
+      const shared = a.doorIds.filter(id => opened.has(id) && b.doorIds.includes(id))
+      if (shared.length && !insideOf(a.points, b.points) && !insideOf(b.points, a.points))
+        links[i].push(...shared.map(door => ({room: j, door})))
+    })
+  )
+  return listed.map((room, index) => {
+    if (index >= fresh) return {closed: !room.doorIds.some(id => opened.has(id)), group: room.id}
+    const group = new Set([index]),
+      queue = [index]
+    while (queue.length)
+      for (const {room: other} of links[queue.shift()])
+        if (!group.has(other)) {
+          group.add(other)
+          queue.push(other)
+        }
+    const members = [...group].sort((a, b) => a - b)
+    return {
+      closed: !members.some(member =>
+        listed[member].doorIds.some(id => opened.has(id) && !links[member].some(link => link.door === id))
+      ),
+      group: listed[members[0]].id,
+    }
+  })
+}
+
 // [{id, name, points, rect, closed, doors: [[ax, ay, bx, by]...], doorIds}] a partir das salas
 // guardadas, das paredes completas e das portas abertas. É o formato de read_tabletop_rooms.
 export function roomStates({rooms = [], walls = [], open = [], revealed = []} = {}) {
@@ -166,10 +205,11 @@ export function roomStates({rooms = [], walls = [], open = [], revealed = []} = 
         doorIds: doors,
       })),
   ]
-  return listed.map(room => ({
+  const shut = closedRooms(listed, opened, rooms.length)
+  return listed.map((room, index) => ({
     ...room,
     rect: boundsOf(room.points),
-    closed: !room.doorIds.some(id => opened.has(id)),
+    ...shut[index],
     doors: room.doorIds
       .map(id => byId.get(id))
       .filter(door => door && (!door.secret || shown.has(door.id) || opened.has(door.id)))
@@ -186,13 +226,23 @@ const pointsOf = room => room.points ?? rectPoints(room.rect.slice(0, 2), room.r
 export const withPoints = list => (Array.isArray(list) ? list.map(room => ({...room, points: pointsOf(room)})) : [])
 export const roomInside = (room, x, y) => roomContains(pointsOf(room), x, y)
 
-// Oculta: fechada e sem nenhum dos pontos de quem olha lá dentro.
-export const hiddenRooms = (rooms, points) =>
-  (rooms ?? []).filter(room => room.closed && !points.some(([x, y]) => roomInside(room, x, y)))
+// Dentro do grupo da sala: nela ou num quarto vizinho ligado a ela por uma porta aberta.
+const groupOf = room => room.group ?? room.id
+const inGroup = (rooms, room, x, y) => rooms.some(other => groupOf(other) === groupOf(room) && roomInside(other, x, y))
 
-// O movimento atravessa a borda de alguma sala fechada? Vale para entrar e para sair.
+// Oculta: fechada e sem nenhum dos pontos de quem olha lá dentro (ou no grupo dela).
+export const hiddenRooms = (rooms, points) =>
+  (rooms ?? []).filter(room => room.closed && !points.some(([x, y]) => inGroup(rooms, room, x, y)))
+
+// O movimento atravessa a borda de alguma sala fechada? Vale para entrar e para sair. Passar entre
+// quartos do mesmo grupo (pela porta aberta entre eles) é livre.
 export const roomBlocks = (rooms, [fx, fy], [tx, ty]) =>
-  (rooms ?? []).some(room => room.closed && roomInside(room, fx, fy) !== roomInside(room, tx, ty))
+  (rooms ?? []).some(
+    room =>
+      room.closed &&
+      roomInside(room, fx, fy) !== roomInside(room, tx, ty) &&
+      !(inGroup(rooms, room, fx, fy) && inGroup(rooms, room, tx, ty))
+  )
 
 export const roomLabel = (rooms, id) => {
   const index = rooms.findIndex(room => room.id === id)
@@ -382,11 +432,42 @@ export function enclosureRoomsAt(walls, [x, y]) {
   const bounded = faces.filter(face => face.area > 1)
   const own = bounded.filter(face => roomContains(face.points, x, y)).sort((a, b) => a.area - b.area)[0]
   if (!own) return null
+  // Grupo de paredes solto dentro de uma área (quartos no meio do corredor, sem encostar na parede
+  // de fora): o lado de fora dele é um buraco da área que o contém, e as portas dele dão para ela.
+  const group = new Map()
+  for (const face of faces) {
+    if (group.has(face)) continue
+    const stack = [face]
+    group.set(face, face)
+    while (stack.length)
+      for (const edge of stack.pop().edges)
+        if (!group.has(edge.twin.face)) {
+          group.set(edge.twin.face, face)
+          stack.push(edge.twin.face)
+        }
+  }
+  const holes = new Map()
+  for (const hole of faces.filter(face => face.area < -1)) {
+    const [hx, hy] = hole.points[0]
+    const inside = (points, px, py) => {
+      let hit = false
+      for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+        const [xi, yi] = points[i],
+          [xj, yj] = points[j]
+        if (yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) hit = !hit
+      }
+      return hit && edgeDistance(points, px, py) > EDGE
+    }
+    const holder = bounded
+      .filter(face => group.get(face) !== group.get(hole) && inside(face.points, hx, hy))
+      .sort((a, b) => a.area - b.area)[0]
+    if (holder) holes.set(holder, [...(holes.get(holder) ?? []), hole])
+  }
   const region = new Set([own]),
     queue = [own]
   while (queue.length) {
     const face = queue.shift()
-    for (const edge of face.edges) {
+    for (const edge of [face, ...(holes.get(face) ?? [])].flatMap(item => item.edges)) {
       const other = edge.twin.face
       if (!edge.door || region.has(other) || !bounded.includes(other) || other.area >= own.area) continue
       region.add(other)

@@ -235,6 +235,106 @@ await step(6, 'Lista de salas, Marcar sala pelo clique e Apagar tudo com desfaze
   await shot(master, '09-mestre-salas-dentro')
 })
 
+// Hospital com dois quartos soltos no corredor, vizinhos e com porta entre eles.
+const seg = (id, a, b, kind = 'wall') => ({id, a, b, kind, secret: false})
+const NESTED = [
+  seg('n1', [200, 300], [1500, 300]),
+  seg('n2', [1500, 300], [1500, 880]),
+  seg('n3', [1500, 880], [880, 880]),
+  seg('nd', [880, 880], [800, 880], 'door'),
+  seg('n4', [800, 880], [200, 880]),
+  seg('n5', [200, 880], [200, 300]),
+  seg('d1', [400, 400], [1000, 400]),
+  seg('d2', [1000, 400], [1000, 600]),
+  seg('d3', [1000, 600], [870, 600]),
+  seg('ed', [870, 600], [830, 600], 'door'),
+  seg('d4', [830, 600], [570, 600]),
+  seg('dd', [570, 600], [530, 600], 'door'),
+  seg('d5', [530, 600], [400, 600]),
+  seg('d6', [400, 600], [400, 400]),
+  seg('m1', [700, 400], [700, 480]),
+  seg('de', [700, 480], [700, 520], 'door'),
+  seg('m2', [700, 520], [700, 600]),
+]
+
+await step(
+  7,
+  'Hospital com quartos soltos: Marcar sala cria os quartos e a porta entre eles não abre para o corredor',
+  async () => {
+    const record = await L.rpc('mestre', 'read_tabletop_vision', {p_scene: SCENE})
+    await L.rpc('mestre', 'publish_tabletop_vision', {
+      p_scene: SCENE,
+      p_expected: record.revision,
+      p_spec: {mode: 'free', width: W, height: H, range: 800, aperture: 60, reach: 400, walls: NESTED, rooms: []},
+    })
+    await L.admin(db =>
+      db.query('update public.tabletop_tokens set x=$2,y=$3 where id=$1', [TOKEN.ana, 1200 / W, 750 / H])
+    )
+    await master.reload()
+    await master.waitForSelector('.tt-token')
+    const tab = master.getByRole('button', {name: 'Cena', exact: true})
+    if (!(await tab.isVisible()))
+      await master.getByRole('button', {name: 'Painel do Mestre', exact: true}).first().click()
+    await tab.click()
+    await master.getByRole('button', {name: /Desenhar paredes|Editar paredes/}).click()
+    await master.getByRole('button', {name: 'Marcar sala', exact: true}).click()
+    await click(master, [1200, 750])
+    await until(
+      async () => (await master.locator('.tt-vision-rooms li').count()) === 3,
+      'hospital e dois quartos marcados'
+    )
+    // Clicar de novo no corredor não repete nada.
+    await click(master, [1200, 750])
+    await wait(300)
+    ok((await master.locator('.tt-vision-rooms li').count()) === 3, 'marcou repetido')
+    await master.getByRole('button', {name: 'Publicar paredes e modo'}).click()
+    await until(
+      async () => (await L.rpc('mestre', 'read_tabletop_rooms', {p_scene: SCENE})).length === 3,
+      'três salas publicadas'
+    )
+    await master.getByRole('button', {name: 'Fechar editor'}).click()
+    await L.rpc('mestre', 'set_tabletop_door', {p_scene: SCENE, p_door: 'nd', p_open: true})
+    await L.rpc('mestre', 'set_tabletop_door', {p_scene: SCENE, p_door: 'de', p_open: true})
+    const list = await L.rpc('mestre', 'read_tabletop_rooms', {p_scene: SCENE})
+    ok(
+      list.filter(room => room.closed).length === 2,
+      'os dois quartos deveriam seguir fechados: ' + JSON.stringify(list.map(r => r.closed))
+    )
+    await until(async () => (await master.locator('.tt-room-tag').count()) === 3, 'uma etiqueta por sala')
+    await until(
+      async () => (await master.locator('.tt-room-tag.is-closed').count()) === 2,
+      'quartos fechados no mestre'
+    )
+    await shot(master, '10-mestre-hospital')
+    // Ana no corredor: os dois quartos cobertos, sem linhas; não entra.
+    await ana.reload()
+    await ana.waitForSelector('.tt-token')
+    await until(
+      async () => (await ana.locator('.tt-rooms.is-cover polygon').count()) === 2,
+      'Ana com dois quartos cobertos'
+    )
+    ok((await ana.locator('.tt-rooms.is-cover line').count()) === 0, 'tracinhos de porta para o jogador')
+    await shot(ana, '11-ana-hospital')
+    let refused = false
+    try {
+      await L.rpc('ana', 'move_tabletop_token', {
+        p_token: TOKEN.ana,
+        p_x: 550 / W,
+        p_y: 500 / H,
+        p_revision: (
+          await L.admin(
+            async db => (await db.query('select revision from public.tabletop_tokens where id=$1', [TOKEN.ana])).rows[0]
+          )
+        ).revision,
+        p_command: crypto.randomUUID(),
+      })
+    } catch {
+      refused = true
+    }
+    ok(refused, 'Ana entrou no quarto fechado')
+  }
+)
+
 const noise = /ERR_|WebSocket|Failed to fetch|status of (4|5)/
 const errors = L.errors.filter(text => !noise.test(text))
 await writeFile(join(out, 'resultado.json'), JSON.stringify({results, errors}, null, 2))
