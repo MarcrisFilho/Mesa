@@ -6,7 +6,11 @@ import {
   Backpack,
   BookOpen,
   Dices,
+  HeartPulse,
+  IdCard,
+  ListChecks,
   MoreHorizontal,
+  RectangleHorizontal,
   ScanFace,
   ScrollText,
   Sparkles,
@@ -52,6 +56,8 @@ import useSheetDice from './useSheetDice.js'
 import {catalogQuery} from '../../lib/mesa-queries.js'
 import useSheetLayout from './layout/useSheetLayout.js'
 import SheetLayoutView, {LayoutSurface} from './layout/SheetLayoutView.jsx'
+import useWideSheet from './useWideSheet.js'
+import WideSheet from './WideSheet.jsx'
 import LayoutTrigger, {LayoutNotices} from './layout/LayoutTrigger.jsx'
 import './character-sheet.css'
 import './sheet-redesign.css'
@@ -69,8 +75,17 @@ const TABS = [
   ['progression', 'Evolução', TrendingUp],
   ['tokens', 'Tokens', ScanFace],
 ]
+// No celular deitado não há coluna de perícias: ela, os recursos completos e a identidade viram abas.
+const WIDE_TABS = [
+  ['skills', 'Perícias', ListChecks],
+  TABS[0],
+  ['state', 'Estado', HeartPulse],
+  ...TABS.slice(1, 5),
+  ['person', 'Personagem', IdCard],
+  ...TABS.slice(5),
+]
 
-function SheetTabs({id, active, onChange}) {
+function SheetTabs({id, active, onChange, tabs = TABS, named = false}) {
   const strip = useRef(null)
   // Faixa com rolagem local: a aba ativa sempre fica visível, sem mexer na rolagem da página.
   useEffect(() => {
@@ -83,17 +98,17 @@ function SheetTabs({id, active, onChange}) {
     else if (tab.right > box.right) row.scrollLeft += tab.right - box.right + 16
   }, [active])
   function navigate(event, index) {
-    const last = TABS.length - 1
-    const moves = {ArrowRight: (index + 1) % TABS.length, ArrowLeft: (index + last) % TABS.length, Home: 0, End: last}
+    const last = tabs.length - 1
+    const moves = {ArrowRight: (index + 1) % tabs.length, ArrowLeft: (index + last) % tabs.length, Home: 0, End: last}
     if (!Object.hasOwn(moves, event.key)) return
     event.preventDefault()
     const next = moves[event.key]
-    onChange(TABS[next][0])
+    onChange(tabs[next][0])
     event.currentTarget.parentElement.children[next].focus()
   }
   return (
     <div className="sheet-tabs" role="tablist" ref={strip} aria-label="Conteúdo da ficha">
-      {TABS.map(([key, label, Icon], index) => (
+      {tabs.map(([key, label, Icon], index) => (
         <button
           type="button"
           role="tab"
@@ -108,6 +123,7 @@ function SheetTabs({id, active, onChange}) {
           onKeyDown={event => navigate(event, index)}
         >
           <Icon size={18} strokeWidth={1.7} aria-hidden="true" />
+          {named && <span>{label}</span>}
         </button>
       ))}
     </div>
@@ -138,11 +154,14 @@ export default function CharacterSheet({
 }) {
   const user = useAuth()?.user
   const tabsId = useId()
+  const wide = useWideSheet(user?.id)
   const initial = makeDraft(row),
     [error, setError] = useState(''),
-    [tab, setTab] = useState('combat'),
+    [chosenTab, setTab] = useState('combat'),
     [diceOpen, setDiceOpen] = useState(false),
     [rollNotice, setRollNotice] = useState(null)
+  // Aba que só existe no modo horizontal não deixa a ficha em pé sem conteúdo.
+  const tab = wide.active || TABS.some(([key]) => key === chosenTab) ? chosenTab : 'combat'
   const [instances, setInstances] = useState([])
   const [equipmentId, setEquipmentId] = useState(null),
     [equipmentRituals, setEquipmentRituals] = useState([]),
@@ -1013,6 +1032,56 @@ export default function CharacterSheet({
     }[id]
     return Panel ? renderPanel(Panel) : blocks[id](active)
   }
+  const renderWideTab = (key, active) => {
+    if (['inventory', 'abilities', 'rituals'].includes(key)) return renderContent(key, active)
+    if (key === 'skills') return blocks.skills()
+    if (key === 'person') return blocks.identity()
+    if (key === 'state')
+      return (
+        <>
+          {blocks.resources()}
+          {renderPanel(ConditionsPanel)}
+        </>
+      )
+    // Dados e tokens assinam canais: só montados enquanto aparecem, como na ficha em pé.
+    if (['dice', 'tokens'].includes(key)) return active && blocks[key]()
+    return renderPanel(panels[key])
+  }
+  const moreTools = (
+    <details className="sheet-tools sheet-more">
+      <summary aria-label="Mais opções" title="Mais opções">
+        <MoreHorizontal size={16} aria-hidden="true" />
+      </summary>
+      <div className="sheet-more-content">
+        <p className="sheet-more-meta">
+          {table === 'characters' ? 'Original pessoal' : 'Instância da campanha'} · {editable ? 'Edição' : 'Consulta'}
+        </p>
+        {sheetDice && (
+          <button
+            type="button"
+            className="btn btn-outline"
+            onClick={event => {
+              event.currentTarget.closest('details').open = false
+              sheetDice.openFree()
+            }}
+          >
+            Bandeja de dados
+          </button>
+        )}
+        <button type="button" className="btn btn-outline" onClick={exportDraft}>
+          Exportar rascunho
+        </button>
+        <button type="button" className="btn btn-outline" onClick={reloadSheet}>
+          Recarregar ficha
+        </button>
+        {editable && table === 'characters' && !campaignId && (
+          <button type="button" className="btn btn-danger-outline" disabled={occupied || dirty} onClick={remove}>
+            Excluir original
+          </button>
+        )}
+      </div>
+    </details>
+  )
   const cornerActions = (
     <div className="sheet-corner-actions">
       {onBack ? (
@@ -1024,39 +1093,17 @@ export default function CharacterSheet({
           <ArrowLeft size={14} aria-hidden="true" /> Voltar
         </Link>
       )}
-      <details className="sheet-tools sheet-more">
-        <summary aria-label="Mais opções" title="Mais opções">
-          <MoreHorizontal size={16} aria-hidden="true" />
-        </summary>
-        <div className="sheet-more-content">
-          <p className="sheet-more-meta">
-            {table === 'characters' ? 'Original pessoal' : 'Instância da campanha'} · {editable ? 'Edição' : 'Consulta'}
-          </p>
-          {sheetDice && (
-            <button
-              type="button"
-              className="btn btn-outline"
-              onClick={event => {
-                event.currentTarget.closest('details').open = false
-                sheetDice.openFree()
-              }}
-            >
-              Bandeja de dados
-            </button>
-          )}
-          <button type="button" className="btn btn-outline" onClick={exportDraft}>
-            Exportar rascunho
-          </button>
-          <button type="button" className="btn btn-outline" onClick={reloadSheet}>
-            Recarregar ficha
-          </button>
-          {editable && table === 'characters' && !campaignId && (
-            <button type="button" className="btn btn-danger-outline" disabled={occupied || dirty} onClick={remove}>
-              Excluir original
-            </button>
-          )}
-        </div>
-      </details>
+      {wide.available && (
+        <button
+          type="button"
+          className="back-link sheet-go-wide"
+          onClick={() => wide.set(true)}
+          title="Ficha para o celular deitado"
+        >
+          <RectangleHorizontal size={14} aria-hidden="true" /> Modo horizontal
+        </button>
+      )}
+      {moreTools}
     </div>
   )
   const renderEquipment = () =>
@@ -1089,6 +1136,17 @@ export default function CharacterSheet({
       affinity={sheetAffinityTheme(s)}
       onDismiss={() => setRollNotice(current => (current?.sequence === rollNotice?.sequence ? null : current))}
     />
+  )
+  const problems = (error || view.error) && (
+    <div className="notice notice-error" role="alert">
+      {view.error || error}
+      {view.error && !conflict && (
+        <button type="button" className="btn btn-outline" onClick={() => writer.retry()}>
+          Tentar novamente
+        </button>
+      )}
+      {conflict && <p>Exporte o rascunho e recarregue para comparar antes de editar novamente.</p>}
+    </div>
   )
   if (compactSection)
     return (
@@ -1164,7 +1222,7 @@ export default function CharacterSheet({
     <div
       ref={layout.root}
       className="full-sheet character-sheet-view sheet-dossier"
-      data-layout={customized ? 'custom' : undefined}
+      data-layout={customized && !wide.active ? 'custom' : undefined}
       data-affinity={sheetAffinityTheme(s)}
       data-class={sheetClassTheme(s)}
     >
@@ -1232,20 +1290,58 @@ export default function CharacterSheet({
       {!editable && table === 'campaign_characters' && (
         <p className="hint-box">Cópia antiga da campanha. A reconciliação com a ficha pessoal ainda está pendente.</p>
       )}
-      {(error || view.error) && (
-        <div className="notice notice-error" role="alert">
-          {view.error || error}
-          {view.error && !conflict && (
-            <button type="button" className="btn btn-outline" onClick={() => writer.retry()}>
-              Tentar novamente
-            </button>
-          )}
-          {conflict && <p>Exporte o rascunho e recarregue para comparar antes de editar novamente.</p>}
+      {!wide.active && problems}
+      {wide.waiting && (
+        <div className="sheet-turn" role="status">
+          <span>Modo horizontal ligado. Vire o celular de lado para abrir.</span>
+          <button type="button" className="btn btn-outline" onClick={() => wide.set(false)}>
+            Desligar
+          </button>
         </div>
       )}
-      {layout.enabled && <LayoutTrigger control={layout} />}
-      {layout.enabled && <LayoutNotices control={layout} />}
-      {customized ? (
+      {!wide.active && layout.enabled && <LayoutTrigger control={layout} />}
+      {!wide.active && layout.enabled && <LayoutNotices control={layout} />}
+      {wide.active ? (
+        <WideSheet
+          affinity={sheetAffinityTheme(s)}
+          characterClass={sheetClassTheme(s)}
+          name={draft.name}
+          subtitle={[s.identity.class?.label, s.identity.nex != null && `NEX ${s.identity.nex}%`]
+            .filter(Boolean)
+            .join(' · ')}
+          backTo={backTo}
+          onBack={onBack}
+          onExit={() => wide.set(false)}
+          tools={moreTools}
+          resources={
+            <ResourceTracker
+              compact
+              sheet={s}
+              calculationKey={calculationKey}
+              change={change}
+              report={setError}
+              instances={instances}
+              onAction={commitResource}
+              displayValues={optimistic}
+              actionEnabled={canAct && !view.error}
+            />
+          }
+          side={
+            <>
+              {blocks.attributes()}
+              {blocks.defenses('all')}
+            </>
+          }
+          portrait={blocks.portrait}
+          notices={problems}
+          tabs={WIDE_TABS}
+          tab={tab}
+          tabsId={tabsId}
+          tabStrip={<SheetTabs id={tabsId} active={tab} onChange={setTab} tabs={WIDE_TABS} named />}
+          renderTab={renderWideTab}
+          onSubmit={save}
+        />
+      ) : customized ? (
         <SheetLayoutView
           layout={customized}
           band={layout.draft ? (layout.draft.band ?? layout.band) : layout.band}
