@@ -253,6 +253,7 @@ export const TabletopWorld = memo(function TabletopWorld({
   restricted = false,
   lighting = '',
   asPlayer = false,
+  ambience = null,
   children,
 }) {
   return (
@@ -274,6 +275,7 @@ export const TabletopWorld = memo(function TabletopWorld({
         pendingBlob={mapPreview && mapPreview.assetId === scene.map_asset_id ? mapPreview.blob : null}
         onPreviewLoaded={handlers.current.clearMapPreview}
       />
+      {ambience}
       {fog && <TabletopFog key={scene.id + ':' + fog.mode} master={master && !asPlayer} {...fog} />}
       {tokenItems.map(
         item =>

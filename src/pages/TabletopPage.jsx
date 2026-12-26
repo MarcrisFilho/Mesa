@@ -37,6 +37,8 @@ import MuralButton from '../components/MuralButton'
 import MuralWindow from '../components/MuralWindow'
 import CampaignClock from '../components/tabletop/CampaignClock.jsx'
 import useCampaignClock from '../components/tabletop/useCampaignClock.js'
+import {AmbienceControl, AmbienceLayer, AmbienceSettings} from '../components/tabletop/SceneAmbience.jsx'
+import useSceneAmbience from '../components/tabletop/useSceneAmbience.js'
 import {muralEnabled, OPEN_MURAL} from '../lib/mural-window.js'
 import Shell from '../components/Shell'
 import {Modal, Spinner} from '../components/UI'
@@ -309,6 +311,8 @@ export default function TabletopPage() {
   }, [])
   const campaignClock = useCampaignClock(supabase, id)
   const {reload: reloadClock, notify: notifyClock} = campaignClock
+  const ambience = useSceneAmbience(supabase, id, sceneId)
+  const ambienceStore = ambience.store
   const [sceneToDelete, setSceneToDelete] = useState(null)
   const [folders, setFolders] = useState(null),
     [toolMode, setToolMode] = useState('select'),
@@ -1122,6 +1126,7 @@ export default function TabletopPage() {
         started = true
         refresh(false)
         refreshMasks()
+        ambienceStore?.reload()
       }
     }
     const fallback = setTimeout(start, 180)
@@ -1162,14 +1167,27 @@ export default function TabletopPage() {
         } else refreshMasks()
       }
     )
+    // O ambiente chega inteiro no evento (três valores e a revisão): não relê cena, mapa nem tokens.
+    if (ambienceStore)
+      for (const eventType of ['INSERT', 'UPDATE'])
+        channel.on(
+          'postgres_changes',
+          {event: eventType, schema: 'public', table: 'tabletop_scene_environment', filter: 'scene_id=eq.' + sceneId},
+          event => {
+            if (alive && currentSceneRef.current === sceneId && currentQueryIdentity() === scope)
+              ambienceStore.notify(event)
+          }
+        )
     channel.subscribe(status => {
       if (alive && status === 'SUBSCRIBED') {
         if (subscribed) {
           refresh(true)
           refreshMasks()
+          ambienceStore?.reload()
         } else if (started) {
           changed()
           refreshMasks()
+          ambienceStore?.reload()
         } else start()
         subscribed = true
         clearTimeout(fallback)
@@ -1182,7 +1200,7 @@ export default function TabletopPage() {
       clearTimeout(timer)
       void supabase.removeChannel(channel)
     }
-  }, [sceneId, user.id, refreshScene, recordTokenChange, master, refreshFog, scope])
+  }, [sceneId, user.id, refreshScene, recordTokenChange, master, refreshFog, scope, ambienceStore])
   useEffect(() => {
     if (!scene?.map_asset_id) {
       setMapAsset(null)
@@ -2430,6 +2448,7 @@ export default function TabletopPage() {
         type="button"
         onClick={() => {
           void load()
+          ambienceStore?.reload()
           void Promise.all([refreshScene(), refreshFog()]).catch(cause => setError(errorMessage(cause)))
         }}
       >
@@ -3366,6 +3385,19 @@ export default function TabletopPage() {
                       restricted={visionRestricted}
                       lighting={stage?.mode === 'dark' && !stage.covered ? (stage.overview ? 'master' : 'player') : ''}
                       asPlayer={Boolean(previewToken && sight)}
+                      ambience={
+                        ambience.enabled && (
+                          <AmbienceLayer
+                            key={scene.id}
+                            ambience={ambience.shown}
+                            quality={ambience.quality}
+                            active={!sight?.covered}
+                            viewport={viewportSize}
+                            world={{width: scene.width * fit, height: scene.height * fit}}
+                            camera={camera}
+                          />
+                        )
+                      }
                       fog={{
                         areas: fogAreas,
                         loaded: fog?.scene_id === scene.id,
@@ -3446,6 +3478,13 @@ export default function TabletopPage() {
                 </div>
                 {leftRail}
                 {rightRail}
+                {master && scene && ambience.enabled && !visionEditorOpen && (
+                  <AmbienceControl
+                    key={'ambiente-' + scene.id}
+                    ambience={ambience}
+                    onApplied={() => showToast('Ambiente aplicado à cena.')}
+                  />
+                )}
                 {visionOverlay}
                 {visionEditorOpen && !previewToken && <div className="tt-vision-editor-slot" ref={setEditorSlot} />}
                 {scene && tourIndex >= 0 && (
@@ -3496,6 +3535,7 @@ export default function TabletopPage() {
                       {panel === 'tools' && (
                         <section className="tt-player-map" aria-label="Câmera do mapa">
                           {mapTools}
+                          {ambience.enabled && scene && <AmbienceSettings ambience={ambience} />}
                         </section>
                       )}
                       {panel === 'dice' && (

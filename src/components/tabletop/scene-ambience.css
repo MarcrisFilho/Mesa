@@ -1,0 +1,306 @@
+/* Ambiente da cena. As camadas ficam logo acima da arte e abaixo de tudo o que tem z-index no mapa:
+   contornos e ocultação do mestre 1, tokens 2, máscara 3, ocultação e salas 4 (ver tabletop-vision.css). */
+.tt-ambience,
+.tt-ambience > div {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+}
+.tt-ambience {
+  overflow: hidden;
+  contain: paint;
+}
+.tt-ambience-light {
+  transition: background-color 450ms ease;
+}
+.tt-ambience-haze {
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+.tt-ambience[data-period='day'] .tt-ambience-light {
+  background-color: rgb(255 239 183 / 11%);
+}
+.tt-ambience[data-period='dusk'] .tt-ambience-light {
+  background-color: rgb(188 70 29 / 24%);
+}
+.tt-ambience[data-period='night'] .tt-ambience-light {
+  background-color: rgb(10 28 69 / 54%);
+}
+/* No Escuro a máscara já faz a noite. Com a cor inteira, o feixe da lanterna ficava cinza e apagado. */
+.tt-world.is-dark .tt-ambience[data-period='dusk'] .tt-ambience-light {
+  background-color: rgb(188 70 29 / 12%);
+}
+.tt-world.is-dark .tt-ambience[data-period='night'] .tt-ambience-light {
+  background-color: rgb(10 28 69 / 22%);
+}
+.tt-ambience[data-weather='rain'] .tt-ambience-haze {
+  background: #263e5b;
+}
+.tt-ambience[data-weather='rain'][data-level='1'] .tt-ambience-haze {
+  opacity: 0.08;
+}
+.tt-ambience[data-weather='rain'][data-level='2'] .tt-ambience-haze {
+  opacity: 0.14;
+}
+.tt-ambience[data-weather='rain'][data-level='3'] .tt-ambience-haze {
+  opacity: 0.21;
+}
+.tt-ambience[data-weather='fog'] .tt-ambience-haze {
+  background:
+    radial-gradient(ellipse at 8% 15%, #d6e1e7 0%, transparent 66%),
+    radial-gradient(ellipse at 90% 90%, #c7d3da, transparent 70%), rgb(204 217 227 / 38%);
+}
+.tt-ambience[data-weather='fog'][data-level='1'] .tt-ambience-haze {
+  opacity: 0.21;
+}
+.tt-ambience[data-weather='fog'][data-level='2'] .tt-ambience-haze {
+  opacity: 0.36;
+}
+.tt-ambience[data-weather='fog'][data-level='3'] .tt-ambience-haze {
+  opacity: 0.51;
+}
+.tt-ambience > .tt-ambience-rain {
+  inset: 0 auto auto 0;
+  transform-origin: 0 0;
+}
+.tt-ambience-rain canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.tt-ambience[data-still] > div {
+  transition: none;
+}
+
+/* Botão do mestre no canto do mapa. A área toda é transparente ao toque; só o botão e o painel pegam. */
+.tt-ambience-control {
+  position: relative;
+  z-index: 6;
+  grid-area: 1/1/2/2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  min-width: 0;
+  min-height: 0;
+  padding: 10px;
+  pointer-events: none;
+}
+.tt-ambience-control:has(.tt-ambience-panel) {
+  z-index: 7;
+}
+.tt-ambience-control > * {
+  pointer-events: auto;
+}
+.tt-page .tt-ambience-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--brand-linha);
+  border-radius: 3px;
+  background: var(--brand-ruido), var(--brand-carvao);
+  box-shadow: 0 6px 18px #0008;
+  color: var(--brand-papel);
+  cursor: pointer;
+}
+.tt-page .tt-ambience-button:is(:hover, [aria-expanded='true']) {
+  border-color: var(--brand-linha-forte);
+  background: var(--brand-carvao-alto);
+}
+.tt-ambience-panel {
+  width: 272px;
+  max-width: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+  border: 1px solid var(--brand-linha-forte);
+  border-radius: var(--radius-sm);
+  background: var(--brand-carvao);
+  box-shadow: var(--shadow-3);
+  color: var(--brand-papel);
+  font: 400 13px/1.35 var(--font-sans);
+}
+.tt-ambience-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.tt-ambience-panel h2 {
+  margin: 0;
+  font: 600 16px/1.25 var(--font-title);
+}
+.tt-ambience-panel fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.tt-ambience-panel fieldset:disabled {
+  opacity: 0.6;
+}
+.tt-ambience-choice {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 10px;
+}
+.tt-ambience-choice[data-count='4'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.tt-ambience-choice > span {
+  grid-column: 1/-1;
+  color: var(--brand-texto-2);
+  font: 500 10px var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.tt-ambience-choice label {
+  position: relative;
+  cursor: pointer;
+}
+.tt-ambience-choice input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+.tt-ambience-choice label > span {
+  display: grid;
+  place-items: center;
+  min-height: 36px;
+  padding: 4px 6px;
+  border: 1px solid var(--brand-linha);
+  border-radius: 4px;
+  background: var(--brand-carvao-alto);
+}
+.tt-ambience-choice label:hover > span {
+  border-color: var(--brand-linha-forte);
+}
+.tt-ambience-choice input:checked + span {
+  border-color: var(--brand-kraft);
+  background: var(--brand-kraft);
+  color: var(--brand-tinta);
+  font-weight: 600;
+}
+.tt-ambience-choice input:focus-visible + span,
+.tt-ambience-control :is(button, select):focus-visible,
+.tt-ambience-settings select:focus-visible {
+  outline: var(--focus);
+  outline-offset: 2px;
+}
+.tt-ambience-status {
+  margin: 10px 0;
+  color: var(--brand-texto-2);
+  font-size: 12px;
+}
+.tt-ambience-status.is-issue {
+  padding-left: 8px;
+  border-left: 3px solid var(--brand-kraft);
+  color: var(--brand-papel);
+}
+.tt-ambience-actions {
+  display: flex;
+  gap: 6px;
+}
+.tt-page .tt-ambience-panel button {
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 1px solid var(--brand-linha);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: 500 13px/1.2 var(--font-sans);
+  cursor: pointer;
+}
+.tt-page .tt-ambience-panel button:hover:not(:disabled) {
+  border-color: var(--brand-linha-forte);
+}
+.tt-page .tt-ambience-panel button.is-strong {
+  flex: 1;
+  border-color: var(--brand-papel);
+  background: var(--brand-papel);
+  color: var(--brand-tinta);
+}
+.tt-page .tt-ambience-panel button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.tt-page .tt-ambience-panel .tt-ambience-close {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  margin: -6px -6px -6px 0;
+  padding: 0;
+  border-color: transparent;
+}
+.tt-page .tt-ambience-quality {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  justify-items: start;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--brand-texto-2);
+  font: 400 12px/1.35 var(--font-sans);
+}
+.tt-page .tt-ambience-panel .tt-ambience-quality {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--brand-linha);
+}
+.tt-ambience-quality select {
+  min-height: 34px;
+  padding: 0 6px;
+  border: 1px solid var(--brand-linha);
+  border-radius: 4px;
+  background: var(--brand-carvao-alto);
+  color: var(--brand-papel);
+  font: inherit;
+  color-scheme: dark;
+}
+.tt-ambience-quality small {
+  grid-column: 1/-1;
+}
+.tt-ambience-settings {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--brand-linha);
+}
+.tt-ambience-settings p {
+  margin: 0;
+  color: var(--brand-texto-2);
+  font: 400 13px/1.35 var(--font-sans);
+}
+.tt-ambience-settings strong {
+  color: var(--brand-papel);
+  font-weight: 600;
+}
+@media (pointer: coarse), (max-width: 700px) {
+  .tt-page .tt-ambience-button {
+    width: 44px;
+    height: 44px;
+  }
+  .tt-ambience-choice label > span,
+  .tt-ambience-quality select,
+  .tt-page .tt-ambience-panel button {
+    min-height: 44px;
+  }
+  .tt-page .tt-ambience-panel .tt-ambience-close {
+    width: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tt-ambience > div {
+    transition: none;
+  }
+}

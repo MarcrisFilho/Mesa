@@ -31,7 +31,7 @@ export const WALLS = [
   {id: 'w2', a: [1149, 236], b: [1600, 236], kind: 'wall', secret: false},
 ]
 
-async function buildApp(flag) {
+async function buildApp(flag, ambience) {
   const out = join(tmpdir(), 'mesa-vision-lab')
   await mkdir(join(out, 'env'), {recursive: true})
   const set = values =>
@@ -45,14 +45,15 @@ async function buildApp(flag) {
       VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_bancada_local',
       VITE_TABLETOP_VISAO: flag,
       VITE_CALENDARIO_CAMPANHA: 'true',
+      VITE_AMBIENTE_CENA: ambience,
     }),
-    build: {outDir: join(out, 'dist-' + (flag || 'sem')), emptyOutDir: true},
+    build: {outDir: join(out, 'dist-' + (flag || 'sem') + (ambience ? '' : '-sem-ambiente')), emptyOutDir: true},
   })
-  return join(out, 'dist-' + (flag || 'sem'))
+  return join(out, 'dist-' + (flag || 'sem') + (ambience ? '' : '-sem-ambiente'))
 }
 
-export async function openLab({flag = 'true', headless = true} = {}) {
-  const lab = await startLab({port: PORT, dist: await buildApp(flag)})
+export async function openLab({flag = 'true', ambience = 'true', headless = true} = {}) {
+  const lab = await startLab({port: PORT, dist: await buildApp(flag, ambience)})
   await lab.admin(async db => {
     const people = Object.entries(PEOPLE).filter(([key]) => key !== 'mestre2')
     for (const [key, p] of people) {
