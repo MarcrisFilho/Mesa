@@ -172,15 +172,42 @@ await step(5, 'Congelada: a TV espera, o painel avisa e publicar atualiza', asyn
 
 await step(6, 'Tela preta: some na hora e a resposta do servidor vem sem cena', async () => {
   const from = heard.length
+  // Uma leitura feita antes do clique e entregue depois não pode trazer a cena de volta.
+  let late
+  const asked = new Promise(done => (late = done))
+  const slow = async route => {
+    const response = await route.fetch()
+    late()
+    await wait(400)
+    await route.fulfill({response})
+  }
+  await tv.route('**/rpc/read_presentation', slow, {times: 1})
+  await tv.evaluate(() => window.dispatchEvent(new Event('online')))
+  await asked
   await button('Tela preta').click()
   const took = await until(() => tv.locator('.tv-black').isVisible(), 'preto')
+  await wait(600)
+  ok(await tv.locator('.tv-black').isVisible(), 'a resposta atrasada tirou o preto')
   ok((await tokensOn(tv)).length === 0 && !(await tv.locator('.tt-map').count()), 'restou cena no DOM')
   const replies = heard.slice(from).filter(text => text.startsWith('tv') && text.includes('read_presentation'))
-  ok(replies.length && replies.every(text => !text.includes('"scene"') && !text.includes('"hud"')), 'cena na resposta')
+  // Uma leitura pedida antes do clique pode chegar depois: ela tem revisão menor e a TV já a descarta.
+  const read = replies.map(text => ({
+    revision: Number(text.match(/"revision":\s*(\d+)/)?.[1]),
+    black: /"blackout":\s*true/.test(text),
+    scene: /"(scene|hud|combat|roll)"/.test(text),
+  }))
+  const dark = read.filter(item => item.black)
+  const seen = JSON.stringify(read)
+  ok(dark.length && dark.every(item => !item.scene), 'cena na resposta preta: ' + seen)
+  ok(
+    read.every(item => item.black || item.revision < Math.min(...dark.map(d => d.revision))),
+    'resposta com cena depois do preto: ' + seen
+  )
+  ok(read.length > dark.length, 'a leitura atrasada não aconteceu')
   await shot(tv, '06-preto')
   await button('Retomar').click()
   await until(async () => (await tokensOn(tv)).length === 3, 'retomar')
-  return took + ' ms'
+  return took + ' ms com uma leitura atrasada de propósito'
 })
 
 await step(7, 'Prévia de outra cena é só do mestre; publicar troca mapa e tokens juntos', async () => {

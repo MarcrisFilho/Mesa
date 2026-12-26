@@ -376,7 +376,6 @@ export function createPresentationCommands({
   }
 }
 
-export const HUD_DEFAULT = Object.freeze({style: 'compact', pe: false, san: false, combat: true, rolls: true, off: []})
 export const HUD_STYLES = [
   ['none', 'Só o mapa'],
   ['compact', 'Compacto'],

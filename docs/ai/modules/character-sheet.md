@@ -19,6 +19,7 @@
 | Bandeja de dados | `useSheetDice.js` (liga a ficha) e `src/components/dice-tray` |
 | Tokens da ficha | `TokenPanel.jsx`, `CharacterTokenVariants.jsx` |
 | Layout da ficha (galeria, editor, janela do Tabletop) | `layout/` e `src/domain/sheet-layout` |
+| Ficha no celular deitado | `WideSheet.jsx`, `useWideSheet.js`, `wide-sheet.css`; abas em `WIDE_TABS` e `renderWideTab` de `CharacterSheet.jsx`. Preferência só no aparelho |
 
 ## Layout da ficha
 
