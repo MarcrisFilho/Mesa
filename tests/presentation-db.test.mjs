@@ -166,8 +166,7 @@ test('modo presencial: preparar, publicar, congelar, tela preta e encerrar', asy
   await db.query('update public.tabletop_tokens set x=0.4 where id=$1', [T.ana])
   assert.equal(await revision(), before)
   assert.equal((await api.control(MESTRE, CASE)).pending, true)
-  const where = async () =>
-    Number((await api.read(MESTRE, CASE)).scene.tokens.find(token => token.id === T.ana).x)
+  const where = async () => Number((await api.read(MESTRE, CASE)).scene.tokens.find(token => token.id === T.ana).x)
   assert.equal(await where(), 0.2)
   state = await api.publish(MESTRE, CASE, state.control, A, CENTER)
   assert.equal(state.pending, false)
@@ -228,13 +227,17 @@ test('modo presencial: HUD, combate e rolagens só com o que é público', async
     ]
   )
   let before = await revision()
-  await db.query("update public.characters set sheet_data=jsonb_set(sheet_data,'{resources,pv,current}','4') where id=$1", [
-    id(50),
-  ])
+  await db.query(
+    "update public.characters set sheet_data=jsonb_set(sheet_data,'{resources,pv,current}','4') where id=$1",
+    [id(50)]
+  )
   assert.equal(await revision(), before + 1)
   assert.deepEqual((await read()).hud[0].pv, [4, 12])
   before = await revision()
-  await db.query("update public.characters set sheet_data=jsonb_set(sheet_data,'{modules,diario}','{\"text\":\"outra\"}') where id=$1", [id(50)])
+  await db.query(
+    'update public.characters set sheet_data=jsonb_set(sheet_data,\'{modules,diario}\',\'{"text":"outra"}\') where id=$1',
+    [id(50)]
+  )
   assert.equal(await revision(), before, 'anotação da ficha não avisa a TV')
   const hud = {...state.hud, pe: true, off: [LINK.bruno]}
   state = await api.set(MESTRE, CASE, state.control, {hud})
@@ -333,8 +336,11 @@ test('modo presencial: visão coletiva, salas fechadas e reversão', async t => 
   for (const secret of ['COFRE', 'secreta', 'door', 'porta', 'secret', 'Refém'])
     assert.ok(!JSON.stringify(view).includes(secret), secret)
 
-  await db.query("update public.tabletop_scene_vision set open_doors='{passagem-secreta,porta-sala}' where scene_id=$1", [A])
-  await db.query("update public.tabletop_tokens set y=0.15,x=0.4 where id=$1", [T.ana])
+  await db.query(
+    "update public.tabletop_scene_vision set open_doors='{passagem-secreta,porta-sala}' where scene_id=$1",
+    [A]
+  )
+  await db.query('update public.tabletop_tokens set y=0.15,x=0.4 where id=$1', [T.ana])
   view = await api.read(MESTRE, CASE)
   assert.ok(tokens(view).includes(T.npc), 'porta aberta mostra quem está atrás')
   assert.deepEqual(view.scene.rooms, [])

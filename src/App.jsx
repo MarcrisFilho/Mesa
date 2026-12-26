@@ -6,6 +6,7 @@ import {isConfigured} from './lib/supabase'
 import {Brand, Spinner} from './components/UI'
 import {cacheScope} from './lib/cache-identity'
 import {muralEnabled} from './lib/mural-window.js'
+import {TV_PATH, presentationEnabled} from './lib/presentation.js'
 
 const PasswordPage = lazy(() => import('./pages/PasswordPage'))
 const AuthPage = lazy(() => import('./pages/AuthPage'))
@@ -17,6 +18,7 @@ const InvitePage = lazy(() => import('./pages/InvitePage'))
 const CreationsPage = lazy(() => import('./pages/CreationsPage'))
 const TabletopPage = lazy(() => import('./pages/TabletopPage'))
 const MuralPage = lazy(() => import('./pages/MuralPage'))
+const TvPage = lazy(() => import('./pages/TvPage'))
 const AccountsPage = lazy(() => import('./pages/AccountsPage'))
 const PrivateServices = lazy(() => import('./components/PrivateServices'))
 const DiceTrayProvider = lazy(() => import('./components/dice-tray/DiceTrayProvider.jsx'))
@@ -214,7 +216,15 @@ function PrivateApp() {
 }
 function AppBody() {
   const {user, account, loading} = useAuth()
+  // A TV não monta ficha, dados nem bandeja: só a sessão e a projeção pública.
+  const tv = useLocation().pathname.match(TV_PATH)?.[1]
   const authorized = !loading && user && account?.active && !account.must_change_password
+  if (tv && presentationEnabled(tv))
+    return (
+      <Suspense fallback={null}>
+        <TvPage campaignId={tv} />
+      </Suspense>
+    )
   if (!authorized) return <RoutedApp />
   return (
     <Suspense fallback={<Spinner text="Carregando sessão..." />}>

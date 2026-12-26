@@ -1,0 +1,35 @@
+.pc-launch {
+  margin-left: -8px;
+}
+.pc-launch.is-on-air {
+  border-color: var(--brand-papel);
+  background: var(--brand-evidencia);
+  color: #fff;
+}
+@media (max-width: 1180px) {
+  .pc-launch > span {
+    display: none;
+  }
+}
+.tt-master-window.pc-window {
+  width: var(--mp-width, min(460px, calc(100vw - 16px)));
+  height: var(--mp-height, min(860px, calc(100dvh - 122px)));
+}
+.tt-master-window.pc-window .tt-master-scene {
+  display: none;
+}
+.tt-master-window.pc-window.is-over-page {
+  top: var(--mp-y, 40px);
+  height: var(--mp-height, calc(100dvh - 60px));
+  z-index: 1000;
+}
+@media (max-width: 700px) {
+  .tt-master-window.pc-window {
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100dvh !important;
+    z-index: 1000;
+    border: 0;
+    border-radius: 0;
+  }
+}

@@ -40,6 +40,9 @@ import useCampaignClock from '../components/tabletop/useCampaignClock.js'
 import {AmbienceControl, AmbienceLayer, AmbienceSettings} from '../components/tabletop/SceneAmbience.jsx'
 import useSceneAmbience from '../components/tabletop/useSceneAmbience.js'
 import {muralEnabled, OPEN_MURAL} from '../lib/mural-window.js'
+import {OPEN_PRESENTATION} from '../lib/presentation.js'
+import usePresentation from '../components/presentation/usePresentation.js'
+import PresentationWindow, {PresentationButton} from '../components/presentation/PresentationWindow.jsx'
 import Shell from '../components/Shell'
 import {setRainLevel} from '../lib/sounds.js'
 import {Modal, Spinner} from '../components/UI'
@@ -310,6 +313,18 @@ export default function TabletopPage() {
     window.addEventListener(OPEN_MURAL, show)
     return () => window.removeEventListener(OPEN_MURAL, show)
   }, [])
+  const [tvOpen, setTvOpen] = useState(false)
+  const tvOpener = useRef(null)
+  const closeTv = useCallback(() => setTvOpen(false), [])
+  const raiseTv = useCallback(() => setFrontWindow('tv'), [])
+  useEffect(() => {
+    const show = () => {
+      setFrontWindow('tv')
+      setTvOpen(true)
+    }
+    window.addEventListener(OPEN_PRESENTATION, show)
+    return () => window.removeEventListener(OPEN_PRESENTATION, show)
+  }, [])
   const campaignClock = useCampaignClock(supabase, id)
   const {reload: reloadClock, notify: notifyClock} = campaignClock
   const ambience = useSceneAmbience(supabase, id, sceneId)
@@ -530,6 +545,12 @@ export default function TabletopPage() {
     onMessage: showToast,
   })
   const {view: sight, restricted: visionRestricted} = vision
+  const presentation = usePresentation({client: supabase, campaignId: id, master, open: tvOpen})
+  // Muda quando a cena aberta muda: a prévia da TV é refeita pelo servidor.
+  const tvStamp = useMemo(
+    () => ({tokens, fog, scene, vision: vision.record, ambience: ambience.confirmed}),
+    [tokens, fog, scene, vision.record, ambience.confirmed]
+  )
   const visionEditorOpen = master && visionEditing !== '' && visionEditing === sceneId && Boolean(vision.record)
   const seenTokens = useSeen(sight, vision.lights, tokens, seesToken)
   // Salas fechadas onde quem olha não está: cobertas e com os tokens de dentro fora da tela.
@@ -3286,6 +3307,16 @@ export default function TabletopPage() {
               setMuralOpen(value => !value)
             }}
           />
+          <PresentationButton
+            presentation={presentation}
+            sceneId={scene?.id}
+            open={tvOpen}
+            buttonRef={tvOpener}
+            onClick={() => {
+              setFrontWindow('tv')
+              setTvOpen(value => !value)
+            }}
+          />
           {!master && !sidebarOpen && (
             <button
               type="button"
@@ -3715,6 +3746,20 @@ export default function TabletopPage() {
                     onRaise={raiseMural}
                   />
                 )}
+                <PresentationWindow
+                  key={'tv-' + id}
+                  presentation={presentation}
+                  client={supabase}
+                  campaignId={id}
+                  userId={user.id}
+                  open={tvOpen}
+                  onClose={closeTv}
+                  opener={tvOpener}
+                  openScene={scene}
+                  stamp={tvStamp}
+                  raised={frontWindow === 'tv'}
+                  onRaise={raiseTv}
+                />
                 <TabletopEncounter
                   client={supabase}
                   scope={scope}

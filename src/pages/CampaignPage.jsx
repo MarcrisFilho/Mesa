@@ -52,6 +52,9 @@ import {
 import {useRollHistory} from '../lib/use-roll-history'
 import {uploadPrivateAsset} from '../lib/image-upload.js'
 import {muralEnabled, OPEN_MURAL} from '../lib/mural-window.js'
+import {OPEN_PRESENTATION, presentationEnabled} from '../lib/presentation.js'
+import usePresentation from '../components/presentation/usePresentation.js'
+import PresentationWindow from '../components/presentation/PresentationWindow.jsx'
 import MuralButton from '../components/MuralButton'
 import CampaignHistory from './campaign/CampaignHistory.jsx'
 import EntitySecret from './campaign/EntitySecret.jsx'
@@ -246,7 +249,10 @@ export default function CampaignPage({embedded = false}) {
     {user, account} = useAuth(),
     [muralOpen, setMuralOpen] = useState(false),
     muralOpener = useRef(null),
-    closeMural = useCallback(() => setMuralOpen(false), [])
+    closeMural = useCallback(() => setMuralOpen(false), []),
+    [tvOpen, setTvOpen] = useState(false),
+    tvOpener = useRef(null),
+    closeTv = useCallback(() => setTvOpen(false), [])
   const loadGeneration = useRef(0),
     operationLock = useRef(false)
   const [campaign, setCampaign] = useState(null),
@@ -269,6 +275,13 @@ export default function CampaignPage({embedded = false}) {
     [noteRevision, setNoteRevision] = useState(null)
   const [createNpcRequest, setCreateNpcRequest] = useState(0)
   const isMaster = campaign?.owner_id === user.id && ['master', 'admin'].includes(account?.role)
+  // Dentro do Tabletop quem controla a TV é a janela de lá. Aqui, só lê com a janela aberta.
+  const presentation = usePresentation({
+    client: supabase,
+    campaignId: id,
+    master: isMaster && !embedded && tvOpen,
+    open: tvOpen,
+  })
   const scope = cacheScope(user, account)
   const campaignReady = campaign?.id === id,
     historyOpen = campaignReady && tab === 'history'
@@ -815,6 +828,19 @@ export default function CampaignPage({embedded = false}) {
               {notice}
             </p>
           )}
+          {!embedded && (
+            <PresentationWindow
+              key={'tv-' + id}
+              className="is-over-page"
+              presentation={presentation}
+              client={supabase}
+              campaignId={id}
+              userId={user.id}
+              open={tvOpen}
+              onClose={closeTv}
+              opener={tvOpener}
+            />
+          )}
           <div className={isMaster && !embedded ? 'center-layout' : 'center-layout is-player'}>
             {isMaster && !embedded ? (
               <CenterNav tabs={tabs} active={tab} onChange={setTab} />
@@ -920,6 +946,15 @@ export default function CampaignPage({embedded = false}) {
                       setMuralOpen(true)
                     }
                   }}
+                  onTv={
+                    presentationEnabled(id)
+                      ? event => {
+                          tvOpener.current = event.currentTarget
+                          if (embedded) window.dispatchEvent(new Event(OPEN_PRESENTATION))
+                          else setTvOpen(true)
+                        }
+                      : undefined
+                  }
                 />
               )}
               {tab === 'overview' && (

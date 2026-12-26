@@ -1,0 +1,222 @@
+.pc {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  color: var(--brand-papel);
+  font-size: 14px;
+}
+.pc p {
+  margin: 0;
+}
+.pc-lead {
+  max-width: 62ch;
+  color: var(--brand-papel-sombra);
+}
+.pc button:not(.tt-token-hit) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--brand-linha-forte);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--brand-papel);
+  font-size: 14px;
+  cursor: pointer;
+}
+.pc button:hover:not(:disabled, .tt-token-hit) {
+  background: var(--brand-carvao-alto);
+  border-color: var(--brand-kraft);
+}
+.pc button.is-strong:not(.tt-token-hit) {
+  border-color: var(--brand-papel);
+  background: var(--brand-papel);
+  color: var(--brand-tinta);
+  font-weight: 600;
+}
+.pc button.is-strong:hover:not(:disabled) {
+  background: #fff;
+}
+.pc button.is-danger:not(.tt-token-hit) {
+  border-color: var(--brand-evidencia);
+  background: var(--brand-evidencia);
+}
+.pc :is(select, summary, [tabindex='0']):focus-visible {
+  outline: 2px solid var(--brand-kraft);
+  outline-offset: 2px;
+}
+.pc-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.pc-status > span {
+  display: grid;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.pc-status svg {
+  flex: none;
+}
+.pc-status[data-tone='ok'] > svg {
+  color: #8fbf8a;
+}
+.pc-status[data-tone='warn'] > svg {
+  color: #d9a441;
+}
+.pc small {
+  display: block;
+  color: var(--brand-texto-2);
+  font-size: 12px;
+}
+.pc-issue {
+  padding: 9px 12px;
+  border: 1px solid var(--brand-evidencia);
+  border-radius: 3px;
+  background: #2a1716;
+}
+.pc-issue a {
+  text-decoration: underline;
+}
+.pc-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--brand-linha);
+}
+.pc .pc-tabs button:not(.tt-token-hit) {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: var(--brand-texto-2);
+}
+.pc .pc-tabs button[aria-selected='true']:not(.tt-token-hit) {
+  border-bottom-color: var(--brand-papel);
+  color: var(--brand-papel);
+}
+.pc-pane {
+  display: grid;
+  gap: 10px;
+}
+.pc-scene {
+  display: grid;
+  gap: 4px;
+  color: var(--brand-texto-2);
+  font-size: 13px;
+}
+.pc-scene select {
+  width: 100%;
+  min-height: 40px;
+}
+.pc-monitor {
+  position: relative;
+  width: 100%;
+  max-height: 60vh;
+  overflow: hidden;
+  border: 1px solid var(--brand-linha-forte);
+  background: #000;
+}
+.pc-monitor.is-movable {
+  cursor: grab;
+  touch-action: none;
+}
+.pc-monitor.is-movable:active {
+  cursor: grabbing;
+}
+.pc-screen {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+/* Na prévia o mapa segue o ponteiro, sem o deslize da TV. */
+.pc-screen .tv-stage .tt-world {
+  transition: none;
+}
+.pc-camera {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pc-camera output {
+  min-width: 4ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.pc-camera button:last-child {
+  margin-left: auto;
+}
+.pc .pc-camera button[aria-label]:not(.tt-token-hit) {
+  width: 44px;
+  padding: 0;
+}
+.pc-note {
+  color: var(--brand-texto-2);
+}
+.pc-note.is-pending {
+  color: #e6b963;
+}
+.pc-note.is-live {
+  color: #f0a39c;
+}
+.pc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--brand-linha);
+}
+.pc-actions .pc-check {
+  flex: 1 1 200px;
+}
+.pc .pc-check {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  cursor: pointer;
+}
+.pc .pc-check input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--brand-kraft);
+}
+.pc-hud summary {
+  min-height: 40px;
+  line-height: 40px;
+  cursor: pointer;
+}
+.pc-hud fieldset {
+  margin: 8px 0 0;
+  padding: 6px 12px;
+  border: 1px solid var(--brand-linha);
+}
+.pc-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
+.pc-choice label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  cursor: pointer;
+}
+.pc-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--brand-linha);
+}
+.pc .pc-end > button:only-child {
+  color: var(--brand-texto-2);
+}

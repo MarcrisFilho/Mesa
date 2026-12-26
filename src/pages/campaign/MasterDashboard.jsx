@@ -3,6 +3,7 @@ import {
   BookOpen,
   Clapperboard,
   Map as MapIcon,
+  MonitorPlay,
   Plus,
   Settings2,
   Skull,
@@ -31,6 +32,7 @@ export default function MasterDashboard({
   onInvite,
   onNpc,
   onMural,
+  onTv,
 }) {
   const {user} = useAuth()
   const active = scenes?.find(scene => scene.status === 'active')
@@ -111,6 +113,18 @@ export default function MasterDashboard({
             </button>
             {link('mural', 'Analisar documentos', BookOpen)}
             {link('mural', 'Gerenciar visibilidade', Settings2)}
+          </div>
+        )}
+        {onTv && (
+          <div className="center-dash-group">
+            <span className="center-dash-label">Sessão presencial</span>
+            <button type="button" className="center-dash-link" onClick={onTv}>
+              <MonitorPlay size={16} aria-hidden="true" />
+              <span>Tela dos jogadores (TV)</span>
+              <span aria-hidden="true" className="center-dash-chevron">
+                ›
+              </span>
+            </button>
           </div>
         )}
         <div className="center-dash-group">

@@ -8,11 +8,11 @@ import './tabletop-vision.css'
 /* Camadas da visão dentro do mapa (máscara, portas, mira) e os controles de quem joga.
    A máscara usa as medidas do mapa, então zoom e arrasto não pedem novo desenho. */
 
-const maskCap = dark => (window.matchMedia?.('(pointer: coarse)').matches ? 1024 : dark ? 1440 : 2048)
+export const maskCap = dark => (window.matchMedia?.('(pointer: coarse)').matches ? 1024 : dark ? 1440 : 2048)
 
 // Lê os tokens montados no mapa: posição (inclusive a do arrasto), giro e arte. A arte vira a
 // silhueta da sombra. Só entra quem já está na tela, então a sombra não denuncia token escondido.
-function readBodies(world, scene) {
+export function readBodies(world, scene) {
   const ratio = scene.width / (parseFloat(world.style.width) || 1)
   const bodies = []
   for (const element of world.querySelectorAll('.tt-token[data-token]')) {
@@ -35,7 +35,7 @@ function readBodies(world, scene) {
 
 // A arte olha para baixo na imagem, então 90 graus (sul) é a posição sem giro.
 const FRONT = 90
-function dressTokens(view, lights, bodies, scene, geo) {
+export function dressTokens(view, lights, bodies, scene, geo) {
   for (const body of bodies) {
     const {style, dataset} = body.element,
       spot = lights.at(body.id)
