@@ -53,6 +53,7 @@ test('cadeia completa de migrações aplica no PostgreSQL local', async t => {
       '20261227120000_tabletop_room_areas.sql',
       '20261228120000_sheet_layout_preferences.sql',
       '20261229120000_campaign_clock.sql',
+      '20261230120000_tabletop_room_groups.sql',
     ])
     for (const name of names) await db.exec(await readFile(new URL(name, directory), 'utf8'))
     assert.equal(
