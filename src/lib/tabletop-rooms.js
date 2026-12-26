@@ -372,7 +372,11 @@ function outline(faces) {
 
 // Área fechada sob o clique, com as salas menores que se abrem para ela por uma porta (quartos de
 // um hospital). null quando o ponto não está cercado de paredes.
-export function enclosureAt(walls, [x, y]) {
+export const enclosureAt = (walls, point) => enclosureRoomsAt(walls, point)?.points ?? null
+
+// O mesmo, mais cada área menor que foi junto (os quartos), para virarem salas próprias dentro
+// da maior: {points, inner: [points...]}.
+export function enclosureRoomsAt(walls, [x, y]) {
   const faces = planarFaces(walls)
   // As faces internas giram num sentido; o lado de fora de cada grupo de paredes, no outro.
   const bounded = faces.filter(face => face.area > 1)
@@ -389,8 +393,17 @@ export function enclosureAt(walls, [x, y]) {
       queue.push(other)
     }
   }
-  const points = tidy(outline([...region]))
-  return points.length >= 3 && Math.abs(areaOf(points)) > MIN_ROOM * MIN_ROOM
-    ? points.map(([px, py]) => [round(px), round(py)])
-    : null
+  const clean = points =>
+    points.length >= 3 && Math.abs(areaOf(points)) > MIN_ROOM * MIN_ROOM
+      ? points.map(([px, py]) => [round(px), round(py)])
+      : null
+  const points = clean(tidy(outline([...region])))
+  if (!points) return null
+  return {
+    points,
+    inner: [...region]
+      .filter(face => face !== own)
+      .map(face => clean(tidy(face.points)))
+      .filter(Boolean),
+  }
 }

@@ -206,9 +206,12 @@ await step(6, 'Lista de salas, Marcar sala pelo clique e Apagar tudo com desfaze
   ok((await master.locator('.tt-vision-rooms li').count()) === 2, 'lista deveria ter 2 salas')
   await master.getByRole('button', {name: 'Deixar de ser sala'}).first().click()
   await until(async () => (await master.locator('.tt-vision-rooms li').count()) === 1, 'sala sair da lista')
+  await master.getByRole('button', {name: 'Deixar de ser sala'}).first().click()
+  await until(async () => !(await master.locator('.tt-vision-rooms li').count()), 'lista vazia')
+  // Um clique no salão marca o salão e o quarto que abre para ele, cada um como sala.
   await master.getByRole('button', {name: 'Marcar sala', exact: true}).click()
   await click(master, [1300, 120])
-  await until(async () => (await master.locator('.tt-vision-rooms li').count()) === 2, 'sala marcada pelo clique')
+  await until(async () => (await master.locator('.tt-vision-rooms li').count()) === 2, 'salão e quarto marcados')
   await master.getByRole('textbox', {name: 'Nome da sala 2'}).fill('Depósito')
   await master.getByRole('textbox', {name: 'Nome da sala 2'}).press('Enter')
   await shot(master, '08-marcar-sala-lista')
@@ -227,6 +230,9 @@ await step(6, 'Lista de salas, Marcar sala pelo clique e Apagar tudo com desfaze
     theirs.every(room => !('name' in room)),
     'nome vazou para o jogador'
   )
+  await master.getByRole('button', {name: 'Fechar editor'}).click()
+  await until(async () => (await master.locator('.tt-room-tag').count()) === 2, 'uma etiqueta por sala')
+  await shot(master, '09-mestre-salas-dentro')
 })
 
 const noise = /ERR_|WebSocket|Failed to fetch|status of (4|5)/

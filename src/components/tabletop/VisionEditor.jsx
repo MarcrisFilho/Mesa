@@ -43,7 +43,7 @@ import {
   areaOf,
   boundsOf,
   doorIdsOn,
-  enclosureAt,
+  enclosureRoomsAt,
   removeRoomWithWalls,
   roomContains,
   roomLabel,
@@ -266,24 +266,33 @@ export default function VisionEditor({
     if (wall) event.stopPropagation()
   }
   // Marcar sala: a área cercada sob o clique vira sala. Se já for uma sala, só a escolhe.
+  // Os quartos que abrem para a área por uma porta viram salas próprias, dentro da maior.
   function markRoom(point) {
-    const points = enclosureAt(drawn, point)
-    if (!points)
+    const found = enclosureRoomsAt(drawn, point)
+    if (!found)
       return onMessage('Esse lugar não está cercado de paredes. Feche as frestas entre elas e clique de novo.')
-    const same = drawnRooms.find(room => shapeKey(room.points) === shapeKey(points))
-    if (same) {
+    const known = new Set(drawnRooms.map(room => shapeKey(room.points)))
+    const fresh = [found.points, ...found.inner].filter(points => !known.has(shapeKey(points)))
+    if (!fresh.length) {
+      const same = drawnRooms.find(room => shapeKey(room.points) === shapeKey(found.points))
       setRoomId(same.id)
       return onMessage('Essa área já é a ' + roomLabel(drawnRooms, same.id) + '.')
     }
-    if (drawnRooms.length >= MAX_ROOMS) return onMessage('Limite de ' + MAX_ROOMS + ' salas nesta cena.')
-    const room = {id: newId(), name: '', points}
-    const next = [...drawnRooms, room]
+    if (drawnRooms.length + fresh.length > MAX_ROOMS) return onMessage('Limite de ' + MAX_ROOMS + ' salas nesta cena.')
+    const added = fresh.map(points => ({id: newId(), name: '', points}))
+    const next = [...drawnRooms, ...added]
+    const before = drawnRooms.find(room => shapeKey(room.points) === shapeKey(found.points))
+    const mainId = before?.id ?? added[0].id
+    const inner = added.length - (before ? 0 : 1)
     apply(drawn, next)
-    setRoomId(room.id)
-    if (doorIdsOn(points, drawn).length)
-      return onMessage(roomLabel(next, room.id) + ' marcada. Os jogadores só entram com uma porta dela aberta.')
+    setRoomId(mainId)
+    const done = before
+      ? count(inner, 'sala') + ' dentro da ' + roomLabel(next, mainId) + (inner === 1 ? ' marcada' : ' marcadas')
+      : roomLabel(next, mainId) + ' marcada' + (inner > 0 ? ', com ' + count(inner, 'sala') + ' dentro' : '')
+    if (!roomsWithoutDoor(added, drawn).length)
+      return onMessage(done + '. Os jogadores só entram com uma porta aberta.')
     choose('door')
-    onMessage(roomLabel(next, room.id) + ' marcada, mas sem porta. Clique numa parede dela para pôr a porta.')
+    onMessage(done + ', mas falta porta. Clique numa parede da sala em vermelho.')
   }
   const locateRoom = room => {
     const [x1, y1, x2, y2] = boundsOf(room.points)

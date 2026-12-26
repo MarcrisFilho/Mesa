@@ -4,6 +4,7 @@ import {cutDoor, splitWall, snapPoint} from '../src/lib/tabletop-vision-editor.j
 import {
   addRectRoom,
   enclosureAt,
+  enclosureRoomsAt,
   hiddenRooms,
   publishedRooms,
   removeRoomWithWalls,
@@ -199,4 +200,21 @@ test('salas antigas: porta recuada continua na borda depois da conversão', () =
   ])
   assert.equal(fromServer.rooms.length, 1)
   assert.deepEqual(roomsWithoutDoor(fromServer.rooms, fromServer.walls), [])
+})
+
+test('marcar sala: os quartos com porta para a área viram salas próprias', () => {
+  let walls = addRectRoom(empty, [100, 100], [900, 600], 'h', ids('h')).walls
+  walls = [
+    ...walls,
+    {id: 'q1', a: [600, 100], b: [600, 300], kind: 'wall'},
+    {id: 'q2', a: [600, 300], b: [700, 300], kind: 'wall'},
+    {id: 'qd', a: [700, 300], b: [780, 300], kind: 'door'},
+    {id: 'q3', a: [780, 300], b: [900, 300], kind: 'wall'},
+  ]
+  const found = enclosureRoomsAt(walls, [200, 500])
+  assert.equal(found.points.length, 4)
+  assert.equal(found.inner.length, 1)
+  assert.ok(roomContains(found.inner[0], 800, 200) && !roomContains(found.inner[0], 200, 500))
+  assert.deepEqual(roomsWithoutDoor([{id: 'q', points: found.inner[0]}], walls), [])
+  assert.deepEqual(enclosureRoomsAt(walls, [800, 200]).inner, [])
 })
