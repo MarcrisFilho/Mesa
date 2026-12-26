@@ -11,6 +11,7 @@
 | Desenho do mapa e dos tokens | `src/components/tabletop/TabletopWorld.jsx` |
 | Quem pode mover | `canMove` e `blockMove` em `TabletopPage.jsx`; a regra final é do banco |
 | Adicionar, copiar, apagar, ordenar token | `addToken`, `pasteToken`, `deleteToken`, `orderTokens` em `TabletopPage.jsx`; `src/lib/tabletop-token-copy.js`, `tabletop-layers.js` |
+| Tela do celular (botões nos cantos, menu, lanterna no polegar, tela cheia) | `src/components/tabletop/HandheldControls.jsx`, `useHandheld.js` (quando vale) e `handheld.css`; tudo sob a classe `is-handheld` |
 | Zoom e câmera | `src/components/tabletop/useTabletopCamera.js`, `src/lib/tabletop-camera.js` |
 | Régua, ping, laser, desenho, área | `src/components/tabletop/TabletopTools.jsx`, `TabletopMarks.jsx`, `src/lib/tabletop-marks.js` |
 | Áreas ocultas à mão | `src/components/tabletop/TabletopFog.jsx`, `src/lib/tabletop-fog.js` |
@@ -42,6 +43,12 @@
 - O ambiente da cena é só enfeite: fica logo acima da arte e abaixo de tokens, máscara e áreas ocultas, não recebe clique e, se falhar, some sem parar a mesa. A cor é mais fraca em `.tt-world.is-dark`, para a lanterna continuar quente.
 - A demonstração (`src/demo/modules/TabletopModule.jsx`) usa os mesmos componentes: confira quando mudar propriedades deles.
 
+## Celular
+
+- `useHandheld` decide pela tela. O cabeçalho `.tt-header` vira o menu, o do site some e a lanterna usa `LanternStick` no lugar de `LanternPanel`.
+- Dois dedos dão zoom em qualquer tela de toque (`useTabletopCamera`). O segundo dedo cancela o gesto do primeiro, com um `pointercancel`: camada nova que captura toque precisa tratar esse evento.
+- O iPhone não tem tela cheia para sites. Lá o botão explica o ícone da Tela de Início (`FullscreenGuide`), que abre sem a barra do navegador por causa das metas em `index.html`.
+
 ## Validar
 
-`npm run -s test:foco -- tabletop` (ou `encounter`). Calendário: `node scripts/vision-lab/clock-run.mjs`. Ambiente: `node scripts/vision-lab/ambience-run.mjs`. No navegador, `scripts/vision-lab` com mestre e jogador; confira também o mapa sem visão (modo Livre) e 360 px.
+`npm run -s test:foco -- tabletop` (ou `encounter`). Calendário: `node scripts/vision-lab/clock-run.mjs`. Ambiente: `node scripts/vision-lab/ambience-run.mjs`. Celular: `node scripts/vision-lab/handheld-run.mjs [pasta]`. No navegador, `scripts/vision-lab` com mestre e jogador; confira também o mapa sem visão (modo Livre) e 360 px.

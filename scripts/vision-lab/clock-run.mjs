@@ -76,11 +76,13 @@ try {
   await shot(ana, 'jogadora')
 
   const phone = await L.enter('ana', {viewport: {width: 360, height: 740}, hasTouch: true, isMobile: true})
-  await chip(phone).click()
+  await phone.getByRole('button', {name: 'Menu da mesa'}).tap()
+  await chip(phone).tap()
   await wait(400)
   await shot(phone, 'celular-jogadora')
   const small = await L.enter('mestre2', {viewport: {width: 360, height: 740}, hasTouch: true, isMobile: true})
-  await chip(small).click()
+  await small.getByRole('button', {name: 'Menu da mesa'}).tap()
+  await chip(small).tap()
   await wait(400)
   await shot(small, 'celular-mestre')
   for (const [name, page] of [

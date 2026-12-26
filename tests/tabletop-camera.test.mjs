@@ -1,6 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {clampZoom, mapPoint, wheelCamera, zoomCameraAt} from '../src/lib/tabletop-camera.js'
+import {
+  HANDHELD_MAX_ZOOM,
+  clampZoom,
+  mapPoint,
+  pinchCamera,
+  wheelCamera,
+  zoomCameraAt,
+} from '../src/lib/tabletop-camera.js'
 
 const viewport = {left: 100, top: 40, width: 900, height: 600}
 const mapRect = (camera, width = 720, height = 450) => ({
@@ -44,4 +51,29 @@ test('coordenadas do token permanecem normalizadas ao mover e aproximar o mapa',
   const moved = mapPoint(screen.x + 20, screen.y - 15, mapRect(zoomed))
   close(moved.x - point.x, 20 / mapRect(zoomed).width)
   close(moved.y - point.y, -15 / mapRect(zoomed).height)
+})
+
+test('dois dedos: o ponto do mapa entre eles acompanha o gesto, dentro do limite de zoom', () => {
+  const box = {left: 0, top: 0, width: 400, height: 200}
+  const camera = {zoom: 1.5, x: 30, y: -10}
+  const from = [
+      {x: 100, y: 100},
+      {x: 200, y: 100},
+    ],
+    to = [
+      {x: 90, y: 130},
+      {x: 290, y: 130},
+    ]
+  const next = pinchCamera(camera, from, to, box, HANDHELD_MAX_ZOOM)
+  const under = (view, x, y) => [(x - 200 - view.x) / view.zoom, (y - 100 - view.y) / view.zoom]
+  assert.equal(next.zoom, 3)
+  const before = under(camera, 150, 100),
+    after = under(next, 190, 130)
+  assert.ok(Math.abs(before[0] - after[0]) < 1e-9 && Math.abs(before[1] - after[1]) < 1e-9)
+  const far = [
+    {x: 0, y: 100},
+    {x: 5000, y: 100},
+  ]
+  assert.equal(pinchCamera(camera, from, far, box, HANDHELD_MAX_ZOOM).zoom, HANDHELD_MAX_ZOOM)
+  assert.equal(pinchCamera(camera, from, far, box).zoom, 3)
 })

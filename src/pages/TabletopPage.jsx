@@ -32,6 +32,7 @@ import {
   Trash2,
   CircleHelp,
   LayoutDashboard,
+  X,
 } from 'lucide-react'
 import MuralButton from '../components/MuralButton'
 import MuralWindow from '../components/MuralWindow'
@@ -95,7 +96,7 @@ import {
   patchOriginalLinkRows,
   patchTeamStatusRow,
 } from '../lib/campaign-character-links'
-import {clampZoom} from '../lib/tabletop-camera'
+import {HANDHELD_MAX_ZOOM, MAX_ZOOM, clampZoom} from '../lib/tabletop-camera'
 import {useTabletopCamera} from '../components/tabletop/useTabletopCamera'
 import {
   applyTokenChange,
@@ -122,6 +123,9 @@ import DicePanel from '../components/character/DicePanel'
 import {TabletopWorld} from '../components/tabletop/TabletopWorld'
 import {SceneCover, SceneList} from '../components/tabletop/SceneCards'
 import useTokenGestures from '../components/tabletop/useTokenGestures'
+import useHandheld, {isHandheld, useFullscreen} from '../components/tabletop/useHandheld.js'
+import {DoorAction, FullscreenGuide, HandheldHud, LanternStick} from '../components/tabletop/HandheldControls.jsx'
+import SoundSettings from '../components/SoundSettings'
 import MyCharacterPanel from '../components/tabletop/MyCharacterPanel'
 import useCharacterTokenCatalogue from '../components/character/useCharacterTokenCatalogue.js'
 import {
@@ -252,6 +256,10 @@ export default function TabletopPage() {
     {user, account} = useAuth()
   const [params] = useSearchParams()
   const scope = cacheScope(user, account)
+  const handheld = useHandheld()
+  const fullscreen = useFullscreen()
+  const [menuOpen, setMenuOpen] = useState(false),
+    [toolsOpen, setToolsOpen] = useState(false)
   const [campaign, setCampaign] = useState(null),
     [scenes, setScenes] = useState([]),
     [sceneId, setSceneId] = useState(() => params.get('cena') ?? ''),
@@ -285,7 +293,7 @@ export default function TabletopPage() {
     [loading, setLoading] = useState(true),
     [error, setError] = useState(''),
     [panel, setPanel] = useState(params.get('aba') === 'combate' ? 'combat' : 'character'),
-    [sidebarOpen, setSidebarOpen] = useState(true),
+    [sidebarOpen, setSidebarOpen] = useState(() => !isHandheld() || params.get('aba') === 'combate'),
     [modal, setModal] = useState('')
   const [masterOpen, setMasterOpen] = useState(params.get('aba') === 'combate' || Boolean(params.get('cena'))),
     [masterTab, setMasterTab] = useState(params.get('aba') === 'combate' ? 'combat' : 'characters')
@@ -415,7 +423,7 @@ export default function TabletopPage() {
   const clearMapPreview = useCallback(() => setMapPreview(null), [])
   const clearTokenPreview = useCallback(() => setTokenPreview(null), [])
   const clearSelection = useCallback(() => setSelected(''), [])
-  const {camera, cameraRef, pan, setCamera, startPan, movePan, endPan, zoomBy} = useTabletopCamera({
+  const {camera, cameraRef, pan, setCamera, startPan, movePan, endPan, zoomBy, glide} = useTabletopCamera({
     sceneId: scene?.id,
     panResetKey: sceneId,
     initialZoom: scene?.initial_zoom,
@@ -424,6 +432,7 @@ export default function TabletopPage() {
     world,
     drag,
     onPanStart: clearSelection,
+    maxZoom: handheld ? HANDHELD_MAX_ZOOM : MAX_ZOOM,
   })
   useEffect(() => {
     if (sidebarOpen && sideContent.current) sideContent.current.scrollTop = 0
@@ -1311,7 +1320,7 @@ export default function TabletopPage() {
   const fit = scene
     ? Math.max(0, Math.min((viewportSize.width - 24) / scene.width, (viewportSize.height - 24) / scene.height))
     : 0
-  const tokenBase = scene && fit ? Math.max(30, Math.min(scene.width, scene.height) * fit * 0.09) : 52
+  const tokenBase = scene && fit ? Math.max(handheld ? 18 : 30, Math.min(scene.width, scene.height) * fit * 0.09) : 52
   const viewRef = useRef({scene, fit})
   viewRef.current = {scene, fit}
   useEffect(() => {
@@ -1344,6 +1353,44 @@ export default function TabletopPage() {
     const center = viewCenter(camera, scene, fit)
     if (center && signals.sendBring({...center, zoom: camera.zoom})) showToast('Visão de todos levada para cá.')
   }
+  // Virar o celular ou esconder a barra do navegador muda o tamanho do mapa: o centro continua o mesmo.
+  const lastFit = useRef({sceneId: '', fit: 0})
+  useEffect(() => {
+    const before = lastFit.current
+    if (!scene?.id || !fit) return
+    lastFit.current = {sceneId: scene.id, fit}
+    if (!handheld || before.sceneId !== scene.id || before.fit === fit) return
+    const ratio = fit / before.fit
+    setCamera(current => ({...current, x: current.x * ratio, y: current.y * ratio}))
+  }, [scene?.id, fit, handheld, setCamera])
+  // Câmera do celular centrada no token do jogador, perto o bastante para jogar com o dedo.
+  const cameraOnOwn = close => {
+    const {zoom} = cameraRef.current,
+      wanted = clampZoom(Math.max(1, 58 / (tokenBase * Number(ownToken.size || 1))), HANDHELD_MAX_ZOOM)
+    const next = close && zoom < wanted * 0.6 ? wanted : zoom
+    return {
+      zoom: next,
+      x: (0.5 - Number(ownToken.x)) * scene.width * fit * next,
+      y: (0.5 - Number(ownToken.y)) * scene.height * fit * next,
+    }
+  }
+  const framed = useRef({sceneId: '', x: 0, y: 0})
+  useEffect(() => {
+    if (!handheld || !scene?.id || !fit || !ownToken || ownToken.scene_id !== scene.id) return
+    const before = framed.current,
+      x = Number(ownToken.x),
+      y = Number(ownToken.y)
+    framed.current = {sceneId: scene.id, x, y}
+    // Primeira vez na cena: já abre no personagem.
+    if (before.sceneId !== scene.id) return setCamera(cameraOnOwn(true))
+    if (before.x === x && before.y === y) return
+    // Depois de andar, segue só se o token ficou perto da borda e o mapa está ampliado.
+    const now = cameraRef.current
+    if (now.zoom < 1.2) return
+    const dx = Math.abs(now.x + (x - 0.5) * scene.width * fit * now.zoom) / viewportSize.width,
+      dy = Math.abs(now.y + (y - 0.5) * scene.height * fit * now.zoom) / viewportSize.height
+    if (dx > 0.28 || dy > 0.22) glide(cameraOnOwn(false))
+  }, [handheld, scene?.id, fit, ownToken?.id, ownToken?.scene_id, ownToken?.x, ownToken?.y]) // eslint-disable-line react-hooks/exhaustive-deps
   const fitMap = () => {
     if (!drag.current && !pan.current) setCamera({zoom: 1, x: 0, y: 0})
   }
@@ -1453,7 +1500,10 @@ export default function TabletopPage() {
     shortcutMap.q = () => turnLight(-15)
     shortcutMap.e = () => turnLight(15)
   }
-  useToolShortcuts(shortcutMap, Boolean(scene) && tourIndex < 0 && (!visionEditorOpen || Boolean(previewToken)))
+  useToolShortcuts(
+    shortcutMap,
+    Boolean(scene) && (tourIndex < 0 || handheld) && (!visionEditorOpen || Boolean(previewToken))
+  )
   const undoRef = useRef(undoMark)
   undoRef.current = undoMark
   const canUndo = Boolean(scene) && !visionEditorOpen && (toolbar.includes('draw') || toolbar.includes('area'))
@@ -1528,8 +1578,10 @@ export default function TabletopPage() {
   }
   const selectToken = token => {
     setSelected(token.id)
-    if (!master && myTokens.some(item => item.id === token.id) && panel === 'character') setSidebarOpen(true)
-    else if (masterOpen && masterTab === 'characters' && masterSelection !== token.id) {
+    if (!master && myTokens.some(item => item.id === token.id) && panel === 'character') {
+      // No celular um toque no token não pode tampar o mapa; a ficha tem botão próprio.
+      if (!handheld) setSidebarOpen(true)
+    } else if (masterOpen && masterTab === 'characters' && masterSelection !== token.id) {
       setMasterSelection(token.id)
       setMasterDetail('general')
     }
@@ -2653,9 +2705,10 @@ export default function TabletopPage() {
   )
   // Durante a ocultação de áreas o mapa inteiro fica livre para o editor (ele tem zoom próprio).
   const leftRail =
-    (scene && !fogMode && !visionEditorOpen) || teamView === 'hidden' ? (
+    (handheld ? toolsOpen : true) &&
+    ((scene && !fogMode && !visionEditorOpen) || (teamView === 'hidden' && !handheld)) ? (
       <nav className="tt-rail tt-rail-left" aria-label="Ferramentas da mesa" data-tour="rail-left">
-        {teamView === 'hidden' && (
+        {teamView === 'hidden' && !handheld && (
           <RailButton
             icon={Users}
             label="Mostrar equipe"
@@ -2764,7 +2817,7 @@ export default function TabletopPage() {
                 />
               </>
             )}
-            {hasTool('zoom') && (
+            {hasTool('zoom') && !handheld && (
               <>
                 <span className="tt-rail-sep" aria-hidden="true" />
                 <RailButton icon={Plus} label="Aumentar zoom" onClick={() => zoomBy(0.2)} />
@@ -2813,16 +2866,18 @@ export default function TabletopPage() {
               <button type="button" onClick={() => setToolbar(DEFAULT_TOOLBAR)}>
                 Mostrar todas
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setCustomOpen(false)
-                  setToolMode('select')
-                  setTourIndex(0)
-                }}
-              >
-                <CircleHelp size={14} aria-hidden="true" /> Rever tour
-              </button>
+              {!handheld && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCustomOpen(false)
+                    setToolMode('select')
+                    setTourIndex(0)
+                  }}
+                >
+                  <CircleHelp size={14} aria-hidden="true" /> Rever tour
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -2891,7 +2946,7 @@ export default function TabletopPage() {
         />
       </nav>
     ) : null
-  ) : !sidebarOpen ? (
+  ) : !sidebarOpen && !handheld ? (
     <nav className="tt-rail tt-rail-right" aria-label="Painéis do jogador">
       {[
         ['character', 'Meu personagem', UserRound, 'Sua ficha, seu token e as variações.'],
@@ -2962,6 +3017,14 @@ export default function TabletopPage() {
       : ownToken && scene
         ? segmentDistance(Number(ownToken.x) * scene.width, Number(ownToken.y) * scene.height, ...door.line)
         : Infinity
+  // Porta fechada ao alcance do jogador: no celular vira um botão perto do polegar.
+  const nearDoor =
+    handheld && !master
+      ? visionDoors
+          .map(door => ({door, distance: doorReach(door)}))
+          .filter(item => item.distance <= vision.reach)
+          .sort((a, b) => a.distance - b.distance)[0]?.door
+      : undefined
   // No Escuro o mestre vê os feixes por cima da cena inteira, menos enquanto edita as paredes.
   const stage = sight ?? (visionEditorOpen ? null : vision.overview)
   const visionLayers = scene && vision.available && (
@@ -3022,7 +3085,7 @@ export default function TabletopPage() {
   const visionOverlay = scene && vision.available && (
     <div className="tt-vision-overlay">
       {sight?.covered && <VisionCover reason={sight.covered} onRetry={vision.refresh} />}
-      {observerToken && !vision.paused && (!sight.covered || previewToken) && (
+      {!handheld && observerToken && !vision.paused && (!sight.covered || previewToken) && (
         <LanternPanel
           name={observerToken.display_name}
           dark={darkLight}
@@ -3253,9 +3316,31 @@ export default function TabletopPage() {
   const draftHasMap = draft?.map === undefined ? Boolean(draft?.item.map_asset_id) : Boolean(draft.map)
   const sceneIssue = error
   return (
-    <Shell mode={master ? 'mestre' : 'jogador'} sceneSidebar={teamView === 'hidden' ? null : sidebar} tabletop>
-      <div className="tt-page">
-        <header className="tt-header">
+    <Shell
+      mode={master ? 'mestre' : 'jogador'}
+      sceneSidebar={teamView === 'hidden' || handheld ? null : sidebar}
+      tabletop
+    >
+      <div className={'tt-page' + (handheld ? ' is-handheld' : '') + (handheld && menuOpen ? ' is-menu-open' : '')}>
+        {handheld && menuOpen && (
+          <button type="button" className="tt-hud-scrim" aria-label="Fechar menu" onClick={() => setMenuOpen(false)} />
+        )}
+        <header
+          className="tt-header"
+          // No celular este cabeçalho é o menu: escolher um item fecha.
+          onClick={event => {
+            if (event.target.closest('.tt-master-launch, .tt-menu-item')) setMenuOpen(false)
+          }}
+        >
+          {handheld && (
+            <div className="tt-menu-head">
+              <strong>{scene?.name ?? 'Mesa virtual'}</strong>
+              <SoundSettings />
+              <button type="button" className="tt-hud-btn" aria-label="Fechar menu" onClick={() => setMenuOpen(false)}>
+                <X size={20} aria-hidden="true" />
+              </button>
+            </div>
+          )}
           <Link to={'/campanhas/' + id} className="back-link">
             <ArrowLeft size={17} /> Campanha
           </Link>
@@ -3317,7 +3402,25 @@ export default function TabletopPage() {
               setTvOpen(value => !value)
             }}
           />
-          {!master && !sidebarOpen && (
+          {handheld &&
+            !master &&
+            [
+              ['team', 'Equipe', Users],
+              ['tools', 'Mapa e efeitos', MapIcon],
+            ].map(([key, label, Icon]) => (
+              <button
+                key={key}
+                type="button"
+                className="tt-menu-item"
+                onClick={() => {
+                  setPanel(key)
+                  setSidebarOpen(true)
+                }}
+              >
+                <Icon size={16} aria-hidden="true" /> {label}
+              </button>
+            ))}
+          {!master && !sidebarOpen && !handheld && (
             <button
               type="button"
               className="tt-open-sidebar"
@@ -3522,6 +3625,57 @@ export default function TabletopPage() {
                     )
                   )}
                 </div>
+                {handheld && (
+                  <HandheldHud
+                    master={master}
+                    menuOpen={menuOpen}
+                    onMenu={() => setMenuOpen(open => !open)}
+                    fullscreen={fullscreen}
+                    live={encounterLive}
+                    onPanel={key => {
+                      setPanel(key)
+                      setSidebarOpen(true)
+                    }}
+                    onMaster={() => {
+                      setFrontWindow('master')
+                      setMasterOpen(value => !value)
+                    }}
+                    tools={Boolean(scene) && !fogMode && !visionEditorOpen}
+                    toolsOpen={toolsOpen}
+                    toolActive={toolMode !== 'select'}
+                    onTools={() => {
+                      setCustomOpen(false)
+                      setToolsOpen(open => !open)
+                    }}
+                    onFit={fitMap}
+                    onCenter={ownToken && !master ? () => glide(cameraOnOwn(true)) : undefined}
+                  />
+                )}
+                {handheld && scene && vision.available && !(sidebarOpen && !master) && (
+                  <div className="tt-hud-thumb">
+                    {nearDoor && (
+                      <DoorAction
+                        asked={vision.asked.includes(nearDoor.id)}
+                        onPress={() => void vision.askDoor(nearDoor)}
+                      />
+                    )}
+                    {observerToken && darkLight && !vision.paused && (
+                      <LanternStick
+                        key={observerToken.id}
+                        lights={vision.lights}
+                        tokenId={observerToken.id}
+                        onCommit={commitLight}
+                      />
+                    )}
+                  </div>
+                )}
+                {handheld && previewToken && (
+                  <div className="tt-hud-preview">
+                    <button type="button" onClick={() => startPreview('')}>
+                      Vendo como {previewToken.display_name}. Sair
+                    </button>
+                  </div>
+                )}
                 {leftRail}
                 {rightRail}
                 {master && scene && ambience.enabled && !visionEditorOpen && (
@@ -3533,7 +3687,7 @@ export default function TabletopPage() {
                 )}
                 {visionOverlay}
                 {visionEditorOpen && !previewToken && <div className="tt-vision-editor-slot" ref={setEditorSlot} />}
-                {scene && tourIndex >= 0 && (
+                {scene && tourIndex >= 0 && !handheld && (
                   <TabletopTour
                     steps={steps}
                     index={Math.min(tourIndex, steps.length - 1)}
@@ -3561,11 +3715,13 @@ export default function TabletopPage() {
                         ['tools', 'Mapa', Focus],
                         ['dice', 'Dados', Dices],
                         ['combat', 'Combate', Swords],
+                        ...(handheld ? [['team', 'Equipe', Users]] : []),
                       ].map(([key, label, Icon]) => (
                         <button
                           type="button"
                           key={key}
                           aria-current={panel === key ? 'page' : undefined}
+                          aria-label={handheld ? label : undefined}
                           onClick={() => setPanel(key)}
                         >
                           <Icon size={15} aria-hidden="true" />
@@ -3578,6 +3734,7 @@ export default function TabletopPage() {
                     </nav>
                     <div className="tt-side-content" ref={sideContent}>
                       {panel === 'character' && myCharacter}
+                      {panel === 'team' && handheld && sidebar}
                       {panel === 'tools' && (
                         <section className="tt-player-map" aria-label="Câmera do mapa">
                           {mapTools}
@@ -3777,6 +3934,7 @@ export default function TabletopPage() {
             </main>
           </>
         )}
+        {fullscreen.guide && <FullscreenGuide onClose={fullscreen.closeGuide} />}
         {sheetWindowId && (
           <TabletopSheetWindow
             key={sheetWindowId}

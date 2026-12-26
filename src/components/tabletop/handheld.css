@@ -1,0 +1,457 @@
+/* Tabletop no celular (classe is-handheld em .tt-page, ver useHandheld.js). O mapa ocupa a tela
+   inteira; os botões ficam nos cantos, dentro da área segura do aparelho. */
+.tt-page.is-handheld {
+  --hud-top: max(8px, env(safe-area-inset-top));
+  --hud-right: max(8px, env(safe-area-inset-right));
+  --hud-bottom: max(10px, env(safe-area-inset-bottom));
+  --hud-left: max(8px, env(safe-area-inset-left));
+  position: relative;
+}
+html:has(.tt-page.is-handheld) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+.shell-tabletop:has(.tt-page.is-handheld) .topbar {
+  display: none;
+}
+.shell-tabletop:has(.tt-page.is-handheld) .workspace {
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+}
+.shell-tabletop:has(.tt-page.is-handheld) .workspace-main {
+  grid-row: 1;
+  grid-column: 1;
+  min-height: 0;
+}
+.is-handheld .tt-stage {
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+}
+.is-handheld .tt-viewport {
+  -webkit-touch-callout: none;
+}
+
+/* Botões dos cantos. */
+.tt-hud {
+  position: absolute;
+  z-index: 7;
+  display: flex;
+  gap: 6px;
+}
+.tt-hud-menu {
+  top: var(--hud-top);
+  left: var(--hud-left);
+}
+.tt-hud-panels {
+  top: var(--hud-top);
+  right: var(--hud-right);
+}
+.tt-hud-map {
+  bottom: var(--hud-bottom);
+  left: var(--hud-left);
+}
+.tt-page .tt-hud-btn,
+.tt-page .tt-hud-door {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--brand-linha);
+  border-radius: 10px;
+  background: rgb(18 17 16 / 78%);
+  color: var(--brand-papel);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.tt-page .tt-hud-btn:active,
+.tt-page .tt-hud-btn[aria-expanded='true'],
+.tt-page .tt-hud-btn.is-active {
+  border-color: var(--brand-kraft);
+  background: var(--brand-kraft);
+  color: var(--brand-tinta);
+}
+.tt-page :is(.tt-hud-btn, .tt-hud-door, .tt-stick, .tt-stick button):focus-visible {
+  outline: 2px solid var(--brand-papel);
+  outline-offset: 2px;
+}
+
+/* Lanterna e porta: canto do polegar direito. */
+.tt-hud-thumb {
+  position: absolute;
+  z-index: 7;
+  right: var(--hud-right);
+  bottom: var(--hud-bottom);
+  display: grid;
+  justify-items: end;
+  gap: 8px;
+  pointer-events: none;
+}
+.tt-hud-thumb > * {
+  pointer-events: auto;
+}
+.tt-page .tt-hud-door {
+  width: auto;
+  padding: 0 14px;
+  border-color: var(--brand-kraft);
+  background: var(--brand-kraft);
+  color: var(--brand-tinta);
+  font: 600 14px var(--font-sans);
+}
+.tt-page .tt-hud-door:disabled {
+  border-color: var(--brand-linha);
+  background: rgb(18 17 16 / 88%);
+  color: var(--brand-papel);
+  opacity: 1;
+}
+.tt-stick {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 116px;
+  height: 116px;
+  border: 1px solid var(--brand-linha-forte);
+  border-radius: 50%;
+  background: rgb(18 17 16 / 62%);
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.tt-stick.is-held {
+  border-color: var(--brand-kraft);
+}
+.tt-stick i {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.tt-stick i::after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 10px);
+  right: 5px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--brand-texto-2);
+}
+.tt-stick.is-on i::after {
+  background: var(--brand-papel);
+  box-shadow: 0 0 14px rgb(255 233 180 / 70%);
+}
+.tt-page .tt-stick button {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: 1px solid var(--brand-linha-forte);
+  border-radius: 50%;
+  background: var(--brand-carvao);
+  color: var(--brand-papel);
+  touch-action: none;
+}
+.tt-page .tt-stick.is-on button {
+  border-color: var(--brand-kraft);
+  background: var(--brand-kraft);
+  color: var(--brand-tinta);
+}
+.tt-hud-preview {
+  position: absolute;
+  z-index: 7;
+  top: calc(var(--hud-top) + 52px);
+  left: 50%;
+  max-width: calc(100% - 16px);
+  transform: translateX(-50%);
+}
+.tt-page .tt-hud-preview button {
+  min-height: 44px;
+  padding: 6px 14px;
+  border: 1px solid var(--brand-kraft);
+  border-radius: 10px;
+  background: var(--brand-kraft);
+  color: var(--brand-tinta);
+  font: 600 13px var(--font-sans);
+}
+
+/* Cabeçalho da mesa: aqui é o menu. */
+.tt-hud-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 39;
+  border: 0;
+  background: rgb(0 0 0 / 45%);
+}
+.is-handheld .tt-header {
+  display: none;
+}
+.is-handheld.is-menu-open .tt-header {
+  position: absolute;
+  z-index: 40;
+  top: var(--hud-top);
+  left: var(--hud-left);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  width: min(290px, calc(100% - 16px));
+  height: auto;
+  max-height: calc(100% - var(--hud-top) - var(--hud-bottom));
+  padding: 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--brand-linha-forte);
+  border-radius: 12px;
+}
+.tt-menu-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tt-menu-head strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--brand-papel);
+  font: 600 18px/1.2 var(--font-title);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.is-handheld .tt-header:not(#\#) > :is(.tt-header-divider, .tt-campaign-name, .tt-scene-title) {
+  display: none;
+}
+.is-handheld .tt-header > :is(.back-link, .tt-master-launch, .tt-menu-item),
+.is-handheld .tt-header .tt-clock-chip {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 6px 12px;
+  border: 1px solid var(--brand-linha);
+  border-radius: 8px;
+  background: rgb(229 223 208 / 6%);
+  color: var(--brand-papel);
+  font: 500 14px var(--font-sans);
+  text-align: left;
+}
+.is-handheld .tt-header > .tt-master-launch > span:not(.tt-rail-dot) {
+  display: inline;
+}
+.is-handheld .tt-header > .tt-clock {
+  position: static;
+  margin: 0;
+}
+.is-handheld .tt-header .tt-clock-panel {
+  position: fixed;
+  top: var(--hud-top);
+  left: 50%;
+  max-height: calc(100dvh - var(--hud-top) - var(--hud-bottom));
+  transform: translateX(-50%);
+}
+.is-handheld .tt-header .sound-settings-panel {
+  position: fixed;
+  top: var(--hud-top);
+  right: auto;
+  left: 50%;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - var(--hud-top) - var(--hud-bottom));
+  transform: translateX(-50%);
+}
+
+/* Ferramentas: uma fileira acima do botão que a abre. */
+.is-handheld .tt-rail-left {
+  top: auto;
+  right: auto;
+  bottom: calc(var(--hud-bottom) + 52px);
+  left: var(--hud-left);
+  flex-direction: row;
+  flex-wrap: wrap;
+  max-width: calc(100% - var(--hud-left) - var(--hud-right));
+  transform: none;
+  border-radius: 10px;
+}
+.is-handheld .tt-rail-left :is(.tt-rail-sep, .tt-rail-zoom, .tt-tip) {
+  display: none;
+}
+.is-handheld .tt-rail-btn {
+  width: 44px;
+  height: 44px;
+}
+.is-handheld .tt-rail :is(.tt-rail-panel, .tt-rail-square) {
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 1;
+  max-height: calc(100dvh - var(--hud-top) - var(--hud-bottom) - 118px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.is-handheld .tt-rail-square button {
+  width: 44px;
+  height: 40px;
+}
+.is-handheld .tt-rail-right {
+  top: calc(var(--hud-top) + 102px);
+  right: var(--hud-right);
+  bottom: auto;
+  padding: 0;
+  border: 0;
+  background: rgb(18 17 16 / 78%);
+  transform: none;
+}
+.is-handheld .tt-ambience-control {
+  padding: calc(var(--hud-top) + 50px) var(--hud-right) var(--hud-bottom) var(--hud-left);
+}
+
+/* A porta é só um marcador: o desenho encolhe para não tampar o corredor. */
+.is-handheld .tt-vision-door {
+  width: 26px;
+  height: 26px;
+}
+.is-handheld .tt-vision-door::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+.is-handheld .tt-stage .tt-toast {
+  top: calc(var(--hud-top) + 54px);
+  bottom: auto;
+  width: max-content;
+}
+.is-handheld .tt-vision-cover {
+  width: min(320px, calc(100% - 32px));
+}
+
+/* Painel do jogador: ao lado, com o aparelho deitado; embaixo, com ele em pé. */
+.is-handheld .tt-right-sidebar {
+  position: absolute;
+  grid-area: auto;
+  z-index: 20;
+  inset: 0 0 0 auto;
+  width: min(380px, 62%);
+  padding-right: env(safe-area-inset-right);
+  box-shadow: -12px 0 30px #000b;
+}
+.is-handheld .tt-right-sidebar:not(#\#) .tt-right-heading {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: env(safe-area-inset-right);
+  min-height: 0;
+  padding: 4px;
+  border: 0;
+}
+.is-handheld .tt-right-heading strong {
+  display: none;
+}
+.is-handheld .tt-right-heading button:not(#\#) {
+  width: 44px;
+  height: 44px;
+}
+.is-handheld .tt-right-sidebar:not(#\#) .tt-right-nav {
+  display: flex;
+  flex-flow: row nowrap;
+  gap: 4px;
+  padding: 4px 52px 4px 6px;
+}
+.is-handheld .tt-right-sidebar:not(#\#) .tt-right-nav button {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  font-size: 0;
+}
+.is-handheld .tt-right-sidebar:not(#\#) .tt-right-nav svg {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+/* O nome da cena já está no menu: aqui só a equipe, que não precisa do botão de esconder. */
+.is-handheld .tt-side-content :is(.tt-current-scene, .tt-team-view button:last-child) {
+  display: none;
+}
+.is-handheld .tt-side-content {
+  padding: 10px 12px calc(12px + env(safe-area-inset-bottom));
+}
+@media (orientation: landscape) {
+  /* Ao lado do botão do menu, não por baixo dele. */
+  .is-handheld .tt-rail :is(.tt-rail-panel, .tt-rail-square) {
+    left: 52px;
+  }
+}
+@media (orientation: portrait) {
+  /* Em pé a fileira de ferramentas precisa do lugar da lanterna. */
+  .is-handheld .tt-stage:has(.tt-rail-left) .tt-hud-thumb {
+    display: none;
+  }
+  .is-handheld .tt-right-sidebar {
+    inset: auto 0 0;
+    width: auto;
+    height: 64%;
+    border-top: 1px solid var(--brand-linha-forte);
+    border-radius: 14px 14px 0 0;
+    box-shadow: 0 -12px 30px #000b;
+    overflow: hidden;
+  }
+}
+
+.tt-fullscreen-guide ol {
+  display: grid;
+  justify-content: start;
+  gap: 8px;
+  margin: 12px 0 16px;
+  padding-left: 22px;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.tt-page .tt-fullscreen-guide .tt-close {
+  width: 44px;
+  height: 44px;
+  margin: -8px -8px 0 0;
+}
+@media (max-height: 420px) {
+  dialog.tt-fullscreen-guide {
+    width: min(620px, calc(100% - 24px));
+    padding: 14px 18px;
+  }
+  .tt-fullscreen-guide h2 {
+    margin-bottom: 4px;
+    font-size: 20px;
+  }
+  .tt-fullscreen-guide p {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.35;
+  }
+  .tt-fullscreen-guide ol {
+    gap: 3px;
+    margin: 8px 0 4px;
+    font-size: 14px;
+  }
+}
+
+/* Janelas (Painel do Mestre, mural, TV): a tela toda, sem arrastar nem redimensionar. */
+.is-handheld .tt-master-window:not(#\#) {
+  inset: var(--hud-top) var(--hud-right) var(--hud-bottom) var(--hud-left) !important;
+  z-index: 30;
+  width: auto !important;
+  height: auto !important;
+}
+.is-handheld .tt-master-window .tt-master-bar {
+  min-height: 0;
+  padding-block: 2px;
+}
+.is-handheld .tt-master-resize {
+  display: none;
+}

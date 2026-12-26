@@ -517,18 +517,34 @@ await step(18, 'Celular com toque', async () => {
     deviceScaleFactor: 2,
   })
   await phone.waitForSelector('.tt-vision-mask[data-ready]')
-  await phone.getByRole('button', {name: 'Mirar'}).tap()
-  await phone.touchscreen.tap(...(await at(phone, COUNTER)))
-  await until(async () => (await token(phone, 'Envelope')) === 0, 'mirar por toque')
-  await phone.touchscreen.tap(...(await at(phone, ENVELOPE)))
+  // No celular a lanterna fica no polegar: arrastar em volta do controle aponta, soltar grava.
+  const cdp = await phone.context().newCDPSession(phone)
+  const touch = (type, points) =>
+    cdp.send('Input.dispatchTouchEvent', {type, touchPoints: points.map(([x, y]) => ({x, y}))})
+  const aimBy = async ([px, py]) => {
+    const [x, y] = await at(phone, [px, py]),
+      [ox, oy] = await at(phone, ANA),
+      turn = Math.atan2(y - oy, x - ox),
+      box = await phone.locator('.tt-stick').boundingBox(),
+      cx = box.x + box.width / 2,
+      cy = box.y + box.height / 2
+    await touch('touchStart', [[cx + Math.cos(turn) * 40, cy + Math.sin(turn) * 40]])
+    for (const far of [45, 50, 55]) {
+      await touch('touchMove', [[cx + Math.cos(turn) * far, cy + Math.sin(turn) * far]])
+      await wait(30)
+    }
+    await touch('touchEnd', [])
+  }
+  await aimBy(COUNTER)
+  await until(async () => (await token(phone, 'Envelope')) === 0, 'apontar por toque')
+  await aimBy(ENVELOPE)
   await until(async () => (await token(phone, 'Envelope')) === 1, 'voltar por toque')
   await shot(phone, '17-celular-ana')
-  const small = await phone
-    .locator('.tt-lantern button')
-    .evaluateAll(
-      list => list.map(node => node.getBoundingClientRect()).filter(box => box.width < 43 || box.height < 43).length
-    )
-  ok(small === 0, small + ' alvos menores que 44 px')
+  const targets = await phone
+    .locator('.tt-hud button,.tt-stick')
+    .evaluateAll(list => list.map(node => node.getBoundingClientRect()).map(box => Math.min(box.width, box.height)))
+  ok(targets.length > 5, 'controles do celular ausentes')
+  ok(!targets.some(size => size < 43), 'alvos menores que 44 px: ' + targets)
   await phone.context().close()
 })
 

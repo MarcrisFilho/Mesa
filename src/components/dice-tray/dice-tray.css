@@ -629,6 +629,36 @@
   inset: 0 -12px;
 }
 
+/* Celular deitado: a bandeja usa a tela toda, com os dados em três colunas ao lado do hexágono. */
+@media (max-height: 420px) {
+  .dice-tray:not([data-collapsed]) {
+    inset: 6px max(8px, env(safe-area-inset-right)) 6px auto !important;
+    width: min(700px, calc(100% - 16px));
+    max-height: none;
+  }
+  .dice-tray-head {
+    min-height: 40px;
+  }
+  .dice-tray-content {
+    gap: 6px;
+    padding: 6px 12px 12px;
+  }
+  .dice-tray-picks {
+    grid-template-columns: repeat(3, auto);
+    align-content: start;
+  }
+  .dice-pick-add {
+    height: 42px;
+  }
+  .dice-stage {
+    height: max(132px, calc(100dvh - 146px));
+  }
+  .dice-tray-foot {
+    min-height: 56px;
+    padding-block: 5px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .dice-tray,
   .dice-result-scrim {
