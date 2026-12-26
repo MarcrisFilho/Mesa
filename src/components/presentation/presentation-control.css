@@ -138,6 +138,7 @@
 }
 .pc-camera {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
@@ -146,8 +147,12 @@
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-.pc-camera button:last-child {
-  margin-left: auto;
+.pc-camera input {
+  flex: 1 1 90px;
+  min-width: 60px;
+  height: 40px;
+  margin: 0;
+  accent-color: var(--brand-kraft);
 }
 .pc .pc-camera button[aria-label]:not(.tt-token-hit) {
   width: 44px;

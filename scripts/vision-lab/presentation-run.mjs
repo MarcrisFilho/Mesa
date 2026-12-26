@@ -57,6 +57,7 @@ await L.admin(async db => {
 const master = await L.enter('mestre'),
   ana = await L.enter('ana')
 for (const page of [master, ana]) page.setDefaultTimeout(8000)
+listen(master, 'mestre')
 await Promise.all([master, ana].map(page => page.waitForSelector('.tt-token')))
 let tv, tv2
 
@@ -114,6 +115,11 @@ await step(2, 'Publicar a cena leva mapa, tokens e HUD; token oculto não existe
     'mapa'
   )
   ok((await frame(tv).locator('.tv-hud li').count()) === 2, 'HUD')
+  await until(async () => (await frame(tv).locator('.tv-hud .tv-bar').count()) === 6, 'PV, SAN e PE dos dois')
+  const corner = await frame(tv).locator('.tv-hud').boundingBox(),
+    whole = tv.viewportSize()
+  ok(corner.width < whole.width * 0.35 && corner.height < whole.height * 0.2, 'HUD grande: ' + JSON.stringify(corner))
+  ok(await panel.getByText(/A TV acompanha na hora/).isVisible(), 'publicar leva ao que os jogadores veem')
   const html = await tv.content()
   for (const secret of SECRETS) ok(!html.includes(secret), 'na TV: ' + secret)
   await wait(500)
@@ -155,6 +161,7 @@ await step(4, 'Ao vivo: mover token do jogador chega à TV; o oculto não gera a
 await step(5, 'Congelada: a TV espera, o painel avisa e publicar atualiza', async () => {
   await master.locator('.pc-launch').click()
   await panel.getByRole('checkbox', {name: /^Ao vivo/}).click()
+  await panel.getByRole('tab', {name: /^Preparar/}).click()
   await until(async () => /congelada/.test(await master.locator('.pc-launch').innerText()), 'selo congelada')
   await move(TOKEN.ana, 0.45)
   await until(async () => /há mudanças/.test(await master.locator('.pc-launch').innerText()), 'pendente')
@@ -211,6 +218,7 @@ await step(6, 'Tela preta: some na hora e a resposta do servidor vem sem cena', 
 })
 
 await step(7, 'Prévia de outra cena é só do mestre; publicar troca mapa e tokens juntos', async () => {
+  await panel.getByRole('tab', {name: /^Preparar/}).click()
   await panel.locator('.pc-scene select').selectOption(SCENE_B)
   await until(() => panel.locator(`.pc-monitor [data-token="${uid(48)}"]`).count(), 'prévia')
   ok(same(await tokensOn(tv), Object.values(TOKEN)), 'a prévia vazou')
@@ -242,10 +250,26 @@ await step(8, 'Enquadramento: arrastar e aproximar em “O que os jogadores veem
   const scaleOf = () =>
     tv.evaluate(() => Number(document.querySelector('.tv-page .tt-world').style.transform.match(/scale\(([\d.]+)/)[1]))
   ok((await scaleOf()) === 1, 'começa no mapa inteiro')
-  const from = calls.filter(call => call.url.includes('set_presentation')).length
   await master.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   for (let n = 0; n < 6; n++) await master.mouse.wheel(0, -120)
   await until(async () => (await scaleOf()) > 1.5, 'zoom')
+  // Durante o gesto a TV anda sem esperar o banco: nada é gravado enquanto a roda não para.
+  await wait(700)
+  ok(
+    calls.some(call => call.url.includes('set_presentation') && call.page === 'mestre'),
+    'o gesto não foi gravado'
+  )
+  const saved = () => calls.filter(call => call.url.includes('set_presentation') && call.page === 'mestre').length
+  const idle = saved(),
+    start = await scaleOf()
+  let followed = false
+  for (let n = 0; n < 12; n++) {
+    await master.mouse.wheel(0, n < 6 ? -30 : 30)
+    await wait(60)
+    if (saved() === idle && (await scaleOf()) !== start) followed = true
+  }
+  ok(followed, 'a TV só andou depois de gravar')
+  await wait(700)
   const before = await tv.evaluate(() => document.querySelector('.tv-page .tt-world').style.transform)
   await master.mouse.down()
   await master.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2 + 20, {steps: 12})
@@ -254,7 +278,6 @@ await step(8, 'Enquadramento: arrastar e aproximar em “O que os jogadores veem
     async () => (await tv.evaluate(() => document.querySelector('.tv-page .tt-world').style.transform)) !== before,
     'arrasto'
   )
-  ok(from === 0, 'a TV não grava')
   await wait(700)
   await shot(tv, '08-zoom')
   await shot(master, '08-painel')
@@ -296,6 +319,62 @@ await step(9, 'Escuro: a TV junta a visão dos jogadores e cobre o resto', async
   await wait(500)
   await shot(tv, '09-escuro')
   return JSON.stringify(alpha)
+})
+
+const mask = () =>
+  tv.evaluate(
+    ([w, h, x, y]) => {
+      const element = document.querySelector('.tv-frame:not(.is-next) .tt-vision-mask'),
+        c = element.getContext('2d')
+      const at = (px, py) => c.getImageData((px / w) * element.width, (py / h) * element.height, 1, 1).data[3]
+      return {leste: at(x + 260, y), oeste: at(x - 260, y)}
+    },
+    [W, H, 689, 685]
+  )
+await step('9b', 'A lanterna que o jogador gira aparece girando na TV, antes de soltar', async () => {
+  const lit = await mask()
+  ok(lit.leste < 160 && lit.oeste > lit.leste, 'lanterna padrão acesa para leste: ' + JSON.stringify(lit))
+  const player = await L.enter('bruno')
+  await player.goto(`${L.url}/campanhas/${CASE}/tabletop`)
+  await player.waitForSelector('.tt-vision-mask[data-ready]')
+  await wait(800)
+  const writes = () => calls.filter(call => call.url.includes('set_tabletop_light')).length
+  listen(player, 'jogador')
+  await player.keyboard.press('g')
+  const own = await player.locator(`[data-token="${TOKEN.bruno}"]`).boundingBox()
+  const cx = own.x + own.width / 2,
+    cy = own.y + own.height / 2
+  await player.mouse.move(cx + 90, cy)
+  await player.mouse.down()
+  await player.mouse.move(cx, cy + 90, {steps: 5})
+  await player.mouse.move(cx - 90, cy, {steps: 5})
+  const took = await until(async () => {
+    const now = await mask()
+    return now.oeste < 160 && now.leste > now.oeste
+  }, 'giro na TV')
+  ok(writes() === 0, 'só apareceu depois de gravar')
+  // Outra parte da cena muda no meio do gesto: a lanterna não volta para trás.
+  await move(TOKEN.ana, 0.67)
+  await wait(500)
+  ok((await mask()).oeste < 160, 'a lanterna voltou no meio do giro')
+  await shot(tv, '09-lanterna')
+  await player.mouse.up()
+  await until(() => writes() === 1, 'gravar ao soltar')
+  await wait(500)
+  ok((await mask()).oeste < 160, 'a direção final ficou')
+  // Congelada: o giro não passa.
+  await panel.getByRole('checkbox', {name: /^Ao vivo/}).click()
+  await wait(700)
+  await player.mouse.move(cx - 90, cy)
+  await player.mouse.down()
+  await player.mouse.move(cx + 90, cy, {steps: 6})
+  await wait(900)
+  ok((await mask()).oeste < 160, 'girou com a TV congelada')
+  await player.mouse.up()
+  await panel.getByRole('checkbox', {name: /^Ao vivo/}).click()
+  await until(async () => (await mask()).leste < 160, 'ao vivo de novo')
+  await player.context().close()
+  return took + ' ms'
 })
 
 await step(10, 'TV sem rede guarda a imagem e se acerta sozinha na volta', async () => {
@@ -361,6 +440,11 @@ await step(11, 'Combate: rodada e vez sem inimigo oculto; rolagem só a pública
   await flush()
   await until(() => tv.locator('.tv-roll').count(), 'rolagem')
   await shot(tv, '11-combate')
+  await panel.locator('.pc-hud summary').click()
+  await panel.getByText('Completo', {exact: true}).click()
+  await until(() => frame(tv).locator('.tv-hud.is-full .tv-face').count(), 'HUD completo')
+  await wait(500)
+  await shot(tv, '11-completo')
   ok(!heard.some(text => text.startsWith('tv') && text.includes('TITULO-SECRETO')), 'título do combate')
 })
 
@@ -419,7 +503,7 @@ await step(15, 'Nada secreto passou pela rede ou pelo canal da TV; só rotas esp
     ),
   ]
   const strange = routes.filter(
-    url => !/rpc\/read_presentation$|media_assets$|managed_accounts$|\/storage\/|\/auth\/|account/.test(url)
+    url => !/rpc\/read_presentation(_control)?$|media_assets$|managed_accounts$|\/storage\/|\/auth\/|account/.test(url)
   )
   ok(!strange.length, 'rotas: ' + strange.join(' '))
   const sizes = mine.filter(text => text.includes('rpc/read_presentation')).map(text => text.length)

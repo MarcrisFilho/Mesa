@@ -37,7 +37,16 @@ export function useAssets(ids, userId, options) {
 const FULL = {thumbnail: false}
 
 /** Mapa, tokens, clima, névoa, salas e luz de uma cena já projetada pelo servidor. */
-export const PublicStage = memo(function PublicStage({campaignId, userId, scene, camera, viewport, onReady, quality}) {
+export const PublicStage = memo(function PublicStage({
+  campaignId,
+  userId,
+  scene,
+  camera,
+  viewport,
+  onReady,
+  quality,
+  lanterns,
+}) {
   const root = useRef(null)
   const maps = useAssets([scene.map], userId, FULL),
     images = useAssets(
@@ -153,7 +162,7 @@ export const PublicStage = memo(function PublicStage({campaignId, userId, scene,
           }
           fog={fog}
         >
-          {restricted && <CollectiveMask scene={scene} />}
+          {restricted && <CollectiveMask scene={scene} lanterns={dark ? lanterns : null} />}
           <RoomCovers rooms={rooms} scene={scene} />
         </TabletopWorld>
       )}

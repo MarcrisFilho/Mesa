@@ -3,6 +3,8 @@ import {Eye, EyeOff, Minus, MonitorUp, Plus, Radio, RotateCcw, Square} from 'luc
 import {
   FULL_MAP,
   HUD_STYLES,
+  MAX_TV_ZOOM,
+  fillZoom,
   openTv,
   panCamera,
   sameCamera,
@@ -18,7 +20,7 @@ const STANDARD = {width: 1280, height: 720}
 const clockOf = at => new Date(at).toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit', second: '2-digit'})
 
 /** A tela da TV encolhida: mesmo componente, mesma projeção e o tamanho real da TV quando ela responde. */
-function Monitor({view, size, campaignId, userId, waiting, onFrame, label}) {
+function Monitor({view, size, campaignId, userId, waiting, onFrame, label, lanterns}) {
   const box = useRef(null),
     drag = useRef(null)
   const [scale, setScale] = useState(0)
@@ -94,16 +96,35 @@ function Monitor({view, size, campaignId, userId, waiting, onFrame, label}) {
         }}
       >
         <div className="pc-screen" style={{...size, transform: `scale(${scale})`}}>
-          <PublicScreen {...{view, campaignId, userId, waiting}} quality="static" />
+          <PublicScreen {...{view, campaignId, userId, waiting, lanterns}} quality="static" />
         </div>
       </div>
       <div className="pc-camera">
         <button type="button" disabled={!movable} aria-label="Afastar" title="Afastar" onClick={() => zoom(0.8)}>
           <Minus size={18} aria-hidden="true" />
         </button>
-        <output>{movable ? Math.round(view.camera.zoom * 100) + '%' : ''}</output>
+        <input
+          type="range"
+          min="0"
+          max="100"
+          step="any"
+          disabled={!movable}
+          aria-label="Zoom da TV"
+          aria-valuetext={movable ? Math.round(view.camera.zoom * 100) + '%' : undefined}
+          value={movable ? (Math.log(view.camera.zoom) / Math.log(MAX_TV_ZOOM)) * 100 : 0}
+          onChange={event => zoom(MAX_TV_ZOOM ** (event.target.value / 100) / view.camera.zoom)}
+        />
         <button type="button" disabled={!movable} aria-label="Aproximar" title="Aproximar" onClick={() => zoom(1.25)}>
           <Plus size={18} aria-hidden="true" />
+        </button>
+        <output>{movable ? Math.round(view.camera.zoom * 100) + '%' : ''}</output>
+        <button
+          type="button"
+          disabled={!movable}
+          title="Aproxima até sumirem as faixas pretas"
+          onClick={() => zoom(fillZoom(view.scene, area()) / view.camera.zoom)}
+        >
+          Preencher
         </button>
         <button
           type="button"
@@ -121,18 +142,21 @@ function Monitor({view, size, campaignId, userId, waiting, onFrame, label}) {
  * Controle da TV. Abrir cena no Tabletop não publica nada: a TV só troca de cena no botão daqui.
  * `openScene` é a cena aberta na mesa do mestre e `stamp` muda quando ela muda, para refazer a prévia.
  */
-export default function PresentationControl({client, campaignId, userId, presentation, openScene, stamp}) {
+export default function PresentationControl({client, campaignId, userId, presentation, openScene, stamp, lanterns}) {
   const {control, view, status, busy, issue, camera: sending, commands, screens} = presentation
   const [scenes, setScenes] = useState([]),
     [team, setTeam] = useState([]),
     [picked, setPicked] = useState(''),
     [preview, setPreview] = useState({id: '', scene: null, issue: ''}),
     [draft, setDraft] = useState({id: '', camera: FULL_MAP}),
-    [tab, setTab] = useState('prepare'),
+    [picking, setTab] = useState(''),
     [blocked, setBlocked] = useState(false),
     [ending, setEnding] = useState(false)
   const active = Boolean(control?.active),
     airId = active ? control.scene_id : null
+  // Com a cena da mesa já no ar, abre em cima do que os jogadores veem: é lá que o zoom vale na hora.
+  const tab = picking || (airId && (!openScene || openScene.id === airId) ? 'air' : 'prepare')
+  useEffect(() => setTab(''), [openScene?.id])
   const choice = picked || openScene?.id || airId || scenes[0]?.id || ''
 
   useEffect(() => {
@@ -196,6 +220,19 @@ export default function PresentationControl({client, campaignId, userId, present
       combat,
     }
   }, [preview, choice, view, frame, control])
+
+  // As três barras são o padrão da mesa. Vale uma vez por campanha: depois, a escolha do mestre fica.
+  const bars = active && !busy && !(control.hud.pe && control.hud.san)
+  useEffect(() => {
+    const key = 'mesa:tv-tres-barras:' + campaignId
+    try {
+      if (!active || busy || localStorage.getItem(key)) return
+      localStorage.setItem(key, '1')
+    } catch {
+      return
+    }
+    if (bars) void commands.set({hud: {...control.hud, pe: true, san: true}})
+  }, [active, busy, bars, campaignId, commands]) // eslint-disable-line react-hooks/exhaustive-deps -- o HUD lido na hora
 
   if (status === 'denied') return <p className="pc-issue">Só o mestre da campanha controla a tela dos jogadores.</p>
   if (!control)
@@ -318,7 +355,9 @@ export default function PresentationControl({client, campaignId, userId, present
             className="is-strong"
             disabled={busy || !draftView || (!changed && !blackout)}
             onClick={async () => {
-              if (await commands.publish(choice, frame)) setDraft({id: '', camera: FULL_MAP})
+              if (!(await commands.publish(choice, frame))) return
+              setDraft({id: '', camera: FULL_MAP})
+              setTab('air')
             }}
           >
             {choice === airId ? 'Publicar mudanças' : 'Publicar esta cena'}
@@ -330,7 +369,8 @@ export default function PresentationControl({client, campaignId, userId, present
             view={airView}
             {...{size, campaignId, userId}}
             waiting="Os jogadores veem a tela de espera."
-            onFrame={live ? next => commands.frame(next) : null}
+            onFrame={presentation.frame}
+            lanterns={live && airId === openScene?.id ? lanterns : null}
             label="O que os jogadores veem agora"
           />
           <p className={'pc-note' + (live && airId && !blackout ? ' is-live' : '')}>
@@ -339,8 +379,8 @@ export default function PresentationControl({client, campaignId, userId, present
               : !airId
                 ? 'Publique uma cena em Preparar.'
                 : live
-                  ? 'Ao vivo: arrastar ou aproximar aqui move a TV.'
-                  : 'Congelada: a TV só muda quando você publicar em Preparar.'}
+                  ? 'Roda do mouse aproxima, arrastar move. A TV acompanha na hora.'
+                  : 'Congelada: o zoom daqui ainda move a TV, mas tokens e luz só mudam ao publicar em Preparar.'}
           </p>
         </section>
       )}

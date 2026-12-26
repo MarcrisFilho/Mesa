@@ -3757,6 +3757,7 @@ export default function TabletopPage() {
                   opener={tvOpener}
                   openScene={scene}
                   stamp={tvStamp}
+                  lanterns={previewToken ? null : vision.lights}
                   raised={frontWindow === 'tv'}
                   onRaise={raiseTv}
                 />

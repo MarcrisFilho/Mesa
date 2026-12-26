@@ -6,6 +6,8 @@ import {
   cameraFrame,
   createPresentationCommands,
   createPresentationFeed,
+  createTvLink,
+  fillZoom,
   openTv,
   panCamera,
   tvPath,
@@ -99,6 +101,41 @@ test('enquadramento: a roda segura o ponto do ponteiro e o arrasto não acumula 
   assert.equal(zoomCamera(near, scene, viewport, 0.01, at).zoom, 1)
   const edge = panCamera(near, scene, viewport, 1e5, 0)
   assert.ok(panCamera(edge, scene, viewport, -30, 0).x > edge.x, 'volta na primeira puxada')
+})
+
+test('enquadramento: preencher tira as faixas pretas', () => {
+  const screen = {width: 1920, height: 1080}
+  for (const scene of [
+    {width: 1600, height: 900},
+    {width: 1000, height: 1000},
+    {width: 3000, height: 800},
+  ]) {
+    const zoom = fillZoom(scene, screen),
+      fit = Math.min(screen.width / scene.width, screen.height / scene.height)
+    assert.ok(scene.width * fit * zoom >= screen.width - 1e-6 && scene.height * fit * zoom >= screen.height - 1e-6)
+  }
+})
+
+test('gesto do mestre: vai espaçado para a TV, o último sempre sai e lixo é recusado', async () => {
+  let hear
+  const sent = [],
+    got = []
+  const room = {
+    on: (_, {event}, listener) => (event === 'camera' && (hear = listener), room),
+    subscribe: listener => listener('SUBSCRIBED'),
+    send: message => (message.event === 'camera' && sent.push(message.payload.zoom), Promise.resolve()),
+  }
+  const client = {channel: () => room, removeChannel: () => {}}
+  const link = createTvLink({client, session: 's', onSeen: () => {}, onCamera: camera => got.push(camera)})
+  for (let zoom = 1; zoom <= 5; zoom++) link.steer({x: 0.5, y: 0.5, zoom})
+  assert.deepEqual(sent, [1])
+  await new Promise(done => setTimeout(done, 130))
+  assert.deepEqual(sent, [1, 5])
+  hear({payload: {x: 'a', y: 0, zoom: 2}})
+  hear({payload: null})
+  hear({payload: {x: 4, y: 0.5, zoom: 99}})
+  assert.deepEqual(got, [{x: 1, y: 0.5, zoom: 8}])
+  link.close()
 })
 
 test('leitura: descarta revisão menor e aviso repetido', async () => {

@@ -9,7 +9,7 @@ A TV mostra aos jogadores só o que o mestre publica. O notebook continua sendo 
 1. Ligue a TV como segundo monitor, em modo **estender** (não duplicar).
 2. No Tabletop, clique em **TV** e em **Iniciar sessão e abrir a tela**. Na Central, a entrada é **Tela dos jogadores (TV)**.
 3. Arraste a janela nova para a TV e clique em **Tela cheia** (ou F11). Ela começa em espera: nada vai ao ar sozinho.
-4. Em **Preparar**, escolha a cena, ajuste o enquadramento e clique em **Publicar esta cena**.
+4. Em **Preparar**, escolha a cena, ajuste o enquadramento e clique em **Publicar esta cena**. O painel passa para **O que os jogadores veem**: ali a roda do mouse, a barra e o arrasto movem a TV na hora. **Preencher** tira as faixas pretas.
 5. **Ao vivo** ligado: tokens, portas e luz da cena no ar passam direto. Desligado: a TV congela e só muda em **Publicar mudanças**.
 6. **Tela preta** cobre tudo na hora; **Retomar** volta. **Encerrar** devolve todas as telas ao neutro.
 
@@ -25,6 +25,9 @@ Se o navegador bloquear a janela, o painel mostra o aviso e um link para abrir a
 - Todo comando confere o mestre e a revisão. Comando velho, de outra janela, é recusado e o painel se acerta.
 - A cena nova é montada fora da vista e entra pronta. Tela preta e fim são imediatos.
 - Sem rede, a última imagem fica e a tela volta sozinha. Vencida a sessão ou retirado o acesso, ela some.
+- O zoom do mestre chega à TV durante o gesto pelo canal da sessão (`mesa-tv-*`, só números); o banco guarda onde ele parou.
+- No Escuro, com Ao vivo ligado, a TV escuta o canal que já leva o giro das lanternas ao mestre (`mesa-visao-luz-*`). Só a direção de quem já está na projeção; tokens que a luz revela aparecem quando o jogador solta. Congelada, ela não gira.
+- PV, SAN e PE ficam num painel pequeno, no canto de baixo à esquerda. As três barras vêm ligadas; desligar uma fica valendo.
 - A prévia do mestre usa o mesmo componente e a mesma projeção da TV, no tamanho real da tela conectada.
 
 ## Limites
@@ -51,11 +54,11 @@ A migração vem sempre antes da flag. Não há Edge Function.
 
 ## Impacto de recursos
 
-Sem sessão aberta, nenhum canal nem leitura nova para os jogadores. Com sessão, um canal de avisos para a TV e outro para o painel do mestre, e um terceiro, comum, para a TV confirmar que está em dia (a cada 20 s). Na bancada, o roteiro inteiro fez 26 leituras da projeção, a maior com 1,3 KB. O mapa é baixado uma vez e fica no cache.
+Sem sessão aberta, nenhum canal nem leitura nova para os jogadores. Com sessão, um canal de avisos para a TV e outro para o painel do mestre, e um terceiro, comum, para a TV confirmar que está em dia (a cada 20 s). Na bancada, o roteiro inteiro fez cerca de 40 leituras da projeção, a maior com 1,4 KB. No Escuro, cada leitura vem com outra, pequena, para saber se a TV está congelada. O giro da lanterna e o zoom não leem nem gravam nada durante o gesto. O mapa é baixado uma vez e fica no cache.
 
 ## Matriz de validação (26/12/2026)
 
-Bancadas: Chrome, servidor local com as migrações reais, contas fictícias. Banco: `presentation-db`. Navegador: `presentation-run.mjs` (TV, 15 de 15) e `wide-sheet-run.mjs` (ficha, 10 de 10).
+Bancadas: Chrome, servidor local com as migrações reais, contas fictícias. Banco: `presentation-db`. Navegador: `presentation-run.mjs` (TV, 16 de 16) e `wide-sheet-run.mjs` (ficha, 10 de 10).
 
 | Cenário | Resultado | Evidência |
 | --- | --- | --- |
@@ -65,6 +68,8 @@ Bancadas: Chrome, servidor local com as migrações reais, contas fictícias. Ba
 | Token oculto fora da tela e da rede | PASS | TV 2, 4 e 15; banco |
 | Áreas ocultas, salas fechadas e notas não vazam | PASS, com o limite das paredes acima | TV 9 e 15; banco |
 | PV público, turnos e rolagem pública, sem ficha secreta | PASS | TV 11; banco |
+| Lanterna do jogador girando na TV antes de soltar; congelada não gira | PASS | TV 9b |
+| Zoom do mestre na TV durante o gesto | PASS | TV 8 |
 | Tela preta, retomar e encerrar, também com leitura atrasada | PASS | TV 6 e 14 |
 | Sessão vencida ou acesso retirado | PASS | testes de `presentation` e banco |
 | Jogador não publica; pessoa de outra campanha não lê | PASS | TV 12; banco (42501) |

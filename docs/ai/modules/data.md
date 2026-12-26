@@ -21,7 +21,7 @@ Evento de `postgres_changes` é **aviso**, não dado: quem recebe consulta de no
 | `mesa-dice-*` | `src/lib/roll-history.js` | rolagens |
 | `mesa-scenes-*` | `src/lib/tabletop-scene-sync.js` | cena ativa, vínculos, fichas originais, calendário da campanha |
 | `mesa-tabletop-*`, `mesa-team-*` | `src/pages/TabletopPage.jsx` | tokens e ambiente da cena, equipe |
-| `mesa-presencial-*`, `mesa-tv-*` | `src/lib/presentation.js` | aviso de revisão da TV; confirmação das telas (Broadcast, nada gravado) |
+| `mesa-presencial-*`, `mesa-tv-*` | `src/lib/presentation.js` | aviso de revisão da TV; confirmação das telas e zoom do mestre durante o gesto (Broadcast, nada gravado). A TV também escuta `mesa-visao-luz-*` (`useLiveLanterns.js`) |
 | `mesa-visao-*` | `src/components/tabletop/useSceneVision.js` | paredes, portas, avisos |
 | `mesa-visao-luz-*`, `mesa-tt-sinais-*` | `useSceneVision.js`, `src/components/tabletop/TabletopTools.jsx` | Broadcast: luz, ping, desenho (nada gravado) |
 | `mesa-encounter-*` | `src/components/encounters/useTabletopEncounter.js` | combate |

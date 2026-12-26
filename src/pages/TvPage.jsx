@@ -1,8 +1,9 @@
-import {useCallback, useEffect, useRef, useState} from 'react'
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import {Maximize} from 'lucide-react'
 import {useAuth} from '../context/AuthContext'
 import {supabase} from '../lib/supabase'
-import {createPresentationFeed, createTvLink} from '../lib/presentation.js'
+import {STEER_LIFE, createPresentationFeed, createTvLink, sameCamera} from '../lib/presentation.js'
+import useLiveLanterns from '../components/presentation/useLiveLanterns.js'
 import PublicScreen, {Waiting} from '../components/presentation/PublicScreen.jsx'
 
 const WAITING = {
@@ -43,6 +44,8 @@ export default function TvPage({campaignId}) {
 
 function Live({campaignId, userId}) {
   const [state, setState] = useState({status: 'loading', view: null})
+  const [steer, setSteer] = useState(null),
+    [follows, setFollows] = useState(false)
   const link = useRef(null),
     last = useRef(null)
   useEffect(() => {
@@ -56,7 +59,7 @@ function Live({campaignId, userId}) {
   }, [])
   useEffect(() => {
     if (!session) return
-    link.current = createTvLink({client: supabase, session})
+    link.current = createTvLink({client: supabase, session, onCamera: setSteer})
     report()
     window.addEventListener('resize', report)
     return () => {
@@ -64,8 +67,34 @@ function Live({campaignId, userId}) {
       link.current.close()
       link.current = null
       last.current = null
+      setSteer(null)
     }
   }, [session, report])
+  // O enquadramento do gesto vale até a projeção trazer o mesmo valor, ou até o mestre parar.
+  const saved = state.view?.camera
+  const steered = Boolean(steer && saved && !sameCamera(steer, saved))
+  useEffect(() => {
+    if (!steer) return
+    const timer = setTimeout(() => setSteer(null), STEER_LIFE)
+    return () => clearTimeout(timer)
+  }, [steer])
+  const sceneId = state.view?.scene?.id
+  useEffect(() => setSteer(null), [sceneId])
+  const view = useMemo(() => (steered ? {...state.view, camera: steer} : state.view), [steered, steer, state.view])
+  // Congelada, a TV não segue nem as lanternas. Só interessa no Escuro, e só então pergunta.
+  const revision = state.view?.revision,
+    dark = state.view?.scene?.mode === 'dark'
+  useEffect(() => {
+    if (!dark) return
+    let alive = true
+    void supabase.rpc('read_presentation_control', {p_campaign: campaignId}).then(({data}) => {
+      if (alive && data) setFollows(Boolean(data.active && data.live))
+    })
+    return () => {
+      alive = false
+    }
+  }, [campaignId, dark, revision])
+  const lanterns = useLiveLanterns({client: supabase, scene: state.view?.scene, live: follows})
   const shown = useCallback(
     revision => {
       last.current = revision
@@ -76,7 +105,9 @@ function Live({campaignId, userId}) {
   const waiting = state.view?.active ? 'A sessão vai começar.' : WAITING[state.status]
   return (
     <>
-      <PublicScreen view={state.view} campaignId={campaignId} userId={userId} waiting={waiting} onShown={shown} />
+      <div className={'tv-live' + (steered ? ' is-steered' : '')}>
+        <PublicScreen {...{view, campaignId, userId, waiting, lanterns}} onShown={shown} />
+      </div>
       {state.status === 'offline' && state.view?.active && <i className="tv-offline" aria-label="Sem conexão" />}
     </>
   )

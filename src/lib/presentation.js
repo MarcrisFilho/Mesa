@@ -82,6 +82,12 @@ export function zoomCamera(camera, scene, viewport, factor, at = {x: viewport.wi
   const center = (shift, anchor, size) => 0.5 - (anchor - (anchor - shift) * ratio) / (size * before.fit * zoom)
   return settle({zoom, x: center(before.x, ax, scene.width), y: center(before.y, ay, scene.height)}, scene, viewport)
 }
+/** O menor zoom em que o mapa cobre a tela inteira, sem faixas pretas. */
+export function fillZoom(scene, viewport) {
+  const wide = viewport.width / scene.width,
+    tall = viewport.height / scene.height
+  return clamp(Math.max(wide, tall) / Math.min(wide, tall), 1, MAX_TV_ZOOM)
+}
 // Guarda o centro que a tela mostra de verdade: arrastar contra a borda não acumula sobra.
 function settle(camera, scene, viewport) {
   const frame = cameraFrame(camera, scene, viewport)
@@ -248,15 +254,20 @@ export function createPresentationFeed({
 // ---------------------------------------------------------------- confirmação da TV
 export const SEEN_EVERY = 20_000
 export const SEEN_LIFE = 45_000
+export const STEER_EVERY = 90
+export const STEER_LIFE = 1500
 
 /**
  * A TV conta ao mestre qual revisão está na tela e o tamanho dela. Canal com o id da sessão, que só o
  * mestre da campanha recebe. Leva números, nunca conteúdo: serve de confirmação, não de autorização.
+ * No sentido contrário vai só o enquadramento durante o gesto do mestre; o valor final é o gravado.
  */
-export function createTvLink({client, session, onSeen, clock = globalThis, now = () => Date.now()}) {
+export function createTvLink({client, session, onSeen, onCamera, clock = globalThis, now = () => Date.now()}) {
   const me = crypto.randomUUID()
   let last = null,
-    ready = false
+    ready = false,
+    camera = null,
+    steer = null
   const room = client.channel('mesa-tv-' + session, {config: {broadcast: {self: false, ack: false}}})
   const send = (event, payload) => ready && void room.send({type: 'broadcast', event, payload})
   const tell = () => last && send('visto', {...last, tv: me})
@@ -267,6 +278,9 @@ export function createTvLink({client, session, onSeen, clock = globalThis, now =
     onSeen({tv, revision, width, height, at: now()})
   })
   room.on('broadcast', {event: 'quem'}, tell)
+  room.on('broadcast', {event: 'camera'}, ({payload}) => {
+    if (onCamera && [payload?.x, payload?.y, payload?.zoom].every(Number.isFinite)) onCamera(tidyCamera(payload))
+  })
   room.subscribe(status => {
     ready = status === 'SUBSCRIBED'
     if (!ready) return
@@ -274,7 +288,19 @@ export function createTvLink({client, session, onSeen, clock = globalThis, now =
     else tell()
   })
   const beat = onSeen ? null : clock.setInterval(tell, SEEN_EVERY)
+  // O primeiro passo sai na hora, os seguintes espaçados, e o último sempre sai.
+  const pass = () => {
+    steer = null
+    if (!camera) return
+    send('camera', camera)
+    camera = null
+    steer = clock.setTimeout(pass, STEER_EVERY)
+  }
   return {
+    steer(value) {
+      camera = tidyCamera(value)
+      if (!steer) pass()
+    },
     seen(value) {
       if (last && last.revision === value.revision && last.width === value.width && last.height === value.height) return
       last = value
@@ -282,6 +308,7 @@ export function createTvLink({client, session, onSeen, clock = globalThis, now =
     },
     close() {
       clock.clearInterval(beat)
+      clock.clearTimeout(steer)
       void client.removeChannel(room)
     },
   }

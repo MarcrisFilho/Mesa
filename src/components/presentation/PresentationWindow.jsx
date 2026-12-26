@@ -48,6 +48,7 @@ export default function PresentationWindow({
   opener,
   openScene,
   stamp,
+  lanterns,
   raised,
   onRaise,
   className = '',
@@ -70,7 +71,7 @@ export default function PresentationWindow({
     >
       {open && (
         <Suspense fallback={<Spinner />}>
-          <PresentationControl {...{client, campaignId, userId, presentation, openScene, stamp}} />
+          <PresentationControl {...{client, campaignId, userId, presentation, openScene, stamp, lanterns}} />
         </Suspense>
       )}
     </MasterWindow>

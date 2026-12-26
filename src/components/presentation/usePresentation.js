@@ -19,6 +19,7 @@ export default function usePresentation({client, campaignId, master, open}) {
     [command, setCommand] = useState({busy: false, issue: '', camera: null}),
     [screens, setScreens] = useState([])
   const feed = useRef(null),
+    tvLink = useRef(null),
     latest = useRef(IDLE)
   useEffect(() => {
     if (!enabled) return
@@ -59,13 +60,23 @@ export default function usePresentation({client, campaignId, master, open}) {
       session,
       onSeen: seen => setScreens(list => [...fresh(list).filter(item => item.tv !== seen.tv), seen]),
     })
+    tvLink.current = link
     const timer = setInterval(() => setScreens(list => (fresh(list).length === list.length ? list : fresh(list))), 5000)
     return () => {
       clearInterval(timer)
       link.close()
+      tvLink.current = null
       setScreens([])
     }
   }, [client, session, open])
   const clear = useCallback(() => setCommand(known => ({...known, issue: ''})), [])
-  return {enabled, ...state, ...command, commands, screens, clearIssue: clear}
+  // O gesto vai para a TV na hora; o banco guarda só onde ele parou.
+  const frame = useCallback(
+    next => {
+      tvLink.current?.steer(next)
+      commands?.frame(next)
+    },
+    [commands]
+  )
+  return {enabled, frame, ...state, ...command, commands, screens, clearIssue: clear}
 }

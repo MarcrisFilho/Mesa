@@ -21,32 +21,31 @@ function Bar({kind, label, value}) {
   )
 }
 
+/* Painel pequeno no canto de baixo, à esquerda, por cima do mapa: uma linha por personagem. */
 const Hud = memo(function Hud({people, style, campaignId, userId}) {
-  const portraits = useAssets(
-    people.map(person => person.portrait),
-    userId
-  )
+  const full = style === 'full'
+  const portraits = useAssets(full ? people.map(person => person.portrait) : [], userId)
   if (!people.length) return null
   return (
     <ul className={'tv-hud is-' + style} data-count={people.length}>
       {people.map(person => (
         <li key={person.id} className={person.pv?.[1] > 0 && person.pv[0] <= 0 ? 'is-down' : undefined}>
-          <span className="tv-face">
-            <PrivateImage
-              asset={portraits[person.portrait]}
-              mediaScope={campaignMediaScope(campaignId)}
-              variant="token"
-              alt=""
-              loading="eager"
-              fallback={<UserRound aria-hidden="true" />}
-            />
-          </span>
-          <span className="tv-who">
-            <strong>{person.name}</strong>
-            <Bar kind="pv" label="PV" value={person.pv} />
-            <Bar kind="pe" label="PE" value={person.pe} />
-            <Bar kind="san" label="SAN" value={person.san} />
-          </span>
+          {full && (
+            <span className="tv-face">
+              <PrivateImage
+                asset={portraits[person.portrait]}
+                mediaScope={campaignMediaScope(campaignId)}
+                variant="token"
+                alt=""
+                loading="eager"
+                fallback={<UserRound aria-hidden="true" />}
+              />
+            </span>
+          )}
+          <strong>{person.name}</strong>
+          <Bar kind="pv" label="PV" value={person.pv} />
+          <Bar kind="san" label="SAN" value={person.san} />
+          <Bar kind="pe" label="PE" value={person.pe} />
         </li>
       ))}
     </ul>
@@ -98,7 +97,7 @@ function Roll({roll}) {
 }
 
 /** Mapa e HUD de uma mesma leitura. Guarda o último quadro inteiro até o próximo estar pronto. */
-function Frame({view, campaignId, userId, quality, onReady}) {
+function Frame({view, campaignId, userId, quality, onReady, lanterns}) {
   const area = useRef(null)
   const [viewport, setViewport] = useState(null)
   useLayoutEffect(() => {
@@ -117,12 +116,12 @@ function Frame({view, campaignId, userId, quality, onReady}) {
     <>
       <div className="tv-map" ref={area}>
         {viewport?.width > 0 && (
-          <PublicStage {...{campaignId, userId, scene, viewport, quality, onReady}} camera={view.camera} />
+          <PublicStage {...{campaignId, userId, scene, viewport, quality, onReady, lanterns}} camera={view.camera} />
         )}
         <Combat combat={view.combat} style={view.style} />
         <Roll roll={view.roll} />
+        <Hud people={view.hud} style={view.style} campaignId={campaignId} userId={userId} />
       </div>
-      <Hud people={view.hud} style={view.style} campaignId={campaignId} userId={userId} />
     </>
   )
 }
@@ -141,9 +140,18 @@ const pictureOf = scene =>
 
 /**
  * A tela dos jogadores. O mestre usa este mesmo componente na prévia. Cena nova é montada por baixo e
- * só troca quando o mapa dela está pronto: nunca há mapa de uma cena com token de outra.
+ * só troca quando o mapa dela está pronto: nunca há mapa de uma cena com token de outra. `lanterns` são
+ * as lanternas ao vivo da cena mostrada; sem elas valem as da projeção.
  */
-export default function PublicScreen({view, campaignId, userId, quality = 'auto', waiting = '', onShown}) {
+export default function PublicScreen({
+  view,
+  campaignId,
+  userId,
+  quality = 'auto',
+  waiting = '',
+  onShown,
+  lanterns = null,
+}) {
   const live = view?.active && !view.blackout && view.scene ? view : null
   const [shown, setShown] = useState(null)
   const swap = live && (!shown || pictureOf(shown.scene) !== pictureOf(live.scene) || shown.session !== live.session)
@@ -170,6 +178,7 @@ export default function PublicScreen({view, campaignId, userId, quality = 'auto'
           <Frame
             view={layer.view}
             {...{campaignId, userId, quality}}
+            lanterns={layer.view.scene.id === live.scene.id ? lanterns : null}
             onReady={() => {
               const now = latest.current
               if (now && now.session + pictureOf(now.scene) === layer.key) setShown(now)
