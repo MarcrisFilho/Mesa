@@ -16,6 +16,7 @@
 | Áreas ocultas à mão | `src/components/tabletop/TabletopFog.jsx`, `src/lib/tabletop-fog.js` |
 | Paredes, portas, lanterna, salas | `docs/TABLETOP_VISAO.md`, seções "Como funciona" e "Salas" |
 | Calendário da campanha (data e hora da história) | `src/components/tabletop/CampaignClock.jsx`, contas em `src/domain/campaign-clock.js`, gravação em `src/lib/campaign-clock.js` |
+| Ambiente da cena (período, chuva, neblina) | tela em `src/components/tabletop/SceneAmbience.jsx` e `useSceneAmbience.js`, estado e gravação em `src/lib/scene-ambience.js`, chuva em `src/lib/rain-engine.js`; decisões e reversão em `docs/AMBIENTE_DA_CENA.md` |
 | Painel do Mestre | `src/components/tabletop/TabletopMasterPanel.jsx`, janela em `MasterWindow.jsx` |
 
 ## Cenas
@@ -37,8 +38,9 @@
 - Falha, dúvida ou cena trocada na visão: a tela do jogador fica **coberta**. A visão nunca revela o que foi oculto à mão.
 - Token só do mestre nem chega ao navegador do jogador.
 - Trocar token, luz ou vida não baixa o mapa de novo.
+- O ambiente da cena é só enfeite: fica logo acima da arte e abaixo de tokens, máscara e áreas ocultas, não recebe clique e, se falhar, some sem parar a mesa. A cor é mais fraca em `.tt-world.is-dark`, para a lanterna continuar quente.
 - A demonstração (`src/demo/modules/TabletopModule.jsx`) usa os mesmos componentes: confira quando mudar propriedades deles.
 
 ## Validar
 
-`npm run -s test:foco -- tabletop` (ou `encounter`). Calendário: `node scripts/vision-lab/clock-run.mjs`. No navegador, `scripts/vision-lab` com mestre e jogador; confira também o mapa sem visão (modo Livre) e 360 px.
+`npm run -s test:foco -- tabletop` (ou `encounter`). Calendário: `node scripts/vision-lab/clock-run.mjs`. Ambiente: `node scripts/vision-lab/ambience-run.mjs`. No navegador, `scripts/vision-lab` com mestre e jogador; confira também o mapa sem visão (modo Livre) e 360 px.

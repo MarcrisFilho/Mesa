@@ -20,6 +20,7 @@ Metas de desenvolvimento iniciais, registradas em 02/12/2026. Aplicam-se a cada 
 | Renderizar novamente com dependências equivalentes | Mesmo estado relevante de rede | Zero novas operações atribuíveis ao render | Mudança real de dependência ou revalidação explícita |
 | Girar a lanterna ou testar a visão no Tabletop | Mira por 10 segundos, com soltura ao final | Zero operações durante o giro. Uma gravação na soltura | Conflito ou nova tentativa |
 | Mudar a data ou a hora da campanha | Sequência de cliques do mestre | Uma gravação por sequência, um aviso e uma leitura pequena por pessoa conectada. Abrir o calendário: zero | Conflito entre abas |
+| Aplicar o ambiente da cena | Mestre escolhe período e clima e aplica | Prévia: zero. Uma gravação e um aviso por pessoa conectada, sem leitura nova e sem imagem. Chuva: zero, é desenhada no aparelho | Reconexão, conflito entre sessões do mestre |
 | Publicar paredes, trocar modo de visão ou abrir porta | Cena ativa | Uma gravação, um aviso e uma leitura por pessoa conectada. Zero imagens | Reconexão e conflito entre mestres |
 
 Uma operação principal descreve o comando do cliente no caminho do usuário. Leituras, escritas, invocações, SQL e distribuição de eventos continuam sendo contabilizados em suas próprias camadas. A forma de implementar e o orçamento dependem do domínio.
