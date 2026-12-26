@@ -50,6 +50,7 @@ const FONT = '"Barlow Condensed", "Arial Narrow", Arial, sans-serif'
 const BLEND = 170 // ms para levar o número oficial para a face que vai parar em cima
 const LIFT = 230
 const MAX_BATCHES = 3
+const HARD_HIT = 16 // força da batida que soa no volume cheio
 const ease = t => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3
 const smooth = t => {
   const x = Math.min(1, Math.max(0, t))
@@ -218,10 +219,17 @@ function badge(text) {
 }
 
 /**
+ * onHit(força de 0 a 1): um dado bateu na bandeja ou em outro.
  * onLanded(): os dados pararam com as faces oficiais para cima.
  * onProblem(): sem WebGL. onSlow(): aparelho não acompanha.
  */
-export function createDiceScene({canvas, onLanded = () => {}, onProblem = () => {}, onSlow = () => {}}) {
+export function createDiceScene({
+  canvas,
+  onHit = () => {},
+  onLanded = () => {},
+  onProblem = () => {},
+  onSlow = () => {},
+}) {
   const renderer = new WebGLRenderer({canvas, antialias: true, alpha: true, powerPreference: 'low-power'})
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = PCFSoftShadowMap
@@ -536,6 +544,7 @@ export function createDiceScene({canvas, onLanded = () => {}, onProblem = () => 
       ),
       path: null,
       time: 0,
+      hit: 0,
       swirl: dice.map(() => new Quaternion()),
       axes: dice.map(() => new Vector3(chance() - 0.5, chance() - 0.5, chance() - 0.5).normalize()),
       blend: null,
@@ -600,11 +609,13 @@ export function createDiceScene({canvas, onLanded = () => {}, onProblem = () => 
         ),
       }
     }
+    const {hits} = cast.path
     const turned = cast.blend ? (now - cast.blend.start) / BLEND : 0
     const air = Math.max(0, contact - 0.04)
     // Sem resposta, os dados continuam girando no ar: nenhum chega ao chão mostrando um número provisório.
     const paused = turned < 1 && cast.time + delta >= air
     if (!paused) cast.time += Math.min(delta, 0.034)
+    while (cast.hit < hits.length && hits[cast.hit].time <= cast.time) onHit(hits[cast.hit++].force / HARD_HIT)
     const exact = Math.min(frames.length - 1, cast.time / FRAME),
       base = Math.floor(exact),
       next = Math.min(frames.length - 1, base + 1),
@@ -746,8 +757,10 @@ export function createDiceScene({canvas, onLanded = () => {}, onProblem = () => 
       die.position.lerpVectors(from, to, ease(t))
       die.quaternion.slerpQuaternions(turn, end, smooth(t))
       place(die)
-      if (t >= 1) die.tween = null
-      else busy = true
+      if (t >= 1) {
+        die.tween = null
+        if (settleThen) onHit(0.4)
+      } else busy = true
     }
     if (!busy && settleThen) {
       const next = settleThen

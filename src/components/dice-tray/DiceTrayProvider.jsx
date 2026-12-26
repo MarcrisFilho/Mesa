@@ -6,6 +6,8 @@ import {beforeThrow, createDiceTray} from '../../lib/dice-tray.js'
 import {createRollTransport} from '../../lib/roll-transport.js'
 import {holdRoll, recordRollInOpenHistories, releaseRoll} from '../../lib/roll-history.js'
 import {currentQueryIdentity} from '../../lib/query-cache.js'
+import {rollHighlight} from '../../domain/dice/highlight.js'
+import {playCelebration} from '../../lib/sounds.js'
 import {RollToast} from '../character/RollFeedback.jsx'
 import {DiceTrayContext} from './context.js'
 import './dice-tray-host.css'
@@ -94,6 +96,19 @@ export default function DiceTrayProvider({scope, children}) {
       window.removeEventListener('online', online)
       tray.dispose()
     }
+  }, [tray])
+
+  // Com a bandeja escondida, quem comemora é o aviso.
+  useEffect(() => {
+    let before = tray.state.phase
+    return tray.subscribe(() => {
+      const {phase, hidden, roll, action} = tray.state
+      const arrived = phase === 'result' && before !== 'result'
+      before = phase
+      if (!arrived || hidden) return
+      const highlight = rollHighlight(roll.result, action?.critical)
+      if (highlight) playCelebration(highlight)
+    })
   }, [tray])
 
   // Mudou de tela: a soma livre que não foi lançada fica para trás.

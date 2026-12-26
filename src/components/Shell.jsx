@@ -6,6 +6,7 @@ import {useAuth} from '../context/AuthContext'
 import {Brand} from './UI'
 import LocalImageStorage from './LocalImageStorage'
 import ConnectionNotice from './ConnectionNotice'
+import SoundSettings from './SoundSettings'
 import {errorMessage} from '../lib/utils'
 
 export default function Shell({children, mode = 'jogador', sceneSidebar = null, tabletop = false}) {
@@ -83,30 +84,33 @@ export default function Shell({children, mode = 'jogador', sceneSidebar = null, 
               <span>Homebrew</span>
             </Link>
           </nav>
-          <div className="topbar-slot" data-topbar-slot />
-          <details className="account-menu">
-            <summary aria-label={`Conta de ${account?.display_name ?? 'usuário'}`}>
-              <span className="account-name">{account?.display_name}</span>
-              <span className="avatar" aria-hidden="true">
-                {account?.display_name?.slice(0, 1)?.toUpperCase() || '?'}
-              </span>
-              <ChevronDown size={15} />
-            </summary>
-            <div className="account-menu-content">
-              <span className="side-tip">
-                <Shield size={15} /> Acesso privado
-              </span>
-              <LocalImageStorage userId={user?.id} />
-              {account?.role === 'admin' && (
-                <Link to="/contas" className="side-link">
-                  <KeyRound size={17} /> Contas e senhas
-                </Link>
-              )}
-              <button type="button" className="side-link signout" disabled={busy} onClick={signOut}>
-                <LogOut size={17} /> Sair da conta
-              </button>
-            </div>
-          </details>
+          <div className="topbar-end">
+            <div className="topbar-slot" data-topbar-slot />
+            <SoundSettings />
+            <details className="account-menu">
+              <summary aria-label={`Conta de ${account?.display_name ?? 'usuário'}`}>
+                <span className="account-name">{account?.display_name}</span>
+                <span className="avatar" aria-hidden="true">
+                  {account?.display_name?.slice(0, 1)?.toUpperCase() || '?'}
+                </span>
+                <ChevronDown size={15} />
+              </summary>
+              <div className="account-menu-content">
+                <span className="side-tip">
+                  <Shield size={15} /> Acesso privado
+                </span>
+                <LocalImageStorage userId={user?.id} />
+                {account?.role === 'admin' && (
+                  <Link to="/contas" className="side-link">
+                    <KeyRound size={17} /> Contas e senhas
+                  </Link>
+                )}
+                <button type="button" className="side-link signout" disabled={busy} onClick={signOut}>
+                  <LogOut size={17} /> Sair da conta
+                </button>
+              </div>
+            </details>
+          </div>
         </header>
         <ConnectionNotice />
         {sceneSidebar && <aside className="scene-panel">{sceneSidebar}</aside>}

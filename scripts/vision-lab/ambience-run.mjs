@@ -568,6 +568,70 @@ await step(17, 'Falha gráfica: sem canvas 2D a mesa continua jogável', async (
   await context.close()
 })
 
+await step(19, 'Som da chuva: segue a cena de quem joga, obedece ao volume e para sem chuva', async () => {
+  await save('original', 'clear', 0)
+  const page = await L.enter('ana')
+  await page.addInitScript(() => {
+    const {connect} = AudioNode.prototype
+    AudioNode.prototype.connect = function (target, ...rest) {
+      if (target instanceof AudioDestinationNode)
+        connect.call(this, (window.meter = Object.assign(target.context.createAnalyser(), {fftSize: 8192})))
+      return connect.call(this, target, ...rest)
+    }
+  })
+  await page.reload()
+  await page.waitForSelector('.tt-world img')
+  const level = async () => {
+    const values = []
+    for (let i = 0; i < 5; i++) {
+      values.push(
+        await page.evaluate(() => {
+          if (!window.meter) return 0
+          const data = new Float32Array(8192)
+          window.meter.getFloatTimeDomainData(data)
+          return Math.sqrt(data.reduce((sum, value) => sum + value * value, 0) / data.length)
+        })
+      )
+      await wait(100)
+    }
+    return Math.max(...values)
+  }
+  await page.locator('.sound-settings-button').click()
+  await page.keyboard.press('Escape')
+  await wait(400)
+  ok((await level()) < 1e-5, 'som em cena sem chuva')
+  await save('night', 'rain', 1)
+  await sees(page, 'night rain 1')
+  await wait(2500)
+  const light = await level()
+  await save('night', 'rain', 3)
+  await sees(page, 'night rain 3')
+  await wait(2500)
+  const heavy = await level()
+  ok(light > 1e-4 && heavy > light * 1.5 && heavy < 0.05, 'níveis: ' + light + ' e ' + heavy)
+  await page.locator('.sound-settings-button').click()
+  await shot(page, '19-configuracoes')
+  await page.getByLabel('Volume: Chuva').fill('10')
+  await page.keyboard.press('Escape')
+  await wait(800)
+  const low = await level()
+  ok(low < heavy / 4 && low > 0, 'volume baixo: ' + low)
+  await page.locator('.sound-settings-button').click()
+  await page.getByRole('button', {name: 'Silenciar tudo'}).click()
+  await wait(900)
+  ok((await level()) < 1e-5, 'mudo ainda soa')
+  await page.getByRole('button', {name: /Ligar/}).click()
+  await wait(2500)
+  ok((await level()) > 0, 'não voltou depois do mudo')
+  await page.keyboard.press('Escape')
+  await save('night', 'clear', 0)
+  await sees(page, 'night clear 0')
+  await wait(3500)
+  ok((await level()) < 1e-5, 'a chuva não parou')
+  await page.context().close()
+  return `leve ${light.toFixed(4)}, forte ${heavy.toFixed(4)}`
+})
+
 await step(18, 'Acesso revogado: efeito e dados somem', async () => {
   await L.admin(db =>
     db.query('delete from public.campaign_members where campaign_id=$1 and user_id=$2', [CASE, PEOPLE.bruno.id])

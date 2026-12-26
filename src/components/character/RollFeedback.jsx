@@ -1,12 +1,10 @@
 import {useEffect, useState} from 'react'
 import {createPortal} from 'react-dom'
 import DiceGlyph from './DiceGlyph.jsx'
-import {criticalHit} from '../../domain/rules/combat-attacks.js'
+import {rollHighlight} from '../../domain/dice/highlight.js'
+import {playCelebration, playDiceRattle} from '../../lib/sounds.js'
 import './roll-feedback.css'
 import '../../brand/screens/roll.css'
-
-export const criticalOf = result =>
-  criticalHit(result) || Boolean(result?.details?.critical?.multiplier && result.type === 'damage')
 
 function DieValues({roll, label}) {
   return (
@@ -192,6 +190,22 @@ export function RollDetail({roll, expanded = false}) {
 
 export const rollDismissDelay = (shownAt, now = Date.now()) => Math.max(0, 10000 - (now - shownAt))
 
+// Cada resultado soa uma vez, mesmo que o aviso seja montado de novo.
+const heard = new WeakSet()
+function useRollSounds(notice) {
+  const pending = Boolean(notice?.pending),
+    result = notice?.roll?.result
+  useEffect(() => {
+    if (pending) playDiceRattle()
+  }, [pending])
+  useEffect(() => {
+    if (!result || heard.has(result)) return
+    heard.add(result)
+    const highlight = rollHighlight(result)
+    if (highlight) playCelebration(highlight)
+  }, [result])
+}
+
 export function RollToast({notice, affinity = 'neutral', onDismiss}) {
   const [expanded, setExpanded] = useState(false)
   const [leaving, setLeaving] = useState(false)
@@ -206,15 +220,17 @@ export function RollToast({notice, affinity = 'neutral', onDismiss}) {
     const timer = setTimeout(() => onDismiss?.(), 240)
     return () => clearTimeout(timer)
   }, [leaving, onDismiss])
+  useRollSounds(notice)
   if (!notice) return null
   const result = notice.roll?.result,
     damage = result?.details?.damageRoll,
-    critical = criticalOf(result)
+    highlight = rollHighlight(result),
+    critical = highlight === 'critical'
   const name = result?.name ?? notice.name ?? 'Rolagem'
   const content = (
     <div className="mesa-roll-layer" data-affinity={affinity}>
       <aside
-        className={`mesa-roll-card${critical ? ' is-critical' : ''}${expanded ? ' is-expanded' : ''}${notice.error ? ' is-error' : ''}${leaving ? ' is-leaving' : ''}`}
+        className={`mesa-roll-card${highlight ? ' is-critical' : ''}${expanded ? ' is-expanded' : ''}${notice.error ? ' is-error' : ''}${leaving ? ' is-leaving' : ''}`}
         role="status"
         aria-live="polite"
       >
@@ -270,6 +286,7 @@ export function RollToast({notice, affinity = 'neutral', onDismiss}) {
           )}
         </div>
         {critical && <div className="mesa-roll-critical-banner">CRÍTICO · ×{result.details.critical.multiplier}</div>}
+        {highlight === 'natural' && <div className="mesa-roll-critical-banner">20 NATURAL</div>}
         {expanded && notice.roll && (
           <div className="mesa-roll-expanded">
             <RollDetail roll={notice.roll} expanded />

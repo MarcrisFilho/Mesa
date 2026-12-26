@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import {hasMesh, matchDice} from '../../domain/dice/tray.js'
 import {createGesture} from '../../domain/dice/gesture.js'
+import {playDiceRattle, playDieHit} from '../../lib/sounds.js'
 import {BATCH} from './batch.js'
 import LightStage from './LightStage.jsx'
 
@@ -80,6 +81,7 @@ export default function TrayStage({tray, state, light, onNoScene, onSlow}) {
         scene.current = createDiceScene({
           canvas: canvas.current,
           onLanded: () => land(latest.current.state.commandId),
+          onHit: playDieHit,
           onProblem: onNoScene,
           onSlow,
         })
@@ -94,6 +96,14 @@ export default function TrayStage({tray, state, light, onNoScene, onSlow}) {
       done.current = {dice: null, launched: null, resolved: null}
     }
   }, [plain, drive, land, onNoScene, onSlow])
+
+  // Sem 3D não há batidas para acompanhar: um punhado de dados caindo, uma vez por lançamento.
+  const rattled = useRef(null)
+  useEffect(() => {
+    if (!plain || phase !== 'moving' || rattled.current === commandId) return
+    rattled.current = commandId
+    playDiceRattle()
+  }, [plain, phase, commandId])
 
   useEffect(drive, [drive, phase, solid, commandId, impulse, roll, theme])
 

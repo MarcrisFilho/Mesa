@@ -41,6 +41,7 @@ import {AmbienceControl, AmbienceLayer, AmbienceSettings} from '../components/ta
 import useSceneAmbience from '../components/tabletop/useSceneAmbience.js'
 import {muralEnabled, OPEN_MURAL} from '../lib/mural-window.js'
 import Shell from '../components/Shell'
+import {setRainLevel} from '../lib/sounds.js'
 import {Modal, Spinner} from '../components/UI'
 import {useAuth} from '../context/AuthContext'
 import {supabase} from '../lib/supabase'
@@ -313,6 +314,11 @@ export default function TabletopPage() {
   const {reload: reloadClock, notify: notifyClock} = campaignClock
   const ambience = useSceneAmbience(supabase, id, sceneId)
   const ambienceStore = ambience.store
+  const rainLevel = ambience.enabled && ambience.shown.weather === 'rain' ? ambience.shown.level : 0
+  useEffect(() => {
+    setRainLevel(rainLevel)
+    return () => setRainLevel(0)
+  }, [rainLevel])
   const [sceneToDelete, setSceneToDelete] = useState(null)
   const [folders, setFolders] = useState(null),
     [toolMode, setToolMode] = useState('select'),

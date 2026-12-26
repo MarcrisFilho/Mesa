@@ -2,6 +2,7 @@ import {useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExtern
 import {Box, ChevronDown, Dices, GripHorizontal, Minus, Plus, Square, X} from 'lucide-react'
 import {hasMesh, TRAY_SIDES} from '../../domain/dice/tray.js'
 import {beforeThrow} from '../../lib/dice-tray.js'
+import {rollHighlight} from '../../domain/dice/highlight.js'
 import DiceGlyph from '../character/DiceGlyph.jsx'
 import {VISIBILITY_TEXT} from './context.js'
 import ResultCard, {groupText, rangeText, spokenResult} from './ResultCard.jsx'
@@ -250,7 +251,7 @@ export default function DiceTray({tray, host}) {
     damage = phase === 'result' ? tray.damage() : null
   const spoken =
     phase === 'result'
-      ? spokenResult(action.title, roll.result, action.critical || undefined)
+      ? spokenResult(action.title, roll.result, rollHighlight(roll.result, action.critical))
       : phase === 'moving'
         ? 'Dados em movimento.'
         : phase === 'sent'

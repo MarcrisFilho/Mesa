@@ -1,0 +1,159 @@
+/* Fim do topo: a ação da tela aberta, as configurações e a conta, lado a lado. */
+.topbar-end {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  gap: 6px;
+  min-width: 0;
+}
+.sound-settings {
+  position: relative;
+}
+.sound-settings-button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--touch);
+  height: var(--touch);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--brand-kraft);
+}
+.sound-settings-button:is(:hover, [aria-expanded='true']) {
+  background: rgb(255 255 255 / 8%);
+  color: var(--brand-papel);
+}
+.sound-settings-off {
+  position: absolute;
+  right: 5px;
+  bottom: 6px;
+  border-radius: 50%;
+  background: var(--brand-abismo);
+  color: var(--brand-evidencia-texto);
+}
+.sound-settings-panel {
+  position: absolute;
+  z-index: 70;
+  top: calc(100% + 8px);
+  right: 0;
+  display: grid;
+  gap: 12px;
+  width: 300px;
+  max-height: calc(100dvh - 90px);
+  overflow-y: auto;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--brand-linha-forte);
+  border-radius: var(--radius-sm);
+  background: var(--brand-carvao);
+  box-shadow: var(--shadow-3);
+  color: var(--brand-papel);
+  font: 14px/1.4 var(--font-sans);
+}
+.sound-settings-panel:focus {
+  outline: none;
+}
+.sound-settings-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.sound-settings-panel h2 {
+  margin: 0;
+  font: 600 19px var(--font-title);
+}
+.sound-settings-panel :is(.sound-settings-close, .sound-sample) {
+  display: grid;
+  place-items: center;
+  width: var(--touch);
+  height: var(--touch);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--brand-kraft);
+}
+.sound-settings-close {
+  margin: -8px -10px -8px 0;
+}
+.sound-settings-panel :is(.sound-settings-close, .sound-sample):hover:enabled {
+  background: rgb(255 255 255 / 8%);
+  color: var(--brand-papel);
+}
+.sound-sample {
+  margin-right: -10px;
+}
+.sound-mute {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--touch);
+  border: 1px solid var(--brand-linha-forte);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--brand-papel);
+  font: 600 14px var(--font-sans);
+}
+.sound-mute:hover {
+  background: rgb(255 255 255 / 8%);
+}
+.sound-mute[aria-pressed='true'] {
+  border-color: var(--brand-evidencia);
+  background: var(--brand-evidencia);
+  color: #fff;
+}
+.sound-settings-panel fieldset {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.sound-settings-panel fieldset:disabled {
+  opacity: 0.45;
+}
+.sound-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 4px;
+}
+.sound-level {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  margin: 0;
+  font-weight: 500;
+}
+.sound-level output {
+  color: var(--brand-texto-2);
+  font-variant-numeric: tabular-nums;
+}
+.sound-level input {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  accent-color: var(--brand-kraft);
+}
+.sound-settings-panel p {
+  margin: 0;
+  color: var(--brand-texto-2);
+  font-size: 13px;
+}
+@media (max-width: 760px) {
+  .topbar-end {
+    grid-column: 3;
+    gap: 2px;
+  }
+  /* Presa à tela: o botão fica longe da borda e o painel não pode sair dela. */
+  .sound-settings-panel {
+    position: fixed;
+    top: 62px;
+    right: 10px;
+    width: min(320px, calc(100vw - 20px));
+    max-height: calc(100dvh - 76px);
+  }
+}

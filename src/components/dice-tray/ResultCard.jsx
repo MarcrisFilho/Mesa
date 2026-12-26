@@ -1,7 +1,8 @@
 import {useEffect, useId, useRef} from 'react'
 import {CriticalBurst, CriticalStamp} from './Critical.jsx'
 import {groupRange, SELECTION_TEXT, termsText} from '../../domain/dice/tray.js'
-import {Calculation, criticalOf, RollRemarks} from '../character/RollFeedback.jsx'
+import {rollHighlight} from '../../domain/dice/highlight.js'
+import {Calculation, RollRemarks} from '../character/RollFeedback.jsx'
 
 const signed = value => (value < 0 ? `−${Math.abs(value)}` : `+${value}`)
 export const groupText = ({terms, selection = 'all', bonus = 0}) =>
@@ -33,10 +34,10 @@ const partsOf = result => {
 const partText = ({expression, selection, bonus}) =>
   Array.isArray(expression) ? groupText({terms: expression, selection, bonus}) : expression
 
-export const spokenResult = (title, result, critical = criticalOf(result)) =>
+export const spokenResult = (title, result, highlight = rollHighlight(result)) =>
   [
     title,
-    ...(critical ? ['Crítico!'] : []),
+    ...(highlight === 'critical' ? ['Crítico!'] : highlight === 'natural' ? ['20 natural!'] : []),
     ...partsOf(result).map(part => {
       const kept = part.dice.filter(die => die.selected).map(die => die.value),
         out = part.dice.filter(die => !die.selected).map(die => die.value)
@@ -50,20 +51,23 @@ export default function ResultCard({state}) {
   const titleId = useId(),
     card = useRef(null)
   useEffect(() => card.current?.focus({preventScroll: true}), [])
-  const critical = Boolean(action.critical) || criticalOf(result),
+  const highlight = rollHighlight(result, action.critical),
     parts = partsOf(result)
   return (
     <div className="dice-result-scrim">
       <div
-        className={`dice-result${critical ? ' is-critical' : ''}`}
+        className={`dice-result${highlight ? ' is-critical' : ''}`}
+        data-highlight={highlight ?? undefined}
         role="group"
         aria-labelledby={titleId}
         tabIndex={-1}
         ref={card}
       >
-        {critical && <CriticalBurst />}
+        {highlight && <CriticalBurst />}
         <h3 id={titleId}>{mode === 'free' || action.critical ? action.title : (result.name ?? action.title)}</h3>
-        {critical && <CriticalStamp damage={action.critical || result.type === 'damage'} />}
+        {highlight && (
+          <CriticalStamp natural={highlight === 'natural'} damage={action.critical || result.type === 'damage'} />
+        )}
         <div className="dice-result-parts" data-parts={parts.length}>
           {parts.map(part => {
             const discarding = part.dice.some(die => !die.selected)

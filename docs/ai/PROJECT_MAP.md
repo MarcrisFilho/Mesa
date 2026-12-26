@@ -50,6 +50,8 @@ Onde fica cada coisa. Procure aqui pelo assunto e depois busque o símbolo no ar
 | Autosave da ficha, revisão e conflito | `lib/sheet-write-coordinator`, `lib/session-sheet-writers` |
 | Layout da ficha por usuário | `domain/sheet-layout`, `lib/sheet-layout-preferences`, `components/character/layout` |
 | Bandeja de dados 3D | `lib/dice-tray` (estados), `lib/roll-transport`, `components/dice-tray` (painel, cena, física), `domain/dice/gesture` |
+| Sons e volumes do aparelho | `lib/sounds` (toca), `lib/sound-synth` (calcula as amostras, sem arquivos), `lib/sound-settings`, `components/SoundSettings` (engrenagem do topo) |
+| O que comemora numa rolagem (crítico, 20 natural) | `domain/dice/highlight` |
 | Histórico e visibilidade de rolagens | `lib/roll-history`, `lib/use-dice-visibility` |
 | Imagem privada: exibir | `components/PrivateImage`, `lib/private-image-cache`, `-memory`, `-persistence`, `-policy` |
 | Imagem: recortar, comprimir, enviar | `components/ImageUploadEditor`, `lib/image-processing`, `image-profiles`, `image-upload` |

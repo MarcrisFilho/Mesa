@@ -591,6 +591,120 @@ const groups = {
     await page.context().close()
   },
 
+  // O áudio é gravado na saída da página: confere o que soa de verdade, não só o que foi pedido.
+  async sons() {
+    const page = await open('ana')
+    await page.evaluate(() => {
+      window.heard = []
+      const {start} = AudioBufferSourceNode.prototype
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        window.heard.push(Number(this.buffer.duration.toFixed(2)))
+        return start.apply(this, args)
+      }
+      const {connect} = AudioNode.prototype
+      AudioNode.prototype.connect = function (target, ...rest) {
+        if (target instanceof AudioDestinationNode) {
+          const meter = (window.meter = target.context.createAnalyser())
+          meter.fftSize = 2048
+          connect.call(this, meter)
+        }
+        return connect.call(this, target, ...rest)
+      }
+      window.loudest = 0
+      setInterval(() => {
+        if (!window.meter) return
+        const data = new Float32Array(2048)
+        window.meter.getFloatTimeDomainData(data)
+        window.loudest = Math.max(window.loudest, ...data.map(Math.abs))
+      }, 30)
+    })
+    const DICE = 0.16,
+      CRITICAL = 2.1,
+      NATURAL = 1.3
+    const taken = () =>
+      page.evaluate(() => ({list: window.heard.splice(0), peak: [window.loudest, (window.loudest = 0)][0]}))
+    const times = (list, length) => list.filter(value => value === length).length
+    const roll = async (name, ...faces) => {
+      await skill(page, name).click()
+      await ready(page)
+      lab.next(...faces)
+      await button(page, 'Lançar').click()
+      const got = await result(page)
+      await page.waitForTimeout(500)
+      return {got, sound: await taken()}
+    }
+    const plain = await roll('Percepção', 3, 9, 18)
+    check('os dados batem na bandeja com som', times(plain.sound.list, DICE) >= 3 && plain.sound.peak > 0.02, plain)
+    same(
+      'sem 20, sem festa',
+      [times(plain.sound.list, NATURAL), await page.locator('.dice-crit-stamp').count()],
+      [0, 0]
+    )
+    await finish(page)
+    const natural = await roll('Percepção', 3, 20, 18)
+    same(
+      '20 no dado: 25, carimbo e um sino só',
+      [
+        natural.got.totals,
+        await page.locator('.dice-crit-stamp').innerText(),
+        times(natural.sound.list, NATURAL),
+        times(natural.sound.list, CRITICAL),
+      ],
+      [[25], '20 NATURAL!', 1, 0]
+    )
+    check(
+      'leitor de tela ouve o 20 natural',
+      /20 natural!/.test(await tray(page).getByRole('status').first().innerText())
+    )
+    await shot(page, 'vinte-natural')
+    await finish(page)
+    // Atributo zero: vale o menor, então um 20 descartado não comemora.
+    await page
+      .getByRole('button', {name: /intelecto/i})
+      .first()
+      .click()
+    await ready(page)
+    lab.next(20, 4)
+    await button(page, 'Lançar').click()
+    await result(page)
+    same('20 descartado não comemora', await page.locator('.dice-crit-stamp').count(), 0)
+    await finish(page)
+    // Configurações.
+    await page.getByRole('button', {name: 'Configurações', exact: true}).click()
+    const panel = page.getByRole('dialog', {name: 'Configurações de som'})
+    await panel.waitFor()
+    await shot(page, 'configuracoes-som')
+    await taken()
+    await panel.getByRole('button', {name: 'Ouvir: Crítico e 20 natural'}).click()
+    await page.waitForTimeout(400)
+    same('ouvir toca o crítico', (await taken()).list, [CRITICAL])
+    await panel.getByLabel('Volume: Dados').fill('0')
+    same('o volume fica guardado', await page.evaluate(() => JSON.parse(localStorage['mesa:sons']).dice), 0)
+    check('som zerado não tem amostra', await panel.getByRole('button', {name: 'Ouvir: Dados'}).isDisabled())
+    await panel.getByLabel('Volume: Dados').fill('70')
+    await panel.getByRole('button', {name: 'Silenciar tudo'}).click()
+    await page.keyboard.press('Escape')
+    same('Escape fecha as configurações', await panel.count(), 0)
+    await page.waitForTimeout(2200)
+    await taken()
+    const mute = await roll('Percepção', 3, 20, 18)
+    same('mudo: a animação fica e nada soa', [mute.sound.list, mute.sound.peak < 0.001], [[], true])
+    await finish(page)
+    await page.reload()
+    await page.getByRole('button', {name: 'Configurações (sons desligados)'}).waitFor()
+    check('continua mudo depois de recarregar', true)
+    await page.context().close()
+    // Visual leve: mesmo som, sem o 3D.
+    const phone = await open('ana', SHEET, {width: 360, height: 740, visual: 'leve'})
+    const wide = await phone.evaluate(() => document.documentElement.scrollWidth)
+    check('o topo cabe em 360 px', wide <= 360, wide)
+    await phone.getByRole('button', {name: 'Configurações', exact: true}).click()
+    const box = await phone.getByRole('dialog', {name: 'Configurações de som'}).boundingBox()
+    check('o painel cabe em 360 px', box.x >= 0 && box.x + box.width <= 360, box)
+    await shot(phone, 'configuracoes-celular')
+    await phone.context().close()
+  },
+
   async rede() {
     const page = await open('ana')
     const start = await count()

@@ -1,11 +1,5 @@
 /* Layouts da ficha em uso. O conteúdo dos blocos continua com o estilo da coluna de onde veio
    (.sheet-left, .sheet-center, .sheet-right); aqui saem só as regras de coluna. */
-.topbar:has(.layout-trigger):not(#\#) {
-  grid-template-columns: auto 1fr auto auto;
-}
-.topbar:has(.layout-trigger) .account-menu:not(#\#) {
-  grid-column: auto;
-}
 .layout-trigger {
   display: inline-flex;
   align-items: center;

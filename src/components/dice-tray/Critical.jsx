@@ -1,4 +1,4 @@
-// O momento do crítico: raios, faíscas e o carimbo. Só enfeite; quem diz que foi crítico é o resultado do servidor.
+// O momento do crítico e do 20 natural: raios, faíscas e o carimbo. Só enfeite; quem decide é o resultado do servidor.
 const SPARKS = Array.from({length: 18}, (_, index) => ({
   '--turn': `${index * 20 + (index % 3) * 5}deg`,
   '--far': `${120 + ((index * 47) % 90)}px`,
@@ -15,6 +15,6 @@ export const CriticalBurst = () => (
   </div>
 )
 
-export const CriticalStamp = ({damage = false}) => (
-  <p className="dice-crit-stamp">{damage ? 'Dano crítico!' : 'Crítico!'}</p>
+export const CriticalStamp = ({natural = false, damage = false}) => (
+  <p className="dice-crit-stamp">{natural ? '20 natural!' : damage ? 'Dano crítico!' : 'Crítico!'}</p>
 )

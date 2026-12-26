@@ -10,6 +10,7 @@ export const STEP = 1 / 120
 export const FRAME = STEP * 2
 const GRAVITY = 58
 const LIMIT_SECONDS = 4.2
+const HIT_GAP = 0.022 // batidas mais próximas que isto soam como uma só
 const ATTEMPTS = 5
 // Paredes do hexágono com pontas para os lados: as normais ficam em 30°, 90°, 150°...
 export const WALLS = Array.from({length: 6}, (_, i) => {
@@ -145,6 +146,17 @@ function attempt(dice, scale, seed) {
     world.addBody(body)
     return body
   })
+  // Batidas para o som: instante e força. Só escuta, não muda a trajetória.
+  const hits = []
+  for (const body of bodies)
+    body.addEventListener('collide', ({contact: touch}) => {
+      const force = Math.abs(touch.getImpactVelocityAlongNormal()),
+        time = steps * STEP
+      if (force < 1.4) return
+      const last = hits.at(-1)
+      if (last && time - last.time < HIT_GAP) last.force = Math.max(last.force, force)
+      else hits.push({time, force})
+    })
   const frames = []
   let still = 0,
     contact = Infinity,
@@ -216,6 +228,7 @@ function attempt(dice, scale, seed) {
     })
     return {
       frames,
+      hits,
       contact: Math.min(contact, steps * STEP),
       bad: resting.filter(die => !die.flat || !die.inside).length,
     }
