@@ -2,7 +2,15 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {mesaDatabase, testId as id} from './helpers/mesa-database.mjs'
-import {enclosureAt, hiddenRooms, publishedRooms, roomBlocks} from '../src/lib/tabletop-rooms.js'
+import {
+  enclosureAt,
+  enclosureRoomsAt,
+  hiddenRooms,
+  publishedRooms,
+  roomBlocks,
+  roomContains,
+  roomStates,
+} from '../src/lib/tabletop-rooms.js'
 
 // Hospital de 800 x 500 com um quarto encostado no canto de cima, à direita.
 const MASTER = 1,
@@ -130,6 +138,7 @@ test('salas: porta obrigatória, leitura em Livre e movimento bloqueado', async 
       ],
       rect: [x1, y1, x2, y2],
       closed: true,
+      group: room,
       doors,
     })
     assert.deepEqual(list, [
@@ -282,6 +291,92 @@ test('salas de qualquer formato: marcar pelo clique, nome só do mestre e o cant
     assert.deepEqual(await rooms(ANA), [])
     assert.deepEqual(await publish(3, {walls: [...HOSPITAL, ...QUARTO]}), {revision: 4})
     assert.equal((await rooms(ANA)).length, 2)
+  } finally {
+    await db.close()
+  }
+})
+
+// Hospital com dois quartos soltos no corredor (D e E), vizinhos, com porta entre eles.
+const plain = (id, a, b, kind = 'wall') => ({id, a, b, kind, secret: false})
+const NESTED = [
+  plain('n1', [200, 200], [1000, 200]),
+  plain('n2', [1000, 200], [1000, 700]),
+  plain('n3', [1000, 700], [640, 700]),
+  plain('nd', [640, 700], [560, 700], 'door'),
+  plain('n4', [560, 700], [200, 700]),
+  plain('n5', [200, 700], [200, 200]),
+  plain('d1', [300, 300], [700, 300]),
+  plain('d2', [700, 300], [700, 450]),
+  plain('d3', [700, 450], [620, 450]),
+  plain('ed', [620, 450], [580, 450], 'door'),
+  plain('d4', [580, 450], [420, 450]),
+  plain('dd', [420, 450], [380, 450], 'door'),
+  plain('d5', [380, 450], [300, 450]),
+  plain('d6', [300, 450], [300, 300]),
+  plain('m1', [500, 300], [500, 350]),
+  plain('de', [500, 350], [500, 400], 'door'),
+  plain('m2', [500, 400], [500, 450]),
+]
+
+test('salas dentro de sala: quartos soltos no corredor e porta entre quartos vizinhos', async () => {
+  const {db, rooms, publish, door, move} = await fixture()
+  try {
+    const found = enclosureRoomsAt(NESTED, [800, 600])
+    assert.equal(found.inner.length, 2)
+    const areas = [found.points, ...found.inner].map((points, n) => ({id: 'n' + n, name: '', points}))
+    const d = areas.slice(1).find(room => roomContains(room.points, 400, 380)).id
+    const e = areas.slice(1).find(room => roomContains(room.points, 600, 380)).id
+    assert.deepEqual(await publish(0, {walls: NESTED, rooms: areas}), {revision: 1})
+    const state = async () => Object.fromEntries((await rooms(MASTER)).map(room => [room.id, room]))
+    const same = async open => {
+      const local = roomStates({rooms: areas, walls: NESTED, open})
+      const remote = await state()
+      for (const room of local)
+        assert.deepEqual([remote[room.id].closed, remote[room.id].group], [room.closed, room.group])
+    }
+
+    // Porta entre D e E aberta: os dois seguem fechados para o corredor, no mesmo grupo.
+    await door(true, 'de')
+    let now = await state()
+    assert.deepEqual([now[d].closed, now[e].closed, now[d].group === now[e].group], [true, true, true])
+    assert.notEqual(now.n0.group, now[d].group)
+    await same(['de'])
+    await assert.rejects(move(BRUNO, id(41), [400, 380]), {code: '42501', message: 'Sala fechada'})
+
+    // Bruno entra em D pela porta do corredor; com ela fechada, anda até E, mas não sai.
+    await door(true, 'dd')
+    assert.equal((await state())[d].closed, false)
+    await same(['de', 'dd'])
+    await move(BRUNO, id(41), [400, 380])
+    await door(false, 'dd')
+    await move(BRUNO, id(41), [600, 380])
+    await assert.rejects(move(BRUNO, id(41), [600, 600]), {code: '42501', message: 'Sala fechada'})
+    const seen = Object.values(await state())
+    assert.deepEqual(
+      hiddenRooms(seen, [[600, 380]]).map(room => room.id),
+      []
+    )
+    assert.deepEqual(
+      hiddenRooms(seen, [[800, 600]])
+        .map(room => room.id)
+        .sort(),
+      [d, e].sort()
+    )
+
+    // Porta de E para o corredor aberta: o grupo abre e Bruno sai.
+    await door(true, 'ed')
+    await same(['de', 'ed'])
+    assert.deepEqual([(await state())[d].closed, (await state())[e].closed], [false, false])
+    await move(BRUNO, id(41), [600, 600])
+
+    // Reversão: volta a regra antiga (porta entre quartos abre os dois) e some o grupo.
+    await door(false, 'ed')
+    await db.exec('reset role')
+    await db.exec(
+      await readFile(new URL('../supabase/rollbacks/20261230120000_tabletop_room_groups.sql', import.meta.url), 'utf8')
+    )
+    now = await state()
+    assert.deepEqual([now[d].closed, 'group' in now[d]], [false, false])
   } finally {
     await db.close()
   }

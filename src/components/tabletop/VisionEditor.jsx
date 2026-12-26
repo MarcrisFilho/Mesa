@@ -44,6 +44,7 @@ import {
   boundsOf,
   doorIdsOn,
   enclosureRoomsAt,
+  sameArea,
   removeRoomWithWalls,
   roomContains,
   roomLabel,
@@ -83,8 +84,6 @@ const planOf = (walls, rooms) =>
     walls ?? [],
     (rooms ?? []).filter(room => room.points).map(({id, name, points}) => ({id, name: name ?? '', points}))
   )
-const shapeKey = points =>
-  JSON.stringify(points.map(([x, y]) => [Math.round(x), Math.round(y)]).sort((a, b) => a[0] - b[0] || a[1] - b[1]))
 const when = value =>
   new Date(value).toLocaleString('pt-BR', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})
 const typing = target =>
@@ -271,17 +270,17 @@ export default function VisionEditor({
     const found = enclosureRoomsAt(drawn, point)
     if (!found)
       return onMessage('Esse lugar não está cercado de paredes. Feche as frestas entre elas e clique de novo.')
-    const known = new Set(drawnRooms.map(room => shapeKey(room.points)))
-    const fresh = [found.points, ...found.inner].filter(points => !known.has(shapeKey(points)))
+    const marked = points => drawnRooms.find(room => sameArea(room.points, points))
+    const fresh = [found.points, ...found.inner].filter(points => !marked(points))
     if (!fresh.length) {
-      const same = drawnRooms.find(room => shapeKey(room.points) === shapeKey(found.points))
+      const same = marked(found.points)
       setRoomId(same.id)
       return onMessage('Essa área já é a ' + roomLabel(drawnRooms, same.id) + '.')
     }
     if (drawnRooms.length + fresh.length > MAX_ROOMS) return onMessage('Limite de ' + MAX_ROOMS + ' salas nesta cena.')
     const added = fresh.map(points => ({id: newId(), name: '', points}))
     const next = [...drawnRooms, ...added]
-    const before = drawnRooms.find(room => shapeKey(room.points) === shapeKey(found.points))
+    const before = marked(found.points)
     const mainId = before?.id ?? added[0].id
     const inner = added.length - (before ? 0 : 1)
     apply(drawn, next)
