@@ -179,3 +179,134 @@ export function storeDraft(userId, sceneId, draft, storage = globalThis.localSto
     return false
   }
 }
+
+// ---------------------------------------------------------------- paredes repetidas
+
+const dirOf = wall => {
+  const ex = wall.b[0] - wall.a[0],
+    ey = wall.b[1] - wall.a[1],
+    size = Math.hypot(ex, ey)
+  return size ? [ex / size, ey / size, size] : [0, 0, 0]
+}
+// Distância do ponto à reta (infinita) da parede e posição dele ao longo dela (0 a 1 na parede).
+const lineSpot = (wall, [x, y]) => {
+  const [ux, uy, size] = dirOf(wall)
+  const dx = x - wall.a[0],
+    dy = y - wall.a[1]
+  return {off: Math.abs(dx * uy - dy * ux), t: size ? (dx * ux + dy * uy) / size : 0}
+}
+const at = (wall, t) => [round(wall.a[0] + (wall.b[0] - wall.a[0]) * t), round(wall.a[1] + (wall.b[1] - wall.a[1]) * t)]
+
+// Uma parede desenhada por cima de outra (ou a poucos pixels, na mesma direção) vira uma só: a
+// que já existia fica, e da nova sobra só o trecho que não estava coberto. Porta ganha de parede,
+// então a parede que cobria a porta perde aquele trecho. Depois as pontas soltas a menos de
+// `tolerance` de outra parede encaixam nela. `fresh` marca as paredes que devem ceder (as que
+// acabaram de ser desenhadas); sem ela, cede a que vem depois na lista.
+export function mergeWalls(walls, tolerance, newId, fresh = new Set()) {
+  const order = [...walls].sort(
+    (p, q) => (p.kind === 'door' ? 0 : 1) - (q.kind === 'door' ? 0 : 1) || fresh.has(p.id) - fresh.has(q.id)
+  )
+  const kept = [],
+    soft = new Set()
+  let changed = false
+  // Com `fresh`, só as paredes novas cedem e encaixam; o resto do desenho fica como está.
+  const yields = wall => !fresh.size || fresh.has(wall.id)
+  for (const wall of order) {
+    const [ux, uy, size] = dirOf(wall)
+    if (!yields(wall)) {
+      kept.push(wall)
+      continue
+    }
+    if (size < MIN_WALL) {
+      changed = true
+      continue
+    }
+    // Trechos de paredes já aceitas na mesma linha, em coordenadas desta parede.
+    const covered = []
+    let line = null
+    for (const other of kept) {
+      const [ox, oy] = dirOf(other)
+      if (Math.abs(ux * oy - uy * ox) > 0.03) continue
+      const a = lineSpot(wall, other.a),
+        b = lineSpot(wall, other.b)
+      if (a.off > tolerance || b.off > tolerance) continue
+      const from = Math.max(0, Math.min(a.t, b.t)),
+        to = Math.min(1, Math.max(a.t, b.t))
+      if ((to - from) * size < MIN_WALL) continue
+      covered.push([from, to])
+      line ??= other
+    }
+    if (!covered.length) {
+      kept.push(wall)
+      soft.add(wall)
+      continue
+    }
+    changed = true
+    // Leva a parede para a linha da que já estava, para as pontas baterem.
+    const shift = point => {
+      const {t} = lineSpot(line, point)
+      return at(line, t)
+    }
+    const moved = {...wall, a: shift(wall.a), b: shift(wall.b)}
+    covered.sort((p, q) => p[0] - q[0])
+    const free = []
+    let start = 0
+    for (const [from, to] of covered) {
+      if (from > start) free.push([start, from])
+      start = Math.max(start, to)
+    }
+    if (start < 1) free.push([start, 1])
+    free
+      .filter(([from, to]) => (to - from) * size >= Math.max(MIN_WALL, tolerance))
+      .forEach(([from, to], index) => {
+        const piece = {...moved, id: index ? newId() : wall.id, a: at(moved, from), b: at(moved, to)}
+        kept.push(piece)
+        soft.add(piece)
+      })
+  }
+  // Pontas a poucos pixels de outra ponta ou de outra parede encaixam nela.
+  const snapped = kept.map(wall => {
+    if (!soft.has(wall)) return wall
+    const fix = point => {
+      let best = null,
+        nearest = tolerance
+      for (const other of kept) {
+        if (other === wall) continue
+        for (const end of [other.a, other.b]) {
+          const far = Math.hypot(end[0] - point[0], end[1] - point[1])
+          if (far > 0.002 && far < nearest) [best, nearest] = [end, far]
+        }
+      }
+      if (best) return best
+      for (const other of kept) {
+        if (other === wall) continue
+        const spot = project(point, other)
+        const far = Math.hypot(spot.point[0] - point[0], spot.point[1] - point[1])
+        if (far > 0.002 && far < nearest && spot.at > 0 && spot.at < 1) [best, nearest] = [spot.point, far]
+      }
+      return best ?? point
+    }
+    const a = fix(wall.a),
+      b = fix(wall.b)
+    if (a === wall.a && b === wall.b) return wall
+    changed = true
+    return {...wall, a, b}
+  })
+  const out = snapped.filter(
+    (wall, index) =>
+      length(wall) >= MIN_WALL &&
+      !snapped
+        .slice(0, index)
+        .some(w => (same(w.a, wall.a) && same(w.b, wall.b)) || (same(w.a, wall.b) && same(w.b, wall.a)))
+  )
+  if (out.length !== snapped.length) changed = true
+  if (!changed) return walls
+  // Mantém a ordem original de quem sobrou.
+  const rank = new Map(walls.map((wall, index) => [wall.id, index]))
+  return out.sort((p, q) => (rank.get(p.id) ?? Infinity) - (rank.get(q.id) ?? Infinity))
+}
+
+// Encaixa os cantos de uma sala nas paredes próximas (ponta primeiro, depois a linha).
+export function snapPoints(points, walls, tolerance) {
+  return points.map(point => snapPoint(walls, point, tolerance).point)
+}

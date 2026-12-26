@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {cutDoor, splitWall, snapPoint} from '../src/lib/tabletop-vision-editor.js'
+import {cutDoor, mergeWalls, removeWall, splitWall, snapPoint} from '../src/lib/tabletop-vision-editor.js'
 import {
   addRectRoom,
   enclosureAt,
@@ -12,6 +12,7 @@ import {
   roomContains,
   roomLabel,
   roomsWithoutDoor,
+  tidyPlan,
   upgradeLegacy,
 } from '../src/lib/tabletop-rooms.js'
 
@@ -217,4 +218,89 @@ test('marcar sala: os quartos com porta para a área viram salas próprias', () 
   assert.ok(roomContains(found.inner[0], 800, 200) && !roomContains(found.inner[0], 200, 500))
   assert.deepEqual(roomsWithoutDoor([{id: 'q', points: found.inner[0]}], walls), [])
   assert.deepEqual(enclosureRoomsAt(walls, [800, 200]).inner, [])
+})
+
+// Hotel do vídeo de 26/12: prédio já desenhado, com a porta da recepção na parede de baixo.
+const seg = (id, a, b, kind = 'wall') => ({id, a, b, kind, secret: false})
+const HOTEL = [
+  seg('t', [100, 100], [900, 100]),
+  seg('r', [900, 100], [900, 500]),
+  seg('b1', [900, 500], [340, 500]),
+  seg('porta', [340, 500], [260, 500], 'door'),
+  seg('b2', [260, 500], [100, 500]),
+  seg('l', [100, 500], [100, 100]),
+  seg('m', [500, 100], [500, 500]),
+]
+const overlaps = (walls, door) =>
+  walls.some(
+    wall =>
+      wall.kind === 'wall' &&
+      Math.abs(wall.a[1] - door.a[1]) < 8 &&
+      Math.abs(wall.b[1] - door.a[1]) < 8 &&
+      Math.min(wall.a[0], wall.b[0]) < Math.max(door.a[0], door.b[0]) - 1 &&
+      Math.max(wall.a[0], wall.b[0]) > Math.min(door.a[0], door.b[0]) + 1
+  )
+
+test('Sala por cima de paredes que já existem: reaproveita as paredes e a porta continua livre', () => {
+  let n = 0
+  const newId = () => 'x' + ++n
+  // Cantos clicados a 5 px das paredes (o que acontece com o mapa afastado).
+  const plan = addRectRoom({walls: HOTEL, rooms: []}, [104, 96], [505, 504], 'recepcao', ids('s'), {
+    tolerance: 11,
+    newId,
+  })
+  // Nenhuma parede nova: os quatro lados já existiam.
+  assert.equal(plan.walls.length, HOTEL.length)
+  assert.equal(overlaps(plan.walls, HOTEL[3]), false)
+  assert.deepEqual(plan.rooms[0].points, [
+    [100, 100],
+    [500, 100],
+    [500, 500],
+    [100, 500],
+  ])
+  assert.deepEqual(roomsWithoutDoor(plan.rooms, plan.walls), [])
+  // Sala em parte nova: só o lado que faltava vira parede, encaixado nas paredes de lá.
+  const half = addRectRoom(plan, [500, 100], [700, 300], 'quarto', ids('q'), {tolerance: 11, newId})
+  const fresh = half.walls.filter(wall => !HOTEL.some(old => old.id === wall.id))
+  assert.equal(fresh.length, 2)
+  assert.ok(enclosureAt(half.walls, [600, 200]))
+  // Apagar uma parede tira só ela.
+  assert.equal(removeWall(half.walls, fresh[0].id).length, half.walls.length - 1)
+})
+
+test('mapa antigo com paredes repetidas: arruma ao abrir, sem redesenhar', () => {
+  let n = 0
+  const newId = () => 'y' + ++n
+  // Como ficou no vídeo: retângulo da sala desenhado por cima, 4 px para dentro, cobrindo a porta.
+  const messy = {
+    walls: [
+      ...HOTEL,
+      seg('d1', [100, 104], [500, 104]),
+      seg('d2', [500, 104], [496, 496]),
+      seg('d3', [496, 496], [100, 496]),
+      seg('d4', [100, 496], [100, 104]),
+    ],
+    rooms: [
+      {
+        id: 's',
+        name: '',
+        points: [
+          [100, 104],
+          [496, 104],
+          [496, 496],
+          [100, 496],
+        ],
+      },
+    ],
+  }
+  assert.deepEqual(roomsWithoutDoor(messy.rooms, messy.walls).length, 1)
+  const fixed = tidyPlan(messy, 6, newId)
+  assert.notEqual(fixed, messy)
+  assert.equal(overlaps(fixed.walls, HOTEL[3]), false)
+  assert.ok(fixed.walls.length <= HOTEL.length + 1)
+  assert.deepEqual(roomsWithoutDoor(fixed.rooms, fixed.walls), [])
+  assert.ok(enclosureAt(fixed.walls, [300, 300]))
+  // Desenho já limpo não muda.
+  assert.equal(tidyPlan({walls: HOTEL, rooms: []}, 6, newId).walls, HOTEL)
+  assert.equal(mergeWalls(HOTEL, 6, newId), HOTEL)
 })

@@ -11,7 +11,7 @@
 // private.room_contains, private.room_door_ids e private.room_move_blocked (SQL) repetem
 // roomContains, doorIdsOn e roomBlocks com as mesmas tolerâncias; ao mudar um, mude o outro.
 
-import {MAX_WALLS} from './tabletop-vision-editor.js'
+import {MAX_WALLS, mergeWalls, snapPoints} from './tabletop-vision-editor.js'
 
 export const MAX_ROOMS = 100
 export const MAX_ROOM_POINTS = 400
@@ -254,13 +254,31 @@ export const roomLabel = (rooms, id) => {
 export const roomsWithoutDoor = (rooms, walls) => rooms.filter(room => !doorIdsOn(room.points, walls).length)
 
 // Quatro paredes comuns e a sala do retângulo. ids: quatro identificadores de parede.
-export function addRectRoom({walls, rooms}, from, to, id, ids) {
+// Os lados que caem em cima de paredes que já existem (ou a menos de `tolerance` delas) não viram
+// paredes novas: a sala reaproveita as de lá, e os cantos dela encaixam nelas. Assim a porta que
+// já estava na parede continua na borda da sala, sem parede por cima.
+export function addRectRoom({walls, rooms}, from, to, id, ids, {tolerance = 1, newId} = {}) {
   if (!roomFits(from, to) || walls.length + 4 > MAX_WALLS || rooms.length >= MAX_ROOMS) return null
-  const points = rectPoints(from, to)
-  return {
-    walls: [...walls, ...points.map((a, i) => ({id: ids[i], a, b: points[(i + 1) % 4], kind: 'wall', secret: false}))],
-    rooms: [...rooms, {id, name: '', points}],
-  }
+  const corners = rectPoints(from, to)
+  const added = corners.map((a, i) => ({id: ids[i], a, b: corners[(i + 1) % 4], kind: 'wall', secret: false}))
+  let count = 0
+  const nextId = newId ?? (() => id + '-' + ++count)
+  const merged = mergeWalls([...walls, ...added], tolerance, nextId, new Set(ids))
+  const points = snapPoints(corners, merged, tolerance)
+  return {walls: merged, rooms: [...rooms, {id, name: '', points}]}
+}
+
+// Arruma um desenho antigo: paredes repetidas viram uma só, porta deixa de ficar coberta e os
+// cantos das salas encaixam nas paredes. Devolve o mesmo objeto quando não há o que arrumar.
+export function tidyPlan(plan, tolerance, newId) {
+  const walls = mergeWalls(plan.walls, tolerance, newId)
+  const rooms = plan.rooms.map(room => {
+    const points = snapPoints(room.points, walls, tolerance)
+    return points.some((point, i) => point[0] !== room.points[i][0] || point[1] !== room.points[i][1])
+      ? {...room, points}
+      : room
+  })
+  return walls === plan.walls && rooms.every((room, i) => room === plan.rooms[i]) ? plan : {walls, rooms}
 }
 
 // Apaga a sala e as paredes que só servem a ela: as que estão inteiras na borda dela e não

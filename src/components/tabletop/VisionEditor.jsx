@@ -21,6 +21,7 @@ import {VISION_MODES, doorLabel, doorsOf} from '../../lib/tabletop-vision.js'
 import {
   MAX_WALLS,
   addWall,
+  mergeWalls,
   clampPoint,
   cutDoor,
   moveNode,
@@ -40,6 +41,7 @@ import {
 import {
   MAX_ROOMS,
   addRectRoom,
+  tidyPlan,
   areaOf,
   boundsOf,
   doorIdsOn,
@@ -106,9 +108,14 @@ export default function VisionEditor({
   onClose,
 }) {
   const [saved] = useState(() => readDraft(userId, scene.id))
-  const [history, setHistory] = useState(() =>
-      startHistory(saved ? planOf(saved.walls, saved.rooms) : planOf(record.walls, record.rooms))
-    ),
+  // Desenho antigo com paredes repetidas (uma em cima da outra, ou porta coberta) é arrumado ao
+  // abrir; o mestre vê o aviso e publica.
+  const [repaired] = useState(() => {
+    const start = saved ? planOf(saved.walls, saved.rooms) : planOf(record.walls, record.rooms)
+    const tidy = tidyPlan(start, Math.max(3, Math.max(scene.width, scene.height) * 0.005), newId)
+    return {plan: tidy, fixed: tidy !== start ? start.walls.length - tidy.walls.length : null}
+  })
+  const [history, setHistory] = useState(() => startHistory(repaired.plan)),
     [settings, setSettings] = useState(() => ({...settingsOf(record), ...saved?.settings})),
     [base, setBase] = useState(saved?.base ?? record.revision),
     [tool, setTool] = useState((saved?.walls ?? record.walls).length ? 'select' : 'wall'),
@@ -140,6 +147,23 @@ export default function VisionEditor({
     if (nextWalls === drawn && nextRooms === drawnRooms) return
     setHistory(current => pushHistory(current, {walls: nextWalls, rooms: nextRooms}))
   }
+  // Parede nova por cima de uma que já existe não vira outra parede: aproveita a de lá.
+  const drawWall = (a, b) => {
+    const id = newId()
+    const next = addWall(drawn, a, b, id)
+    apply(next === drawn ? drawn : mergeWalls(next, snap, newId, new Set([id])))
+  }
+
+  useEffect(() => {
+    if (repaired.fixed === null) return
+    onMessage(
+      'Arrumei paredes repetidas deste mapa' +
+        (repaired.fixed > 0 ? ' (' + repaired.fixed + ' a menos)' : '') +
+        ', e as portas ficaram livres. Confira e publique.'
+    )
+    // Só ao abrir.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   useEffect(() => {
     const kept = storeDraft(userId, scene.id, dirty ? {base, walls: drawn, rooms: drawnRooms, settings} : null)
@@ -191,7 +215,7 @@ export default function VisionEditor({
       if (chain) {
         if (Math.hypot(point[0] - chain[0], point[1] - chain[1]) < 2) return clearChain()
         if (drawn.length >= MAX_WALLS) onMessage('Limite de ' + MAX_WALLS + ' paredes nesta cena.')
-        apply(addWall(drawn, chain, point, newId()))
+        drawWall(chain, point)
       }
       setChain(point)
       press.current = {id: event.pointerId, point, x: event.clientX, y: event.clientY}
@@ -203,7 +227,10 @@ export default function VisionEditor({
       const {point} = aimed(event, null)
       if (!corner) return setCorner(point)
       const room = newId()
-      const next = addRectRoom(plan, corner, point, room, [newId(), newId(), newId(), newId()])
+      const next = addRectRoom(plan, corner, point, room, [newId(), newId(), newId(), newId()], {
+        tolerance: snap,
+        newId,
+      })
       if (!next)
         return onMessage(
           drawn.length + 4 > MAX_WALLS
@@ -333,7 +360,7 @@ export default function VisionEditor({
     // Arrastar também desenha: soltar longe do ponto inicial fecha o trecho.
     if (event.type !== 'pointerup' || Math.hypot(event.clientX - current.x, event.clientY - current.y) < 12) return
     const {point} = aimed(event, current.point)
-    apply(addWall(drawn, current.point, point, newId()))
+    drawWall(current.point, point)
     setChain(point)
   }
 

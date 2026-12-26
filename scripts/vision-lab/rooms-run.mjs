@@ -355,6 +355,90 @@ await step(8, 'Livre: Ana na calçada vê só a porta da entrada e pede para abr
   )
 })
 
+// O vídeo de 26/12: Sala desenhada por cima de paredes que já existem, e um mapa antigo com paredes
+// repetidas cobrindo a porta.
+const HOTEL = [
+  seg('t', [200, 300], [1400, 300]),
+  seg('r', [1400, 300], [1400, 800]),
+  seg('b1', [1400, 800], [540, 800]),
+  seg('hp', [540, 800], [460, 800], 'door'),
+  seg('b2', [460, 800], [200, 800]),
+  seg('l', [200, 800], [200, 300]),
+  seg('m', [800, 300], [800, 800]),
+]
+const doorCovered = walls =>
+  walls.some(
+    wall =>
+      wall.kind === 'wall' &&
+      Math.abs(wall.a[1] - 800) < 10 &&
+      Math.abs(wall.b[1] - 800) < 10 &&
+      Math.min(wall.a[0], wall.b[0]) < 539 &&
+      Math.max(wall.a[0], wall.b[0]) > 461
+  )
+const openEditor = async () => {
+  const tab = master.getByRole('button', {name: 'Cena', exact: true})
+  if (!(await tab.isVisible()))
+    await master.getByRole('button', {name: 'Painel do Mestre', exact: true}).first().click()
+  await tab.click()
+  await master.getByRole('button', {name: /Desenhar paredes|Editar paredes/}).click()
+}
+const republish = async (walls, rooms = []) => {
+  const record = await L.rpc('mestre', 'read_tabletop_vision', {p_scene: SCENE})
+  await L.rpc('mestre', 'publish_tabletop_vision', {
+    p_scene: SCENE,
+    p_expected: record.revision,
+    p_spec: {mode: 'free', width: W, height: H, range: 800, aperture: 60, reach: 400, walls, rooms},
+  })
+  await master.reload()
+  await master.waitForSelector('.tt-token')
+}
+
+await step(9, 'Sala por cima de paredes prontas: reaproveita as paredes e a porta fica na borda', async () => {
+  await republish(HOTEL)
+  await openEditor()
+  await master.getByRole('button', {name: 'Sala', exact: true}).click()
+  await click(master, [206, 294])
+  await click(master, [806, 806])
+  await until(async () => (await master.locator('.tt-vision-rooms li').count()) === 1, 'sala criada')
+  ok(!(await master.locator('.tt-vision-rooms li').first().innerText()).includes('sem porta'), 'sala ficou sem porta')
+  await shot(master, '13-sala-sobre-paredes')
+  await master.getByRole('button', {name: 'Publicar paredes e modo'}).click()
+  await until(
+    async () => (await L.rpc('mestre', 'read_tabletop_rooms', {p_scene: SCENE})).length === 1,
+    'sala publicada'
+  )
+  const record = await L.rpc('mestre', 'read_tabletop_vision', {p_scene: SCENE})
+  ok(record.walls.length === HOTEL.length, 'criou paredes repetidas: ' + record.walls.length)
+  ok(!doorCovered(record.walls), 'porta coberta')
+  await master.getByRole('button', {name: 'Fechar editor'}).click()
+})
+
+await step(10, 'Mapa antigo com paredes repetidas: o editor arruma ao abrir e a sala ganha a porta', async () => {
+  const messy = [
+    ...HOTEL,
+    seg('d1', [200, 304], [800, 304]),
+    seg('d2', [800, 304], [796, 796]),
+    seg('d3', [796, 796], [200, 796]),
+    seg('d4', [200, 796], [200, 304]),
+  ]
+  // A sala do jeito antigo ficava sem porta e o servidor recusava; publica só as paredes.
+  await republish(messy)
+  await openEditor()
+  await until(async () => (await master.getByText(/Arrumei paredes repetidas/).count()) > 0, 'aviso de arrumação')
+  await master.getByRole('button', {name: 'Marcar sala', exact: true}).click()
+  await click(master, [500, 500])
+  await until(async () => (await master.locator('.tt-vision-rooms li').count()) === 1, 'sala marcada')
+  await master.getByRole('button', {name: 'Publicar paredes e modo'}).click()
+  await until(
+    async () => (await L.rpc('mestre', 'read_tabletop_rooms', {p_scene: SCENE})).length >= 1,
+    'sala publicada'
+  )
+  const record = await L.rpc('mestre', 'read_tabletop_vision', {p_scene: SCENE})
+  ok(!doorCovered(record.walls), 'porta continuou coberta')
+  await shot(master, '14-mapa-arrumado')
+  await master.getByRole('button', {name: 'Fechar editor'}).click()
+})
+
 const noise = /ERR_|WebSocket|Failed to fetch|status of (4|5)/
 const errors = L.errors.filter(text => !noise.test(text))
 await writeFile(join(out, 'resultado.json'), JSON.stringify({results, errors}, null, 2))
