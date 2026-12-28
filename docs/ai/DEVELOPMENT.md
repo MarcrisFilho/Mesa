@@ -33,6 +33,7 @@ Parta da mais recente que contém o que está no ar (o commit do deploy, em `PUB
 | Revisão das pastas e da Central | `node scripts/redesign-lab/v4.mjs` |
 | Tabletop, visão, luz, salas | `node scripts/vision-lab/run.mjs`, `rooms-run.mjs`, `slide-run.mjs`, `remove-run.mjs`, `clock-run.mjs`, `ambience-run.mjs` (`SO=1,4` filtra); fluidez do ambiente: `ambience-bench.mjs saida.json` |
 | TV dos jogadores | `node scripts/vision-lab/presentation-run.mjs [pasta]` (mestre, TV e jogador) |
+| Atalhos do topo do Tabletop | `node scripts/vision-lab/topbar-run.mjs [pasta]` |
 | Tabletop no celular | `node scripts/vision-lab/handheld-run.mjs [pasta]` |
 | Ficha no celular deitado | `node scripts/vision-lab/wide-sheet-run.mjs [pasta]` |
 | Layout da ficha | `node scripts/layout-lab/run.mjs [--so=cenário] [--saida=pasta]` |

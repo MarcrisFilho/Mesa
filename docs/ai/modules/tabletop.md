@@ -19,6 +19,7 @@
 | Calendário da campanha (data e hora da história) | `src/components/tabletop/CampaignClock.jsx`, contas em `src/domain/campaign-clock.js`, gravação em `src/lib/campaign-clock.js` |
 | Ambiente da cena (período, chuva, neblina) | tela em `src/components/tabletop/SceneAmbience.jsx` e `useSceneAmbience.js`, estado e gravação em `src/lib/scene-ambience.js`, chuva em `src/lib/rain-engine.js`; decisões e reversão em `docs/AMBIENTE_DA_CENA.md` |
 | Tela dos jogadores na TV | controle em `src/components/presentation/PresentationControl.jsx`, tela em `PublicScreen.jsx` e `PublicStage.jsx`, rota em `src/pages/TvPage.jsx`, leitura e comandos em `src/lib/presentation.js`; decisões e reversão em `docs/MODO_PRESENCIAL.md` |
+| Atalhos do topo (só ícones) | `header.tt-header.is-compact` em `TabletopPage.jsx`, estilo em `tabletop-tools.css`. O de batalha abre o acompanhamento (`battleOpen`) ou, sem combate, a aba Combate do Painel do Mestre |
 | Painel do Mestre | `src/components/tabletop/TabletopMasterPanel.jsx`, janela em `MasterWindow.jsx` |
 
 ## Cenas

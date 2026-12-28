@@ -6,11 +6,6 @@
   background: var(--brand-evidencia);
   color: #fff;
 }
-@media (max-width: 1180px) {
-  .pc-launch > span {
-    display: none;
-  }
-}
 .tt-master-window.pc-window {
   width: var(--mp-width, min(460px, calc(100vw - 16px)));
   height: var(--mp-height, min(860px, calc(100dvh - 122px)));

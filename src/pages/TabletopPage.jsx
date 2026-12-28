@@ -387,7 +387,8 @@ export default function TabletopPage() {
   }, [])
   const [sheetWindowId, setSheetWindowId] = useState('')
   const [combatSlot, setCombatSlot] = useState(null),
-    [encounterLive, setEncounterLive] = useState(false)
+    [encounterLive, setEncounterLive] = useState(false),
+    [battleOpen, setBattleOpen] = useState(false)
   const tokensRef = useRef(tokens),
     tokenImagesRef = useRef(tokenImages),
     tokenImagesContext = useRef('')
@@ -3326,7 +3327,7 @@ export default function TabletopPage() {
           <button type="button" className="tt-hud-scrim" aria-label="Fechar menu" onClick={() => setMenuOpen(false)} />
         )}
         <header
-          className="tt-header"
+          className="tt-header is-compact"
           // No celular este cabeçalho é o menu: escolher um item fecha.
           onClick={event => {
             if (event.target.closest('.tt-master-launch, .tt-menu-item')) setMenuOpen(false)
@@ -3357,13 +3358,33 @@ export default function TabletopPage() {
               data-tour="master-launch"
               aria-controls="tt-master-window"
               aria-expanded={masterOpen}
-              aria-label={encounterLive ? 'Painel do Mestre (combate em andamento)' : undefined}
               onClick={() => {
                 setFrontWindow('master')
                 setMasterOpen(value => !value)
               }}
             >
-              <PanelsTopLeft size={16} /> Painel do Mestre
+              <PanelsTopLeft size={16} aria-hidden="true" />
+              <span>Painel do Mestre</span>
+            </button>
+          )}
+          {(master || encounterLive) && (
+            <button
+              className="tt-master-launch tt-battle-launch"
+              type="button"
+              aria-label={encounterLive ? 'Painel de batalha (combate em andamento)' : 'Painel de batalha'}
+              aria-expanded={encounterLive && battleOpen}
+              onClick={() => {
+                if (encounterLive) {
+                  setBattleOpen(value => !value)
+                  return
+                }
+                // Sem combate em andamento, leva o mestre para onde ele começa um.
+                setFrontWindow('master')
+                openMasterTab('combat')
+              }}
+            >
+              <Swords size={16} aria-hidden="true" />
+              <span>Painel de batalha</span>
               {encounterLive && <span className="tt-rail-dot tt-master-launch-dot" aria-hidden="true" />}
             </button>
           )}
@@ -3373,7 +3394,6 @@ export default function TabletopPage() {
               type="button"
               ref={centerOpener}
               aria-controls="tt-center-window"
-              title="Abrir a Central do Mestre da campanha numa janela"
               aria-expanded={centerOpen}
               onClick={() => {
                 setFrontWindow('center')
@@ -3928,6 +3948,8 @@ export default function TabletopPage() {
                   slot={combatSlot}
                   team={team}
                   onActiveChange={setEncounterLive}
+                  track={battleOpen}
+                  onTrack={setBattleOpen}
                   onPlan={master ? () => setPlanningCombat(true) : undefined}
                 />
               </div>
