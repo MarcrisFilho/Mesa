@@ -31,6 +31,7 @@
 
 - No mapa: `src/components/encounters/TabletopEncounter.jsx`, com a carga e o canal em `useTabletopEncounter.js`. Na Central: `EncounterPlanner.jsx`.
 - Iniciativa: a tela é `EncounterInitiatives.jsx`; a ordem, `orderInitiatives` em `src/lib/encounters.js`; a gravação, `save_encounter_initiatives_v2`; o turno, `advance_tabletop_encounter_turn`. A rolagem inicial fica em `supabase/functions/dice-roll/start-encounter.js`.
+- Painel do combate: a coluna da iniciativa é `EncounterTurnOrder.jsx`, os cartões são `EncounterTeams` em `EncounterUI.jsx` (também usados na consulta da Central) e o CSS é `encounter-track.css`. O servidor só manda iniciativa e turno ao mestre.
 - Toda chamada passa por `encounterRpc`.
 
 ## O que preservar
@@ -51,4 +52,4 @@
 
 ## Validar
 
-`npm run -s test:foco -- tabletop` (ou `encounter`). Calendário: `node scripts/vision-lab/clock-run.mjs`. Ambiente: `node scripts/vision-lab/ambience-run.mjs`. Celular: `node scripts/vision-lab/handheld-run.mjs [pasta]`. No navegador, `scripts/vision-lab` com mestre e jogador; confira também o mapa sem visão (modo Livre) e 360 px.
+`npm run -s test:foco -- tabletop` (ou `encounter`). Calendário: `node scripts/vision-lab/clock-run.mjs`. Ambiente: `node scripts/vision-lab/ambience-run.mjs`. Combate: `node scripts/vision-lab/combat-run.mjs [pasta]`. Celular: `node scripts/vision-lab/handheld-run.mjs [pasta]`. No navegador, `scripts/vision-lab` com mestre e jogador; confira também o mapa sem visão (modo Livre) e 360 px.

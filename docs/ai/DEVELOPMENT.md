@@ -31,7 +31,7 @@ Parta da mais recente que contém o que está no ar (o commit do deploy, em `PUB
 | --- | --- |
 | Início, ficha, Central | `node scripts/redesign-lab/check.mjs [filtro]`; capturas: `shots.mjs <pasta> [larguras] [filtro]` |
 | Revisão das pastas e da Central | `node scripts/redesign-lab/v4.mjs` |
-| Tabletop, visão, luz, salas | `node scripts/vision-lab/run.mjs`, `rooms-run.mjs`, `slide-run.mjs`, `remove-run.mjs`, `clock-run.mjs`, `ambience-run.mjs` (`SO=1,4` filtra); fluidez do ambiente: `ambience-bench.mjs saida.json` |
+| Tabletop, visão, luz, salas | `node scripts/vision-lab/run.mjs`, `rooms-run.mjs`, `slide-run.mjs`, `remove-run.mjs`, `clock-run.mjs`, `ambience-run.mjs`, `combat-run.mjs` (`SO=1,4` filtra); fluidez do ambiente: `ambience-bench.mjs saida.json` |
 | TV dos jogadores | `node scripts/vision-lab/presentation-run.mjs [pasta]` (mestre, TV e jogador) |
 | Tabletop no celular | `node scripts/vision-lab/handheld-run.mjs [pasta]` |
 | Ficha no celular deitado | `node scripts/vision-lab/wide-sheet-run.mjs [pasta]` |

@@ -9,6 +9,7 @@ import {errorMessage} from '../../lib/utils'
 import {Modal, Spinner} from '../UI'
 import TabletopSheetWindow from '../tabletop/TabletopSheetWindow'
 import EncounterInitiatives from './EncounterInitiatives'
+import EncounterTurnOrder from './EncounterTurnOrder'
 import {EncounterStatus, EncounterTeams, EncounterWindow, TeamMark, useEncounterImages} from './EncounterUI'
 import {useTabletopEncounter} from './useTabletopEncounter.js'
 
@@ -55,8 +56,9 @@ export default function TabletopEncounter({
   const [pendingIdentities, setPendingIdentities] = useState(new Set())
   const statusLocks = useRef(new Set())
   const openParticipantSheet = useCallback(item => setSheet(item.id), [])
-  const showOrder = () => {
-    setOrder(true)
+  // `edit` abre a janela já corrigindo; se ela estiver aberta, só vem para a frente.
+  const showOrder = edit => {
+    setOrder(current => current || (edit ? 'edit' : 'read'))
     setFront('order')
   }
   const visible = encounter
@@ -93,7 +95,7 @@ export default function TabletopEncounter({
   }, [active, onActiveChange])
   useEffect(() => {
     if (!startTarget || encounter?.id !== startTarget) return
-    setOrder(true)
+    setOrder('read')
     setFront('order')
     setStartTarget('')
   }, [encounter?.id, startTarget])
@@ -343,7 +345,7 @@ export default function TabletopEncounter({
           </button>
           {master && (
             <>
-              <button className="btn btn-outline" type="button" onClick={showOrder}>
+              <button className="btn btn-outline" type="button" onClick={() => showOrder()}>
                 <ListOrdered size={16} />{' '}
                 {encounter.status === 'waiting' ? 'Continuar iniciativas' : 'Ordem de iniciativa'}
               </button>
@@ -424,37 +426,38 @@ export default function TabletopEncounter({
       {encounter && track && (
         <EncounterWindow
           title={encounter.title}
-          description="Acompanhamento de combate"
-          status={encounter.status}
-          actions={
-            master && (
-              <button
-                type="button"
-                className="encounter-icon"
-                title="Ordem de iniciativa"
-                aria-label="Ordem de iniciativa"
-                onClick={showOrder}
-              >
-                <ListOrdered size={17} aria-hidden="true" />
-              </button>
-            )
+          description={
+            turn ? `Rodada ${encounter.round_number ?? 1}, vez de ${turn.card.name}` : 'Acompanhamento de combate'
           }
+          status={turn ? undefined : encounter.status}
           front={front === 'track'}
           onFocus={() => setFront('track')}
           onClose={() => setTrack(false)}
           className="encounter-track-window"
         >
-          <div className="encounter-track-body">
-            {cardError && (
+          <div className="encounter-track-body" data-order={master || undefined}>
+            {(cardError || problem) && (
               <p className="notice notice-error" role="alert">
-                {cardError}
+                {cardError || problem}
               </p>
+            )}
+            {master && (
+              <EncounterTurnOrder
+                encounter={encounter}
+                participants={visible}
+                turnId={turn?.id}
+                images={images}
+                mediaScope={mediaScope}
+                busy={Boolean(busy) || archived}
+                onAdvance={() => void advanceTurn()}
+                onEdit={archived ? undefined : () => showOrder(true)}
+              />
             )}
             <EncounterTeams
               mediaScope={mediaScope}
-              fitAvailable
               teams={encounter.teams}
               participants={visible}
+              turnId={turn?.id}
               images={images}
               master={master}
               onOpenSheet={master ? openParticipantSheet : undefined}
@@ -470,6 +473,7 @@ export default function TabletopEncounter({
         <EncounterInitiatives
           mediaScope={mediaScope}
           key={encounter.id}
+          startEditing={order === 'edit' && encounter.status === 'active'}
           encounter={encounter}
           participants={visible}
           images={images}
