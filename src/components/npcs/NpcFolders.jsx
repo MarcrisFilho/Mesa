@@ -6,8 +6,14 @@ import {NPC_DRAG, npcFolderTree} from '../../lib/npc-folders.js'
 import '../tabletop/tabletop-tools.css'
 import './npc-folders.css'
 
-function FolderNode({node, depth, store, editing, setEditing, drag, wrap}) {
+const nouns = {
+  npc: {none: 'Nenhum NPC é apagado', many: 'Os NPCs', drop: 'Arraste um NPC para cá'},
+  creature: {none: 'Nenhuma criatura é apagada', many: 'As criaturas', drop: 'Arraste uma criatura para cá'},
+}
+
+function FolderNode({node, depth, store, editing, setEditing, drag, wrap, listClass}) {
   const {folder} = node
+  const noun = nouns[folder.kind] ?? nouns.npc
   const [open, setOpen] = useState(true)
   const count = folderSceneCount(node)
   const editingThis = editing?.id === folder.id ? editing.kind : ''
@@ -79,8 +85,8 @@ function FolderNode({node, depth, store, editing, setEditing, drag, wrap}) {
       {editingThis === 'delete' && (
         <div className="tt-folder-confirm" role="alert">
           <p>
-            Excluir “{folder.name}”? Nenhum NPC é apagado.{' '}
-            {node.scenes.length ? 'Os NPCs desta pasta vão para “Soltos”. ' : ''}
+            Excluir “{folder.name}”? {noun.none}.{' '}
+            {node.scenes.length ? noun.many + ' desta pasta vão para “Soltos”. ' : ''}
             {node.children.length ? 'As subpastas viram pastas principais.' : ''}
           </p>
           <div>
@@ -122,20 +128,28 @@ function FolderNode({node, depth, store, editing, setEditing, drag, wrap}) {
               setEditing={setEditing}
               drag={drag}
               wrap={wrap}
+              listClass={listClass}
             />
           ))}
-          {node.scenes.length > 0 && <div className="cast-list npc-folder-list">{node.scenes.map(wrap)}</div>}
-          {!node.scenes.length && !node.children.length && (
-            <p className="tt-folder-empty">Pasta vazia. Arraste um NPC para cá.</p>
-          )}
+          {node.scenes.length > 0 && <div className={listClass}>{node.scenes.map(wrap)}</div>}
+          {!node.scenes.length && !node.children.length && <p className="tt-folder-empty">Pasta vazia. {noun.drop}.</p>}
         </div>
       )}
     </section>
   )
 }
 
-/** Uma coluna de NPCs (com ou sem ficha) e as pastas só dela. `head` recebe o botão de nova pasta. */
-export default function NpcFolders({kind, store, entries, renderCard, head, listClass, empty}) {
+/** Uma coluna de NPCs (com ou sem ficha) ou as criaturas, e as pastas só dela. `head` recebe o botão de nova pasta. */
+export default function NpcFolders({
+  kind,
+  store,
+  entries,
+  renderCard,
+  head,
+  listClass,
+  folderListClass = 'cast-list npc-folder-list',
+  empty,
+}) {
   const [editing, setEditing] = useState(null),
     [dragging, setDragging] = useState(null),
     [over, setOver] = useState(null)
@@ -205,6 +219,19 @@ export default function NpcFolders({kind, store, entries, renderCard, head, list
   )
   return (
     <>
+      {/* Com a lista longa, as pastas ficam longe: enquanto se arrasta, elas aparecem no alto da tela. */}
+      <div className="npc-drop-strip" aria-hidden="true">
+        {dragging && options.length > 0 && (
+          <div>
+            <span>Solte em</span>
+            {options.map(option => (
+              <b key={option.id} className={over === option.id ? 'is-target' : ''} {...drag.zone(option.id)}>
+                {option.label}
+              </b>
+            ))}
+          </div>
+        )}
+      </div>
       {head(
         store.ready && (
           <button
@@ -239,6 +266,7 @@ export default function NpcFolders({kind, store, entries, renderCard, head, list
               setEditing={setEditing}
               drag={drag}
               wrap={wrap}
+              listClass={folderListClass}
             />
           ))}
         </div>

@@ -10,6 +10,9 @@ import {
 } from '../../domain/rules/creature-profile.js'
 import CreatureWizard from './CreatureWizard'
 import CampaignImport from '../npcs/CampaignImport'
+import NpcFolders from '../npcs/NpcFolders'
+import {useNpcFolders} from '../npcs/useNpcFolders'
+import {creatureFoldersEnabled} from '../../lib/npc-folders.js'
 import PrivateImage from '../PrivateImage'
 import {usePrivateAssets} from '../usePrivateAssets.js'
 import {useAuth} from '../../context/AuthContext'
@@ -43,7 +46,9 @@ export default function CreatureRoster({
     [modelId, setModelId] = useState(''),
     [query, setQuery] = useState(''),
     [importing, setImporting] = useState(false),
-    [importNotice, setImportNotice] = useState('')
+    [importNotice, setImportNotice] = useState(''),
+    [folderError, setFolderError] = useState('')
+  const folders = useNpcFolders(campaignId, scope, setFolderError)
   const creatureModels = (models ?? []).filter(model => model.type === 'creature')
   const visible = query.trim()
     ? rows.filter(row => row.name.toLocaleLowerCase('pt-BR').includes(query.trim().toLocaleLowerCase('pt-BR')))
@@ -94,6 +99,73 @@ export default function CreatureRoster({
       setModelId('')
       setFromModel(false)
     }
+  }
+
+  const renderCard = row => {
+    const summary = creatureCardSummary(row)
+    return (
+      <article key={row.id} className="cr-card" data-element={summary.primary || undefined}>
+        <div className="cr-card-photo">
+          <PrivateImage
+            asset={portraits[summary.portraitId]}
+            compact
+            mediaScope={'campaign:' + campaignId + ':npc:' + row.id}
+            variant="portrait"
+            loading="lazy"
+            alt={`Retrato de ${row.name}`}
+            fallback={<Skull size={44} strokeWidth={1.25} aria-hidden="true" />}
+          />
+        </div>
+        <div className="cr-card-main">
+          <span className="cr-card-kind">
+            {row.kind === 'creature' ? summary.type || 'Criatura' : 'Outra entidade'}
+            {row.source_creation_id ? ' · Homebrew' : ''}
+          </span>
+          <h3 title={row.name}>{row.name}</h3>
+          {summary.configured ? (
+            <div className="cr-card-stats">
+              {summary.vd != null && <span>VD {summary.vd}</span>}
+              {summary.hp != null && (
+                <span>
+                  <Heart size={12} aria-hidden="true" /> {summary.hp}
+                </span>
+              )}
+              {summary.defense != null && (
+                <span>
+                  <Shield size={12} aria-hidden="true" /> {summary.defense}
+                </span>
+              )}
+            </div>
+          ) : (
+            <p className="cr-card-pending">Ficha ainda não configurada</p>
+          )}
+          {(summary.primary || summary.elements) && (
+            <span className="cr-card-element">{summary.elements || ELEMENT_LABEL[summary.primary]}</span>
+          )}
+        </div>
+        <div className="cr-card-actions">
+          <Link className="btn btn-accent" to={`/campanhas/${campaignId}/fichas/${row.id}`}>
+            <FileText size={14} /> Ficha
+          </Link>
+          <button type="button" className="btn btn-outline" disabled={busy} onClick={() => onDuplicate(row)}>
+            <Copy size={14} /> Duplicar
+          </button>
+          {onDelete && (
+            <button
+              type="button"
+              className="btn btn-danger-outline cr-card-delete"
+              disabled={busy}
+              title={`Excluir ${row.name}`}
+              aria-label={`Excluir ${row.name}`}
+              onClick={() => confirmDelete(row)}
+            >
+              <Trash2 size={15} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+        <div className="cr-card-secret">{renderSecret(row)}</div>
+      </article>
+    )
   }
 
   if (creating)
@@ -210,6 +282,11 @@ export default function CreatureRoster({
         </label>
       )}
 
+      {folderError && (
+        <p className="notice notice-error" role="alert">
+          {folderError}
+        </p>
+      )}
       {rows.length === 0 ? (
         <div className="cr-empty">
           <Skull size={34} aria-hidden="true" />
@@ -227,76 +304,21 @@ export default function CreatureRoster({
             <Plus size={17} /> Criar criatura
           </button>
         </div>
+      ) : creatureFoldersEnabled && !query.trim() ? (
+        <NpcFolders
+          kind="creature"
+          store={folders}
+          entries={rows.map(row => ({kind: 'creature', id: row.id, name: row.name, row}))}
+          renderCard={entry => renderCard(entry.row)}
+          listClass="cr-grid"
+          folderListClass="cr-grid"
+          head={button => <div className="cr-folder-tools">{button}</div>}
+        />
       ) : (
-        <ul className="cr-grid">
-          {visible.map(row => {
-            const summary = creatureCardSummary(row)
-            return (
-              <li key={row.id} className="cr-card" data-element={summary.primary || undefined}>
-                <div className="cr-card-photo">
-                  <PrivateImage
-                    asset={portraits[summary.portraitId]}
-                    compact
-                    mediaScope={'campaign:' + campaignId + ':npc:' + row.id}
-                    variant="portrait"
-                    loading="lazy"
-                    alt={`Retrato de ${row.name}`}
-                    fallback={<Skull size={44} strokeWidth={1.25} aria-hidden="true" />}
-                  />
-                </div>
-                <div className="cr-card-main">
-                  <span className="cr-card-kind">
-                    {row.kind === 'creature' ? summary.type || 'Criatura' : 'Outra entidade'}
-                    {row.source_creation_id ? ' · Homebrew' : ''}
-                  </span>
-                  <h3 title={row.name}>{row.name}</h3>
-                  {summary.configured ? (
-                    <div className="cr-card-stats">
-                      {summary.vd != null && <span>VD {summary.vd}</span>}
-                      {summary.hp != null && (
-                        <span>
-                          <Heart size={12} aria-hidden="true" /> {summary.hp}
-                        </span>
-                      )}
-                      {summary.defense != null && (
-                        <span>
-                          <Shield size={12} aria-hidden="true" /> {summary.defense}
-                        </span>
-                      )}
-                    </div>
-                  ) : (
-                    <p className="cr-card-pending">Ficha ainda não configurada</p>
-                  )}
-                  {(summary.primary || summary.elements) && (
-                    <span className="cr-card-element">{summary.elements || ELEMENT_LABEL[summary.primary]}</span>
-                  )}
-                </div>
-                <div className="cr-card-actions">
-                  <Link className="btn btn-accent" to={`/campanhas/${campaignId}/fichas/${row.id}`}>
-                    <FileText size={14} /> Ficha
-                  </Link>
-                  <button type="button" className="btn btn-outline" disabled={busy} onClick={() => onDuplicate(row)}>
-                    <Copy size={14} /> Duplicar
-                  </button>
-                  {onDelete && (
-                    <button
-                      type="button"
-                      className="btn btn-danger-outline cr-card-delete"
-                      disabled={busy}
-                      title={`Excluir ${row.name}`}
-                      aria-label={`Excluir ${row.name}`}
-                      onClick={() => confirmDelete(row)}
-                    >
-                      <Trash2 size={15} aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
-                <div className="cr-card-secret">{renderSecret(row)}</div>
-              </li>
-            )
-          })}
-          {visible.length === 0 && <li className="cr-card-none">Nenhuma criatura com esse nome.</li>}
-        </ul>
+        <div className="cr-grid">
+          {visible.map(renderCard)}
+          {visible.length === 0 && <p className="cr-card-none">Nenhuma criatura com esse nome.</p>}
+        </div>
       )}
       <p className="cr-hint">
         <Shield size={14} aria-hidden="true" /> Criaturas são privadas do mestre. Cada uma tem estado próprio; duplique

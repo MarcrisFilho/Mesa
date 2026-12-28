@@ -278,3 +278,6 @@
     transform: none;
   }
 }
+.cr-folder-tools {
+  display: flex;
+}

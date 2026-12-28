@@ -51,6 +51,7 @@ test('pastas de NPCs no banco: só o mestre, mesma campanha, três níveis e NPC
           parent,
           name,
         ])
+  const creatureMigration = '20270103120000_creature_folders.sql'
   const kindMigration = '20261220120000_npc_folder_kind.sql'
   const put = (campaign, folderId, column, npc) =>
     one(
@@ -162,6 +163,57 @@ test('pastas de NPCs no banco: só o mestre, mesma campanha, três níveis e NPC
       assert.deepEqual(await all('select * from public.campaign_npc_folder_items'), [])
       await assert.rejects(folder(id(10), 'Invasão'), /row-level security/)
     }
+
+    // Criaturas: pasta própria, mesmas regras, e a ficha não muda.
+    await db.exec('reset role')
+    const entity = (kind, name) =>
+      one('insert into public.campaign_characters(campaign_id,kind,name) values($1,$2,$3) returning id,revision', [
+        id(10),
+        kind,
+        name,
+      ])
+    const zumbi = await entity('creature', 'Zumbi de Sangue')
+    const altar = await entity('other', 'Altar')
+    await as(1)
+    const sangue = await folder(id(10), 'Sangue', null, 'creature')
+    const elite = await folder(id(10), 'Elite', sangue.id, 'creature')
+    await put(id(10), elite.id, 'campaign_character_id', zumbi.id)
+    await put(id(10), sangue.id, 'campaign_character_id', altar.id)
+    await assert.rejects(folder(id(10), 'Mista', vila.id, 'creature'), /another kind/)
+    await assert.rejects(put(id(10), sangue.id, 'narrative_npc_id', narrative.id), /different kinds|duplicate key/)
+    await assert.rejects(
+      db.query('update public.campaign_npc_folder_items set folder_id=$1 where campaign_character_id=$2', [
+        vila.id,
+        zumbi.id,
+      ]),
+      /different kinds/
+    )
+    await assert.rejects(
+      db.query('update public.campaign_npc_folder_items set folder_id=$1 where id=$2', [sangue.id, item.id]),
+      /different kinds/
+    )
+    assert.equal(
+      (await one('select revision from public.campaign_characters where id=$1', [zumbi.id])).revision,
+      zumbi.revision
+    )
+    for (const outsider of [2, 3]) {
+      await as(outsider)
+      assert.deepEqual(await all("select * from public.campaign_npc_folders where kind='creature'"), [])
+      await assert.rejects(put(id(10), sangue.id, 'campaign_character_id', zumbi.id))
+      await assert.rejects(folder(id(10), 'Invasão', null, 'creature'), /row-level security/)
+    }
+    await db.exec('reset role;set role anon')
+    await assert.rejects(all('select * from public.campaign_npc_folders'), /permission denied/)
+
+    // O rollback tira só as pastas de criaturas.
+    await db.exec('reset role')
+    await db.exec(await readFile(new URL('../supabase/rollbacks/' + creatureMigration, import.meta.url), 'utf8'))
+    assert.equal((await all("select id from public.campaign_characters where kind in ('creature','other')")).length, 2)
+    assert.equal((await all('select id from public.campaign_npc_folder_items')).length, 2)
+    await as(1)
+    await assert.rejects(folder(id(10), 'Sangue', null, 'creature'), /check constraint/)
+    await db.exec('reset role')
+    await db.exec(await readFile(new URL(creatureMigration, directory), 'utf8'))
 
     // Excluir a pasta solta os NPCs e mantém a subpasta.
     await as(1)

@@ -1,8 +1,10 @@
-// Pastas de NPCs: regras puras, sem rede. A árvore é a mesma das pastas de mapas.
+// Pastas de NPCs e criaturas: regras puras, sem rede. A árvore é a mesma das pastas de mapas.
 import {folderTree} from './tabletop-folders.js'
 
 export const NPC_DRAG = 'application/x-mesa-npc'
-export const npcItemColumn = kind => (kind === 'full' ? 'campaign_character_id' : 'narrative_npc_id')
+// Pastas de criaturas dependem da migração 20270103120000_creature_folders.
+export const creatureFoldersEnabled = import.meta.env?.VITE_PASTAS_CRIATURAS === 'true'
+export const npcItemColumn = kind => (kind === 'narrative' ? 'narrative_npc_id' : 'campaign_character_id')
 
 /** Junta cada NPC à sua pasta e monta a árvore. NPC sem vínculo vai para "Soltos". */
 export function npcFolderTree(folders = [], items = [], entries = []) {

@@ -29,7 +29,7 @@
 
 ## Combate e iniciativa
 
-- No mapa: `src/components/encounters/TabletopEncounter.jsx`, com a carga e o canal em `useTabletopEncounter.js`. Na Central: `EncounterPlanner.jsx`.
+- No mapa: `src/components/encounters/TabletopEncounter.jsx`, com a carga e o canal em `useTabletopEncounter.js`. Na Central e na aba Combate do Painel do Mestre: `EncounterPlanner.jsx` (equipes e arraste) e `EncounterCatalog.jsx` (fichas nas pastas de NPCs e de criaturas; regras em `src/lib/encounter-catalog.js`).
 - Iniciativa: a tela é `EncounterInitiatives.jsx`; a ordem, `orderInitiatives` em `src/lib/encounters.js`; a gravação, `save_encounter_initiatives_v2`; o turno, `advance_tabletop_encounter_turn`. A rolagem inicial fica em `supabase/functions/dice-roll/start-encounter.js`.
 - Toda chamada passa por `encounterRpc`.
 

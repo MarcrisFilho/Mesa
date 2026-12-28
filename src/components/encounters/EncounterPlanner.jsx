@@ -1,8 +1,8 @@
 import {useState} from 'react'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
 import {Link} from 'react-router-dom'
-import {ArrowLeft, ArrowRight, Eye, EyeOff, Pencil, Plus, Search, Swords, Trash2, Users, X} from 'lucide-react'
-import {encounterCatalogQuery, encounterListQuery, encounterRpc, orderInitiatives} from '../../lib/encounters.js'
+import {ArrowLeft, ArrowRight, Eye, EyeOff, Pencil, Plus, Swords, Trash2, Users, X} from 'lucide-react'
+import {encounterListQuery, encounterRpc, orderInitiatives} from '../../lib/encounters.js'
 import {errorMessage, shortDate} from '../../lib/utils'
 import {Modal, Spinner} from '../UI'
 import {
@@ -14,6 +14,10 @@ import {
   teamColors,
   useEncounterImages,
 } from './EncounterUI'
+import EncounterCatalog from './EncounterCatalog'
+import './encounter-mount.css'
+
+const COMBAT_DRAG = 'application/x-mesa-combate'
 
 const steps = ['Identificação', 'Equipes', 'Participantes']
 const teamLabel = (team, index) => team.name.trim() || `Equipe ${index + 1}`
@@ -37,35 +41,18 @@ const readDraft = encounter => ({
       : newTeam(index)
   }),
 })
-const searchable = value =>
-  value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLocaleLowerCase('pt-BR')
 
 function EncounterEditor({client, scope, campaignId, userId, initial, busy, onSave, onCancel}) {
   const [draft, setDraft] = useState(initial),
     [step, setStep] = useState(0),
     [teamId, setTeamId] = useState(initial.teams[0].id)
-  const [search, setSearch] = useState(''),
-    [kind, setKind] = useState('all'),
-    [limit, setLimit] = useState(24)
-  const catalog = useQuery({...encounterCatalogQuery(client, scope, campaignId), enabled: step === 2})
+  // O que está sendo arrastado: {item} da lista ou {participant, from} de outra equipe.
+  const [dragging, setDragging] = useState(null),
+    [over, setOver] = useState(null)
   const teams = draft.teams.slice(0, draft.count),
     members = teams.flatMap(team => team.participants)
   const selectedTeam = teams.find(team => team.id === teamId) ?? teams[0]
-  const term = searchable(search.trim())
-  const available = (catalog.data ?? []).filter(
-    item => (kind === 'all' || item.kind === kind) && searchable(item.name).includes(term)
-  )
-  const displayed = available.slice(0, limit)
-  const images = useEncounterImages(
-    client,
-    userId,
-    step === 2
-      ? [...members.map(item => item.card.portrait_asset_id), ...displayed.map(item => item.portrait_asset_id)]
-      : []
-  )
+  const images = useEncounterImages(client, userId, step === 2 ? members.map(item => item.card.portrait_asset_id) : [])
   const valid = [
     Boolean(draft.title.trim()),
     teams.every(team => team.name.trim()),
@@ -78,7 +65,7 @@ function EncounterEditor({client, scope, campaignId, userId, initial, busy, onSa
       teams: previous.teams.map(team => (team.id === id ? {...team, ...changes} : team)),
     }))
   }
-  function add(item) {
+  function add(item, target = selectedTeam.id) {
     setDraft(previous => {
       const currentItems = previous.teams
         .slice(0, previous.count)
@@ -98,7 +85,7 @@ function EncounterEditor({client, scope, campaignId, userId, initial, busy, onSa
       return {
         ...previous,
         teams: previous.teams.map(team =>
-          team.id === selectedTeam.id ? {...team, participants: [...team.participants, participant]} : team
+          team.id === target ? {...team, participants: [...team.participants, participant]} : team
         ),
       }
     })
@@ -115,6 +102,34 @@ function EncounterEditor({client, scope, campaignId, userId, initial, busy, onSa
       }),
     }))
   }
+  function startDrag(event, payload) {
+    event.dataTransfer.setData(COMBAT_DRAG, '1')
+    event.dataTransfer.effectAllowed = 'copyMove'
+    setDragging(payload)
+  }
+  function endDrag() {
+    setDragging(null)
+    setOver(null)
+  }
+  const dropZone = id => ({
+    onDragOver(event) {
+      if (!dragging) return
+      event.preventDefault()
+      event.dataTransfer.dropEffect = dragging.item ? 'copy' : 'move'
+      if (over !== id) setOver(id)
+    },
+    onDragLeave(event) {
+      if (!event.currentTarget.contains(event.relatedTarget)) setOver(value => (value === id ? null : value))
+    },
+    onDrop(event) {
+      if (!dragging) return
+      event.preventDefault()
+      event.stopPropagation()
+      if (dragging.item) add(dragging.item, id)
+      else move(dragging.participant, dragging.from, id)
+      endDrag()
+    },
+  })
   function advance(event) {
     event.preventDefault()
     if (!valid.slice(0, step + 1).every(Boolean) || busy) return
@@ -214,177 +229,125 @@ function EncounterEditor({client, scope, campaignId, userId, initial, busy, onSa
           </div>
         )}
         {step === 2 && (
-          <>
-            <div className="encounter-compose">
-              {teams.map((team, index) => (
-                <section className="encounter-compose-team" key={team.id} style={{'--team-color': team.color}}>
-                  <button
-                    className="encounter-compose-heading"
-                    type="button"
-                    aria-pressed={selectedTeam.id === team.id}
-                    onClick={() => setTeamId(team.id)}
+          <div className="encounter-mount-wrap">
+            <div className="encounter-mount">
+              <div className="encounter-compose" data-dragging={dragging ? '' : undefined}>
+                {teams.map((team, index) => (
+                  <section
+                    className="encounter-compose-team"
+                    key={team.id}
+                    style={{'--team-color': team.color}}
+                    data-over={over === team.id ? '' : undefined}
+                    {...dropZone(team.id)}
                   >
-                    <Users size={17} />
-                    <strong>{teamLabel(team, index)}</strong>
-                    <span>{team.participants.length}</span>
-                  </button>
-                  <ul>
-                    {team.participants.map(item => (
-                      <li key={item.id}>
-                        <EncounterPortrait
-                          small
-                          asset={images[item.card.portrait_asset_id]}
-                          kind={item.card.portrait_kind}
-                        />
-                        <div className="encounter-compose-member">
-                          <strong>{item.card.name}</strong>
-                          <small>{item.campaign_character_id ? encounterKinds[item.kind] : 'Ficha indisponível'}</small>
-                          <select
-                            className="form-select"
-                            value={team.id}
-                            aria-label={`Equipe de ${item.card.name}`}
-                            onChange={event => move(item, team.id, event.target.value)}
-                          >
-                            {teams.map((target, i) => (
-                              <option key={target.id} value={target.id}>
-                                {teamLabel(target, i)}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        <div className="encounter-compose-actions">
-                          <button
-                            type="button"
-                            className="encounter-icon"
-                            aria-label={`Compartilhar ${item.card.name} com os jogadores`}
-                            aria-pressed={item.visibility === 'campaign'}
-                            title={
-                              item.visibility === 'campaign'
-                                ? 'Compartilhado, respeitando a visibilidade do token'
-                                : 'Visível apenas ao mestre'
-                            }
-                            onClick={() =>
-                              changeTeam(team.id, {
-                                participants: team.participants.map(member =>
-                                  member.id === item.id
-                                    ? {...member, visibility: member.visibility === 'campaign' ? 'master' : 'campaign'}
-                                    : member
-                                ),
-                              })
-                            }
-                          >
-                            {item.visibility === 'campaign' ? <Eye size={15} /> : <EyeOff size={15} />}
-                          </button>
-                          <button
-                            type="button"
-                            className="encounter-icon"
-                            title="Remover participante"
-                            aria-label={`Remover ${item.card.name}`}
-                            onClick={() =>
-                              changeTeam(team.id, {
-                                participants: team.participants.filter(member => member.id !== item.id),
-                              })
-                            }
-                          >
-                            <X size={15} />
-                          </button>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                  {!team.participants.length && <p className="encounter-empty">Equipe sem participantes.</p>}
-                </section>
-              ))}
-            </div>
-            <div className="encounter-catalog">
-              <div className="encounter-catalog-head">
-                <h3>
-                  Adicionar a <TeamMark team={selectedTeam} />
-                </h3>
-                <label className="encounter-search">
-                  <Search size={16} />
-                  <input
-                    className="form-control"
-                    type="search"
-                    placeholder="Buscar por nome"
-                    aria-label="Buscar participante por nome"
-                    value={search}
-                    onChange={event => {
-                      setSearch(event.target.value)
-                      setLimit(24)
-                    }}
-                  />
-                </label>
-              </div>
-              <div className="encounter-filters" role="group" aria-label="Tipo de participante">
-                {[
-                  ['all', 'Todos'],
-                  ['player_character', 'Personagens dos jogadores'],
-                  ['npc', 'NPCs com ficha'],
-                  ['creature', 'Criaturas'],
-                ].map(([key, label]) => (
-                  <button
-                    type="button"
-                    key={key}
-                    aria-pressed={kind === key}
-                    onClick={() => {
-                      setKind(key)
-                      setLimit(24)
-                    }}
-                  >
-                    {label}
-                  </button>
+                    <button
+                      className="encounter-compose-heading"
+                      type="button"
+                      aria-pressed={selectedTeam.id === team.id}
+                      onClick={() => setTeamId(team.id)}
+                    >
+                      <Users size={17} />
+                      <strong>{teamLabel(team, index)}</strong>
+                      <span>{team.participants.length}</span>
+                    </button>
+                    <ul>
+                      {team.participants.map(item => (
+                        <li
+                          key={item.id}
+                          draggable
+                          data-dragging={dragging?.participant?.id === item.id || undefined}
+                          onDragStart={event => startDrag(event, {participant: item, from: team.id})}
+                          onDragEnd={endDrag}
+                        >
+                          <EncounterPortrait
+                            small
+                            asset={images[item.card.portrait_asset_id]}
+                            kind={item.card.portrait_kind}
+                          />
+                          <div className="encounter-compose-member">
+                            <strong>{item.card.name}</strong>
+                            <small>
+                              {item.campaign_character_id ? encounterKinds[item.kind] : 'Ficha indisponível'}
+                            </small>
+                            <select
+                              className="form-select"
+                              value={team.id}
+                              aria-label={`Equipe de ${item.card.name}`}
+                              onChange={event => move(item, team.id, event.target.value)}
+                            >
+                              {teams.map((target, i) => (
+                                <option key={target.id} value={target.id}>
+                                  {teamLabel(target, i)}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="encounter-compose-actions">
+                            <button
+                              type="button"
+                              className="encounter-icon"
+                              aria-label={`Compartilhar ${item.card.name} com os jogadores`}
+                              aria-pressed={item.visibility === 'campaign'}
+                              title={
+                                item.visibility === 'campaign'
+                                  ? 'Compartilhado, respeitando a visibilidade do token'
+                                  : 'Visível apenas ao mestre'
+                              }
+                              onClick={() =>
+                                changeTeam(team.id, {
+                                  participants: team.participants.map(member =>
+                                    member.id === item.id
+                                      ? {
+                                          ...member,
+                                          visibility: member.visibility === 'campaign' ? 'master' : 'campaign',
+                                        }
+                                      : member
+                                  ),
+                                })
+                              }
+                            >
+                              {item.visibility === 'campaign' ? <Eye size={15} /> : <EyeOff size={15} />}
+                            </button>
+                            <button
+                              type="button"
+                              className="encounter-icon"
+                              title="Remover participante"
+                              aria-label={`Remover ${item.card.name}`}
+                              onClick={() =>
+                                changeTeam(team.id, {
+                                  participants: team.participants.filter(member => member.id !== item.id),
+                                })
+                              }
+                            >
+                              <X size={15} />
+                            </button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                    {!team.participants.length && (
+                      <p className="encounter-empty">Arraste as fichas para cá, ou use o +.</p>
+                    )}
+                  </section>
                 ))}
               </div>
-              {catalog.isPending ? (
-                <Spinner />
-              ) : catalog.error ? (
-                <p className="notice notice-error" role="alert">
-                  {errorMessage(catalog.error)}
-                </p>
-              ) : displayed.length ? (
-                <ul className="encounter-catalog-list">
-                  {displayed.map(item => {
-                    const used =
-                      item.kind !== 'creature' && members.some(member => member.campaign_character_id === item.id)
-                    return (
-                      <li key={item.id}>
-                        <EncounterPortrait small asset={images[item.portrait_asset_id]} kind={item.portrait_kind} />
-                        <div>
-                          <strong>{item.name}</strong>
-                          <small>
-                            {encounterKinds[item.kind]}
-                            {item.pv_max != null ? ` · PV ${item.pv_max}` : ''}
-                            {item.vd != null ? ` · VD ${item.vd}` : ''}
-                          </small>
-                        </div>
-                        <button
-                          type="button"
-                          className="encounter-icon"
-                          disabled={used}
-                          title={used ? 'Já está em uma equipe' : 'Adicionar participante'}
-                          aria-label={`Adicionar ${item.name}`}
-                          onClick={() => add(item)}
-                        >
-                          <Plus size={17} />
-                        </button>
-                      </li>
-                    )
-                  })}
-                </ul>
-              ) : (
-                <p className="encounter-empty">Nenhuma ficha corresponde à seleção.</p>
-              )}
-              {available.length > limit && (
-                <button className="btn btn-outline" type="button" onClick={() => setLimit(limit + 24)}>
-                  Ver mais fichas
-                </button>
-              )}
+              <EncounterCatalog
+                client={client}
+                scope={scope}
+                campaignId={campaignId}
+                userId={userId}
+                teams={teams}
+                teamId={selectedTeam.id}
+                onTeam={setTeamId}
+                usedIds={new Set(members.map(member => member.campaign_character_id))}
+                drag={{active: dragging, over, zone: dropZone, start: startDrag, end: endDrag}}
+                onAdd={item => add(item)}
+              />
             </div>
             {teams.some(team => !team.participants.length) && (
               <p className="encounter-help">Preencha todas as equipes antes de iniciar o encontro no Tabletop.</p>
             )}
-          </>
+          </div>
         )}
       </div>
       <footer className="encounter-planner-actions">

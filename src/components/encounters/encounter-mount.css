@@ -1,0 +1,197 @@
+/* Montagem do combate: equipes de um lado, fichas do outro, para arrastar sem rolar a tela. */
+.encounter-mount-wrap {
+  container-type: inline-size;
+  min-width: 0;
+}
+.encounter-mount {
+  display: grid;
+  gap: 15px;
+}
+.encounter-mount .encounter-catalog {
+  align-content: start;
+  min-width: 0;
+}
+.encounter-catalog-scroll {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  max-height: min(56vh, 540px);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.encounter-catalog-scroll .encounter-catalog-list {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+  max-height: none;
+  overflow: visible;
+}
+.encounter-shelf {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.encounter-shelf h4,
+.encounter-shelf h5 {
+  margin: 0;
+  color: var(--encounter-gold);
+  font: 700 14px var(--mesa-serif);
+}
+.encounter-shelf h5 {
+  margin-top: 4px;
+  color: var(--encounter-muted);
+  font-size: 12px;
+}
+.encounter-folder {
+  min-width: 0;
+}
+.encounter-folder-tab {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 34px;
+  padding: 5px 9px;
+  border: 1px solid #77695080;
+  border-left: 3px solid var(--encounter-gold);
+  border-radius: 3px;
+  background: #211c15;
+  color: var(--encounter-ink);
+  text-align: left;
+  cursor: pointer;
+}
+.encounter-folder-tab:hover {
+  background: #2e261b;
+}
+.encounter-folder-tab svg {
+  flex: none;
+  color: var(--encounter-gold);
+}
+.encounter-folder-tab strong {
+  flex: 1;
+  min-width: 0;
+  font: 700 13px/1.3 var(--mesa-serif);
+  overflow-wrap: anywhere;
+}
+.encounter-folder-tab > span {
+  color: var(--encounter-muted);
+  font: 700 12px var(--mesa-font);
+}
+.encounter-folder-arrow {
+  transition: transform 0.15s;
+}
+[aria-expanded='true'] > .encounter-folder-arrow {
+  transform: rotate(90deg);
+}
+.encounter-folder-body {
+  display: grid;
+  gap: 6px;
+  margin-left: 8px;
+  padding: 6px 0 4px 9px;
+  border-left: 1px dashed #77695080;
+}
+.encounter-catalog-path {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.encounter-grip {
+  flex: none;
+  margin-right: -3px;
+  color: #8d7c62;
+}
+.encounter-mount li[draggable='true'] {
+  cursor: grab;
+}
+.encounter-mount li[data-dragging] {
+  opacity: 0.45;
+}
+.encounter-mount li[data-used] {
+  opacity: 0.6;
+}
+.encounter-mount li[data-used] .encounter-grip {
+  visibility: hidden;
+}
+/* Enquanto se arrasta, as equipes mostram que aceitam a ficha. */
+.encounter-compose[data-dragging] .encounter-compose-team {
+  outline: 1px dashed color-mix(in srgb, var(--team-color) 70%, #cbb48c);
+  outline-offset: 2px;
+}
+.encounter-compose[data-dragging] .encounter-compose-team[data-over] {
+  outline: 2px solid color-mix(in srgb, var(--team-color) 60%, #f3e3c4);
+  background: color-mix(in srgb, var(--team-color) 22%, #121110);
+}
+.encounter-targets {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 7px 0;
+  background: #12110f;
+}
+.encounter-targets > span {
+  min-width: 78px;
+  color: var(--encounter-gold);
+  font: 700 14px var(--mesa-serif);
+}
+.encounter-targets > div {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.encounter-targets button {
+  display: flex;
+  flex: 1 1 100px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 5px 9px;
+  border: 1px solid color-mix(in srgb, var(--team-color) 45%, #34302b);
+  border-radius: 3px;
+  background: #0f0e0d;
+  color: var(--encounter-muted);
+  text-align: left;
+  cursor: pointer;
+}
+.encounter-targets button[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--team-color) 70%, #f3e3c4);
+  background: color-mix(in srgb, var(--team-color) 24%, #111010);
+}
+.encounter-targets[data-dragging] button {
+  border-style: dashed;
+}
+.encounter-targets button[data-over] {
+  border-style: solid;
+  background: color-mix(in srgb, var(--team-color) 42%, #111010);
+}
+/* O texto não pode disparar saídas falsas da área de soltar. */
+.encounter-targets button > * {
+  pointer-events: none;
+}
+@container (min-width: 700px) {
+  .encounter-mount {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+  .encounter-mount .encounter-catalog {
+    position: sticky;
+    top: 8px;
+    padding: 0 0 0 15px;
+    border-top: 0;
+    border-left: 1px solid #9d845346;
+  }
+}
+@media (pointer: coarse) {
+  .encounter-grip {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .encounter-folder-arrow {
+    transition: none;
+  }
+}

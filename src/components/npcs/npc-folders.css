@@ -1,4 +1,4 @@
-/* Pastas de NPCs na aba Personagens. As abas usam as classes tt-folder dos mapas. */
+/* Pastas de NPCs na aba Personagens e de criaturas na aba Criaturas. As abas usam as classes tt-folder dos mapas. */
 .npc-folders {
   margin-bottom: 14px;
 }
@@ -20,7 +20,8 @@
   position: relative;
   min-width: 0;
 }
-.npc-drag > .cast-card {
+.npc-drag > .cast-card,
+.npc-drag > .cr-card {
   height: 100%;
 }
 .npc-drag.can-move {
@@ -60,4 +61,39 @@
 .npc-folder-pick option {
   background: #151413;
   color: #eee7da;
+}
+/* Não ocupa altura: aparecer no meio do arraste não pode empurrar a lista. */
+.npc-drop-strip {
+  position: sticky;
+  top: 78px;
+  z-index: 6;
+  height: 0;
+}
+.npc-drop-strip > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-height: 40vh;
+  padding: 10px 12px;
+  overflow: auto;
+  border: 1px solid var(--brand-linha-forte);
+  border-radius: 6px;
+  background: #1c1915;
+  box-shadow: 0 10px 28px rgb(0 0 0 / 55%);
+}
+.npc-drop-strip span {
+  color: var(--brand-texto-2);
+  font: 500 12px var(--font-mono);
+}
+.npc-drop-strip b {
+  padding: 8px 12px;
+  border: 1px dashed var(--brand-kraft);
+  border-radius: 4px;
+  color: var(--brand-papel);
+  font: 600 13px var(--font-sans);
+}
+.npc-drop-strip b.is-target {
+  border-style: solid;
+  background: #4a4030;
 }
