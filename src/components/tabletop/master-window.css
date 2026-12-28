@@ -1313,8 +1313,3 @@
     left: var(--mp-x, 8px);
   }
 }
-@media (max-width: 600px) {
-  .tt-center-launch > span {
-    display: none;
-  }
-}

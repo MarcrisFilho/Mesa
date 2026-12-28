@@ -20,9 +20,10 @@ export default function EncounterInitiatives({
   onFocus,
   onClose,
   onSave,
+  startEditing = false,
 }) {
   const waiting = encounter.status === 'waiting'
-  const [editing, setEditing] = useState(false),
+  const [editing, setEditing] = useState(startEditing),
     [inputs, setInputs] = useState({}),
     [preferred, setPreferred] = useState([])
   const [busy, setBusy] = useState(false),

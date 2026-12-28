@@ -1,0 +1,483 @@
+/* Painel do combate: a iniciativa numa coluna fixa e as equipes ao lado. */
+.tt-stage > .encounter-track-window {
+  inset: clamp(7px, 1.15vw, 24px);
+  margin: 0 auto auto;
+  width: min(1240px, calc(100% - 2 * clamp(7px, 1.15vw, 24px)));
+  max-height: calc(100% - 2 * clamp(7px, 1.15vw, 24px));
+  container: encounter-track / inline-size;
+  border-radius: var(--radius-md);
+  background: var(--brand-carvao);
+  box-shadow: var(--shadow-3);
+}
+.encounter-track-window .encounter-window-title {
+  padding: 12px 12px 12px 18px;
+  background: none;
+  border-bottom-color: var(--brand-linha);
+}
+.encounter-track-window .encounter-window-title h2 {
+  font-size: 22px;
+}
+.encounter-track-window .encounter-window-title p {
+  margin-top: 3px;
+  font-size: 14px;
+}
+.encounter-track-window .encounter-window-title .encounter-icon {
+  align-self: center;
+}
+.encounter-track-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+}
+.encounter-track-body[data-order] {
+  grid-template-columns: 268px minmax(0, 1fr);
+}
+.encounter-track-body > .notice {
+  grid-column: 1 / -1;
+  margin: 10px 12px 0;
+}
+.encounter-track-body > .encounter-turns,
+.encounter-track-body > .encounter-teams {
+  grid-row: 2;
+}
+.encounter-track-body > .encounter-teams {
+  padding: 16px 18px 20px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+/* Ordem de iniciativa */
+.encounter-turns {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--brand-mesa);
+  border-right: 1px solid var(--brand-linha);
+}
+.encounter-turns > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  padding: 8px 10px 4px 16px;
+}
+.encounter-turns h3 {
+  margin: 0;
+  color: var(--brand-papel);
+  font: 600 17px/1.2 var(--font-title);
+}
+.encounter-turns > ol {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0 0 8px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  list-style: none;
+}
+.encounter-turns li > button {
+  display: grid;
+  grid-template-columns: 18px 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 48px;
+  padding: 5px 14px 5px 10px;
+  border: 0;
+  border-left: 4px solid var(--team-color, transparent);
+  background: none;
+  color: var(--brand-papel);
+  text-align: left;
+  cursor: pointer;
+  transition: none;
+}
+.encounter-turns li > button:hover {
+  background: var(--brand-carvao-alto);
+}
+.encounter-turns li > button:focus-visible {
+  outline: var(--focus);
+  outline-offset: -2px;
+}
+.encounter-turns-place {
+  color: var(--brand-texto-2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.encounter-turns .encounter-portrait {
+  width: 36px;
+  height: 36px;
+}
+.encounter-turns-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+.encounter-turns b {
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+/* A vez é uma tira de papel no meio do carvão. */
+.encounter-turns li[aria-current] > button,
+.encounter-turns li[aria-current] > button:hover {
+  min-height: 60px;
+  background: var(--brand-papel);
+  color: var(--brand-tinta);
+}
+.encounter-turns li[aria-current] .encounter-turns-place {
+  color: inherit;
+}
+.encounter-turns li[aria-current] .encounter-portrait {
+  width: 44px;
+  height: 44px;
+  margin-left: -4px;
+}
+.encounter-turns li[aria-current] .encounter-turns-name {
+  font-size: 15px;
+  font-weight: 700;
+}
+.encounter-turns li[aria-current] b {
+  font-size: 21px;
+}
+.encounter-turns > .btn {
+  flex: none;
+  justify-content: center;
+  min-height: 44px;
+  margin: 10px 12px 12px;
+}
+
+/* Equipes */
+.encounter-teams {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 20px 18px;
+  min-width: 0;
+}
+.encounter-team {
+  flex: var(--team-weight, 1) 1 260px;
+  min-width: 0;
+}
+.encounter-team > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 2px 6px;
+  border-bottom: 3px solid var(--team-color);
+  color: var(--brand-texto-2);
+  list-style: none;
+  cursor: pointer;
+}
+.encounter-team > summary::-webkit-details-marker {
+  display: none;
+}
+.encounter-team > summary:focus-visible {
+  outline: var(--focus);
+  outline-offset: 2px;
+}
+.encounter-team > summary strong {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--brand-papel);
+  font-size: 16px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.encounter-team > summary span {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.encounter-team > summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin: 0 5px 4px auto;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.encounter-team:not([open]) > summary::after {
+  margin-bottom: 0;
+  transform: rotate(-45deg);
+}
+.encounter-team > ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 10px 0 0;
+  list-style: none;
+}
+.encounter-team > .encounter-empty {
+  padding: 10px 2px 0;
+}
+
+/* Participante */
+.encounter-card {
+  display: grid;
+  grid-template-columns: 68px minmax(0, 1fr) auto;
+  align-content: start;
+  gap: 8px 12px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--brand-carvao-alto);
+}
+.encounter-card[data-state='down'] {
+  background: color-mix(in srgb, var(--brand-evidencia) 26%, var(--brand-carvao));
+}
+.encounter-card[data-state='down'] .encounter-portrait {
+  filter: grayscale(0.85);
+}
+.encounter-card[data-turn] {
+  border-color: var(--brand-papel);
+  box-shadow: 0 0 0 1px var(--brand-papel);
+}
+.encounter-card-photo {
+  position: relative;
+  align-self: start;
+}
+.encounter-card-photo .encounter-portrait {
+  width: 68px;
+  height: 84px;
+}
+.encounter-card-type {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  background: rgb(11 11 11 / 78%);
+  color: var(--brand-papel);
+}
+.encounter-card-info {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+.encounter-card-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--brand-papel);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.encounter-vitals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+}
+.encounter-vital {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 3px 4px;
+  color: var(--brand-texto-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  --vital: var(--res-pv);
+}
+.encounter-vital[data-resource='pv'] {
+  grid-column: 1 / -1;
+}
+.encounter-vital[data-resource='pe'] {
+  --vital: var(--res-pe);
+}
+.encounter-vital[data-resource='san'] {
+  --vital: var(--res-san);
+}
+.encounter-vital-value {
+  text-align: right;
+  white-space: nowrap;
+}
+.encounter-vital-value b {
+  color: var(--brand-papel);
+  font-weight: 600;
+}
+.encounter-vital[data-resource='pv'] .encounter-vital-value b {
+  font-size: 17px;
+}
+.encounter-vital-track {
+  grid-column: 1 / -1;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--brand-abismo);
+}
+.encounter-vital[data-resource='pv'] .encounter-vital-track {
+  height: 7px;
+}
+.encounter-vital-track i {
+  display: block;
+  height: 100%;
+  background: var(--vital);
+  transition: width 0.18s ease;
+}
+.encounter-status-hidden {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--brand-texto-2);
+  font-size: 13px;
+}
+.encounter-card-actions {
+  display: grid;
+  align-content: start;
+  gap: 0;
+  margin: -4px -6px 0 -4px;
+}
+.encounter-card-actions .encounter-icon,
+.encounter-card-secret {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  color: var(--brand-texto-2);
+}
+.encounter-card-actions .encounter-icon[aria-pressed='true'] {
+  border-color: transparent;
+  background: none;
+  color: var(--brand-papel);
+}
+.encounter-card-actions .encounter-icon:hover {
+  background: rgb(229 223 208 / 12%);
+  color: var(--brand-papel);
+}
+.encounter-card-conditions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.encounter-card-conditions li {
+  max-width: 100%;
+  padding: 2px 7px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: rgb(182 167 139 / 20%);
+  color: var(--brand-papel);
+  font-size: 12px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.encounter-card[data-state='down'] .encounter-card-conditions li {
+  background: var(--brand-evidencia);
+}
+
+@media (pointer: coarse) {
+  .encounter-track-window .encounter-window-title .encounter-icon,
+  .encounter-turns > header .encounter-icon {
+    width: 44px;
+    height: 44px;
+  }
+  .encounter-card {
+    grid-template-columns: 68px minmax(0, 1fr);
+  }
+  .encounter-card-actions {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: flex;
+    margin: 0;
+  }
+  .encounter-card-actions .encounter-icon,
+  .encounter-card-secret {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+/* Estreito: a iniciativa vira uma faixa no alto, da esquerda para a direita. */
+@container encounter-track (max-width: 640px) {
+  .encounter-track-body[data-order] {
+    grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  .encounter-track-body[data-order] > .encounter-teams {
+    grid-row: 3;
+    padding: 12px;
+  }
+  .encounter-turns {
+    border-right: 0;
+    border-bottom: 1px solid var(--brand-linha);
+  }
+  .encounter-turns > ol {
+    display: flex;
+    flex: none;
+    padding: 0;
+  }
+  .encounter-turns li {
+    flex: 0 0 96px;
+  }
+  .encounter-turns li > button {
+    grid-template: auto auto / auto 1fr;
+    justify-items: start;
+    align-content: start;
+    gap: 5px 6px;
+    height: 100%;
+    padding: 8px;
+    border-left: 0;
+    border-top: 4px solid var(--team-color, transparent);
+  }
+  .encounter-turns-place {
+    display: none;
+  }
+  .encounter-turns li .encounter-portrait,
+  .encounter-turns li[aria-current] .encounter-portrait {
+    width: 36px;
+    height: 36px;
+    margin: 0;
+  }
+  .encounter-turns-name {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+  .encounter-turns li .encounter-turns-name,
+  .encounter-turns li[aria-current] .encounter-turns-name {
+    font-size: 13px;
+  }
+  .encounter-turns b {
+    grid-area: 1 / 2;
+    justify-self: end;
+    align-self: center;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .encounter-vital-track i {
+    transition: none;
+  }
+}
+.encounter-card:not(:has(.encounter-card-actions)) {
+  grid-template-columns: 68px minmax(0, 1fr);
+}
+/* No celular o Painel do Mestre ocupa a tela inteira; o combate abre por cima dele. */
+.is-handheld .encounter-window {
+  z-index: 31;
+}
+.is-handheld .encounter-window.is-front {
+  z-index: 32;
+}

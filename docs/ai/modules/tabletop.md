@@ -19,6 +19,7 @@
 | Calendário da campanha (data e hora da história) | `src/components/tabletop/CampaignClock.jsx`, contas em `src/domain/campaign-clock.js`, gravação em `src/lib/campaign-clock.js` |
 | Ambiente da cena (período, chuva, neblina) | tela em `src/components/tabletop/SceneAmbience.jsx` e `useSceneAmbience.js`, estado e gravação em `src/lib/scene-ambience.js`, chuva em `src/lib/rain-engine.js`; decisões e reversão em `docs/AMBIENTE_DA_CENA.md` |
 | Tela dos jogadores na TV | controle em `src/components/presentation/PresentationControl.jsx`, tela em `PublicScreen.jsx` e `PublicStage.jsx`, rota em `src/pages/TvPage.jsx`, leitura e comandos em `src/lib/presentation.js`; decisões e reversão em `docs/MODO_PRESENCIAL.md` |
+| Atalhos do topo (só ícones) | `header.tt-header.is-compact` em `TabletopPage.jsx`, estilo em `tabletop-tools.css`. O de batalha abre o acompanhamento (`battleOpen`) ou, sem combate, a aba Combate do Painel do Mestre |
 | Painel do Mestre | `src/components/tabletop/TabletopMasterPanel.jsx`, janela em `MasterWindow.jsx` |
 
 ## Cenas
@@ -31,6 +32,7 @@
 
 - No mapa: `src/components/encounters/TabletopEncounter.jsx`, com a carga e o canal em `useTabletopEncounter.js`. Na Central e na aba Combate do Painel do Mestre: `EncounterPlanner.jsx` (equipes e arraste) e `EncounterCatalog.jsx` (fichas nas pastas de NPCs e de criaturas; regras em `src/lib/encounter-catalog.js`).
 - Iniciativa: a tela é `EncounterInitiatives.jsx`; a ordem, `orderInitiatives` em `src/lib/encounters.js`; a gravação, `save_encounter_initiatives_v2`; o turno, `advance_tabletop_encounter_turn`. A rolagem inicial fica em `supabase/functions/dice-roll/start-encounter.js`.
+- Painel do combate: a coluna da iniciativa é `EncounterTurnOrder.jsx`, os cartões são `EncounterTeams` em `EncounterUI.jsx` (também usados na consulta da Central) e o CSS é `encounter-track.css`. O servidor só manda iniciativa e turno ao mestre.
 - Toda chamada passa por `encounterRpc`.
 
 ## O que preservar
@@ -51,4 +53,4 @@
 
 ## Validar
 
-`npm run -s test:foco -- tabletop` (ou `encounter`). Calendário: `node scripts/vision-lab/clock-run.mjs`. Ambiente: `node scripts/vision-lab/ambience-run.mjs`. Celular: `node scripts/vision-lab/handheld-run.mjs [pasta]`. No navegador, `scripts/vision-lab` com mestre e jogador; confira também o mapa sem visão (modo Livre) e 360 px.
+`npm run -s test:foco -- tabletop` (ou `encounter`). Calendário: `node scripts/vision-lab/clock-run.mjs`. Ambiente: `node scripts/vision-lab/ambience-run.mjs`. Combate: `node scripts/vision-lab/combat-run.mjs [pasta]`. Celular: `node scripts/vision-lab/handheld-run.mjs [pasta]`. No navegador, `scripts/vision-lab` com mestre e jogador; confira também o mapa sem visão (modo Livre) e 360 px.

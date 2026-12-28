@@ -263,6 +263,59 @@
   font-size: 11px;
 }
 
+/* Atalhos do topo: só o ícone, com o nome num bilhete ao passar o mouse ou focar.
+   No celular o cabeçalho é um menu e o nome volta a aparecer (handheld.css). */
+.tt-page:not(.is-handheld) .is-compact > .tt-master-launch:not(#\#) {
+  width: 34px;
+  height: 32px;
+  min-height: 0;
+  margin-left: -8px;
+  padding: 0;
+}
+.tt-page:not(.is-handheld) .is-compact > .tt-master-launch:first-of-type:not(#\#) {
+  margin-left: auto;
+}
+.tt-page:not(.is-handheld) .is-compact > .tt-master-launch > span:not(.tt-rail-dot) {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 1001;
+  display: grid;
+  gap: 3px;
+  width: max-content;
+  max-width: 230px;
+  padding: 7px 10px;
+  background: var(--brand-ruido), var(--brand-papel);
+  color: var(--brand-tinta);
+  border: 1px solid var(--brand-kraft-escuro);
+  border-radius: 2px;
+  box-shadow: 0 12px 28px #000a;
+  font: 600 14px/1.2 var(--font-sans);
+  text-align: left;
+  white-space: normal;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.14s;
+}
+.tt-master-launch small {
+  font: 400 12px/1.35 var(--font-sans);
+}
+.tt-page:not(.is-handheld) .is-compact > .tt-master-launch:focus-visible > span:not(.tt-rail-dot) {
+  opacity: 1;
+}
+@media (hover: hover) {
+  .tt-page:not(.is-handheld) .is-compact > .tt-master-launch:hover > span:not(.tt-rail-dot) {
+    opacity: 1;
+    transition-delay: 0.2s;
+  }
+}
+@media (pointer: coarse) {
+  .tt-page:not(.is-handheld) .is-compact > .tt-master-launch:not(#\#) {
+    width: 40px;
+    height: 40px;
+  }
+}
+
 /* Tamanho do quadrado da régua. */
 .tt-rail-square {
   position: absolute;
