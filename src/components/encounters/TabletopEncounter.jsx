@@ -23,6 +23,9 @@ export default function TabletopEncounter({
   slot,
   team,
   onActiveChange,
+  // Janela de acompanhamento: quem guarda se está aberta é a página, que também a abre pelo topo.
+  track,
+  onTrack: setTrack,
   onPlan,
 }) {
   const {
@@ -40,7 +43,6 @@ export default function TabletopEncounter({
     refetchOnMount: 'always',
   })
   const [selection, setSelection] = useState(''),
-    [track, setTrack] = useState(false),
     [order, setOrder] = useState(false),
     [front, setFront] = useState('track')
   const [startTarget, setStartTarget] = useState('')
@@ -94,6 +96,9 @@ export default function TabletopEncounter({
     return () => onActiveChange?.(false)
   }, [active, onActiveChange])
   useEffect(() => {
+    if (track) setFront('track')
+  }, [track])
+  useEffect(() => {
     if (!startTarget || encounter?.id !== startTarget) return
     setOrder('read')
     setFront('order')
@@ -105,7 +110,7 @@ export default function TabletopEncounter({
     setOrder(false)
     setConfirm(false)
     setSheet(null)
-  }, [encounter?.id])
+  }, [encounter?.id, setTrack])
 
   async function start() {
     if (!selected || busy || startLock.current) return

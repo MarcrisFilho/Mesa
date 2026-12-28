@@ -47,6 +47,7 @@ async function buildApp(flag, ambience) {
       VITE_CALENDARIO_CAMPANHA: 'true',
       VITE_AMBIENTE_CENA: ambience,
       VITE_MODO_PRESENCIAL: 'true',
+      VITE_MURAL_INVESTIGACAO: 'true',
     }),
     build: {outDir: join(out, 'dist-' + (flag || 'sem') + (ambience ? '' : '-sem-ambiente')), emptyOutDir: true},
   })

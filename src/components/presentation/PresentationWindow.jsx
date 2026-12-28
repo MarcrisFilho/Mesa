@@ -29,11 +29,14 @@ export function PresentationButton({presentation, sceneId, open, onClick, button
       aria-controls="tt-presentation-window"
       aria-expanded={open}
       aria-label={'Tela dos jogadores: ' + text}
-      title={hint}
       onClick={onClick}
     >
       <MonitorPlay size={16} aria-hidden="true" />
-      <span>{text}</span>
+      <span>
+        {text}
+        <small>{hint}</small>
+      </span>
+      {active && !(here && control.live) && <span className="tt-rail-dot tt-master-launch-dot" aria-hidden="true" />}
     </button>
   )
 }

@@ -245,6 +245,9 @@ html:has(.tt-page.is-handheld) {
 .is-handheld .tt-header > .tt-master-launch > span:not(.tt-rail-dot) {
   display: inline;
 }
+.is-handheld .tt-header > .tt-master-launch small {
+  display: none;
+}
 .is-handheld .tt-header > .tt-clock {
   position: static;
   margin: 0;

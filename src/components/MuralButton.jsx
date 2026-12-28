@@ -15,7 +15,6 @@ export default function MuralButton({
       type="button"
       ref={buttonRef}
       className={className}
-      title="Abrir o mural de investigação numa janela"
       aria-controls="tt-mural-window"
       aria-expanded={open}
       onClick={onClick}
