@@ -1,4 +1,5 @@
 // Quem está na mesa: liga os tokens da cena às fichas e aos participantes do combate. Sem rede.
+import {placeable} from './creature-copies.js'
 
 /** Linha que as telas de ficha recebem. O personagem de jogador aponta para a ficha original dele. */
 export function linkedSheetRow(record) {
@@ -30,12 +31,11 @@ export function boardEntries(tokens = [], entities = []) {
     )
 }
 
-/** Fichas que ainda não têm token na cena. */
+/** Fichas que podem entrar na cena: `placed` diz quantas já estão nela (só criatura repete). */
 export function offBoard(tokens = [], entities = []) {
-  const placed = new Set(tokens.map(token => token.campaign_character_id).filter(Boolean))
-  return entities
-    .filter(row => usable(row) && !placed.has(row.id))
-    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', {numeric: true}))
+  return placeable(tokens, entities)
+    .filter(({row}) => usable(row))
+    .sort((a, b) => a.row.name.localeCompare(b.row.name, 'pt-BR', {numeric: true}))
 }
 
 /** Participante do combate que representa o token: o vínculo direto vence; depois, a mesma ficha. */

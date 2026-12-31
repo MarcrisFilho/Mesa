@@ -122,7 +122,14 @@ import {
   queryClient,
 } from '../lib/query-cache'
 import {sheetDiceTheme} from '../components/dice-tray/dice-colors.js'
-import {campaignEntitiesQuery, campaignQuery, narrativeNpcsQuery, sheetQuery} from '../lib/mesa-queries'
+import {
+  campaignEntitiesQuery,
+  campaignNpcFoldersQuery,
+  campaignQuery,
+  narrativeNpcsQuery,
+  npcFolderItemFields,
+  sheetQuery,
+} from '../lib/mesa-queries'
 import {uploadPrivateAsset} from '../lib/image-upload.js'
 import DicePanel from '../components/character/DicePanel'
 import {TabletopWorld} from '../components/tabletop/TabletopWorld'
@@ -138,6 +145,7 @@ import {
   loadCharacterTokenImage,
   manageCharacterTokenVariant,
 } from '../lib/character-token-variants.js'
+import {freshSheet, markedCopy, spareCopies} from '../lib/creature-copies.js'
 import TabletopSheetWindow from '../components/tabletop/TabletopSheetWindow'
 import TabletopMasterPanel from '../components/tabletop/TabletopMasterPanel.jsx'
 import {
@@ -1655,6 +1663,10 @@ export default function TabletopPage() {
   async function addToken(choice, point = null) {
     if (!master || !scene) return null
     const [kind, entityId] = choice.split(':')
+    const present = kind === 'character' && tokensRef.current.find(token => token.campaign_character_id === entityId)
+    // A criatura já está na cena: entra outra igual, com ficha e vida próprias.
+    if (present && entitiesRef.current.find(item => item.id === entityId)?.kind === 'creature')
+      return pasteToken(freshClip(present), point ?? {x: 0.5, y: 0.5}, true)
     const source =
       kind === 'npc' ? npcs.find(item => item.id === entityId) : entities.find(item => item.id === entityId)
     if (
@@ -1836,11 +1848,75 @@ export default function TabletopPage() {
       lease?.release?.()
     }
   }
-  async function pasteToken(clip, pointer) {
+  // Uma imagem enviada por aparência: soltar dez zumbis não envia dez vezes o mesmo arquivo.
+  const freshClips = useRef(new Map())
+  function freshClip(token) {
+    const entity = entitiesRef.current.find(item => item.id === token.campaign_character_id),
+      modules = entity?.sheet_data?.modules,
+      own = modules?.creature_v1?.tokenId ?? modules?.token_state_v1?.normal_asset_id ?? null
+    const down = token.automatic_down || token.visual_state === 'down'
+    // O monstro novo chega de pé, mesmo que o primeiro já tenha caído.
+    const image =
+      down && own
+        ? {variant: null, assetId: own, reusable: false}
+        : copiedTokenImage(token, visualTeam.get(token.campaign_character_id))
+    const key = JSON.stringify([token.id, image.variant, image.assetId])
+    const clip = freshClips.current.get(key) ?? {imageId: null, names: []}
+    freshClips.current.set(key, clip)
+    return Object.assign(clip, {token: {...token, visual_state: 'normal', rotation: 0, flipped: false}, image})
+  }
+  // Ficha copiada fica na pasta da original. É só arrumação: se falhar, o token vale do mesmo jeito.
+  async function fileCopy(sourceId, copyId) {
+    try {
+      const query = campaignNpcFoldersQuery(supabase, scope, id)
+      const link = (await fetchCached(query)).items.find(item => item.campaign_character_id === sourceId)
+      if (!link) return
+      const saved = await result(
+        supabase
+          .from('campaign_npc_folder_items')
+          .insert({campaign_id: id, folder_id: link.folder_id, campaign_character_id: copyId})
+          .select(npcFolderItemFields)
+          .single()
+      )
+      queryClient.setQueryData(query.queryKey, old => (old ? {...old, items: [...old.items, saved]} : old))
+    } catch {
+      /* A cópia aparece em "Soltos". */
+    }
+  }
+  // Cópia sem uso em nenhuma cena volta com a vida cheia, em vez de criar mais uma ficha.
+  async function reuseCopy(source) {
+    const here = new Set(tokensRef.current.map(token => token.campaign_character_id))
+    const spares = spareCopies(source, entitiesRef.current, here)
+    if (!spares.length) return null
+    const used = await result(
+      supabase
+        .from('tabletop_tokens')
+        .select('campaign_character_id')
+        .in(
+          'campaign_character_id',
+          spares.map(row => row.id)
+        )
+    )
+    const spare = spares.find(row => !used.some(token => token.campaign_character_id === row.id))
+    if (!spare) return null
+    const row = await result(
+      supabase
+        .from('campaign_characters')
+        .update({sheet_data: freshSheet(spare.sheet_data, spare.name)})
+        .eq('id', spare.id)
+        .eq('revision', spare.revision)
+        .select('id,name,sheet_data,revision')
+        .maybeSingle()
+    )
+    if (row) setEntities(old => old.map(item => (item.id === row.id ? {...item, ...row} : item)))
+    return row
+  }
+  // `fresh`: monstro novo vindo da lista. Sem ele, é o Ctrl+V, que repete também a vida atual.
+  async function pasteToken(clip, pointer, fresh = false) {
     const target = currentSceneRef.current
     if (!master || !target) return
     const {token} = clip
-    let created = false
+    let created = null
     const ok = await run(async () => {
       const entity = entitiesRef.current.find(item => item.id === token.campaign_character_id)
       if (token.campaign_character_id && !entity)
@@ -1848,27 +1924,34 @@ export default function TabletopPage() {
       const imageId = await copiedImageId(clip)
       const withSheet = copiesSheet(entity)
       const taken = [...entitiesRef.current.map(item => item.name), ...tokensRef.current.map(item => item.display_name)]
-      const name = nextCopyName(withSheet ? entity.name : token.display_name, [...taken, ...clip.names])
-      let entityId = null
+      let name = nextCopyName(withSheet ? entity.name : token.display_name, [...taken, ...clip.names])
+      let entityId = null,
+        reused = false
       if (withSheet) {
         const source = await fetchCached(sheetQuery(supabase, scope, 'campaign_characters', entity.id), {fresh: true})
-        const copy = await result(
-          supabase
-            .from('campaign_characters')
-            .insert({
-              campaign_id: id,
-              kind: source.kind,
-              name,
-              notes: source.notes,
-              sheet_data: copiedSheet(source.sheet_data, name),
-            })
-            .select('id')
-            .single()
-        )
+        const sheet = (fresh ? freshSheet : copiedSheet)(source.sheet_data, name)
+        const spare = fresh ? await reuseCopy(source) : null
+        reused = Boolean(spare)
+        if (spare) name = spare.name
+        const copy =
+          spare ??
+          (await result(
+            supabase
+              .from('campaign_characters')
+              .insert({
+                campaign_id: id,
+                kind: source.kind,
+                name,
+                notes: source.notes,
+                sheet_data: source.kind === 'creature' ? markedCopy(sheet, source.id) : sheet,
+              })
+              .select('id')
+              .single()
+          ))
         entityId = copy.id
       }
-      const place = pointer ? `${target}:${pointer.x}:${pointer.y}` : 'original'
-      const step = clip.place === place ? clip.step + 1 : 0
+      const place = fresh ? '' : pointer ? `${target}:${pointer.x}:${pointer.y}` : 'original'
+      const step = !fresh && clip.place === place ? clip.step + 1 : 0
       const spot = pasteSpot(token, pointer, step)
       let added
       try {
@@ -1881,10 +1964,12 @@ export default function TabletopPage() {
         )
       } catch (cause) {
         // Sem token no mapa, a ficha copiada não deve sobrar na campanha.
-        if (entityId) await supabase.from('campaign_characters').delete().eq('id', entityId).eq('campaign_id', id)
+        if (entityId && !reused)
+          await supabase.from('campaign_characters').delete().eq('id', entityId).eq('campaign_id', id)
         throw cause
       }
-      created = true
+      created = added.id
+      if (entityId && !reused) void fileCopy(token.campaign_character_id, entityId)
       clip.names.push(name)
       Object.assign(clip, {place, step})
       const show = row => {
@@ -1906,7 +1991,8 @@ export default function TabletopPage() {
           )
         )
     })
-    if (ok && created) showToast('Token duplicado.')
+    if (ok && created && !fresh) showToast('Token duplicado.')
+    return created
   }
   const copyKeys = useRef(null)
   copyKeys.current =

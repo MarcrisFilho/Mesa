@@ -6,6 +6,7 @@ import {campaignMediaScope} from '../../lib/private-image-cache.js'
 import {creatureDocument} from '../../domain/rules/creature-sheet.js'
 import {linkedSheetRow, offBoard} from '../../lib/table-board.js'
 import {carryProps} from '../tabletop/useTokenCarry.js'
+import SheetFolders, {useSheetFolders} from '../tabletop/SheetFolders.jsx'
 import {EncounterPortrait, ParticipantCard} from './EncounterUI'
 import HealthControl from './HealthControl.jsx'
 import {useCharacterHealth, useCreatureHealth, useInstanceHealth} from './useHealth.js'
@@ -151,10 +152,25 @@ export function DeskCard({participant, desk, ...props}) {
 export function TokenTray({client, userId, campaignId, tokens, entities, carry, startOpen}) {
   const [open, setOpen] = useState(startOpen)
   const [search, setSearch] = useState('')
-  const rows = useMemo(() => offBoard(tokens, entities), [tokens, entities])
+  const shelf = useSheetFolders(client, campaignId)
+  const rows = useMemo(() => offBoard(tokens, entities).map(({row, placed}) => ({...row, placed})), [tokens, entities])
   const needle = searchKey(search.trim())
   const found = rows.filter(row => searchKey(row.name).includes(needle))
   const images = usePrivateAssets(client, userId, found.map(row => portraitOf(row)).filter(Boolean))
+  const list = items => (
+    <ul>
+      {items.map(row => (
+        <li key={row.id} {...carryProps(carry, {key: 'character:' + row.id, name: row.name})}>
+          <GripVertical size={14} aria-hidden="true" />
+          <EncounterPortrait small asset={images[portraitOf(row)]} mediaScope={campaignMediaScope(campaignId)} />
+          <span>
+            {row.name}
+            {row.placed > 0 && <small>{row.placed} na mesa</small>}
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
   return (
     <details className="board-add board-tray" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
       <summary>Colocar na mesa</summary>
@@ -168,15 +184,23 @@ export function TokenTray({client, userId, campaignId, tokens, entities, carry, 
         />
       </label>
       {found.length ? (
-        <ul>
-          {found.map(row => (
-            <li key={row.id} {...carryProps(carry, {key: 'character:' + row.id, name: row.name})}>
-              <GripVertical size={14} aria-hidden="true" />
-              <EncounterPortrait small asset={images[portraitOf(row)]} mediaScope={campaignMediaScope(campaignId)} />
-              <span>{row.name}</span>
-            </li>
-          ))}
-        </ul>
+        needle ? (
+          list(found)
+        ) : (
+          groups.map(([kind, title]) => {
+            const items = found.filter(row => row.kind === kind)
+            return (
+              items.length > 0 && (
+                <section className="board-tray-group" key={kind} aria-label={title + ' para colocar na mesa'}>
+                  <h4>{title}</h4>
+                  <SheetFolders kind={kind} items={items} shelf={shelf}>
+                    {list}
+                  </SheetFolders>
+                </section>
+              )
+            )
+          })
+        )
       ) : (
         <p className="encounter-empty">
           {needle ? 'Nenhuma ficha com esse nome.' : 'Todas as fichas da campanha já estão nesta cena.'}

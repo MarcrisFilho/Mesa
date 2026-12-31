@@ -5,7 +5,7 @@ import {folderOptions, folderSceneCount} from './tabletop-folders.js'
 const folderKind = {npc: 'full', creature: 'creature'}
 
 /** Tira as pastas sem nenhuma ficha: aqui elas só atrapalhariam a procura. */
-const withMembers = nodes =>
+export const withMembers = nodes =>
   nodes.filter(node => folderSceneCount(node) > 0).map(node => ({...node, children: withMembers(node.children)}))
 
 /** Separa as fichas por tipo e coloca NPCs e criaturas nas próprias pastas. */

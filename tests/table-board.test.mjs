@@ -32,8 +32,12 @@ test('a mesa lista só tokens com ficha, criaturas primeiro e em ordem numérica
     ['z2', 'z10', 'npc', 'pc']
   )
   assert.deepEqual(
-    offBoard([token('1', 'pc')], entities).map(row => row.id),
-    ['npc', 'z2', 'z10']
+    offBoard([token('1', 'pc'), token('2', 'z2')], entities).map(({row, placed}) => [row.id, placed]),
+    [
+      ['npc', 0],
+      ['z2', 1],
+      ['z10', 0],
+    ]
   )
 })
 

@@ -21,6 +21,7 @@ import {Spinner} from '../UI'
 import PrivateImage from '../PrivateImage'
 import {usePrivateAssets} from '../usePrivateAssets.js'
 import {carryProps} from './useTokenCarry.js'
+import SheetFolders, {useSheetFolders} from './SheetFolders.jsx'
 import CharacterTokenVariants from '../character/CharacterTokenVariants.jsx'
 import {listTabletopMasterCharacters} from '../../lib/character-token-variants.js'
 import {campaignMediaScope} from '../../lib/private-image-cache.js'
@@ -28,6 +29,7 @@ import {cacheKey, currentQueryIdentity, fetchCached, guardedQuery} from '../../l
 import {isDown} from '../../domain/rules/character-token.js'
 import {creatureDocument} from '../../domain/rules/creature-sheet.js'
 import {byLayer, placeId} from '../../lib/tabletop-layers.js'
+import {placeable} from '../../lib/creature-copies.js'
 
 const CharacterSheet = lazy(() => import('../character/CharacterSheet.jsx'))
 const CreatureSheet = lazy(() => import('../creatures/CreatureSheet.jsx'))
@@ -151,6 +153,7 @@ export default function TabletopMasterPanel({
   const [mode, setMode] = useState(startAdding ? 'add' : 'scene'),
     [filter, setFilter] = useState('all'),
     [search, setSearch] = useState('')
+  const shelf = useSheetFolders(client, campaign)
   const [players, setPlayers] = useState({})
   const [removal, setRemoval] = useState(null)
   const [dragging, setDragging] = useState(''),
@@ -201,15 +204,15 @@ export default function TabletopMasterPanel({
       .sort(compare)
   }, [tokens, entities, npcs, team, players])
   const candidates = useMemo(() => {
-    const linked = new Set(
-      tokens.flatMap(token => [token.campaign_character_id, token.narrative_npc_id]).filter(Boolean)
-    )
+    const linked = new Set(tokens.map(token => token.narrative_npc_id).filter(Boolean))
     const members = new Map(team.map(row => [row.link_id, row]))
     return [
-      ...entities
-        .filter(row => !linked.has(row.id))
-        .map(row => makeEntity(row, null, null, members.get(row.id), players[row.id])),
-      ...npcs.filter(row => !linked.has(row.id)).map(row => makeEntity(null, row)),
+      ...placeable(tokens, entities).map(({row, placed}) => ({
+        ...makeEntity(row, null, null, members.get(row.id), players[row.id]),
+        id: row.id,
+        placed,
+      })),
+      ...npcs.filter(row => !linked.has(row.id)).map(row => ({...makeEntity(null, row), id: row.id})),
     ].sort(compare)
   }, [tokens, entities, npcs, team, players])
   const selected = [...sceneEntries, ...candidates].find(row => row.key === selection)
@@ -258,6 +261,82 @@ export default function TabletopMasterPanel({
     onSelect(entry.key)
     onDetail('general')
   }
+  const renderCard = entry => (
+    <div
+      className="tt-master-card"
+      key={entry.key}
+      data-selected={(!adding && entry.key === selection) || undefined}
+      {...(adding ? carryProps(carry, {key: entry.key, name: entry.name}, Boolean(scene)) : {})}
+    >
+      <button
+        className="tt-master-card-main"
+        type="button"
+        aria-pressed={!adding ? entry.key === selection : undefined}
+        aria-label={(adding ? 'Gerenciar ' : '') + entry.name}
+        onClick={() => open(entry)}
+      >
+        <Portrait entry={entry} images={images} campaign={campaign} />
+        <span className="tt-master-card-text">
+          <strong>{entry.name}</strong>
+          <small>
+            {entry.player ??
+              entry.alias ??
+              (entry.kind === 'player' && entry.record?.link_error
+                ? 'Vínculo da ficha indisponível'
+                : entry.description)}
+            {entry.placed > 0 && ' · ' + entry.placed + ' na mesa'}
+            {nameCount.get(searchKey(entry.name)) > 1 && ' · ' + entry.key.slice(-6)}
+          </small>
+          {!adding && entry.stats.length > 0 && (
+            <span className="tt-master-card-stats">
+              {entry.stats.map(([label, current, max]) => (
+                <span key={label}>
+                  {label} <b>{current ?? '—'}</b>/{max ?? '—'}
+                </span>
+              ))}
+            </span>
+          )}
+        </span>
+        {entry.down && !entry.placed && <span className="tt-master-state">Caído</span>}
+      </button>
+      {adding ? (
+        <GripVertical size={16} className="tt-master-grip" aria-hidden="true" />
+      ) : (
+        <div className="tt-master-card-actions">
+          {entry.record && !entry.record.link_error && (
+            <button
+              type="button"
+              className="tt-master-icon"
+              title="Abrir ficha completa"
+              aria-label={'Abrir ficha de ' + entry.name}
+              onClick={() => onOpenSheet(entry.record.id)}
+            >
+              <FileText size={15} />
+            </button>
+          )}
+          <button
+            type="button"
+            className="tt-master-icon"
+            title="Localizar no mapa"
+            aria-label={'Localizar ' + entry.name}
+            onClick={() => onLocate(entry.token)}
+          >
+            <Crosshair size={15} />
+          </button>
+          <button
+            type="button"
+            className="tt-master-icon tt-master-danger"
+            title="Remover da cena"
+            aria-label={'Remover ' + entry.name + ' da cena'}
+            disabled={busy}
+            onClick={() => setRemoval(entry)}
+          >
+            <Trash2 size={15} />
+          </button>
+        </div>
+      )}
+    </div>
+  )
   const token = selected?.token,
     record = selected?.record
   const live = record?.kind === 'player_character' && record.link_state === 'live' && !record.link_error
@@ -447,81 +526,13 @@ export default function TabletopMasterPanel({
                       <h4>
                         {title} <span>{group.length}</span>
                       </h4>
-                      {group.map(entry => (
-                        <div
-                          className="tt-master-card"
-                          key={entry.key}
-                          data-selected={(!adding && entry.key === selection) || undefined}
-                          {...(adding ? carryProps(carry, {key: entry.key, name: entry.name}, Boolean(scene)) : {})}
-                        >
-                          <button
-                            className="tt-master-card-main"
-                            type="button"
-                            aria-pressed={!adding ? entry.key === selection : undefined}
-                            aria-label={(adding ? 'Gerenciar ' : '') + entry.name}
-                            onClick={() => open(entry)}
-                          >
-                            <Portrait entry={entry} images={images} campaign={campaign} />
-                            <span className="tt-master-card-text">
-                              <strong>{entry.name}</strong>
-                              <small>
-                                {entry.player ??
-                                  entry.alias ??
-                                  (entry.kind === 'player' && entry.record?.link_error
-                                    ? 'Vínculo da ficha indisponível'
-                                    : entry.description)}
-                                {nameCount.get(searchKey(entry.name)) > 1 && ' · ' + entry.key.slice(-6)}
-                              </small>
-                              {!adding && entry.stats.length > 0 && (
-                                <span className="tt-master-card-stats">
-                                  {entry.stats.map(([label, current, max]) => (
-                                    <span key={label}>
-                                      {label} <b>{current ?? '—'}</b>/{max ?? '—'}
-                                    </span>
-                                  ))}
-                                </span>
-                              )}
-                            </span>
-                            {entry.down && <span className="tt-master-state">Caído</span>}
-                          </button>
-                          {adding ? (
-                            <GripVertical size={16} className="tt-master-grip" aria-hidden="true" />
-                          ) : (
-                            <div className="tt-master-card-actions">
-                              {entry.record && !entry.record.link_error && (
-                                <button
-                                  type="button"
-                                  className="tt-master-icon"
-                                  title="Abrir ficha completa"
-                                  aria-label={'Abrir ficha de ' + entry.name}
-                                  onClick={() => onOpenSheet(entry.record.id)}
-                                >
-                                  <FileText size={15} />
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                className="tt-master-icon"
-                                title="Localizar no mapa"
-                                aria-label={'Localizar ' + entry.name}
-                                onClick={() => onLocate(entry.token)}
-                              >
-                                <Crosshair size={15} />
-                              </button>
-                              <button
-                                type="button"
-                                className="tt-master-icon tt-master-danger"
-                                title="Remover da cena"
-                                aria-label={'Remover ' + entry.name + ' da cena'}
-                                disabled={busy}
-                                onClick={() => setRemoval(entry)}
-                              >
-                                <Trash2 size={15} />
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      ))}
+                      {adding && !needle && (kind === 'npc' || kind === 'creature') ? (
+                        <SheetFolders kind={kind} items={group} shelf={shelf}>
+                          {rows => rows.map(renderCard)}
+                        </SheetFolders>
+                      ) : (
+                        group.map(renderCard)
+                      )}
                     </div>
                   )
                 )

@@ -611,7 +611,13 @@ test(
           await carry(entity)
           await master.until(
             'saída da lista de adicionar de ' + entity,
-            text => ![...document.querySelectorAll('.tt-master-card strong')].some(node => node.textContent === text),
+            text => {
+              const card = [...document.querySelectorAll('.tt-master-card')].find(
+                node => node.querySelector('strong').textContent === text
+              )
+              // Criatura continua na lista, para entrar de novo.
+              return !card || card.textContent.includes('1 na mesa')
+            },
             entity
           )
         }
