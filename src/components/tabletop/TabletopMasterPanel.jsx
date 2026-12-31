@@ -138,6 +138,8 @@ export default function TabletopMasterPanel({
   onRemove,
   onOpenSheet,
   carry,
+  startAdding = false,
+  onStartedAdding,
   layers = false,
   onOrder,
   onShiftLayer,
@@ -146,7 +148,7 @@ export default function TabletopMasterPanel({
   freeForm,
   onAppearance,
 }) {
-  const [mode, setMode] = useState('scene'),
+  const [mode, setMode] = useState(startAdding ? 'add' : 'scene'),
     [filter, setFilter] = useState('all'),
     [search, setSearch] = useState('')
   const [players, setPlayers] = useState({})
@@ -176,6 +178,12 @@ export default function TabletopMasterPanel({
       active = false
     }
   }, [client, campaign])
+  // A busca rápida pede a lista de adicionar já aberta.
+  useEffect(() => {
+    if (!startAdding) return
+    setMode('add')
+    onStartedAdding?.()
+  }, [startAdding, onStartedAdding])
   const sceneEntries = useMemo(() => {
     const records = new Map(entities.map(row => [row.id, row])),
       narrative = new Map(npcs.map(row => [row.id, row])),
@@ -219,8 +227,11 @@ export default function TabletopMasterPanel({
     const next = placeId(front, id, index)
     if (next) void onOrder?.([...next].reverse())
   }
+  const source = adding ? candidates : sceneEntries
+  const kindCount = Object.keys(kinds).map(kind => [kind, source.filter(row => row.kind === kind).length])
+  const present = kindCount.filter(([kind, count]) => count > 0 || kind === filter)
   const needle = searchKey(search.trim())
-  const visible = (adding ? candidates : sceneEntries).filter(
+  const visible = source.filter(
     row =>
       (filter === 'all' || row.kind === filter) &&
       searchKey([row.name, row.alias, row.player].filter(Boolean).join(' ')).includes(needle)
@@ -261,7 +272,10 @@ export default function TabletopMasterPanel({
     : record
 
   return (
-    <div className="tt-master-characters" data-detail={selected && !adding && !layering ? 'open' : undefined}>
+    <div
+      className="tt-master-characters"
+      data-detail={(selected || removal) && !adding && !layering ? 'open' : undefined}
+    >
       <section className="tt-master-roster" aria-label={adding ? 'Adicionar à cena' : 'Entidades da cena'}>
         <div className="tt-master-section-head">
           <h3>{adding ? 'Adicionar à cena' : layering ? 'Camadas da cena' : 'Entidades da cena'}</h3>
@@ -406,15 +420,16 @@ export default function TabletopMasterPanel({
                 placeholder="Buscar por nome"
               />
             </div>
-            <div className="tt-master-filters" aria-label="Filtrar por tipo">
-              {[['all', 'Todos'], ...Object.entries(kinds).map(([key, [label]]) => [key, label])].map(
-                ([key, label]) => (
+            {present.length > 1 && (
+              <div className="tt-master-filters" role="group" aria-label="Filtrar por tipo">
+                {[['all'], ...present].map(([key, count]) => (
                   <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}>
-                    {label}
+                    {key === 'all' ? 'Todos' : key === 'other' ? 'Outros' : kinds[key][0]}
+                    {count != null && <span>{count}</span>}
                   </button>
-                )
-              )}
-            </div>
+                ))}
+              </div>
+            )}
             {adding && (filter === 'all' || filter === 'other') && 'token independente'.includes(needle) && (
               <details className="tt-master-free">
                 <summary>
@@ -473,6 +488,17 @@ export default function TabletopMasterPanel({
                             <GripVertical size={16} className="tt-master-grip" aria-hidden="true" />
                           ) : (
                             <div className="tt-master-card-actions">
+                              {entry.record && !entry.record.link_error && (
+                                <button
+                                  type="button"
+                                  className="tt-master-icon"
+                                  title="Abrir ficha completa"
+                                  aria-label={'Abrir ficha de ' + entry.name}
+                                  onClick={() => onOpenSheet(entry.record.id)}
+                                >
+                                  <FileText size={15} />
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 className="tt-master-icon"
@@ -540,6 +566,15 @@ export default function TabletopMasterPanel({
           ) : selected ? (
             <>
               <header className="tt-master-detail-head">
+                <button
+                  type="button"
+                  className="tt-master-icon"
+                  title="Voltar à lista"
+                  aria-label="Voltar à lista"
+                  onClick={() => onSelect('')}
+                >
+                  <ArrowLeft size={18} />
+                </button>
                 <Portrait entry={selected} images={images} campaign={campaign} />
                 <div>
                   <h3>{selected.name}</h3>
@@ -556,15 +591,6 @@ export default function TabletopMasterPanel({
                   {!token && <small>Fora da cena</small>}
                 </div>
                 <div className="tt-master-detail-actions">
-                  <button
-                    type="button"
-                    className="tt-master-icon"
-                    title="Voltar à lista"
-                    aria-label="Voltar à lista"
-                    onClick={() => onSelect('')}
-                  >
-                    <ArrowLeft size={16} />
-                  </button>
                   {record && !record.link_error && (
                     <button type="button" className="tt-master-accent" onClick={() => onOpenSheet(record.id)}>
                       <FileText size={16} />

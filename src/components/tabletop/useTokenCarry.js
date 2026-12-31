@@ -64,13 +64,20 @@ export default function useTokenCarry({target, size, onDrop, onActive}) {
       source?.classList.remove('is-token-away')
       document.documentElement.classList.remove('is-carrying-token')
       latest.current.onActive?.(false)
-      // O clique que o navegador dispara ao soltar não pode abrir a ficha.
+      // O clique que o navegador dispara ao soltar não pode abrir a ficha. Só esse: um toque novo passa.
+      const done = () => {
+        window.removeEventListener('click', swallow, true)
+        window.removeEventListener('pointerdown', done, true)
+      }
       const swallow = click => {
+        done()
+        if (!click.detail) return
         click.preventDefault()
         click.stopPropagation()
       }
-      window.addEventListener('click', swallow, {capture: true, once: true})
-      setTimeout(() => window.removeEventListener('click', swallow, {capture: true}), 0)
+      window.addEventListener('click', swallow, true)
+      window.addEventListener('pointerdown', done, true)
+      setTimeout(done, 0)
     }
     const move = next => {
       if (next.pointerId !== pointer) return

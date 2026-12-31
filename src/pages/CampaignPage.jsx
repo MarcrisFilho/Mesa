@@ -773,14 +773,15 @@ export default function CampaignPage({embedded = false}) {
         </div>
       ) : (
         <>
-          {tab !== 'overview' || (isMaster && !embedded) ? (
+          {/* Na janela do Tabletop o nome da campanha já está no topo: sobra altura para o conteúdo. */}
+          {embedded ? null : tab !== 'overview' || isMaster ? (
             <div className="center-slim-hero">
               <div className="center-slim-title">
                 <span className="eyebrow">{isMaster ? 'Central do mestre' : 'Campanha'}</span>
                 <h1>{campaign.name}</h1>
               </div>
               <Tag>{statusLabel[campaign.status] ?? campaign.status}</Tag>
-              {!embedded && !(isMaster && tab === 'overview') && (
+              {!(isMaster && tab === 'overview') && (
                 <Link
                   className="btn btn-accent center-slim-open"
                   to={`/campanhas/${id}/tabletop${tab === 'combat' ? '?aba=combate' : ''}`}
@@ -810,11 +811,9 @@ export default function CampaignPage({embedded = false}) {
                     <b>{otherEntities.filter(e => e.kind === 'creature').length}</b> criaturas
                   </li>
                 </ul>
-                {!embedded && (
-                  <Link className="btn btn-accent center-hero-open" to={`/campanhas/${id}/tabletop`}>
-                    Abrir Tabletop
-                  </Link>
-                )}
+                <Link className="btn btn-accent center-hero-open" to={`/campanhas/${id}/tabletop`}>
+                  Abrir Tabletop
+                </Link>
               </div>
             </header>
           )}

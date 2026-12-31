@@ -34,6 +34,10 @@ import {
   CircleHelp,
   LayoutDashboard,
   X,
+  Search,
+  Clapperboard,
+  BrickWall,
+  NotebookPen,
 } from 'lucide-react'
 import MuralButton from '../components/MuralButton'
 import MuralWindow from '../components/MuralWindow'
@@ -148,6 +152,7 @@ import {
 import useTokenCarry, {carryProps} from '../components/tabletop/useTokenCarry.js'
 import {byLayer, dropPoint, layersAvailable, moveLayer} from '../lib/tabletop-layers.js'
 import MasterWindow from '../components/tabletop/MasterWindow.jsx'
+import MasterFinder from '../components/tabletop/MasterFinder.jsx'
 import TabletopEncounter from '../components/encounters/TabletopEncounter'
 import SceneNotes from '../components/tabletop/SceneNotes.jsx'
 import {MarksLayer, TabletopTour} from '../components/tabletop/TabletopMarks.jsx'
@@ -184,6 +189,14 @@ const EncounterPlanner = lazy(() => import('../components/encounters/EncounterPl
 const CampaignCenter = lazy(() => import('./CampaignPage.jsx'))
 const VisionMasterPanel = lazy(() => import('../components/tabletop/VisionMasterPanel.jsx'))
 const VisionEditor = lazy(() => import('../components/tabletop/VisionEditor.jsx'))
+// Abas do Painel do Mestre, na ordem de uso durante a sessão. As teclas 1 a 5 levam direto a cada uma.
+const masterSections = [
+  ['characters', 'Personagens', Users],
+  ['combat', 'Combate', Swords],
+  ['scenes', 'Cenas', Clapperboard],
+  ['map', 'Mapa', MapIcon],
+  ['dice', 'Dados', Dices],
+]
 const noItems = Object.freeze([])
 const noLasers = Object.freeze({})
 const seesToken = (view, token) => view.seesToken(token)
@@ -302,7 +315,10 @@ export default function TabletopPage() {
     [masterTab, setMasterTab] = useState(params.get('aba') === 'combate' ? 'combat' : 'characters')
   const [masterSelection, setMasterSelection] = useState(''),
     [masterDetail, setMasterDetail] = useState('general')
-  const [planningCombat, setPlanningCombat] = useState(false)
+  const [planningCombat, setPlanningCombat] = useState(false),
+    [finderOpen, setFinderOpen] = useState(false),
+    [addRequest, setAddRequest] = useState(false)
+  const closeFinder = useCallback(() => setFinderOpen(false), [])
   const masterOpener = useRef(null)
   const closeMaster = useCallback(() => setMasterOpen(false), [])
   const [centerOpen, setCenterOpen] = useState(false),
@@ -503,7 +519,7 @@ export default function TabletopPage() {
     () => new Map(team.map(item => [item.link_id, {owner_id: item.owner_id, down: isDown(item)}])),
     [visualKey]
   )
-  const fogMode = master && fogEditor.sceneId === sceneId && masterTab === 'scenes' && masterOpen ? fogEditor.mode : ''
+  const fogMode = master && fogEditor.sceneId === sceneId && masterTab === 'map' && masterOpen ? fogEditor.mode : ''
   const fogAreas = fog?.scene_id === sceneId ? fog.areas : emptyFog
   const fogRevision = fog?.scene_id === sceneId ? fog.revision : 0
   const myTokens = tokens.filter(token => myTeam.some(item => item.link_id === token.campaign_character_id))
@@ -1505,10 +1521,28 @@ export default function TabletopPage() {
     shortcutMap.q = () => turnLight(-15)
     shortcutMap.e = () => turnLight(15)
   }
+  if (master)
+    masterSections.forEach(([key], index) => {
+      shortcutMap[index + 1] = () => {
+        setFrontWindow('master')
+        if (masterOpen && masterTab === key) closeMaster()
+        else openMasterTab(key)
+      }
+    })
   useToolShortcuts(
     shortcutMap,
     Boolean(scene) && (tourIndex < 0 || handheld) && (!visionEditorOpen || Boolean(previewToken))
   )
+  useEffect(() => {
+    if (!master) return
+    const onKey = event => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'k') return
+      event.preventDefault()
+      if (!document.querySelector('dialog:modal')) setFinderOpen(true)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [master])
   const undoRef = useRef(undoMark)
   undoRef.current = undoMark
   const canUndo = Boolean(scene) && !visionEditorOpen && (toolbar.includes('draw') || toolbar.includes('area'))
@@ -2409,6 +2443,21 @@ export default function TabletopPage() {
       fallback={<UserRound size={26} aria-hidden="true" />}
     />
   )
+  // Um clique no cartão da equipe leva o mestre aos controles daquele personagem.
+  const openMember = member =>
+    master && (
+      <button
+        type="button"
+        className="tt-member-open"
+        aria-label={'Controlar ' + member.name}
+        title={'Controlar ' + member.name}
+        onClick={() =>
+          controlEntity(
+            tokens.find(token => token.campaign_character_id === member.link_id)?.id ?? 'character:' + member.link_id
+          )
+        }
+      />
+    )
   const compactTeam = teamView === 'compact'
   const sidebar = (
     <div
@@ -2476,6 +2525,7 @@ export default function TabletopPage() {
                     '--tt-san': percent(member.san_current, member.san_max) + '%',
                   }}
                 >
+                  {openMember(member)}
                   <div className="tt-member-ring">
                     <div className="tt-member-photo">{memberPhoto(member)}</div>
                   </div>
@@ -2486,6 +2536,7 @@ export default function TabletopPage() {
             }
             return (
               <article key={member.link_id} className={'tt-member' + (down ? ' is-down' : '')}>
+                {openMember(member)}
                 <div className="tt-member-head">
                   <div className="tt-member-photo">{memberPhoto(member)}</div>
                   <div>
@@ -2537,6 +2588,11 @@ export default function TabletopPage() {
       onChooseToken={(token, choice) => void chooseMyToken(token, choice)}
     />
   )
+  const reloadScene = () => {
+    void load()
+    ambienceStore?.reload()
+    void Promise.all([refreshScene(), refreshFog()]).catch(cause => setError(errorMessage(cause)))
+  }
   const mapTools = (
     <div className="tt-tool-list">
       <button type="button" onClick={() => zoomBy(-0.2)}>
@@ -2554,14 +2610,7 @@ export default function TabletopPage() {
       >
         <Focus size={16} /> Ajustar mapa à tela
       </button>
-      <button
-        type="button"
-        onClick={() => {
-          void load()
-          ambienceStore?.reload()
-          void Promise.all([refreshScene(), refreshFog()]).catch(cause => setError(errorMessage(cause)))
-        }}
-      >
+      <button type="button" onClick={reloadScene}>
         <RotateCcw size={16} /> Atualizar cena
       </button>
     </div>
@@ -2575,18 +2624,13 @@ export default function TabletopPage() {
           </button>
         )}
         {master && scene && (
-          <button
-            type="button"
-            aria-pressed={Boolean(fogMode)}
-            onClick={() => {
-              setVisionEditing('')
-              if (previewToken) startPreview('')
-              setFogEditor({sceneId, mode: fogMode ? '' : 'draw'})
-            }}
-          >
+          <button type="button" aria-pressed={Boolean(fogMode)} onClick={() => toggleFogEditor(!fogMode)}>
             <Scan size={16} /> Ocultação de áreas
           </button>
         )}
+        <button type="button" onClick={reloadScene}>
+          <RotateCcw size={16} /> Atualizar cena
+        </button>
       </div>
       {fogMode && (
         <div className="tt-fog-tools" role="group" aria-label="Ocultação de áreas">
@@ -2685,10 +2729,139 @@ export default function TabletopPage() {
       onMoveScene={folders ? moveSceneToFolder : undefined}
     />
   )
-  const openMasterTab = key => {
+  function openMasterTab(key) {
     setMasterTab(key)
     setMasterOpen(true)
   }
+  function controlEntity(selection) {
+    setMasterSelection(selection)
+    setMasterDetail('general')
+    setFrontWindow('master')
+    openMasterTab('characters')
+  }
+  function editWalls() {
+    startPreview('')
+    setVisionEditing(sceneId)
+    setMasterOpen(false)
+  }
+  function toggleFogEditor(on) {
+    setVisionEditing('')
+    if (previewToken) startPreview('')
+    setFogEditor({sceneId, mode: on ? 'draw' : ''})
+  }
+  const showMasterTab = key => {
+    setFrontWindow('master')
+    openMasterTab(key)
+  }
+  // O que a busca rápida (Ctrl+K) abre além de fichas e cenas. Só é montado com ela aberta.
+  const finderActions = !finderOpen
+    ? noItems
+    : [
+        scene && {
+          key: 'add',
+          name: 'Adicionar token à mesa',
+          words: 'novo monstro criatura npc colocar',
+          icon: Plus,
+          run: () => {
+            setAddRequest(true)
+            showMasterTab('characters')
+          },
+        },
+        {
+          key: 'battle',
+          name: encounterLive ? 'Painel de batalha' : 'Combate',
+          words: 'iniciativa turno luta vida dano',
+          icon: Swords,
+          run: () => (encounterLive ? setBattleOpen(true) : showMasterTab('combat')),
+        },
+        scene && {
+          key: 'fog',
+          name: 'Ocultar áreas do mapa',
+          words: 'nevoa esconder revelar cobrir',
+          icon: Scan,
+          run: () => {
+            showMasterTab('map')
+            toggleFogEditor(true)
+          },
+        },
+        scene &&
+          vision.available &&
+          vision.record &&
+          !vision.paused && {
+            key: 'walls',
+            name: 'Paredes, portas e salas',
+            words: 'editor visao desenhar luz',
+            icon: BrickWall,
+            run: editWalls,
+          },
+        scene && {
+          key: 'map',
+          name: 'Visão, luz e portas da cena',
+          words: 'escuro claro livre ver como ruido abrir porta mapa',
+          icon: MapIcon,
+          run: () => showMasterTab('map'),
+        },
+        scene && {
+          key: 'notes',
+          name: 'Anotações desta cena',
+          words: 'notas segredo lembrar',
+          icon: NotebookPen,
+          run: () => {
+            showMasterTab('map')
+            setTimeout(() => document.querySelector('#tt-master-window .tt-scene-notes textarea')?.focus(), 80)
+          },
+        },
+        scene?.status === 'active' && {
+          key: 'bring',
+          name: 'Trazer todos para cá',
+          words: 'jogadores camera juntar tela',
+          icon: LocateFixed,
+          run: sendBringHere,
+        },
+        {
+          key: 'dice',
+          name: 'Dados',
+          words: 'rolar bandeja d20',
+          icon: Dices,
+          run: () => showMasterTab('dice'),
+        },
+        {
+          key: 'new-scene',
+          name: 'Nova cena',
+          words: 'criar mapa',
+          icon: Clapperboard,
+          run: () => {
+            setError('')
+            setModal('create')
+          },
+        },
+        scene && {
+          key: 'edit-scene',
+          name: 'Configurar cena atual',
+          words: 'trocar mapa imagem nome capa',
+          icon: Settings2,
+          run: () => openSceneEditor(scene),
+        },
+        muralEnabled && {
+          key: 'mural',
+          name: 'Mural de investigação',
+          words: 'pistas documentos',
+          run: () => {
+            setFrontWindow('mural')
+            setMuralOpen(true)
+          },
+        },
+        {
+          key: 'center',
+          name: 'Central do Mestre',
+          words: 'criaturas homebrew historico configuracoes campanha npc pasta',
+          icon: LayoutDashboard,
+          run: () => {
+            setFrontWindow('center')
+            setCenterOpen(true)
+          },
+        },
+      ].filter(Boolean)
   function dropMap(files) {
     const file = imageFile(files)
     if (!file) {
@@ -3376,6 +3549,18 @@ export default function TabletopPage() {
           {scene && scene.status !== 'active' && <span className="tt-prepared">Em preparação</span>}
           {master && (
             <button
+              className="tt-master-launch tt-finder-launch"
+              type="button"
+              aria-haspopup="dialog"
+              aria-keyshortcuts="Control+K"
+              onClick={() => setFinderOpen(true)}
+            >
+              <Search size={16} aria-hidden="true" />
+              <span>Busca rápida (Ctrl+K)</span>
+            </button>
+          )}
+          {master && (
+            <button
               className="tt-master-launch"
               type="button"
               ref={masterOpener}
@@ -3787,14 +3972,18 @@ export default function TabletopPage() {
                     live={encounterLive}
                     raised={frontWindow === 'master'}
                     onRaise={raiseMaster}
+                    storageName="master-panel"
+                    sections={masterSections}
+                    rail
+                    className={masterTab === 'combat' && planningCombat ? 'is-wide' : ''}
                   >
-                    {masterOpen && masterTab === 'scenes' && (
-                      <div className="tt-master-scenes">
-                        <section>{sceneList}</section>
-                        <section className="tt-master-scene-tools">
-                          <h3>Mapa da cena</h3>
-                          {mapTools}
-                          {scene && vision.available && !fogMode && (
+                    {masterOpen && masterTab === 'scenes' && <div className="tt-master-scenes">{sceneList}</div>}
+                    {masterOpen &&
+                      masterTab === 'map' &&
+                      (scene ? (
+                        <div className="tt-master-scene-tools">
+                          {sceneTools}
+                          {vision.available && !fogMode && (
                             <Suspense fallback={null}>
                               <VisionMasterPanel
                                 key={scene.id}
@@ -3806,11 +3995,7 @@ export default function TabletopPage() {
                                   startPreview(tokenId)
                                   if (tokenId) setMasterOpen(false)
                                 }}
-                                onEdit={() => {
-                                  startPreview('')
-                                  setVisionEditing(sceneId)
-                                  setMasterOpen(false)
-                                }}
+                                onEdit={editWalls}
                                 onLocateDoor={locateDoor}
                                 picking={toolMode === 'noise'}
                                 onPickNoise={() => {
@@ -3827,11 +4012,11 @@ export default function TabletopPage() {
                               />
                             </Suspense>
                           )}
-                          {sceneTools}
-                          {scene && <SceneNotes client={supabase} sceneId={scene.id} sceneName={scene.name} />}
-                        </section>
-                      </div>
-                    )}
+                          <SceneNotes client={supabase} sceneId={scene.id} sceneName={scene.name} />
+                        </div>
+                      ) : (
+                        <p className="tt-master-empty">Escolha uma cena em Cenas para mexer no mapa.</p>
+                      ))}
                     {masterOpen && masterTab === 'characters' && (
                       <TabletopMasterPanel
                         client={supabase}
@@ -3852,6 +4037,8 @@ export default function TabletopPage() {
                         onRemove={removeToken}
                         onOpenSheet={setSheetWindowId}
                         carry={carryToken}
+                        startAdding={addRequest}
+                        onStartedAdding={() => setAddRequest(false)}
                         layers={canLayer}
                         onOrder={orderTokens}
                         onShiftLayer={shiftLayer}
@@ -3977,6 +4164,26 @@ export default function TabletopPage() {
           </>
         )}
         {fullscreen.guide && <FullscreenGuide onClose={fullscreen.closeGuide} />}
+        {finderOpen && (
+          <MasterFinder
+            tokens={tokens}
+            entities={entities}
+            npcs={npcs}
+            scenes={scenes}
+            actions={finderActions}
+            busy={busy}
+            onClose={closeFinder}
+            onControl={item => {
+              if (item.token) setSelected(item.token.id)
+              controlEntity(item.selection)
+            }}
+            onSheet={setSheetWindowId}
+            onLocate={locateToken}
+            onCombat={openTokenInCombat}
+            onScene={item => setSceneId(item.id)}
+            onActivate={activate}
+          />
+        )}
         {sheetWindowId && (
           <TabletopSheetWindow
             key={sheetWindowId}

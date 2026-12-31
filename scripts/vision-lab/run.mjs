@@ -81,7 +81,7 @@ const setDoor = open => L.rpc('mestre', 'set_tabletop_door', {p_scene: SCENE, p_
 const live = mode => L.rpc('mestre', 'set_tabletop_vision_live', {p_scene: SCENE, p_mode: mode})
 const masterPanel = async (page = master) => {
   if (await page.locator('.tt-vision-panel').isVisible()) return
-  const tab = page.getByRole('button', {name: 'Cena', exact: true})
+  const tab = page.getByRole('button', {name: 'Mapa', exact: true})
   if (!(await tab.isVisible())) await page.getByRole('button', {name: 'Painel do Mestre', exact: true}).first().click()
   await tab.click()
   await page.locator('.tt-vision-panel').waitFor()
