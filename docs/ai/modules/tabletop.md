@@ -20,7 +20,8 @@
 | Ambiente da cena (período, chuva, neblina) | tela em `src/components/tabletop/SceneAmbience.jsx` e `useSceneAmbience.js`, estado e gravação em `src/lib/scene-ambience.js`, chuva em `src/lib/rain-engine.js`; decisões e reversão em `docs/AMBIENTE_DA_CENA.md` |
 | Tela dos jogadores na TV | controle em `src/components/presentation/PresentationControl.jsx`, tela em `PublicScreen.jsx` e `PublicStage.jsx`, rota em `src/pages/TvPage.jsx`, leitura e comandos em `src/lib/presentation.js`; decisões e reversão em `docs/MODO_PRESENCIAL.md` |
 | Atalhos do topo (só ícones) | `header.tt-header.is-compact` em `TabletopPage.jsx`, estilo em `tabletop-tools.css`. O de batalha abre o acompanhamento (`battleOpen`) ou, sem combate, a aba Combate do Painel do Mestre |
-| Painel do Mestre | `src/components/tabletop/TabletopMasterPanel.jsx`, janela em `MasterWindow.jsx` |
+| Painel do Mestre | abas em `masterSections` (`TabletopPage.jsx`), na coluna lateral (`rail` em `MasterWindow.jsx`) e nas teclas 1 a 5. Personagens é `TabletopMasterPanel.jsx`: estreito mostra lista ou detalhe; largo, os dois. Cenas só troca de cena; visão, portas, áreas ocultas e notas ficam em Mapa |
+| Busca rápida do mestre (Ctrl+K) | `src/components/tabletop/MasterFinder.jsx`; ordem e filtro em `src/lib/master-finder.js`; ferramentas em `finderActions` (`TabletopPage.jsx`) |
 
 ## Cenas
 
@@ -53,4 +54,4 @@
 
 ## Validar
 
-`npm run -s test:foco -- tabletop` (ou `encounter`). Calendário: `node scripts/vision-lab/clock-run.mjs`. Ambiente: `node scripts/vision-lab/ambience-run.mjs`. Combate: `node scripts/vision-lab/combat-run.mjs [pasta]`. Celular: `node scripts/vision-lab/handheld-run.mjs [pasta]`. No navegador, `scripts/vision-lab` com mestre e jogador; confira também o mapa sem visão (modo Livre) e 360 px.
+`npm run -s test:foco -- tabletop` (ou `encounter`). Calendário: `node scripts/vision-lab/clock-run.mjs`. Ambiente: `node scripts/vision-lab/ambience-run.mjs`. Combate: `node scripts/vision-lab/combat-run.mjs [pasta]`. Painel do Mestre e busca: `node scripts/vision-lab/master-panel-run.mjs [pasta]`. Celular: `node scripts/vision-lab/handheld-run.mjs [pasta]`. No navegador, `scripts/vision-lab` com mestre e jogador; confira também o mapa sem visão (modo Livre) e 360 px.

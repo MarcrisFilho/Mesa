@@ -71,6 +71,8 @@ export default function MasterWindow({
   className = '',
   raised = false,
   keep = false,
+  // Abas em coluna na lateral, com a tecla de atalho: libera altura e deixa a janela estreita.
+  rail = false,
   actions,
   onRaise,
 }) {
@@ -195,6 +197,7 @@ export default function MasterWindow({
       className={
         'tt-master-window' +
         (sections.length ? '' : ' is-plain') +
+        (rail ? ' has-rail' : '') +
         (raised ? ' is-raised' : '') +
         (open ? ' ' : ' is-away ') +
         className
@@ -239,8 +242,15 @@ export default function MasterWindow({
       </header>
       {sections.length > 0 && (
         <nav className="tt-master-nav" aria-label={'Seções ' + titleOf}>
-          {sections.map(([key, label, Icon]) => (
-            <button type="button" key={key} aria-current={tab === key ? 'page' : undefined} onClick={() => onTab(key)}>
+          {sections.map(([key, label, Icon], index) => (
+            <button
+              type="button"
+              key={key}
+              aria-current={tab === key ? 'page' : undefined}
+              aria-keyshortcuts={rail ? String(index + 1) : undefined}
+              title={rail ? label + ' (tecla ' + (index + 1) + ')' : undefined}
+              onClick={() => onTab(key)}
+            >
               <Icon size={16} aria-hidden="true" />
               {label}
               {key === 'combat' && live && <span className="tt-encounter-dot" aria-label="Combate ativo" />}

@@ -1313,3 +1313,137 @@
     left: var(--mp-x, 8px);
   }
 }
+
+/* V5: painel estreito com as abas numa coluna, para sobrar mapa durante a sessão. */
+.tt-master-window.has-rail {
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: 88px minmax(0, 1fr);
+  width: var(--mp-width, min(488px, calc(100vw - 16px)));
+  height: var(--mp-height, min(780px, calc(100dvh - 122px)));
+}
+.tt-master-window.has-rail:not(#\#) .tt-master-bar {
+  grid-column: 1 / -1;
+  padding: 7px 8px 7px 16px;
+}
+.tt-master-window.has-rail:not(#\#) .tt-master-bar h2 {
+  font-size: 16px;
+}
+.tt-master-window.has-rail:not(#\#) .tt-master-nav {
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 6px;
+  overflow: hidden auto;
+  border-right: 1px solid var(--mp-edge);
+  border-bottom: 0;
+}
+.tt-master-window.has-rail:not(#\#) .tt-master-nav button {
+  position: relative;
+  flex-direction: column;
+  gap: 5px;
+  min-height: 58px;
+  padding: 7px 2px;
+  font-size: 11px;
+  letter-spacing: -0.01em;
+}
+.tt-master-window.has-rail .tt-master-nav svg {
+  width: 20px;
+  height: 20px;
+}
+.tt-master-window.has-rail .tt-master-nav .tt-encounter-dot {
+  position: absolute;
+  top: 7px;
+  right: 16px;
+}
+.tt-master-window.has-rail .tt-master-body {
+  padding: 14px;
+}
+.tt-master-window.has-rail .tt-master-body[data-section='characters'] {
+  padding: 0;
+}
+.tt-master-filters button span {
+  margin-left: 5px;
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+}
+.tt-master-card-actions .tt-master-icon {
+  width: 30px;
+  height: 34px;
+}
+.tt-master-scene-tools {
+  display: grid;
+  gap: 16px;
+}
+.tt-master-window.has-rail .tt-master-scene-tools {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.tt-master-scene-tools > .tt-tool-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 7px;
+}
+.tt-master-scene-tools > .tt-tool-list button {
+  padding: 9px 12px;
+  border: 1px solid var(--mp-edge);
+  border-radius: var(--radius-sm);
+}
+.tt-master-scene-tools > .tt-tool-list button[aria-pressed='true'] {
+  border-color: var(--mp-gold);
+  background: var(--mp-gold);
+  color: #171615;
+}
+/* Na largura padrão, pôr a cena no ar continua escrito, e não só um ícone. */
+@container mesa-master (min-width: 330px) and (max-width: 440px) {
+  .tt-master-window.has-rail .tt-activate-label {
+    display: inline;
+  }
+  .tt-master-window.has-rail .tt-activate {
+    padding: 3px 6px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 600px) {
+  .tt-master-window.has-rail {
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tt-master-window.has-rail:not(#\#) .tt-master-nav {
+    flex-direction: row;
+    padding: 4px;
+    overflow: auto hidden;
+    border-right: 0;
+    border-bottom: 1px solid var(--mp-edge);
+  }
+  .tt-master-window.has-rail:not(#\#) .tt-master-nav button {
+    flex: 1 0 58px;
+    min-height: 52px;
+  }
+}
+@media (max-height: 480px) {
+  .tt-master-window.has-rail:not(#\#) .tt-master-nav button {
+    min-height: 46px;
+    padding: 4px 2px;
+  }
+}
+
+/* Equipe do mestre: o cartão inteiro abre os controles do personagem. */
+:is(.tt-member, .tt-member-mini):has(.tt-member-open) {
+  position: relative;
+}
+.tt-member-open {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  cursor: pointer;
+}
+.tt-member-open:hover {
+  background: rgb(229 223 208 / 6%);
+}
+.tt-member-open:focus-visible {
+  outline: 2px solid var(--brand-papel);
+  outline-offset: -2px;
+}

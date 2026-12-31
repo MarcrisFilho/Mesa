@@ -476,13 +476,20 @@ test(
           },
           barPoint
         )
+        // Alarga pela borda esquerda: o resto confere lista e detalhe lado a lado.
+        const leftEdge = await master.read(() => {
+          const rect = document.querySelector('.tt-master-edge-w').getBoundingClientRect()
+          return [rect.x + 3, rect.y + rect.height / 2]
+        })
+        await master.drag(leftEdge, [leftEdge[0] - 400, leftEdge[1]])
         await closePanel()
         await master.until('painel fechado', () => !document.querySelector('#tt-master-window'))
         await openPanel()
         assert.equal(await master.read(() => window.mesaFixture.channels()), channels)
         assert.equal(await master.read(() => window.mesaFixture.projections.length), sceneReads)
-        await master.click('Cena', masterNav)
+        await master.click('Cenas', masterNav)
         await master.screenshot('10-gerenciamento-de-cenas')
+        await master.click('Mapa', masterNav)
         await master.click('Ocultação de áreas', '.tt-master-scene-tools')
         const [x, y, w, h] = await master.until('editor de ocultação', () => {
           const node = document.querySelector('.tt-fog-editor')
@@ -542,6 +549,7 @@ test(
         await player.until('token revelado', hasToken)
         await master.click('Ocultar', '.tt-fog-tools')
         await player.until('token ocultado', () => !document.querySelector('.tt-world .tt-token-hit'))
+        await master.click('Cenas', masterNav)
         await master.click('Colocar em cena', '.tt-master-scenes')
         await player.until('Estação para o jogador', scene, 'Estação')
         assert.equal(await player.read(hasToken), false)
@@ -566,6 +574,7 @@ test(
         await master.screenshot('04-adicionar-entidades')
         await master.click('Adicionar ' + name, '.tt-master-roster')
         await master.until('jogador posicionado', hasToken)
+        await master.click('Voltar às entidades', '.tt-master-roster')
         for (const entity of [
           'Helena Valença',
           'Lívia das Sombras',
@@ -581,6 +590,12 @@ test(
         ]) {
           await master.click('Adicionar', '.tt-master-roster')
           await master.click('Adicionar ' + entity, '.tt-master-roster')
+          await master.until(
+            'saída da lista de adicionar de ' + entity,
+            text => ![...document.querySelectorAll('.tt-master-card strong')].some(node => node.textContent === text),
+            entity
+          )
+          await master.click('Voltar às entidades', '.tt-master-roster')
           await master.until(
             'entidade ' + entity,
             text => [...document.querySelectorAll('.tt-master-card strong')].some(node => node.textContent === text),
@@ -631,7 +646,7 @@ test(
           document.querySelector('.character-token-text-list')?.textContent.includes('Manifestação')
         )
         await master.screenshot('26-tokens-criatura')
-        await master.click('Cena', masterNav)
+        await master.click('Cenas', masterNav)
         await master.click('Colocar em cena', '.tt-master-scenes')
         await player.until('Estação compartilhada', scene, 'Estação')
         await master.click('Personagens', masterNav)
@@ -938,7 +953,7 @@ test(
         )
         await master.click('Fechar ficha', 'dialog.tt-sheet-modal')
         assert.equal(await master.read(() => Boolean(document.querySelector('dialog.tt-sheet-modal[open]'))), false)
-        await master.click('Cena', masterNav)
+        await master.click('Cenas', masterNav)
         const mansion = await master.until('cena Mansão', () => {
           const button = document.querySelector('[title="Visualizar Mansão"]')
           if (!button) return null
@@ -962,6 +977,7 @@ test(
             ).size === 3
         )
         await master.screenshot('28-terceira-cena')
+        await master.click('Restaurar tamanho e posição do Painel do Mestre', '.tt-master-bar')
         await master.drag(barPoint, edge)
         await master.drag(handle, [handle[0] - 230, handle[1] - 240])
         const persisted = await master.until(

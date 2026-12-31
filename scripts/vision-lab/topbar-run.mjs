@@ -23,11 +23,11 @@ const innerWidth = page => page.viewportSize().width
 try {
   const [mestre, ana] = await Promise.all(['mestre', 'ana'].map(who => L.enter(who)))
   await mestre.locator('.pc-launch').waitFor()
-  ok((await bar(mestre).count()) === 5 && (await tidy(mestre)), 'mestre tem cinco ícones, lado a lado')
+  ok((await bar(mestre).count()) === 6 && (await tidy(mestre)), 'mestre tem seis ícones, lado a lado')
   ok((await battle(ana).count()) === 0, 'jogadora sem combate não vê o atalho')
   await shot(mestre, 'mestre-sem-combate')
 
-  for (const name of ['Painel do Mestre', 'Painel de batalha', 'Central do Mestre', 'Mural de Investigação'])
+  for (const name of ['Busca rápida (Ctrl+K)', 'Painel do Mestre', 'Painel de batalha', 'Central do Mestre', 'Mural de Investigação'])
     ok((await mestre.locator('.tt-header').getByRole('button', {name, exact: true}).count()) === 1, 'nome: ' + name)
   await battle(mestre).hover()
   await mestre.waitForTimeout(600)

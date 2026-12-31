@@ -58,7 +58,7 @@ const INNER = [
 ]
 
 await step(1, 'Ferramenta Sala: dois cliques, aviso de porta e publicar travado', async () => {
-  const tab = master.getByRole('button', {name: 'Cena', exact: true})
+  const tab = master.getByRole('button', {name: 'Mapa', exact: true})
   if (!(await tab.isVisible()))
     await master.getByRole('button', {name: 'Painel do Mestre', exact: true}).first().click()
   await tab.click()
@@ -197,7 +197,7 @@ await step(55, 'Porta fecha com Ana dentro: ela fica, enxerga a sala e não sai'
 })
 
 await step(6, 'Lista de salas, Marcar sala pelo clique e Apagar tudo com desfazer', async () => {
-  const tab = master.getByRole('button', {name: 'Cena', exact: true})
+  const tab = master.getByRole('button', {name: 'Mapa', exact: true})
   if (!(await tab.isVisible()))
     await master.getByRole('button', {name: 'Painel do Mestre', exact: true}).first().click()
   await tab.click()
@@ -272,7 +272,7 @@ await step(
     )
     await master.reload()
     await master.waitForSelector('.tt-token')
-    const tab = master.getByRole('button', {name: 'Cena', exact: true})
+    const tab = master.getByRole('button', {name: 'Mapa', exact: true})
     if (!(await tab.isVisible()))
       await master.getByRole('button', {name: 'Painel do Mestre', exact: true}).first().click()
     await tab.click()
@@ -376,7 +376,7 @@ const doorCovered = walls =>
       Math.max(wall.a[0], wall.b[0]) > 461
   )
 const openEditor = async () => {
-  const tab = master.getByRole('button', {name: 'Cena', exact: true})
+  const tab = master.getByRole('button', {name: 'Mapa', exact: true})
   if (!(await tab.isVisible()))
     await master.getByRole('button', {name: 'Painel do Mestre', exact: true}).first().click()
   await tab.click()
