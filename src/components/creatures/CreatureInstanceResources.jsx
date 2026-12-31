@@ -1,38 +1,19 @@
 import {useState} from 'react'
 import {ConditionMarks} from '../encounters/EncounterUI'
 import useSessionSheetWriter from '../character/useSessionSheetWriter.js'
-
-const values = card => ({
-  current: card.pv_current == null ? '' : String(card.pv_current),
-  max: card.pv_max == null ? '' : String(card.pv_max),
-  conditions: (card.conditions ?? []).map(condition => condition.label ?? condition.id).join('\n'),
-})
-const number = raw => (raw.trim() === '' ? null : Number(raw))
+import {instanceNumber, instanceWriterOptions} from './creature-writer-options.js'
 
 export default function CreatureInstanceResources({instance, onSave}) {
   const [draft, setDraft] = useState(null),
     [error, setError] = useState('')
-  const id = instance.participant_id,
-    row = {id, revision: instance.instance_revision, data: values(instance)}
-  const [writer, view] = useSessionSheetWriter(['encounter_creature', id], {
-    row,
-    draft: row.data,
-    adapt: saved => saved.data,
-    prepare: data => ({data}),
-    save: async (prior, {data}) => {
-      const saved = await onSave(id, {
-        revision: prior.revision,
-        current: number(data.current),
-        max: number(data.max),
-        conditions: data.conditions ? data.conditions.split('\n') : [],
-      })
-      return {id, revision: saved.instance_revision, data: values(saved)}
-    },
-  })
+  const [writer, view] = useSessionSheetWriter(
+    ['encounter_creature', instance.participant_id],
+    instanceWriterOptions(instance, onSave)
+  )
   const form = draft ?? view.draft
   function save() {
-    const current = number(form.current),
-      max = number(form.max)
+    const current = instanceNumber(form.current),
+      max = instanceNumber(form.max)
     const conditions = form.conditions
       .split('\n')
       .map(label => label.trim())

@@ -93,7 +93,7 @@ const resources = [
   ['pe', 'PE'],
   ['san', 'SAN'],
 ]
-const ParticipantCard = memo(function ParticipantCard({
+export const ParticipantCard = memo(function ParticipantCard({
   participant,
   asset,
   mediaScope,
@@ -104,6 +104,9 @@ const ParticipantCard = memo(function ParticipantCard({
   pendingStatus,
   pendingIdentity,
   current,
+  picked,
+  actions,
+  children,
 }) {
   const {card} = participant
   const privateKind = participant.kind === 'npc' || participant.kind === 'creature'
@@ -135,6 +138,7 @@ const ParticipantCard = memo(function ParticipantCard({
       data-participant={participant.id}
       data-state={state ? 'down' : undefined}
       data-turn={current || undefined}
+      data-picked={picked || undefined}
     >
       <div className="encounter-card-photo">
         <EncounterPortrait asset={asset} mediaScope={mediaScope} kind={card.portrait_kind} />
@@ -190,6 +194,7 @@ const ParticipantCard = memo(function ParticipantCard({
               <FileText size={15} aria-hidden="true" />
             </button>
           )}
+          {actions}
           {onStatusVisibility && privateKind && participant.campaign_character_id && (
             <button
               className="encounter-icon"
@@ -239,6 +244,7 @@ const ParticipantCard = memo(function ParticipantCard({
           ))}
         </ul>
       )}
+      {children}
     </li>
   )
 })
@@ -255,6 +261,11 @@ export function EncounterTeams({
   pendingIdentities,
   master,
   turnId,
+  // Só no painel do mestre: `Card` troca o cartão de leitura pelo que edita a vida.
+  Card = ParticipantCard,
+  cardProps,
+  pickedId,
+  children,
 }) {
   const [collapsed, setCollapsed] = useState({})
   if (!teams.length && !participants.length) return <p className="encounter-empty">Nenhum participante visível.</p>
@@ -285,8 +296,10 @@ export function EncounterTeams({
           {members.length ? (
             <ul>
               {members.map(participant => (
-                <ParticipantCard
+                <Card
                   key={participant.id}
+                  {...cardProps}
+                  picked={pickedId === participant.id}
                   participant={participant}
                   mediaScope={mediaScope}
                   asset={images[participant.card.portrait_asset_id]}
@@ -305,6 +318,7 @@ export function EncounterTeams({
           )}
         </details>
       ))}
+      {children}
     </div>
   )
 }

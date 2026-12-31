@@ -564,7 +564,28 @@ test(
         await master.click('Personagens', masterNav)
         await master.click('Adicionar', '.tt-master-roster')
         await master.screenshot('04-adicionar-entidades')
-        await master.click('Adicionar ' + name, '.tt-master-roster')
+        // Pega o cartão da lista e solta no meio do mapa; a janela sai da frente sozinha.
+        const carry = async text => {
+          const from = await master.until(
+              'cartão ' + text,
+              wanted => {
+                const card = [...document.querySelectorAll('[data-carry]')].find(
+                  node => node.querySelector('strong')?.textContent === wanted
+                )
+                if (!card) return null
+                card.scrollIntoView({block: 'nearest'})
+                const {x, y, width, height} = card.getBoundingClientRect()
+                return [x + width / 2, y + height / 2]
+              },
+              text
+            ),
+            to = await master.read(() => {
+              const {x, y, width, height} = document.querySelector('.tt-world').getBoundingClientRect()
+              return [x + width * 0.04, y + height / 2]
+            })
+          await master.drag(from, to)
+        }
+        await carry(name)
         await master.until('jogador posicionado', hasToken)
         for (const entity of [
           'Helena Valença',
@@ -579,22 +600,22 @@ test(
           'Vulto 7',
           'Vulto 8',
         ]) {
-          await master.click('Adicionar', '.tt-master-roster')
-          await master.click('Adicionar ' + entity, '.tt-master-roster')
+          await carry(entity)
           await master.until(
             'entidade ' + entity,
-            text => [...document.querySelectorAll('.tt-master-card strong')].some(node => node.textContent === text),
+            text => ![...document.querySelectorAll('.tt-master-card strong')].some(node => node.textContent === text),
             entity
           )
         }
-        await master.click('Adicionar', '.tt-master-roster')
         await master.read(() => {
           document.querySelector('.tt-master-free summary').click()
           const input = document.querySelector('input[placeholder="Nome do token"]')
           Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Sedã da perícia')
           input.dispatchEvent(new Event('input', {bubbles: true}))
         })
-        await master.click('Adicionar token', '.tt-master-free')
+        await carry('Sedã da perícia')
+        await master.until('campo do token independente limpo', () => !document.querySelector('.tt-master-free-token'))
+        await master.click('Voltar às entidades', '.tt-master-roster')
         await master.until(
           'token independente',
           () => document.querySelector('.tt-master-detail h3')?.textContent === 'Sedã da perícia'

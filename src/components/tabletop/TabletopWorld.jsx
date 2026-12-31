@@ -1,5 +1,5 @@
 import {memo, useEffect, useLayoutEffect, useRef} from 'react'
-import {ArrowLeftRight, RefreshCw, Trash2, UserRound} from 'lucide-react'
+import {ArrowLeftRight, RefreshCw, Swords, Trash2, UserRound} from 'lucide-react'
 import PrivateImage from '../PrivateImage'
 import TabletopFog from './TabletopFog.jsx'
 import {fogCovers} from '../../lib/tabletop-fog.js'
@@ -55,6 +55,7 @@ export const TabletopToken = memo(function TabletopToken({
   selected,
   canMove,
   canRemove = false,
+  canFight = false,
   tokenBase,
   pendingBlob,
   handlers,
@@ -170,6 +171,18 @@ export const TabletopToken = memo(function TabletopToken({
           >
             <ArrowLeftRight size={22} aria-hidden="true" />
           </button>
+          {canFight && (
+            <button
+              className="tt-token-fight"
+              type="button"
+              aria-label="Abrir no combate"
+              title="Vida e ficha no combate"
+              onPointerDown={event => event.stopPropagation()}
+              onClick={() => handlers.current.openTokenInCombat(token)}
+            >
+              <Swords size={20} aria-hidden="true" />
+            </button>
+          )}
           {canRemove && (
             <button
               className="tt-token-delete"

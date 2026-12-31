@@ -20,13 +20,14 @@ import {
 import {Spinner} from '../UI'
 import PrivateImage from '../PrivateImage'
 import {usePrivateAssets} from '../usePrivateAssets.js'
+import {carryProps} from './useTokenCarry.js'
 import CharacterTokenVariants from '../character/CharacterTokenVariants.jsx'
 import {listTabletopMasterCharacters} from '../../lib/character-token-variants.js'
 import {campaignMediaScope} from '../../lib/private-image-cache.js'
 import {cacheKey, currentQueryIdentity, fetchCached, guardedQuery} from '../../lib/query-cache.js'
 import {isDown} from '../../domain/rules/character-token.js'
 import {creatureDocument} from '../../domain/rules/creature-sheet.js'
-import {TOKEN_DRAG_TYPE, byLayer, placeId} from '../../lib/tabletop-layers.js'
+import {byLayer, placeId} from '../../lib/tabletop-layers.js'
 
 const CharacterSheet = lazy(() => import('../character/CharacterSheet.jsx'))
 const CreatureSheet = lazy(() => import('../creatures/CreatureSheet.jsx'))
@@ -136,7 +137,7 @@ export default function TabletopMasterPanel({
   onLocate,
   onRemove,
   onOpenSheet,
-  onAdd,
+  carry,
   layers = false,
   onOrder,
   onShiftLayer,
@@ -295,7 +296,7 @@ export default function TabletopMasterPanel({
           )}
         </div>
         {adding && scene && (
-          <p className="tt-master-drag-tip">Arraste um card para o mapa e solte onde o token deve ficar.</p>
+          <p className="tt-master-drag-tip">Arraste a ficha até o ponto do mapa onde o token deve ficar.</p>
         )}
         {layering ? (
           <ol className="tt-master-layers" aria-label="Camadas, da frente para o fundo">
@@ -419,7 +420,7 @@ export default function TabletopMasterPanel({
                 <summary>
                   <Box size={16} /> Token independente
                 </summary>
-                {freeForm(() => changeMode('scene'))}
+                {freeForm()}
               </details>
             )}
             <div className="tt-master-roster-scroll">
@@ -436,16 +437,7 @@ export default function TabletopMasterPanel({
                           className="tt-master-card"
                           key={entry.key}
                           data-selected={(!adding && entry.key === selection) || undefined}
-                          draggable={adding && Boolean(scene) && !busy}
-                          onDragStart={
-                            adding
-                              ? event => {
-                                  event.dataTransfer.setData(TOKEN_DRAG_TYPE, entry.key)
-                                  event.dataTransfer.setData('text/plain', entry.name)
-                                  event.dataTransfer.effectAllowed = 'copy'
-                                }
-                              : undefined
-                          }
+                          {...(adding ? carryProps(carry, {key: entry.key, name: entry.name}, Boolean(scene)) : {})}
                         >
                           <button
                             className="tt-master-card-main"
@@ -478,23 +470,7 @@ export default function TabletopMasterPanel({
                             {entry.down && <span className="tt-master-state">Caído</span>}
                           </button>
                           {adding ? (
-                            <button
-                              type="button"
-                              className="tt-master-icon"
-                              disabled={busy}
-                              onClick={async () => {
-                                const id = await onAdd(entry.key)
-                                if (id) {
-                                  onSelect(id)
-                                  onDetail('general')
-                                  changeMode('scene')
-                                }
-                              }}
-                              title="Adicionar à cena"
-                              aria-label={'Adicionar ' + entry.name}
-                            >
-                              <Plus size={17} />
-                            </button>
+                            <GripVertical size={16} className="tt-master-grip" aria-hidden="true" />
                           ) : (
                             <div className="tt-master-card-actions">
                               <button

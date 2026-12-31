@@ -1,0 +1,71 @@
+.health-control {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr 1fr minmax(64px, 1.5fr) 1fr 1fr;
+  gap: 4px;
+  min-width: 0;
+}
+.health-control[data-typed] {
+  grid-template-columns: 2fr minmax(64px, 1.5fr) 2fr;
+}
+.health-control > :is(button, input) {
+  min-width: 0;
+  height: 34px;
+  padding: 0 4px;
+  border: 1px solid var(--brand-linha);
+  border-radius: var(--radius-sm);
+  background: var(--brand-mesa);
+  color: var(--brand-papel);
+  font: 600 14px/1 var(--mesa-font);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+}
+.health-control > button {
+  cursor: pointer;
+}
+.health-control > button:not(:disabled):hover {
+  border-color: var(--brand-papel);
+}
+.health-control > :is(button, input):focus-visible {
+  outline: var(--focus);
+  outline-offset: 1px;
+}
+.health-control > :is(button, input):disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.health-control > .is-damage {
+  border-color: transparent;
+  background: var(--brand-evidencia);
+}
+.health-control > .is-heal {
+  border-color: transparent;
+  background: #3d5a41;
+}
+.health-control > p {
+  grid-column: 1 / -1;
+  margin: 2px 0 0;
+  color: var(--brand-texto-2);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.health-control > p[role='alert'] {
+  color: #f0b3ab;
+}
+.health-control p button {
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--brand-papel);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+@media (pointer: coarse) {
+  .health-control > :is(button, input) {
+    height: 44px;
+    font-size: 16px;
+  }
+}

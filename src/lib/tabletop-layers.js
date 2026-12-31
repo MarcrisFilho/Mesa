@@ -1,8 +1,5 @@
 // Camadas dos tokens e arrastar entidades para o mapa: funções puras, sem rede.
 
-/** Tipo usado no dataTransfer quando o mestre arrasta uma entidade do painel para o mapa. */
-export const TOKEN_DRAG_TYPE = 'application/x-mesa-token'
-
 const layerOf = token => {
   const value = Number(token?.layer)
   return Number.isFinite(value) ? value : 0

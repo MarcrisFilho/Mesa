@@ -1,0 +1,132 @@
+/* "Na mesa": sem combate iniciado, o painel é uma coluna à direita e o mapa continua à vista. */
+.tt-stage > .encounter-track-window.is-board {
+  inset: clamp(7px, 1.15vw, 24px) clamp(7px, 1.15vw, 24px) auto auto;
+  margin: 0;
+  width: min(400px, calc(100% - 2 * clamp(7px, 1.15vw, 24px)));
+}
+.encounter-track-window.is-board .encounter-teams {
+  grid-row: 1 / -1;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 18px;
+  padding: 14px;
+}
+.is-board .encounter-teams > * {
+  flex: none;
+}
+.board-group > h3 {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin: 0;
+  color: var(--brand-papel);
+  font: 600 16px/1.3 var(--mesa-font);
+}
+.board-group > h3 span {
+  color: var(--brand-texto-2);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.encounter-teams > .board-group:not(:only-child) {
+  min-width: 0;
+}
+.encounter-card[data-picked]:not([data-turn]) {
+  border-color: var(--brand-papel);
+  box-shadow: 0 0 0 1px var(--brand-papel);
+}
+
+.board-quick {
+  grid-column: 1 / -1;
+  min-width: 0;
+  max-height: 340px;
+  padding-top: 8px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  border-top: 1px solid var(--brand-linha);
+  color: var(--brand-papel);
+}
+.board-quick > p {
+  margin: 0 0 8px;
+  color: var(--brand-texto-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.board-quick > p strong {
+  color: var(--brand-papel);
+}
+
+.encounter-window:focus-visible {
+  outline: none;
+}
+
+.board-add > summary {
+  min-height: 36px;
+  color: var(--brand-papel);
+  font-weight: 600;
+  line-height: 36px;
+  cursor: pointer;
+}
+.board-search {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  margin-bottom: 8px;
+  padding: 0 10px;
+  border: 1px solid var(--brand-linha);
+  border-radius: var(--radius-sm);
+  background: var(--brand-mesa);
+  color: var(--brand-texto-2);
+}
+.board-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--brand-papel);
+  font: inherit;
+}
+.board-search:focus-within {
+  outline: var(--focus);
+}
+.board-tray ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.board-tray li {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 4px 10px 4px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--brand-carvao-alto);
+  color: var(--brand-papel);
+  font-size: 14px;
+}
+.board-tray li:hover {
+  outline: 1px solid var(--brand-linha);
+}
+.board-tray li > svg {
+  color: var(--brand-texto-2);
+}
+.board-tray li > span:last-child {
+  overflow-wrap: anywhere;
+}
+.board-foot {
+  flex: none;
+  padding: 10px 14px 14px;
+  border-top: 1px solid var(--brand-linha);
+}
+.board-foot .btn {
+  width: 100%;
+  justify-content: center;
+}

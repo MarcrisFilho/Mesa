@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Dices,
   Focus,
+  GripVertical,
   Minus,
   Plus,
   RotateCcw,
@@ -144,7 +145,8 @@ import {
   nextCopyName,
   pasteSpot,
 } from '../lib/tabletop-token-copy.js'
-import {TOKEN_DRAG_TYPE, byLayer, dropPoint, layersAvailable, moveLayer} from '../lib/tabletop-layers.js'
+import useTokenCarry, {carryProps} from '../components/tabletop/useTokenCarry.js'
+import {byLayer, dropPoint, layersAvailable, moveLayer} from '../lib/tabletop-layers.js'
 import MasterWindow from '../components/tabletop/MasterWindow.jsx'
 import TabletopEncounter from '../components/encounters/TabletopEncounter'
 import SceneNotes from '../components/tabletop/SceneNotes.jsx'
@@ -169,6 +171,7 @@ import {
   readSquareSize,
   storeSquareSize,
   useTabletopSignals,
+  keyBelongsToWindow,
   useToolShortcuts,
   viewCenter,
 } from '../components/tabletop/TabletopTools.jsx'
@@ -388,7 +391,8 @@ export default function TabletopPage() {
   const [sheetWindowId, setSheetWindowId] = useState('')
   const [combatSlot, setCombatSlot] = useState(null),
     [encounterLive, setEncounterLive] = useState(false),
-    [battleOpen, setBattleOpen] = useState(false)
+    [battleOpen, setBattleOpen] = useState(false),
+    [battleFocus, setBattleFocus] = useState(null)
   const tokensRef = useRef(tokens),
     tokenImagesRef = useRef(tokenImages),
     tokenImagesContext = useRef('')
@@ -1579,6 +1583,8 @@ export default function TabletopPage() {
   }
   const selectToken = token => {
     setSelected(token.id)
+    // O toque no token devolve o teclado ao mapa: Delete apaga o token, não fica preso no botão do painel.
+    if (document.activeElement?.closest('dialog[open], .tt-master-window')) document.activeElement.blur()
     if (!master && myTokens.some(item => item.id === token.id) && panel === 'character') {
       // No celular um toque no token não pode tampar o mapa; a ficha tem botão próprio.
       if (!handheld) setSidebarOpen(true)
@@ -1716,7 +1722,7 @@ export default function TabletopPage() {
         (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
       )
         return
-      if (document.querySelector('dialog[open]')) return
+      if (keyBelongsToWindow(target)) return
       if (deleteKeys.current()) event.preventDefault()
     }
     window.addEventListener('keydown', onKey)
@@ -1911,7 +1917,7 @@ export default function TabletopPage() {
         (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
       )
         return
-      if (document.querySelector('dialog[open]')) return
+      if (keyBelongsToWindow(target)) return
       // Texto selecionado na página continua sendo copiado normalmente.
       if (key === 'c' && window.getSelection()?.toString()) return
       const keys = copyKeys.current
@@ -1924,17 +1930,31 @@ export default function TabletopPage() {
       window.removeEventListener('keydown', onKey)
     }
   }, [master])
-  async function dropEntity(event) {
-    const key = event.dataTransfer?.getData(TOKEN_DRAG_TYPE)
-    if (!key || !world.current) return
-    const point = dropPoint(world.current.getBoundingClientRect(), event.clientX, event.clientY)
+  // Em fila: soltar um token enquanto o anterior ainda está sendo gravado não perde nenhum dos dois.
+  const dropQueue = useRef(Promise.resolve()),
+    addLatest = useRef(null)
+  addLatest.current = addToken
+  function dropToken(key, clientX, clientY) {
+    const target = sceneId,
+      point = world.current && dropPoint(world.current.getBoundingClientRect(), clientX, clientY)
     if (!point) return
-    const added = await addToken(key, point)
-    if (added) {
-      setMasterSelection(added)
-      setMasterDetail('general')
-      showToast('Token posicionado.')
-    }
+    dropQueue.current = dropQueue.current.then(async () => {
+      while (lock.current) await new Promise(done => setTimeout(done, 30))
+      if (target !== currentSceneRef.current) return
+      await addLatest.current(key, point)
+    })
+  }
+  const carryToken = useTokenCarry({
+    target: viewport,
+    size: () => tokenBase * camera.zoom,
+    onDrop: dropToken,
+    onActive: active => setDragActive(active && 'token'),
+  })
+  // Leva ao cartão do token no painel de combate, com ou sem combate iniciado.
+  const openTokenInCombat = token => {
+    setSelected(token.id)
+    setBattleFocus({token, at: Date.now()})
+    setBattleOpen(true)
   }
   async function toggleTokenVisibility(token) {
     await run(async () => {
@@ -2295,6 +2315,7 @@ export default function TabletopPage() {
   }
   const sightId = observer?.id
   const sighted = Boolean(sight)
+  const sheetIds = useMemo(() => new Set(entities.filter(row => !row.link_error).map(row => row.id)), [entities])
   const tokenItems = useMemo(
     () =>
       byLayer(tokens)
@@ -2330,6 +2351,7 @@ export default function TabletopPage() {
               (token.id === sightId || (!master && visualTeam.get(token.campaign_character_id)?.owner_id === user.id)),
             canMove: canMove(token),
             canRemove: master && canMove(token),
+            canFight: master && sheetIds.has(token.campaign_character_id),
             tokenBase,
             pendingBlob: tokenPreview && tokenPreview.assetId === assetId ? tokenPreview.blob : null,
           }
@@ -2346,6 +2368,7 @@ export default function TabletopPage() {
       sighted,
       sightId,
       seenTokens,
+      sheetIds,
       master,
       user.id,
       roomsHidden,
@@ -2353,7 +2376,14 @@ export default function TabletopPage() {
       scene?.height,
     ]
   )
-  renderHandlers.current = {...gestures, selectToken, deleteToken, clearMapPreview, clearTokenPreview}
+  renderHandlers.current = {
+    ...gestures,
+    selectToken,
+    deleteToken,
+    openTokenInCombat,
+    clearMapPreview,
+    clearTokenPreview,
+  }
   const memberStatus = member => {
     const down = isDown(member),
       wounded = member.pv_current != null && Number(member.pv_current) <= Number(member.pv_max) / 2
@@ -3243,7 +3273,7 @@ export default function TabletopPage() {
       </div>
     )
   }
-  function freeForm(done) {
+  function freeForm() {
     return (
       <div className="tt-master-free-fields">
         <label>
@@ -3295,21 +3325,15 @@ export default function TabletopPage() {
           }}
         />
         {freeBlob && <small>Imagem pronta para enviar.</small>}
-        <button
-          type="button"
-          className="tt-master-accent"
-          disabled={busy || !freeTokenName.trim()}
-          onClick={async () => {
-            const tokenId = await addToken('free')
-            if (tokenId) {
-              setMasterSelection(tokenId)
-              setMasterDetail('tokens')
-              done()
-            }
-          }}
-        >
-          Adicionar token
-        </button>
+        {freeTokenName.trim() ? (
+          <div className="tt-master-free-token" {...carryProps(carryToken, {key: 'free', name: freeTokenName.trim()})}>
+            <GripVertical size={16} aria-hidden="true" />
+            <strong>{freeTokenName.trim()}</strong>
+            <small>Arraste para o mapa</small>
+          </div>
+        ) : (
+          <small>Dê um nome ao token para poder arrastá-lo ao mapa.</small>
+        )}
       </div>
     )
   }
@@ -3372,16 +3396,8 @@ export default function TabletopPage() {
               className="tt-master-launch tt-battle-launch"
               type="button"
               aria-label={encounterLive ? 'Painel de batalha (combate em andamento)' : 'Painel de batalha'}
-              aria-expanded={encounterLive && battleOpen}
-              onClick={() => {
-                if (encounterLive) {
-                  setBattleOpen(value => !value)
-                  return
-                }
-                // Sem combate em andamento, leva o mestre para onde ele começa um.
-                setFrontWindow('master')
-                openMasterTab('combat')
-              }}
+              aria-expanded={battleOpen}
+              onClick={() => setBattleOpen(value => !value)}
             >
               <Swords size={16} aria-hidden="true" />
               <span>Painel de batalha</span>
@@ -3475,12 +3491,6 @@ export default function TabletopPage() {
                   ref={viewport}
                   onDragStart={event => event.preventDefault()}
                   onDragOver={event => {
-                    if (master && scene && event.dataTransfer?.types?.includes(TOKEN_DRAG_TYPE)) {
-                      event.preventDefault()
-                      event.dataTransfer.dropEffect = 'copy'
-                      if (!dragActive) setDragActive('token')
-                      return
-                    }
                     if (!master || !event.dataTransfer?.types?.includes('Files')) return
                     event.preventDefault()
                     event.dataTransfer.dropEffect = 'copy'
@@ -3493,10 +3503,6 @@ export default function TabletopPage() {
                     if (!master) return
                     event.preventDefault()
                     setDragActive(false)
-                    if (event.dataTransfer?.types?.includes(TOKEN_DRAG_TYPE)) {
-                      void dropEntity(event)
-                      return
-                    }
                     dropMap(event.dataTransfer?.files)
                   }}
                   onPointerDown={startPan}
@@ -3845,7 +3851,7 @@ export default function TabletopPage() {
                         onLocate={locateToken}
                         onRemove={removeToken}
                         onOpenSheet={setSheetWindowId}
-                        onAdd={addToken}
+                        carry={carryToken}
                         layers={canLayer}
                         onOrder={orderTokens}
                         onShiftLayer={shiftLayer}
@@ -3951,6 +3957,20 @@ export default function TabletopPage() {
                   track={battleOpen}
                   onTrack={setBattleOpen}
                   onPlan={master ? () => setPlanningCombat(true) : undefined}
+                  tokens={master ? tokens : undefined}
+                  entities={master ? entities : undefined}
+                  selectedToken={selected}
+                  focus={battleFocus}
+                  carry={master && scene ? carryToken : undefined}
+                  sheetOpen={Boolean(sheetWindowId)}
+                  onLocate={locateToken}
+                  onOpenSheet={setSheetWindowId}
+                  onPrepare={() => {
+                    setBattleOpen(false)
+                    setPlanningCombat(false)
+                    setFrontWindow('master')
+                    openMasterTab('combat')
+                  }}
                 />
               </div>
             </main>

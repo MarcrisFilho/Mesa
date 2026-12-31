@@ -3,7 +3,7 @@ import {Pencil, SkipForward} from 'lucide-react'
 import {orderInitiatives} from '../../lib/encounters.js'
 import {EncounterPortrait} from './EncounterUI'
 
-const reveal = (list, item, above = 0) => {
+export const reveal = (list, item, above = 0) => {
   if (!list || !item) return
   const outer = list.getBoundingClientRect(),
     inner = item.getBoundingClientRect()

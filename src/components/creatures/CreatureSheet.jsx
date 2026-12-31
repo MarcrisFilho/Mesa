@@ -13,9 +13,7 @@ import {
   CREATURE_ATTRIBUTES,
   CREATURE_RESISTANCES,
   CREATURE_TESTS,
-  creatureDocument,
   creatureTestExpression,
-  validateCreature,
 } from '../../domain/rules/creature-sheet'
 import {
   ATTRIBUTE_LABEL,
@@ -23,8 +21,8 @@ import {
   creatureProfile,
   draftFromCreature,
 } from '../../domain/rules/creature-profile.js'
-import {createCharacterRepository} from '../../lib/character-repository.js'
 import useSessionSheetWriter from '../character/useSessionSheetWriter.js'
+import {creatureWriterOptions} from './creature-writer-options.js'
 import CreatureInstanceResources from './CreatureInstanceResources'
 import MasterResource from '../tabletop/MasterResource.jsx'
 import CreatureStatBlock from './CreatureStatBlock'
@@ -32,8 +30,6 @@ import CreatureWizard from './CreatureWizard'
 import './creature-sheet.css'
 import '../../brand/screens/creature.css'
 
-// O rascunho leva o perfil (elementos, poderes...) junto; creature_v1 continua no contrato do banco.
-const adaptRow = row => ({...creatureDocument(row), profile: creatureProfile(row)})
 const numberValue = value => (value === '' ? null : Number(value))
 const numberInput = (value, change, min = 0, disabled = false) => (
   <input
@@ -70,30 +66,7 @@ export default function CreatureSheet({
     [tokenPreview, setTokenPreview] = useState(false)
   const rollSequence = useRef(0),
     table = 'campaign_characters'
-  const [writer, view] = useSessionSheetWriter([table, row.id], {
-    row,
-    draft: adaptRow(row),
-    adapt: adaptRow,
-    delay: 650,
-    prepare: (snapshot, prior) => {
-      const {profile, ...creature} = snapshot
-      validateCreature(creature)
-      const source = prior.sheet_data ?? {},
-        modules = source.modules ?? {}
-      const {present, ...storedProfile} = profile ?? {}
-      const sheet_data = {
-        ...source,
-        modules: {
-          ...modules,
-          creature_v1: creature,
-          ...(present ? {creature_profile_v1: storedProfile} : {}),
-          token_state_v1: {...modules.token_state_v1, normal_asset_id: creature.tokenId ?? null},
-        },
-      }
-      return {name: creature.name.trim(), sheet_data}
-    },
-    save: (prior, payload) => createCharacterRepository(client).save(table, prior, payload),
-  })
+  const [writer, view] = useSessionSheetWriter([table, row.id], creatureWriterOptions({client, row}))
   const doc = view.draft
   useEffect(() => {
     if (compactSection) return

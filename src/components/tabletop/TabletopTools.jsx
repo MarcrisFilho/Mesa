@@ -397,6 +397,13 @@ const typing = target =>
   target instanceof HTMLElement &&
   (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
 
+/**
+ * A tecla é de uma janela, não do mapa: há um diálogo por cima de tudo ou o foco está num botão de painel.
+ * Um painel que divide a tela com o mapa não prende os atalhos.
+ */
+export const keyBelongsToWindow = target =>
+  Boolean(document.querySelector('dialog:modal') || (target instanceof Element && target.closest('dialog[open] *')))
+
 /** Atalhos de teclado da Mesa. Ignora quando alguém digita ou há janela aberta. */
 export function useToolShortcuts(map, enabled = true) {
   const latest = useRef(map)
@@ -407,7 +414,7 @@ export function useToolShortcuts(map, enabled = true) {
     if (!enabled) return
     const onKey = event => {
       if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || typing(event.target)) return
-      if (document.querySelector('dialog[open]')) return
+      if (keyBelongsToWindow(event.target)) return
       const action = latest.current[event.key.length === 1 ? event.key.toLowerCase() : event.key]
       if (!action) return
       event.preventDefault()

@@ -1313,3 +1313,23 @@
     left: var(--mp-x, 8px);
   }
 }
+.tt-master-card[data-carry] .tt-master-grip {
+  flex: none;
+  margin: 0 8px 0 2px;
+  color: #a4947f;
+}
+.tt-master-free-token {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px dashed #a17a56;
+  border-radius: 6px;
+  background: #30251d;
+}
+.tt-master-free-token strong {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

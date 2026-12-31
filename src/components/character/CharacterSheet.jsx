@@ -17,7 +17,6 @@ import {
   Swords,
   TrendingUp,
 } from 'lucide-react'
-import {adaptSheet, prepareSheetSave} from '../../domain/character-sheet'
 import {createCharacterRepository} from '../../lib/character-repository'
 import {IdentityPanel, AttributePanel} from './IdentityPanel'
 import ResourceTracker from './ResourceTracker'
@@ -37,15 +36,9 @@ import {RollToast} from './RollFeedback.jsx'
 import {Spinner} from '../UI.jsx'
 import PassiveCompatibilityModal from './PassiveCompatibilityModal.jsx'
 import {passiveCompatibilityIssues, setCompatibilityDecision} from '../../domain/rules/passive-compatibility.js'
-import {
-  cacheKey,
-  currentQueryIdentity,
-  dropCampaignAccess,
-  fetchCached,
-  queryClient,
-  setRevisionedRow,
-} from '../../lib/query-cache.js'
+import {cacheKey, currentQueryIdentity, dropCampaignAccess, fetchCached, queryClient} from '../../lib/query-cache.js'
 import useSessionSheetWriter from './useSessionSheetWriter.js'
+import {characterWriterOptions, makeDraft} from './sheet-writer-options.js'
 import {canAddSheetToken, tokenGallery} from '../../domain/rules/character-token.js'
 import {calculationSignature} from '../../domain/rules/calculation-signature.js'
 import {beginRollTrace} from '../../lib/roll-latency.js'
@@ -129,13 +122,6 @@ function SheetTabs({id, active, onChange, tabs = TABS, named = false}) {
     </div>
   )
 }
-function makeDraft(row) {
-  const adapted = adaptSheet(row.sheet_data)
-  return {
-    ...adapted,
-    draft: adapted.sheet ? {name: row.name, concept: row.concept ?? row.notes ?? '', sheet_data: adapted.sheet} : null,
-  }
-}
 export default function CharacterSheet({
   row,
   table,
@@ -192,71 +178,10 @@ export default function CharacterSheet({
   const layout = useSheetLayout({client, target, context: compactSection ? undefined : layoutContext})
   const customized = layout.draft?.layout ?? layout.active.layout
   const [blockFocus, setBlockFocus] = useState(null)
-  const [writer, view] = useSessionSheetWriter([table, row.id], {
-    row,
-    draft: initial.draft,
-    prepare: (snapshot, prior) => {
-      const prepared = prepareSheetSave(snapshot, prior)
-      return {
-        name: prepared.name,
-        sheet_data: prepared.sheet_data,
-        [table === 'characters' ? 'concept' : 'notes']: prepared.concept,
-      }
-    },
-    save: (prior, payload) => createCharacterRepository(client).save(table, prior, payload),
-    load: () => createCharacterRepository(client).load(table, row.id),
-    act: async op => {
-      const {
-        data,
-        error: callError,
-        response,
-      } = await client.functions.invoke('game-action', {
-        body: {command_id: op.command_id, ...target, resource: op.key, delta: op.delta, reason: op.reason},
-      })
-      if (callError) {
-        // Mostra o motivo enviado pelo servidor, não o genérico "non-2xx".
-        const payload = await (response ?? callError.context)?.json?.().catch(() => null)
-        throw new Error(payload?.error ?? callError.message)
-      }
-      return data
-    },
-    adapt: saved => {
-      const next = makeDraft(saved).draft
-      if (!next) throw new Error('A ficha salva não pôde ser reaberta.')
-      return next
-    },
-    onSaved: saved => {
-      const snapshot = {base: saved}
-      const scope = cacheScopeRef.current
-      if (scope && scope === currentQueryIdentity()) {
-        setRevisionedRow(cacheKey.sheet(scope, table, row.id), snapshot.base)
-        if (table === 'characters')
-          queryClient.setQueryData(cacheKey.library(scope, 'jogador'), old =>
-            old
-              ? {
-                  ...old,
-                  characters: old.characters.map(item =>
-                    item.id === row.id && Number(snapshot.base.revision) >= Number(item.revision) ? snapshot.base : item
-                  ),
-                }
-              : undefined
-          )
-        if (campaignId)
-          queryClient.setQueryData(cacheKey.campaignPart(scope, campaignId, 'entities'), old =>
-            old?.map(item =>
-              item.id === (row.linkId ?? row.id) && Number(snapshot.base.revision) >= Number(item.revision)
-                ? {
-                    ...item,
-                    name: snapshot.base.name,
-                    sheet_data: snapshot.base.sheet_data,
-                    revision: snapshot.base.revision,
-                  }
-                : item
-            )
-          )
-      }
-    },
-  })
+  const [writer, view] = useSessionSheetWriter(
+    [table, row.id],
+    characterWriterOptions({client, table, row, campaignId, draft: initial.draft})
+  )
   const {base, draft, dirty, queue, busy, conflict} = view
   current.current = draft
   const resourceBusy = queue.length > 0

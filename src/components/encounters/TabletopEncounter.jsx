@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useRef, useState} from 'react'
+import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react'
 import {createPortal} from 'react-dom'
 import {useQuery} from '@tanstack/react-query'
 import {Link} from 'react-router-dom'
@@ -7,11 +7,15 @@ import {encounterListQuery, encounterRpc, orderInitiatives, participantCards} fr
 import {queryClient} from '../../lib/query-cache.js'
 import {errorMessage} from '../../lib/utils'
 import {Modal, Spinner} from '../UI'
+import {boardEntries, participantOfToken} from '../../lib/table-board.js'
 import TabletopSheetWindow from '../tabletop/TabletopSheetWindow'
 import EncounterInitiatives from './EncounterInitiatives'
-import EncounterTurnOrder from './EncounterTurnOrder'
+import EncounterTurnOrder, {reveal} from './EncounterTurnOrder'
+import TableBoard, {DeskCard, TokenTray} from './TableBoard.jsx'
 import {EncounterStatus, EncounterTeams, EncounterWindow, TeamMark, useEncounterImages} from './EncounterUI'
 import {useTabletopEncounter} from './useTabletopEncounter.js'
+
+const none = []
 
 export default function TabletopEncounter({
   client,
@@ -27,6 +31,17 @@ export default function TabletopEncounter({
   track,
   onTrack: setTrack,
   onPlan,
+  // Só o mestre: o que está na cena, para o painel mostrar a vida de cada token com ficha.
+  tokens = none,
+  entities = none,
+  selectedToken = '',
+  // {token, at}: token que o mestre pediu para ver no combate.
+  focus = null,
+  carry,
+  sheetOpen = false,
+  onLocate,
+  onOpenSheet,
+  onPrepare,
 }) {
   const {
     encounter,
@@ -78,6 +93,28 @@ export default function TabletopEncounter({
       )
     : []
   const openSheet = master && sheet && visible.find(item => item.id === sheet)
+  const board = useMemo(() => (master ? boardEntries(tokens, entities) : none), [master, tokens, entities])
+  const participants = encounter?.participants ?? none
+  // Token que já luta aparece no cartão da equipe; os outros, na lista "fora da iniciativa".
+  const outside = board.filter(entry => !participantOfToken(participants, entry.token))
+  const cardOf = token =>
+    token && (participantOfToken(participants, token)?.id ?? board.find(entry => entry.token.id === token.id)?.token.id)
+  const focusId = focus && cardOf(focus.token)
+  const pickedId = selectedToken && cardOf(tokens.find(item => item.id === selectedToken))
+  const body = useRef(null),
+    focusDone = useRef(0)
+  useLayoutEffect(() => {
+    if (!track || !focusId || focusDone.current === focus.at) return
+    const card = body.current?.querySelector(`[data-participant="${focusId}"]`)
+    if (!card) return
+    focusDone.current = focus.at
+    setFront('track')
+    const team = card.closest('details')
+    if (team) team.open = true
+    reveal(body.current.querySelector('.encounter-teams'), card, 56)
+    // No toque, o teclado do celular cobriria o cartão que a pessoa acabou de pedir.
+    if (matchMedia('(pointer: fine)').matches) card.querySelector('.health-control input')?.focus({preventScroll: true})
+  }, [track, focusId, focus])
   const mediaScope = `campaign:${campaignId}:encounter:${encounter?.id ?? ''}`
   const images = useEncounterImages(
     client,
@@ -106,11 +143,12 @@ export default function TabletopEncounter({
   }, [encounter?.id, startTarget])
   useEffect(() => {
     if (encounter) return
-    setTrack(false)
+    // Para o mestre o painel continua útil sem combate: mostra quem está na mesa.
+    if (!master) setTrack(false)
     setOrder(false)
     setConfirm(false)
     setSheet(null)
-  }, [encounter?.id, setTrack])
+  }, [encounter?.id, setTrack, master])
 
   async function start() {
     if (!selected || busy || startLock.current) return
@@ -181,7 +219,6 @@ export default function TabletopEncounter({
         p_encounter: encounter.id,
         p_revision: encounter.revision,
       })
-      setTrack(false)
       setOrder(false)
       setConfirm(false)
       setSheet(null)
@@ -301,12 +338,39 @@ export default function TabletopEncounter({
     },
     [client, campaignId, refresh]
   )
+  const desk = {
+    client,
+    campaignId,
+    archived,
+    sheetOpen: sheetOpen || Boolean(openSheet),
+    records: new Map(entities.map(row => [row.id, row])),
+    members: new Map(team.map(row => [row.link_id, row])),
+    tokenOf: new Map(board.map(({token}) => [participantOfToken(participants, token)?.id ?? token.id, token])),
+    onLocate,
+    onOpenRecord: onOpenSheet,
+    onSaveInstance: saveCreature,
+  }
   const issue = problem || readError || (master && list.error && errorMessage(list.error))
   const sidebar = (
     <section className="tt-encounter-sidebar" aria-label="Combate">
       <h2>
         <Swords size={20} aria-hidden="true" /> Combate
       </h2>
+      {master && !encounter && (
+        <div className="tt-encounter-summary">
+          <p>{board.length === 1 ? '1 ficha na mesa' : `${board.length} fichas na mesa`}</p>
+          <button
+            className="btn btn-accent"
+            type="button"
+            onClick={() => {
+              setTrack(true)
+              setFront('track')
+            }}
+          >
+            <PanelTop size={16} /> Ver vidas e fichas
+          </button>
+        </div>
+      )}
       {issue && (
         <p className="notice notice-error" role="alert">
           {issue}
@@ -440,7 +504,7 @@ export default function TabletopEncounter({
           onClose={() => setTrack(false)}
           className="encounter-track-window"
         >
-          <div className="encounter-track-body" data-order={master || undefined}>
+          <div className="encounter-track-body" data-order={master || undefined} ref={body}>
             {(cardError || problem) && (
               <p className="notice notice-error" role="alert">
                 {cardError || problem}
@@ -470,8 +534,55 @@ export default function TabletopEncounter({
               pendingStatuses={pendingStatuses}
               onIdentityVisibility={master && !archived ? toggleIdentity : undefined}
               pendingIdentities={pendingIdentities}
-            />
+              Card={master ? DeskCard : undefined}
+              cardProps={master ? {desk} : undefined}
+              pickedId={pickedId}
+            >
+              {master && outside.length > 0 && (
+                <TableBoard entries={outside} desk={desk} userId={userId} pickedId={pickedId} extra />
+              )}
+            </EncounterTeams>
           </div>
+        </EncounterWindow>
+      )}
+      {!encounter && !loading && master && track && (
+        <EncounterWindow
+          title="Na mesa"
+          description={board.length === 1 ? '1 ficha nesta cena' : `${board.length} fichas nesta cena`}
+          front={front === 'track'}
+          onFocus={() => setFront('track')}
+          onClose={() => setTrack(false)}
+          className="encounter-track-window is-board"
+        >
+          <div className="encounter-track-body" ref={body}>
+            <div className="encounter-teams">
+              {carry && (
+                <TokenTray
+                  client={client}
+                  userId={userId}
+                  campaignId={campaignId}
+                  tokens={tokens}
+                  entities={entities}
+                  carry={carry}
+                  startOpen={!board.length}
+                />
+              )}
+              {board.length ? (
+                <TableBoard entries={board} desk={desk} userId={userId} pickedId={pickedId} />
+              ) : (
+                <p className="encounter-empty">
+                  Nenhum token com ficha nesta cena. Arraste uma ficha da lista acima para o mapa e ela aparece aqui.
+                </p>
+              )}
+            </div>
+          </div>
+          {onPrepare && (
+            <footer className="board-foot">
+              <button type="button" className="btn btn-outline" onClick={onPrepare}>
+                <ListOrdered size={16} aria-hidden="true" /> Começar combate com iniciativa
+              </button>
+            </footer>
+          )}
         </EncounterWindow>
       )}
       {encounter && master && order && (

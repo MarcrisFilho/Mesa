@@ -9,6 +9,8 @@ import {build} from 'vite'
 import {startLab} from '../mural-lab/server.mjs'
 import {emptySheet} from '../../src/domain/character-sheet.js'
 
+import {createGameActionHandler} from '../../supabase/functions/game-action/handler.js'
+
 const root = fileURLToPath(new URL('../../', import.meta.url))
 export const PORT = Number(process.env.VISION_LAB_PORT || 5198)
 export const uid = n => '00000000-0000-4000-8000-' + String(n).padStart(12, '0')
@@ -179,6 +181,27 @@ export async function openLab({flag = 'true', ambience = 'true', headless = true
     await tx.query('update public.tabletop_scenes set map_asset_id=$1 where id in ($2,$3)', [id, SCENE, SCENE_B])
   })
 
+  // A Edge Function da vida roda aqui mesmo, com o código do repositório e o banco da bancada.
+  // O servidor da bancada só avisa os inscritos quando um usuário grava; isto entrega o que o admin mudou.
+  const flush = () => lab.asUser(PEOPLE.mestre.id, tx => tx.query('select 1'))
+  const plain = value => (value && typeof value === 'object' ? JSON.stringify(value) : value)
+  const gameActionFor = user =>
+    createGameActionHandler({
+      admin: {
+        auth: {getUser: async () => ({data: {user: {id: user}}, error: null})},
+        rpc: async (name, args) => {
+          const list = Object.keys(args).map((key, n) => key + '=>$' + (n + 1))
+          try {
+            const {rows} = await lab.admin(db =>
+              db.query(`select to_json(public.${name}(${list.join(',')})) r`, Object.values(args).map(plain))
+            )
+            return {data: rows[0].r, error: null}
+          } catch (error) {
+            return {data: null, error}
+          }
+        },
+      },
+    })
   const errors = []
   async function enter(key, options = {}) {
     const context = await browser.newContext({viewport: {width: 1440, height: 900}, ...options})
@@ -189,6 +212,17 @@ export async function openLab({flag = 'true', ambience = 'true', headless = true
       },
       [JSON.stringify(lab.session(PEOPLE[key]))]
     )
+    await context.route('**/functions/v1/game-action', async route => {
+      const reply = await gameActionFor(PEOPLE[key].id)(
+        new Request('http://lab.test/', {
+          method: 'POST',
+          headers: {authorization: 'Bearer bancada'},
+          body: route.request().postData(),
+        })
+      )
+      await flush()
+      await route.fulfill({status: reply.status, contentType: 'application/json', body: await reply.text()})
+    })
     const page = await context.newPage()
     page.on('pageerror', error => errors.push(key + ': ' + error.message))
     page.on('console', message => {
@@ -203,6 +237,7 @@ export async function openLab({flag = 'true', ambience = 'true', headless = true
     browser,
     errors,
     enter,
+    flush,
     rpc,
     async stop() {
       await browser.close()

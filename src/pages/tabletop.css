@@ -494,6 +494,11 @@
   top: calc(-12px * var(--tt-inverse-zoom));
   cursor: pointer;
 }
+.tt-token-fight {
+  left: calc(100% + 12px * var(--tt-inverse-zoom));
+  top: 50%;
+  cursor: pointer;
+}
 .tt-token-controls > .tt-token-delete:is(:hover, :focus-visible) {
   color: #ff8a80;
 }
