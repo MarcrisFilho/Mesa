@@ -24,7 +24,7 @@ import {useAuth} from '../../context/AuthContext'
 import {errorMessage} from '../../lib/utils'
 import {assetsById, campaignMediaScope, peekAssetById} from '../../lib/private-image-cache'
 import {campaignNpcFoldersQuery, campaignRosterSummaryQuery, narrativeNpcsQuery} from '../../lib/mesa-queries'
-import {MAX_FOLDER_DEPTH, cleanFolderName, folderDepth, folderTree} from '../../lib/tabletop-folders'
+import {MAX_FOLDER_DEPTH, cleanFolderName, folderDepth, folderSceneCount, folderTree} from '../../lib/tabletop-folders'
 import {requestSceneImageCleanup, saveTabletopRow} from '../../lib/tabletop-scene-sync'
 import {uploadPrivateAsset} from '../../lib/image-upload.js'
 import {prepareTabletopMap} from '../../lib/tabletop-map'
@@ -92,6 +92,11 @@ function InlineName({initial = '', placeholder, label, onSubmit, onCancel, busy}
     </form>
   )
 }
+
+const sceneTotal = count => count + (count === 1 ? ' cena' : ' cenas')
+
+/** A pasta fica aberta na árvore quando ela ou uma subpasta está à vista. */
+const holdsFolder = (node, id) => node.folder.id === id || node.children.some(child => holdsFolder(child, id))
 
 export default function SceneDirector({client, scope, campaignId, archived = false, onNotice}) {
   const {user} = useAuth()
@@ -229,10 +234,15 @@ export default function SceneDirector({client, scope, campaignId, archived = fal
   const folderList = useMemo(() => folders ?? [], [folders])
   const tree = folderTree(folderList, scenes)
   const counts = useMemo(() => {
+    // Com a pasta fechada, o número conta também as cenas das subpastas.
     const map = new Map()
-    for (const scene of scenes) map.set(scene.folder_id ?? '', (map.get(scene.folder_id ?? '') ?? 0) + 1)
+    const walk = node => {
+      map.set(node.folder.id, folderSceneCount(node))
+      node.children.forEach(walk)
+    }
+    folderTree(folders ?? [], scenes).roots.forEach(walk)
     return map
-  }, [scenes])
+  }, [folders, scenes])
   const looseCount = scenes.filter(scene => !scene.folder_id || !folderList.some(f => f.id === scene.folder_id)).length
   async function createFolder(name, parentId) {
     let created
@@ -512,19 +522,25 @@ export default function SceneDirector({client, scope, campaignId, archived = fal
   })
 
   const needle = search.trim().toLocaleLowerCase('pt-BR')
-  const shown = scenesInView(scenes, folders ? folderList : [], view).filter(
+  // Sem busca, "Todas" mostra as pastas fechadas e só as cenas soltas ao lado delas.
+  const folded = view === 'all' && !needle && tree.roots.length > 0
+  const shown = scenesInView(scenes, folders ? folderList : [], folded ? 'loose' : view).filter(
     scene => !needle || scene.name.toLocaleLowerCase('pt-BR').includes(needle)
   )
   const shownIds = shown.map(scene => scene.id)
-  const childFolders =
-    view === 'all' || view === 'loose' || needle ? [] : folderList.filter(folder => folder.parent_id === view)
+  const childFolders = folded
+    ? tree.roots.map(node => node.folder)
+    : view === 'all' || view === 'loose' || needle
+      ? []
+      : folderList.filter(folder => folder.parent_id === view)
+  const shownCount = folded ? scenes.length : shown.length
   const viewTitle =
     view === 'all' ? 'Todas as cenas' : view === 'loose' ? 'Cenas soltas' : folderPath(folderList, view) || 'Pasta'
   const viewFolder = folderList.find(folder => folder.id === view)
 
   function renderFolder(node, depth) {
     const {folder} = node
-    const open = view === folder.id || node.children.some(child => child.folder.id === view)
+    const open = holdsFolder(node, view)
     const isTarget = hover?.folder === folder.id
     return (
       <li key={folder.id}>
@@ -568,7 +584,10 @@ export default function SceneDirector({client, scope, campaignId, archived = fal
                   title="Nova subpasta"
                   aria-label={'Nova subpasta em ' + folder.name}
                   disabled={busy}
-                  onClick={() => setEditing({kind: 'new-folder', parent: folder.id})}
+                  onClick={() => {
+                    setView(folder.id)
+                    setEditing({kind: 'new-folder', parent: folder.id})
+                  }}
                 >
                   <FolderPlus size={13} />
                 </button>
@@ -617,7 +636,7 @@ export default function SceneDirector({client, scope, campaignId, archived = fal
             onSubmit={name => createFolder(name, folder.id)}
           />
         )}
-        {node.children.length > 0 && <ul>{node.children.map(child => renderFolder(child, depth + 1))}</ul>}
+        {open && node.children.length > 0 && <ul>{node.children.map(child => renderFolder(child, depth + 1))}</ul>}
       </li>
     )
   }
@@ -716,7 +735,7 @@ export default function SceneDirector({client, scope, campaignId, archived = fal
                 <h5>{kindLabel[kind]}</h5>
                 {shelves.map(shelf =>
                   shelf.label ? (
-                    <details key={shelf.key || 'loose'} className="sd-cast-folder" open>
+                    <details key={shelf.key || 'loose'} className="sd-cast-folder" open={!shelf.key}>
                       <summary>
                         {shelf.key ? <Folder size={13} aria-hidden="true" /> : <Layers3 size={13} aria-hidden="true" />}
                         <span>{shelf.label}</span>
@@ -856,7 +875,7 @@ export default function SceneDirector({client, scope, campaignId, archived = fal
             <div className="sd-board-head">
               <h3>{viewTitle}</h3>
               <small>
-                {shown.length} {shown.length === 1 ? 'cena' : 'cenas'}
+                {sceneTotal(shownCount)}
                 {viewFolder && folderDepth(folderList, viewFolder.id) < MAX_FOLDER_DEPTH && (
                   <>
                     {' · '}
@@ -943,9 +962,9 @@ export default function SceneDirector({client, scope, campaignId, archived = fal
                   onClick={() => setView(folder.id)}
                   {...folderDropProps(folder.id)}
                 >
-                  <FolderOpen size={26} strokeWidth={1.3} aria-hidden="true" />
+                  <Folder size={26} strokeWidth={1.3} aria-hidden="true" />
                   <strong>{folder.name}</strong>
-                  <small>{counts.get(folder.id) ?? 0} cenas</small>
+                  <small>{sceneTotal(counts.get(folder.id) ?? 0)}</small>
                 </button>
               ))}
               {shown.map((scene, index) => {

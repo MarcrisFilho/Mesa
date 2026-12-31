@@ -14,7 +14,7 @@ const nouns = {
 function FolderNode({node, depth, store, editing, setEditing, drag, wrap, listClass}) {
   const {folder} = node
   const noun = nouns[folder.kind] ?? nouns.npc
-  const [open, setOpen] = useState(true)
+  const [open, setOpen] = useState(false)
   const count = folderSceneCount(node)
   const editingThis = editing?.id === folder.id ? editing.kind : ''
   return (

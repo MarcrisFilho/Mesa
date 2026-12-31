@@ -36,6 +36,7 @@ Parta da mais recente que contém o que está no ar (o commit do deploy, em `PUB
 | Montar combate e pastas de criaturas | `node scripts/vision-lab/combat-mount-run.mjs [pasta]` |
 | Fichas da mesa no combate, vida e arraste de tokens | `node scripts/vision-lab/tokens-combat-run.mjs [pasta]` |
 | Pastas ao adicionar e a mesma criatura várias vezes | `node scripts/vision-lab/creature-copies-run.mjs [pasta]` |
+| Pastas começam fechadas (Tabletop e Central) | `node scripts/vision-lab/folders-run.mjs [pasta]` |
 | Painel do Mestre e busca rápida | `node scripts/vision-lab/master-panel-run.mjs [pasta]` |
 | Atalhos do topo do Tabletop | `node scripts/vision-lab/topbar-run.mjs [pasta]` |
 | Tabletop no celular | `node scripts/vision-lab/handheld-run.mjs [pasta]` |

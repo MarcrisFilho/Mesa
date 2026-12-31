@@ -179,7 +179,9 @@ await step('Cada uma tem a própria vida no painel de combate', async () => {
 await step('Com a primeira caída, a próxima chega inteira e de pé', async () => {
   await board().getByText('Colocar na mesa').click()
   const item = board().locator('.board-tray li', {hasText: 'Zumbi de Sangue'})
-  if (!(await item.count())) await tab(board(), 'Zumbis').click()
+  // Cada lista começa fechada, mesmo com a pasta aberta na outra.
+  await tab(board(), 'Sangue').click()
+  await tab(board(), 'Zumbis').click()
   await item.getByText('3 na mesa').waitFor()
   await page.screenshot({path: join(out, '4-lista-do-combate.png')})
   await carry(item, await spot(0.45, 0.7))

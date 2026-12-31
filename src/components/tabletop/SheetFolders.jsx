@@ -9,13 +9,11 @@ import {creatureFoldersEnabled, npcFolderTree} from '../../lib/npc-folders.js'
 import './sheet-folders.css'
 
 const folderKinds = {npc: ['full', 'narrative'], creature: creatureFoldersEnabled ? ['creature'] : []}
-// Trocar de aba não fecha as pastas que o mestre abriu.
-const remembered = new Map()
 
 /** Pastas da Central do Mestre: a mesma leitura em cache. Sem ela, a lista aparece sem pastas. */
 export function useSheetFolders(client, campaignId) {
   const {data} = useQuery(campaignNpcFoldersQuery(client, currentQueryIdentity(), campaignId), queryClient)
-  const [opened, setOpened] = useState(() => remembered.get(campaignId) ?? new Set())
+  const [opened, setOpened] = useState(() => new Set())
   return {
     folders: data?.folders ?? [],
     links: data?.items ?? [],
@@ -23,7 +21,6 @@ export function useSheetFolders(client, campaignId) {
     toggle: id => {
       const next = new Set(opened)
       if (!next.delete(id)) next.add(id)
-      remembered.set(campaignId, next)
       setOpened(next)
     },
   }

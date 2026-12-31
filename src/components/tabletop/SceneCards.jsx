@@ -144,7 +144,7 @@ function FolderNode({
   drag,
 }) {
   const {folder} = node
-  const [open, setOpen] = useState(true)
+  const [open, setOpen] = useState(false)
   const count = folderSceneCount(node)
   const key = folder.id
   return (
