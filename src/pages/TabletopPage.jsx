@@ -2769,10 +2769,10 @@ export default function TabletopPage() {
         },
         {
           key: 'battle',
-          name: encounterLive ? 'Painel de batalha' : 'Combate',
-          words: 'iniciativa turno luta vida dano',
+          name: 'Painel de batalha',
+          words: 'combate iniciativa turno luta vida dano',
           icon: Swords,
-          run: () => (encounterLive ? setBattleOpen(true) : showMasterTab('combat')),
+          run: () => setBattleOpen(true),
         },
         scene && {
           key: 'fog',
