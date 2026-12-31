@@ -179,6 +179,11 @@ button.csb-roll:hover:not(:disabled) {
   background: color-mix(in srgb, var(--acc) 18%, transparent);
   transform: translateY(-1px);
 }
+button.csb-attack {
+  border-color: var(--acc-hi);
+  background: color-mix(in srgb, var(--acc) 26%, transparent);
+  font-weight: 600;
+}
 button.csb-roll:focus-visible {
   outline: 2px solid var(--acc-hi);
   outline-offset: 2px;

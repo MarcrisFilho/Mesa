@@ -1,7 +1,9 @@
 // Verificação da bandeja num Chrome de verdade: ficha, janela flutuante, tabletop, rede ruim e celular.
 // Uso: node scripts/tray-lab/run.mjs [--sem-build] [--so=grupo,grupo] [--saida=pasta]
 import {mkdirSync} from 'node:fs'
-import {openTrayLab, DANTE, DANTE_LINK, CASE} from './lab.mjs'
+import {emptySheet} from '../../src/domain/character-sheet.js'
+import {blankCreature} from '../../src/domain/rules/creature-sheet.js'
+import {openTrayLab, DANTE, DANTE_LINK, CASE, uid} from './lab.mjs'
 
 const arg = name => process.argv.find(value => value.startsWith(`--${name}=`))?.slice(name.length + 3)
 const only = arg('so')?.split(',')
@@ -433,6 +435,132 @@ const groups = {
     await page.context().close()
   },
 
+  // O mestre rola ameaças e NPCs na mesma bandeja, na ficha e no painel de combate.
+  async mestre() {
+    const [threat, npc] = [uid(8801), uid(8802)]
+    const claw = {type: 'Corpo a corpo', range: 'Curto', attribute: '', extraDice: 0, sides: 20, modifier: 0}
+    await lab.admin(async db => {
+      const creature = {
+        ...blankCreature(),
+        name: 'Enraizado',
+        hp: {current: 60, max: 60},
+        defense: 18,
+        attacks: [
+          {...claw, id: uid(8803), name: 'Garras Estalantes', dice: 4, bonus: 5, damage: '5d4', critical: '19/x2'},
+        ],
+      }
+      const helena = emptySheet()
+      helena.resources = {pv: {current: 18, max: 18}}
+      for (const [id, kind, name, sheet] of [
+        [
+          threat,
+          'creature',
+          'Enraizado',
+          {modules: {creature_v1: creature, creature_profile_v1: {primaryElement: 'morte'}}},
+        ],
+        [npc, 'npc', 'Helena', helena],
+      ]) {
+        await db.query(
+          'insert into public.campaign_characters(id,campaign_id,kind,name,sheet_data) values($1,$2,$3,$4,$5)',
+          [id, CASE, kind, name, sheet]
+        )
+        await db.query(
+          `insert into public.tabletop_tokens(scene_id,campaign_character_id,display_name,x,y)
+           select id,$1,$2,0.5,0.5 from public.tabletop_scenes where campaign_id=$3 and status='active'`,
+          [id, name, CASE]
+        )
+      }
+    })
+    const page = await open('mestre', TABLE)
+    await page.locator('.tt-battle-launch').click()
+    const card = page.locator('.encounter-card', {hasText: 'Enraizado'})
+    await card.getByRole('button', {name: /^Ataques e habilidades/}).click()
+    await card.getByRole('button', {name: 'Atacar com Garras Estalantes'}).click()
+    await ready(page)
+    same('combate: Atacar só prepara', [await phase(page), await count()], ['ready', 0])
+    await shot(page, 'mestre-atacar')
+    lab.next(19, 19, 16, 5)
+    await button(page, 'Lançar').click()
+    const hit = await result(page)
+    same('19 na margem 19: 24', hit.totals, [24])
+    check('aparece o carimbo de crítico', await page.locator('.dice-crit-stamp').isVisible())
+    await page.waitForTimeout(1200)
+    await shot(page, 'mestre-critico')
+    lab.next(4, 4, 4, 4, 4, 4, 4, 4, 4, 4)
+    await button(page, 'Rolar dano crítico').click()
+    await ready(page)
+    check('o dano crítico já vem com 10d4', /10d4/.test(await tray(page).innerText()))
+    await shot(page, 'mestre-dano-critico-pronto')
+    await button(page, 'Lançar').click()
+    same('dano crítico soma os dez dados', (await result(page)).totals, [40])
+    await page.waitForTimeout(1200)
+    await shot(page, 'mestre-dano-critico')
+    await finish(page)
+    const [a, b] = await lab.rolls()
+    same(
+      'gravado: acerto e dano ligados',
+      [a.action_type, b.action_type, b.critical_source_roll_id],
+      ['attack', 'damage', a.id]
+    )
+    same('só o mestre vê', [a.visibility, b.visibility], ['master', 'master'])
+    // Acerto comum: o botão é o do dano normal.
+    await card.getByRole('button', {name: 'Atacar com Garras Estalantes'}).click()
+    await ready(page)
+    lab.next(18, 2, 2, 2)
+    await button(page, 'Lançar').click()
+    await result(page)
+    check('sem crítico, Rolar dano', await button(page, 'Rolar dano').isVisible())
+    await button(page, 'Rolar dano').click()
+    await ready(page)
+    check('com 5d4', /\b5d4/.test(await tray(page).innerText()))
+    await page.keyboard.press('Escape')
+    // A vida mudou entre o acerto e o dano: o crítico continua valendo, como soma.
+    await card.getByRole('button', {name: 'Atacar com Garras Estalantes'}).click()
+    await ready(page)
+    lab.next(20, 2, 2, 2)
+    await button(page, 'Lançar').click()
+    await result(page)
+    await lab.admin(db =>
+      db.query(
+        "update public.campaign_characters set sheet_data=jsonb_set(sheet_data,'{modules,creature_v1,hp,current}','50') where id=$1",
+        [threat]
+      )
+    )
+    await button(page, 'Rolar dano crítico').click()
+    await ready(page)
+    await button(page, 'Lançar').click()
+    await page.locator('.dice-tray-notice').waitFor()
+    await button(page, 'Lançar').click()
+    await result(page)
+    same('ficha mudou: dez dados mesmo assim', (await lab.rolls()).at(-1).result.dice.length, 10)
+    await finish(page)
+    // NPC com ficha completa, no mesmo painel.
+    const helena = page.locator('.encounter-card', {hasText: 'Helena'})
+    await helena.getByRole('button', {name: /^Ataques e habilidades/}).click()
+    await helena
+      .getByRole('button', {name: /^Dados|Rolar dano avulso/})
+      .first()
+      .waitFor()
+    await helena.getByRole('button', {name: /Rolar dano avulso/}).click()
+    await ready(page)
+    same('NPC no painel também usa a bandeja', await phase(page), 'ready')
+    await shot(page, 'mestre-npc')
+    await page.keyboard.press('Escape')
+    // Ficha aberta por cima do mapa.
+    await card.getByRole('button', {name: /^Abrir ficha/}).click()
+    const sheet = page.locator('dialog.tt-sheet-modal')
+    await sheet.getByRole('button', {name: 'Atacar com Garras Estalantes'}).click()
+    await ready(page)
+    check('na ficha aberta, a bandeja fica dentro da janela', (await sheet.locator('.dice-tray').count()) === 1)
+    await shot(page, 'mestre-ficha')
+    await page.keyboard.press('Escape')
+    const phone = await open('mestre', TABLE, {width: 390, height: 844, visual: 'leve'})
+    await phone.goto(`${lab.url}/campanhas/${CASE}/fichas/${threat}`)
+    await button(phone, 'Atacar com Garras Estalantes').click()
+    await phone.waitForTimeout(600)
+    same('no celular, a ficha da ameaça abre a bandeja', await phase(phone), 'ready')
+    await shot(phone, 'mestre-celular')
+  },
   async mesa() {
     const [page, other, master] = await Promise.all([open('ana', TABLE), open('bruno', TABLE), open('mestre', TABLE)])
     await page

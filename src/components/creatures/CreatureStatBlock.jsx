@@ -222,17 +222,24 @@ export default function CreatureStatBlock({doc, profile, onRoll, rolling = false
                   </p>
                   <div className="csb-card-rolls">
                     <RollButton
-                      label={`Rolar ataque ${attack.name}`}
+                      className="csb-attack"
+                      label={`Atacar com ${attack.name}`}
                       disabled={rolling || !expression}
                       onClick={onRoll && expression ? roll({type: 'attack', attack, index}) : null}
                     >
-                      Teste <code>{expression ?? '—'}</code>
+                      Atacar <code>{expression ?? '—'}</code>
                     </RollButton>
                     {attack.damage && (
                       <RollButton
                         label={`Rolar dano de ${attack.name}`}
                         disabled={rolling}
-                        onClick={roll({type: 'damage', label: `Dano de ${attack.name}`, expression: attack.damage})}
+                        onClick={roll({
+                          type: 'damage',
+                          attack,
+                          index,
+                          label: `Dano de ${attack.name}`,
+                          expression: attack.damage,
+                        })}
                       >
                         Dano <code>{attack.damage}</code>
                         {extra.damageType && <em>{DAMAGE_LABEL[extra.damageType]}</em>}

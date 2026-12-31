@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react'
-import {Eye, SlidersHorizontal, Wand2} from 'lucide-react'
+import {Dices, Eye, SlidersHorizontal, Wand2} from 'lucide-react'
 import {flushSync} from 'react-dom'
 import {Link} from 'react-router-dom'
 import ImageUploadEditor from '../ImageUploadEditor'
@@ -27,6 +27,7 @@ import CreatureInstanceResources from './CreatureInstanceResources'
 import MasterResource from '../tabletop/MasterResource.jsx'
 import CreatureStatBlock from './CreatureStatBlock'
 import CreatureWizard from './CreatureWizard'
+import useCreatureDice from './useCreatureDice.js'
 import './creature-sheet.css'
 import '../../brand/screens/creature.css'
 
@@ -68,6 +69,16 @@ export default function CreatureSheet({
     table = 'campaign_characters'
   const [writer, view] = useSessionSheetWriter([table, row.id], creatureWriterOptions({client, row}))
   const doc = view.draft
+  const profile = doc.profile ?? creatureProfile(row)
+  const displayName = encounterInstance?.name ?? doc.name
+  const prepareDice = useCreatureDice({
+    doc,
+    name: displayName,
+    rowId: row.id,
+    campaignId,
+    writer,
+    theme: profile.primaryElement || 'neutral',
+  })
   useEffect(() => {
     if (compactSection) return
     let active = true
@@ -146,6 +157,30 @@ export default function CreatureSheet({
       setError(cause.message)
       showRoll({error: cause.message})
     }
+  }
+  // Com a bandeja, o botão só prepara os dados. Sem ela, a ameaça rola direto.
+  function roll(payload) {
+    if (prepareDice) {
+      const refused = prepareDice(payload)
+      setError('')
+      if (refused) showRoll({error: refused})
+      return
+    }
+    const target = {campaign_character_id: row.id}
+    if (payload.type === 'attribute')
+      throwDice(`${displayName} · Teste puro de ${ATTRIBUTE_LABEL[payload.key]}`, {
+        type: 'attribute',
+        ...target,
+        attribute_id: payload.key,
+      })
+    else if (payload.type === 'skill') throwDice(payload.name, {type: 'skill', ...target, skill_id: payload.name})
+    else if (payload.type === 'attack')
+      throwDice(payload.attack.name, {
+        type: 'attack',
+        ...target,
+        attack_id: payload.attack.id ?? String(payload.index),
+      })
+    else throwDice(payload.label, {type: 'manual', expression: payload.expression})
   }
   const update = (key, value) =>
     change(next => {
@@ -226,23 +261,23 @@ export default function CreatureSheet({
             </p>
             <div className="btn-row">
               <button
-                className="btn btn-outline"
-                onClick={() =>
-                  throwDice(attack.name, {
-                    type: 'attack',
-                    campaign_character_id: row.id,
-                    attack_id: attack.id ?? String(index),
-                  })
-                }
+                type="button"
+                className="btn btn-accent"
+                aria-label={`Atacar com ${attack.name}`}
+                onClick={() => roll({type: 'attack', attack, index})}
               >
-                Rolar ataque
+                <Dices size={15} aria-hidden="true" /> Atacar
               </button>
               {attack.damage && (
                 <button
+                  type="button"
                   className="btn btn-outline"
-                  onClick={() => throwDice(`Dano de ${attack.name}`, {type: 'manual', expression: attack.damage})}
+                  aria-label={`Rolar dano de ${attack.name}`}
+                  onClick={() =>
+                    roll({type: 'damage', attack, index, label: `Dano de ${attack.name}`, expression: attack.damage})
+                  }
                 >
-                  Rolar dano
+                  Dano
                 </button>
               )}
             </div>
@@ -292,28 +327,8 @@ export default function CreatureSheet({
       </div>
     )
   const legacy = !row.sheet_data?.modules?.creature_v1
-  const profile = doc.profile ?? creatureProfile(row)
-  const displayName = encounterInstance?.name ?? doc.name
   const hpRatio =
     doc.hp.max > 0 && doc.hp.current != null ? Math.max(0, Math.min(1, doc.hp.current / doc.hp.max)) : null
-  function roll(payload) {
-    if (payload.type === 'attribute')
-      throwDice(`${displayName} · Teste puro de ${ATTRIBUTE_LABEL[payload.key]}`, {
-        type: 'attribute',
-        campaign_character_id: row.id,
-        attribute_id: payload.key,
-        visibility: 'master',
-      })
-    else if (payload.type === 'skill')
-      throwDice(payload.name, {type: 'skill', campaign_character_id: row.id, skill_id: payload.name})
-    else if (payload.type === 'attack')
-      throwDice(payload.attack.name, {
-        type: 'attack',
-        campaign_character_id: row.id,
-        attack_id: payload.attack.id ?? String(payload.index),
-      })
-    else throwDice(payload.label, {type: 'manual', expression: payload.expression})
-  }
   const tokenAsset = doc.tokenId ? images[doc.tokenId] : null,
     tokenScope = 'campaign:' + campaignId + ':npc:' + row.id
   // Token ao lado da ficha: mesmo upload/armazenamento do editor avançado (creature_v1.tokenId + token_state_v1).

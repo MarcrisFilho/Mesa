@@ -20,6 +20,7 @@ import {
   CREATURE_TESTS,
   validateCreature,
 } from '../../../src/domain/rules/creature-sheet.js'
+import {creatureAttack, creatureAttackCritical, creatureDamageTerms} from '../../../src/domain/rules/creature-rolls.js'
 import {ritualCatalogData, ritualCatalogId, ritualVersions} from '../../../src/domain/rules/ritual-rolls.js'
 import {attackDamagePlan} from '../../../src/domain/rules/roll-plan.js'
 import {rollSignature} from '../../../src/domain/dice/tray.js'
@@ -302,8 +303,10 @@ export function createDiceHandler({admin, allowedOrigins = [], die, expiredComma
       const isCreature = row?.kind === 'creature'
       if (isCreature && (body.equipment_action !== undefined || body.attack_mode !== undefined))
         return fail(400, 'Opção indisponível para ameaça.', headers)
+      // Quem manda os dados que viu é conferido por eles, mais abaixo. Sem eles, vale a revisão da ficha.
       if (
         isCreature &&
+        (body.expected_dice === undefined || body.expected_revision !== undefined) &&
         (!Number.isSafeInteger(body.expected_revision) || Number(row.revision) !== body.expected_revision)
       )
         return fail(409, 'Ficha da ameaça alterada. Recarregue antes de rolar.', headers)
@@ -331,6 +334,29 @@ export function createDiceHandler({admin, allowedOrigins = [], die, expiredComma
         }
       }
       const readDone = performance.now()
+      // O dano crítico só sai de um acerto crítico do mesmo ator, na mesma ficha, ataque e revisão.
+      const criticalSource = async attackKey => {
+        const {data: source, error} = context
+          ? {data: context.critical, error: null}
+          : await admin
+              .from('dice_rolls')
+              .select('actor_id,character_id,campaign_character_id,campaign_id,action_type,result')
+              .eq('id', body.critical_attack_roll_id)
+              .maybeSingle()
+        const found = source?.result?.details
+        return (
+          !error &&
+          source?.actor_id === actor &&
+          source.character_id === personal &&
+          source.campaign_character_id === campaignCharacter &&
+          source.campaign_id === campaign &&
+          source.action_type === 'attack' &&
+          found?.attack === attackKey &&
+          found.revision === row.revision &&
+          found.critical?.isCritical === true &&
+          found.equipmentMode === body.attack_mode
+        )
+      }
       let expression,
         selection = 'all',
         bonus = 0,
@@ -338,6 +364,7 @@ export function createDiceHandler({admin, allowedOrigins = [], die, expiredComma
         details = {},
         sources = sheet && !isCreature && body.type !== 'ritual' ? collectEffectSources(sheet, instances) : [],
         selectedAttack = null,
+        threat = null, // margem de crítico do ataque da ameaça
         paidAction = null,
         peMax = null
       if (body.type === 'manual') {
@@ -388,11 +415,10 @@ export function createDiceHandler({admin, allowedOrigins = [], die, expiredComma
       }
       if (isCreature && body.type !== 'attribute') {
         if (
-          !['skill', 'attack'].includes(body.type) ||
+          !['skill', 'attack', 'damage'].includes(body.type) ||
           body.expression !== undefined ||
           body.contexts !== undefined ||
-          body.include_damage !== undefined ||
-          body.critical_attack_roll_id !== undefined
+          body.include_damage !== undefined
         )
           return fail(400, 'Ação de ameaça inválida.', headers)
         let config
@@ -406,32 +432,49 @@ export function createDiceHandler({admin, allowedOrigins = [], die, expiredComma
         } else {
           if (body.skill_id !== undefined || typeof body.attack_id !== 'string')
             return fail(400, 'Ataque inválido.', headers)
-          config = uuid.test(body.attack_id)
-            ? creature.attacks.find(item => item.id === body.attack_id)
-            : /^\d{1,2}$/.test(body.attack_id)
-              ? creature.attacks[Number(body.attack_id)]
-              : null
+          config = creatureAttack(creature, body.attack_id)
           name = config?.name
         }
         if (!config) return fail(422, 'Teste de ameaça indisponível.', headers)
-        let profile
-        try {
-          profile = creatureSkillProfile(creature, config)
-        } catch {
-          return fail(422, 'Configure os dados da ameaça antes de rolar.', headers)
-        }
-        ;({expression, selection, bonus} = profile)
-        details = {
-          creature: true,
-          attribute: profile.attribute ? creature.attributes[profile.attribute] : null,
-          attributeKey: profile.attribute || null,
-          extraDice: profile.extraDice,
-          fixedDice: config.dice,
-          skill: body.type === 'skill' ? body.skill_id : null,
-          attack: body.type === 'attack' ? (config.id ?? body.attack_id) : null,
-          skillBase: profile.skillBase,
-          manual: profile.modifier,
-          revision: row.revision,
+        const attackKey = body.type === 'skill' ? null : (config.id ?? body.attack_id)
+        const critical = attackKey === null ? null : creatureAttackCritical(config)
+        if (body.type === 'damage') {
+          if (!config.damage) return fail(422, 'Dano deste ataque não configurado.', headers)
+          let multiplier = 1
+          if (body.critical_attack_roll_id) {
+            const source = await criticalSource(attackKey)
+            if (!source || !critical) return fail(422, 'Crítico não confirmado para esta revisão da ficha.', headers)
+            multiplier = critical.multiplier
+          }
+          expression = creatureDamageTerms(config, multiplier)
+          name = `Dano: ${config.name}`
+          details = {
+            creature: true,
+            attack: attackKey,
+            critical: multiplier > 1 ? {multiplier, sourceRollId: body.critical_attack_roll_id} : null,
+            revision: row.revision,
+          }
+        } else {
+          let profile
+          try {
+            profile = creatureSkillProfile(creature, config)
+          } catch {
+            return fail(422, 'Configure os dados da ameaça antes de rolar.', headers)
+          }
+          if (body.type === 'attack') threat = critical
+          ;({expression, selection, bonus} = profile)
+          details = {
+            creature: true,
+            attribute: profile.attribute ? creature.attributes[profile.attribute] : null,
+            attributeKey: profile.attribute || null,
+            extraDice: profile.extraDice,
+            fixedDice: config.dice,
+            skill: body.type === 'skill' ? body.skill_id : null,
+            attack: attackKey,
+            skillBase: profile.skillBase,
+            manual: profile.modifier,
+            revision: row.revision,
+          }
         }
       }
       if (!isCreature && (body.type === 'skill' || body.type === 'attack')) {
@@ -533,26 +576,7 @@ export function createDiceHandler({admin, allowedOrigins = [], die, expiredComma
         })
         let multiplier = 1
         if (body.critical_attack_roll_id) {
-          const {data: source, error: sourceError} = context
-            ? {data: context.critical, error: null}
-            : await admin
-                .from('dice_rolls')
-                .select('actor_id,character_id,campaign_character_id,campaign_id,action_type,result')
-                .eq('id', body.critical_attack_roll_id)
-                .maybeSingle()
-          if (
-            sourceError ||
-            !source ||
-            source.actor_id !== actor ||
-            source.character_id !== personal ||
-            source.campaign_character_id !== campaignCharacter ||
-            source.campaign_id !== campaign ||
-            source.action_type !== 'attack' ||
-            source.result?.details?.attack !== attack.id ||
-            source.result?.details?.revision !== row.revision ||
-            source.result?.details?.critical?.isCritical !== true ||
-            source.result?.details?.equipmentMode !== body.attack_mode
-          )
+          if (!(await criticalSource(attack.id)))
             return fail(422, 'Crítico não confirmado para esta revisão da ficha.', headers)
           multiplier = attack.critical.multiplier
         }
@@ -577,7 +601,7 @@ export function createDiceHandler({admin, allowedOrigins = [], die, expiredComma
         }
       }
       // O jogador lança os dados que viu. Se a ficha mudou desde a prévia, nada é sorteado, gravado ou gasto.
-      if (body.expected_dice !== undefined && !isCreature) {
+      if (body.expected_dice !== undefined) {
         const groups = [{key: 'test', terms: expression, selection, bonus}]
         if (body.include_damage) {
           if (!['melee', 'ranged'].includes(selectedAttack.kind) || !selectedAttack.damage?.length)
@@ -595,6 +619,12 @@ export function createDiceHandler({admin, allowedOrigins = [], die, expiredComma
           )
       }
       const rolled = evaluateDice(expression, {selection, bonus, die})
+      if (threat)
+        details.critical = {
+          natural: rolled.dice.find(die => die.selected)?.value ?? null,
+          ...threat,
+          isCritical: isCriticalRoll(rolled, {critical: threat}),
+        }
       if (!isCreature && body.type === 'attack') {
         const attack = selectedAttack
         const natural = rolled.dice.find(die => die.selected)?.value ?? null

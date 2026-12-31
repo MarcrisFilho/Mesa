@@ -190,7 +190,7 @@ await step('Ataques e ficha completa abrem do cartão', async () => {
     .getByRole('button', {name: /^Ataques e habilidades/})
     .click()
   await card(page, 'Zumbi').getByText('Defesa 17').waitFor()
-  await card(page, 'Zumbi').getByRole('button', {name: 'Rolar ataque'}).waitFor()
+  await card(page, 'Zumbi').getByRole('button', {name: 'Atacar com Garra'}).waitFor()
   await page.waitForTimeout(300)
   await page.screenshot({path: join(out, '4-ataques.png')})
   await card(page, 'Zumbi')

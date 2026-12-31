@@ -33,13 +33,14 @@ Ligado por `VITE_LAYOUT_FICHA=true`. Sem preferência salva, a ficha original é
 
 ## Bandeja de dados
 
-Uma por sessão, montada em `App.jsx` por `DiceTrayProvider`. `VITE_BANDEJA_3D=false` volta à rolagem direta. A demonstração, as criaturas, a iniciativa e o painel compacto do mestre não a usam.
+Uma por sessão, montada em `App.jsx` por `DiceTrayProvider`. `VITE_BANDEJA_3D=false` volta à rolagem direta. A demonstração e a iniciativa não a usam.
 
 - **Preparar não tem efeito.** `roll-plan.js` monta os dados com as mesmas funções da `dice-roll`; `tests/roll-plan.test.mjs` compara as duas. Regra nova de teste ou dano entra nas duas pontas.
 - `lib/dice-tray.js` guarda os estados (fechada, vazia, pronta, na mão, enviada, em movimento, resultado) e é a única porta de envio: um `command_id` por lançamento, repetido em caso de dúvida, de reconexão ou de F5 (`sessionStorage`).
 - O pedido leva `expected_dice`, a assinatura do que o jogador viu. Se a ficha mudou, a função responde 409 `dice_changed` sem sortear nem gastar, e a bandeja refaz a prévia.
 - **O valor é do servidor.** `dice-physics.js` calcula a queda antes; `dice-geometry.js` gira a malha por uma simetria do sólido para que a face oficial termine em cima. Sem resposta, os dados ficam no ar com "Aguardando resultado".
-- **Ataque em dois lançamentos.** `attackPlan` devolve o acerto e, em `follow`, os dados do dano comum e do crítico. O segundo pedido é `damage`, com `critical_attack_roll_id` se foi crítico. O servidor exige a mesma revisão da ficha: se ela mudou, a bandeja oferece os mesmos dados como soma livre. Ataque pago continua um pedido só (`include_damage`); a bandeja guarda o dano gravado e o mostra no segundo gesto. `Critical.jsx` é a animação. A rolagem direta (bandeja desligada, painel compacto do mestre) segue com acerto e dano juntos.
+- **Ataque em dois lançamentos.** `attackPlan` devolve o acerto e, em `follow`, os dados do dano comum e do crítico. O segundo pedido é `damage`, com `critical_attack_roll_id` se foi crítico. O servidor exige a mesma revisão da ficha: se ela mudou, a bandeja oferece os mesmos dados como soma livre. Ataque pago continua um pedido só (`include_damage`); a bandeja guarda o dano gravado e o mostra no segundo gesto. `Critical.jsx` é a animação. A rolagem direta (bandeja desligada) segue com acerto e dano juntos.
+- **Ameaças:** `useCreatureDice.js` liga a ficha da criatura à mesma bandeja, na ficha e no painel de combate. As contas ficam em `domain/rules/creature-rolls.js`, usadas também pela `dice-roll`. O texto do crítico ("19/x2") é lido por `creatureCritical`; em branco vale 20/x2. O crítico multiplica os dados, não o valor fixo. Rolagem de ameaça é sempre só do mestre.
 - **20 natural:** `domain/dice/highlight.js` decide a comemoração. Vale o d20 mantido que deu 20, fora de dano; se também for crítico, só o crítico aparece. O som das batidas segue os `hits` da física; no visual leve é um chocalho pronto.
 - Nome da perícia abre os dados; o grau abre `GradeMenu.jsx` (popover nativo).
 - `three` e `cannon-es` só são baixados quando a bandeja abre. O laço de desenho para em repouso. `LightStage.jsx` é o visual leve: movimento reduzido, aparelho fraco, sem WebGL ou escolha do jogador.

@@ -1,5 +1,6 @@
 import {parseDiceExpression} from '../dice/engine.js'
 import {CREATURE_ATTRIBUTES, CREATURE_TESTS, creatureTestProfile, validateCreature} from './creature-sheet.js'
+import {creatureCritical} from './creature-rolls.js'
 
 // Dados extras da ameaça que não cabem no contrato estrito de creature_v1
 // (elementos estruturados, tipo de dano e elemento de cada ataque, poderes e
@@ -168,8 +169,8 @@ export function creatureProfile(row) {
 
 export const criticalText = (margin, multiplier) => `${margin >= 20 ? '20' : margin}/x${multiplier}`
 function parseCritical(text) {
-  const match = /^(\d{1,2})(?:-20)?\s*\/\s*x?(\d)$/i.exec(str(text).trim())
-  return match ? {critMargin: Number(match[1]), critMultiplier: Number(match[2])} : {critMargin: 20, critMultiplier: 2}
+  const {threshold, multiplier} = creatureCritical(str(text)) ?? {threshold: 20, multiplier: 2}
+  return {critMargin: threshold, critMultiplier: multiplier}
 }
 const labelList = (keys, note) =>
   [keys.map(item => DAMAGE_LABEL[item] ?? item).join(', '), note.trim()].filter(Boolean).join('. ')

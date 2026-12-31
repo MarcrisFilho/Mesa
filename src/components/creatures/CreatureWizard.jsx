@@ -2,6 +2,8 @@ import {useEffect, useMemo, useRef, useState} from 'react'
 import {ArrowLeft, ArrowRight, Check, Dices, Minus, Plus, Trash2, X} from 'lucide-react'
 import {evaluateDice, parseDiceExpression} from '../../domain/dice/engine.js'
 import {CREATURE_TESTS, creatureTestExpression} from '../../domain/rules/creature-sheet.js'
+import {creatureAttackCritical} from '../../domain/rules/creature-rolls.js'
+import {isCriticalRoll} from '../../domain/rules/combat-attacks.js'
 import {
   ATTACK_KINDS,
   ATTRIBUTE_LABEL,
@@ -264,6 +266,8 @@ function localRoll(payload, doc) {
     label = payload.label
   }
   const result = evaluateDice(parseDiceExpression(expression), {selection})
+  const critical = payload.type === 'attack' && creatureAttackCritical(payload.attack)
+  if (critical && isCriticalRoll(result, {critical})) label += ` · Crítico ×${critical.multiplier}!`
   return {
     label,
     expression,

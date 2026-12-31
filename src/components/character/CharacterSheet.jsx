@@ -242,8 +242,7 @@ export default function CharacterSheet({
     master: campaignMaster,
     visibility: rollVisibility,
     writer,
-    // O painel compacto do mestre continua rolando direto.
-    enabled: !compactSection,
+    enabled: true,
     refresh: () => refreshInstances(true),
     equipment: {
       // Trava a gravação da ficha enquanto o ataque pago está no servidor; ao terminar, traz os PE confirmados.
